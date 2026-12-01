@@ -1,0 +1,139 @@
+{
+  "format": "ludomundo-games-import-v1",
+  "exportedAt": "2026-12-01T22:35:00Z",
+  "games": [
+    {
+      "title": "Choca la bola",
+      "description": "Dos equipos se sitúan en lados opuestos de un pabellón, con una pelota gigante en la franja central. A la señal, cada equipo recoge y lanza pelotas de diferentes tamaños intentando golpear la pelota gigante y desplazarla hacia el campo contrario. Los participantes permanecen en sus zonas de lanzamiento. Se ven bancos delimitando lateralmente el espacio y conos pequeños. No se ha podido confirmar el sistema exacto de puntuación ni la línea que debe superar la pelota gigante para ganar.",
+      "age": "Primaria (ajustar al curso)",
+      "material": "Pelota gigante tipo fitball, pelotas variadas, bancos suecos y conos",
+      "space": "Pabellón / gimnasio",
+      "intensity": "Alta",
+      "source": "Creación propia",
+      "page": "",
+      "groupings": [
+        "Dos equipos"
+      ],
+      "objectives": [
+        "Lanzamiento de precisión",
+        "Coordinación óculo-manual",
+        "Cooperación",
+        "Orientación espacial"
+      ],
+      "needsReview": true,
+      "manual": true,
+      "videoUrl": "",
+      "videoFilename": "Choca la bola.mp4",
+      "imageUrls": []
+    },
+    {
+      "title": "Circuito con churros",
+      "description": "Actividad identificada en el archivo como «Circuito con churros». El título sugiere un circuito motriz que utiliza churros de espuma, pero no ha sido posible verificar las estaciones, el orden del recorrido ni sus reglas. Revisar la grabación y completar el desarrollo antes de usar la ficha en una sesión.",
+      "age": "Primaria (ajustar al curso)",
+      "material": "Churros de espuma (inferido del título; confirmar otros materiales)",
+      "space": "Pista / gimnasio (por confirmar)",
+      "intensity": "Media (estimada)",
+      "source": "Creación propia",
+      "page": "",
+      "groupings": [
+        "Individual o grupos (por confirmar)"
+      ],
+      "objectives": [
+        "Coordinación dinámica general (provisional)",
+        "Desplazamientos (provisional)"
+      ],
+      "needsReview": true,
+      "manual": true,
+      "videoUrl": "",
+      "videoFilename": "Circuito con churros.mp4",
+      "imageUrls": []
+    },
+    {
+      "title": "Carrera Jokenpo",
+      "description": "Actividad identificada en el archivo como «Corrida_jokenpo». El nombre combina carrera con jokenpo (piedra, papel o tijera), pero no se ha podido verificar cómo se organizan los enfrentamientos, los desplazamientos ni la forma de ganar. Revisar la grabación antes de explicar las reglas al alumnado.",
+      "age": "Primaria (ajustar al curso)",
+      "material": "Pendiente de confirmar",
+      "space": "Pista / gimnasio (por confirmar)",
+      "intensity": "Alta (estimada)",
+      "source": "Creación propia",
+      "page": "",
+      "groupings": [
+        "Equipos o parejas (por confirmar)"
+      ],
+      "objectives": [
+        "Velocidad de reacción (provisional)",
+        "Toma de decisiones (provisional)",
+        "Desplazamientos (provisional)"
+      ],
+      "needsReview": true,
+      "manual": true,
+      "videoUrl": "",
+      "videoFilename": "Corrida_jokenpo.mp4",
+      "imageUrls": []
+    },
+    {
+      "title": "Raquetas de aire",
+      "description": "Actividad identificada como «Raquetas de aire». No ha sido posible verificar en el vídeo qué tipo de raquetas u objetos se utilizan, el modo de golpeo o desplazamiento ni las reglas. Esta ficha debe completarse con la observación de la grabación antes de introducirla en una sesión.",
+      "age": "Primaria (ajustar al curso)",
+      "material": "Raquetas u otros implementos (por confirmar)",
+      "space": "Pista / gimnasio (por confirmar)",
+      "intensity": "Media (estimada)",
+      "source": "Creación propia",
+      "page": "",
+      "groupings": [
+        "Parejas o grupos (por confirmar)"
+      ],
+      "objectives": [
+        "Coordinación óculo-manual (provisional)",
+        "Control de implementos (provisional)"
+      ],
+      "needsReview": true,
+      "manual": true,
+      "videoUrl": "",
+      "videoFilename": "Raquetas de aire.mp4",
+      "imageUrls": []
+    },
+    {
+      "title": "Sensacional",
+      "description": "Actividad titulada «Sensacional». No se ha podido verificar visualmente su mecánica de juego, participantes, materiales ni reglas. Es necesario revisar la grabación y completar la ficha antes de utilizarla.",
+      "age": "Primaria (ajustar al curso)",
+      "material": "Pendiente de identificar",
+      "space": "Pendiente de confirmar",
+      "intensity": "Pendiente de confirmar",
+      "source": "Creación propia",
+      "page": "",
+      "groupings": [
+        "Pendiente de confirmar"
+      ],
+      "objectives": [
+        "Pendiente de identificar"
+      ],
+      "needsReview": true,
+      "manual": true,
+      "videoUrl": "",
+      "videoFilename": "Sensacional.mp4",
+      "imageUrls": []
+    },
+    {
+      "title": "Sorvebol",
+      "description": "Actividad identificada como «Sorvebol». No se ha podido comprobar la mecánica del juego, el material, la disposición del alumnado ni el modo de puntuación. Revisar la grabación y completar estos datos antes de realizar la actividad.",
+      "age": "Primaria (ajustar al curso)",
+      "material": "Pendiente de identificar",
+      "space": "Pendiente de confirmar",
+      "intensity": "Pendiente de confirmar",
+      "source": "Creación propia",
+      "page": "",
+      "groupings": [
+        "Pendiente de confirmar"
+      ],
+      "objectives": [
+        "Pendiente de identificar"
+      ],
+      "needsReview": true,
+      "manual": true,
+      "videoUrl": "",
+      "videoFilename": "Sorvebol.mp4",
+      "imageUrls": []
+    }
+  ]
+}
