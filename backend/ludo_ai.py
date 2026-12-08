@@ -4,6 +4,7 @@ import os
 import re
 import urllib.request
 import urllib.error
+from urllib.parse import urlsplit
 
 def chat(payload):
     key = os.environ.get("GEMINI_API_KEY")
@@ -67,7 +68,11 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
             for game in proposal["games"]:
                 game.pop("id",None)
                 game["needsReview"]=True
-                game["source"]="Creación original mediante IA"
+                source = payload.get("sourceUrl")
+                if isinstance(source,str) and len(source)<=2000 and urlsplit(source).scheme in ("http","https") and urlsplit(source).hostname:
+                    game["source"]="Fuente aportada, no verificada: "+source
+                else:
+                    game["source"]="Creación original mediante IA"
         else:
             raise ValueError("Formato de propuesta desconocido.")
     return output
