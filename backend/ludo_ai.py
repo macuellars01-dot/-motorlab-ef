@@ -7,6 +7,9 @@ import urllib.error
 from urllib.parse import urlsplit
 
 def chat(payload):
+    if payload.get("operation") == "read_reference":
+        from game_search import read_reference
+        return {"reference": read_reference(payload.get("url")), "proposal": None}
     if payload.get("operation") == "search_games":
         from game_search import search_games
         return {"references": search_games(payload.get("query")), "reply": "Referencias externas pendientes de revisión.", "proposal": None}
