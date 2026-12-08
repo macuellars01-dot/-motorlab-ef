@@ -2,7 +2,7 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY server.py ludo_ai.py game_search.py install_ai_patch.py ./
-RUN python -m py_compile server.py ludo_ai.py && grep -q 'if self.path == "/ai/chat":' server.py
+COPY server.py ludo_ai.py game_search.py catalog_bridge.py proposal_validation.py ./
+RUN python -m py_compile server.py ludo_ai.py game_search.py catalog_bridge.py proposal_validation.py && grep -q 'if self.path == "/ai/chat":' server.py
 EXPOSE 8090
 CMD ["python", "server.py"]
