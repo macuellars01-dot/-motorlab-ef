@@ -5,6 +5,7 @@ def validate_proposal(payload, records):
     if not isinstance(sessions,list) or not isinstance(units,list) or len(sessions)>500 or len(units)>200:
         raise ValueError("Listas o límites no válidos")
     ids={str(g["id"]) for g in records if isinstance(g,dict) and g.get("id") is not None}
+    review_ids={str(g["id"]) for g in records if isinstance(g,dict) and g.get("id") is not None and g.get("needsReview") is True}
     unit_ids=set()
     for u in units:
         if not isinstance(u,dict) or not isinstance(u.get("name"),str) or not u["name"].strip():
@@ -25,4 +26,6 @@ def validate_proposal(payload, records):
             gid=entry if isinstance(entry,str) else entry.get("id") if isinstance(entry,dict) else None
             if type(gid) not in (str,int) or str(gid) not in ids:
                 raise ValueError("Juego desconocido en "+s["name"]+": "+str(gid))
+            if str(gid) in review_ids:
+                warnings.append("Juego pendiente de revisión: "+str(gid))
     return {"valid":True,"sessions":len(sessions),"units":len(units),"warnings":warnings,"proposal":payload,"saved":False}
