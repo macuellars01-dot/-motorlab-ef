@@ -599,13 +599,21 @@ function buildLocalRecords(){
   const unitRecords=units.map(u=>({id:u.id,type:'unit',data:u,updatedAt:u.updatedAt||now(),deleted:false}));
   const deletedSessions=Object.values(read(KEYS.deletedSessions,{})).map(x=>({id:x.id,type:'session',data:null,updatedAt:x.updatedAt,deleted:true}));
   const deletedUnits=Object.values(read(KEYS.deletedUnits,{})).map(x=>({id:x.id,type:'unit',data:null,updatedAt:x.updatedAt,deleted:true}));
-  return [...gameRecords,...sessionRecords,...unitRecords,...deletedSessions,...deletedUnits];
+  const diagramRecords=Object.values(read('ludo_diagrams_v1',{})).filter(d=>d&&games.some(g=>String(g.id)===d.gameId)).map(d=>({id:'diagram:'+d.gameId,type:'diagram',data:d,updatedAt:d.updatedAt,deleted:false}));
+  return [...gameRecords,...sessionRecords,...unitRecords,...deletedSessions,...deletedUnits,...diagramRecords];
 }
 function mergeRemote(remote){
   let changed=false;
   const override=cleanGameOverrides();
   const remoteSessions=[],remoteUnits=[];
   remote.forEach(r=>{
+    if(r.type==='diagram'){
+      const d=r.data;
+      if(r.deleted||!d||r.id!=='diagram:'+d.gameId||!Array.isArray(d.items)||d.items.length>100||!d.items.every(v=>v&&['blue','red','cone'].includes(v.kind)&&['x','y','tx','ty'].every(k=>((k==='tx'||k==='ty')&&!(k in v))||(typeof v[k]==='number'&&v[k]>=15&&v[k]<=(k.endsWith('x')?585:345)))&&(('tx' in v)===('ty' in v))))return;
+      const all=read('ludo_diagrams_v1',{});
+      if(!all[d.gameId]||new Date(r.updatedAt)>new Date(all[d.gameId].updatedAt)){all[d.gameId]={gameId:d.gameId,items:d.items,updatedAt:r.updatedAt};write('ludo_diagrams_v1',all)}
+      return;
+    }
     if(r.type==='game'){
       if(r.deleted)return;
       const base=games.find(g=>g.id===r.id);
