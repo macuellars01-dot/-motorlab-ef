@@ -12,6 +12,11 @@ def chat(payload):
     if not key or not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
         raise ValueError("Configura GEMINI_API_KEY y GEMINI_MODEL en el servidor.")
     prompt = str(payload.get("prompt", ""))[:6000]
+    source_url = payload.get("sourceUrl")
+    if isinstance(source_url, str) and len(source_url) <= 2000 and urlsplit(source_url).scheme in ("http", "https") and urlsplit(source_url).hostname:
+        prompt += "\nFuente aportada por el usuario (no verificada): " + source_url
+    else:
+        source_url = None
     catalog = payload.get("catalog", [])
     if not isinstance(catalog, list) or len(catalog) > 5000:
         raise ValueError("Catálogo no válido.")
@@ -68,7 +73,7 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
             for game in proposal["games"]:
                 game.pop("id",None)
                 game["needsReview"]=True
-                source = payload.get("sourceUrl")
+                source = source_url
                 if isinstance(source,str) and len(source)<=2000 and urlsplit(source).scheme in ("http","https") and urlsplit(source).hostname:
                     game["source"]="Fuente aportada, no verificada: "+source
                 else:
