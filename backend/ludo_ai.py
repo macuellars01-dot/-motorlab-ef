@@ -7,6 +7,9 @@ import urllib.error
 from urllib.parse import urlsplit
 
 def chat(payload):
+    if payload.get("operation") == "search_games":
+        from game_search import search_games
+        return {"references": search_games(payload.get("query")), "reply": "Referencias externas pendientes de revisión.", "proposal": None}
     key = os.environ.get("GEMINI_API_KEY")
     model = os.environ.get("GEMINI_MODEL", "")
     if not key or not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
