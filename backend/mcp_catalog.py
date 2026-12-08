@@ -38,5 +38,11 @@ def consultar_juego(identificador: str) -> dict:
             return game
     return {"error": "Juego no encontrado"}
 
+@mcp.tool()
+def validar_planificacion(propuesta: dict) -> dict:
+    """Valida sesiones y unidades para importación manual. No guarda datos."""
+    from proposal_validation import validate_proposal
+    return validate_proposal(propuesta, load_catalog())
+
 if __name__ == "__main__":
     mcp.run(transport="stdio")
