@@ -17,7 +17,7 @@ services:
       context: .
       dockerfile: Dockerfile.beta
     environment:
-      DATABASE_URL: ${BETA_DATABASE_URL:?Set BETA_DATABASE_URL pointing to db-beta}
+      DATABASE_URL: postgresql://ludobeta:${BETA_DB_PASSWORD:?Set BETA_DB_PASSWORD}@db-beta:5432/ludomundo_beta
       MOTORLAB_TOKEN: ${BETA_TOKEN:?Set a separate beta token}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
