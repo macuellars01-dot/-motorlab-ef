@@ -22,7 +22,7 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
     ports:
-      - "127.0.0.1:8091:8090"
+      - "127.0.0.1:8092:8090"
     depends_on:
       db-beta:
         condition: service_healthy
