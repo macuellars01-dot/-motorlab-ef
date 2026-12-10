@@ -16,6 +16,25 @@ const assert = require('node:assert/strict');
    assert.equal(await page.locator('#homeSessions').textContent(),'0');
    await page.locator('[data-home-view=ai]').click();
    await page.locator('#ludoAiView').waitFor({state:'visible'});
+   const planner=page.locator('#ludoAiView .studio-recent').filter({has:page.locator('[name=grade]')});
+   await planner.locator('[name=grade]').selectOption('5');
+   await planner.locator('[name=objectives]').fill('Coordinación, agilidad, saltos y cooperación');
+   await planner.locator('[name=requireHoops]').check();
+   await planner.locator('[name=requireBalls]').check();
+   await planner.locator('form button[type=submit], form button.primary').click();
+   const outcome=await planner.locator('[role=status]').textContent();
+   console.log(engine.name()+' real catalog planner: '+outcome);
+   if(await planner.locator('[data-review]').isVisible()){
+    await planner.locator('[data-review]').click();
+    const proposal=JSON.parse(await page.locator('#dataToolsJson').inputValue());
+    assert.equal(proposal.sessions.length,1);
+    const entries=proposal.sessions[0].games;
+    assert.equal(entries.length,4);
+    assert.equal(entries.reduce((sum,g)=>sum+Number(g.minutes),0),45);
+    assert.equal(new Set(entries.map(g=>g.id)).size,4);
+    assert.ok(await page.evaluate(ids=>ids.every(id=>games.some(g=>g.id===id)),entries.map(g=>g.id)));
+    await page.locator('#closeDataTools').click();
+   }else{assert.match(outcome,/No se encontró una combinación/)}
    await page.locator('[data-view=studio]').click();
    await page.locator('#studioView').waitFor({state:'visible'});
    for(const kind of ['alumno','aro','balon','cono'])await page.locator('[data-add='+kind+']').click();
