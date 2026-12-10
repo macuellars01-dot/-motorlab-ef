@@ -1,0 +1,42 @@
+const { chromium, webkit } = require('playwright');
+const assert = require('node:assert/strict');
+(async()=>{
+ for(const engine of [chromium,webkit]){
+  const browser=await engine.launch({headless:true});
+  try{
+   const page=await browser.newPage({viewport:{width:1280,height:900}});
+   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+   await page.addInitScript(()=>localStorage.setItem('motorlab_sessions',JSON.stringify([{id:'production-sentinel',name:'Production sentinel'}])));
+   await page.goto('http://127.0.0.1:8765/');
+   await page.waitForFunction(()=>typeof games!=='undefined'&&games.length>0&&document.querySelector('#ludoAiView .studio-recent'),{},{timeout:60000});
+   await page.locator('[data-view=home]').click();
+   await page.locator('#homeGames').waitFor({state:'visible'});
+   assert.ok(Number(await page.locator('#homeGames').textContent())>0);
+   assert.equal(await page.locator('#homeSessions').textContent(),'0');
+   await page.locator('[data-home-view=ai]').click();
+   await page.locator('#ludoAiView').waitFor({state:'visible'});
+   await page.locator('[data-view=studio]').click();
+   await page.locator('#studioView').waitFor({state:'visible'});
+   for(const kind of ['alumno','aro','balon','cono'])await page.locator('[data-add='+kind+']').click();
+   assert.equal(await page.locator('#studioView [data-object]').count(),4);
+   await page.locator('[data-act=duplicate]').click();
+   assert.equal(await page.locator('#studioView [data-object]').count(),5);
+   await page.locator('[data-act=delete]').click();
+   assert.equal(await page.locator('#studioView [data-object]').count(),4);
+   await page.locator('[data-act=undo]').click();
+   assert.equal(await page.locator('#studioView [data-object]').count(),5);
+   await page.locator('#studioView [data-game]').selectOption({index:1});
+   await page.locator('#studioView [data-name]').fill('Smoke test');
+   await page.locator('#studioView [data-save]').click();
+   assert.match(await page.locator('#studioView [data-list]').textContent(),/Smoke test/);
+   await page.reload();
+   await page.waitForFunction(()=>typeof games!=='undefined'&&games.length>0);
+   await page.locator('[data-view=studio]').click();
+   assert.match(await page.locator('#studioView [data-list]').textContent(),/Smoke test/);
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('motorlab_sessions'))[0].id),'production-sentinel');
+   assert.deepEqual(errors,[]);
+   console.log(engine.name()+': smoke checks passed');
+  }finally{await browser.close()}
+ }
+})().catch(e=>{console.error(e);process.exitCode=1});
