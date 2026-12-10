@@ -283,9 +283,9 @@ function clearAllFilters(){
 
 function selected(sel){return $$(sel+' input:checked').map(x=>x.value)}
 function matches(g){
-  const q=normalize($('#search').value);
-  const text=normalize([g.title,g.description,g.material,g.age,g.source,...groupingValues(g),...objectiveValues(g)].join(' '));
-  if(q&&!text.includes(q))return false;
+  const q=normalize($('#search').value).trim().split(/\s+/).filter(Boolean);
+  const text=normalize([g.id,g.title,g.description,g.material,g.age,g.source,g.space,g.intensity,g.type,...groupingValues(g),...objectiveValues(g)].join(' '));
+  if(!q.every(term=>text.includes(term)))return false;
   const ages=selected('#ageFilters'),mats=selected('#materialFilters'),spaces=selected('#spaceFilters'),ints=selected('#intensityFilters'),srcs=selected('#sourceFilters'),groups=selected('#groupingFilters'),objs=selected('#objectiveFilters');
   return(!ages.length||ages.includes(ageBucket(g)))
     &&(!mats.length||mats.some(v=>materialTags(g.material).includes(v)))
