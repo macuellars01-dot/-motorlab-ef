@@ -1,8 +1,8 @@
 let games=[], sources=[], session=[], savedSessions=[], units=[];
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
-const KEYS={sessions:'motorlab_sessions',units:'motorlab_units',overrides:'motorlab_game_overrides',deleted:'motorlab_deleted_games',deletedSessions:'motorlab_deleted_sessions',deletedUnits:'motorlab_deleted_units',meta:'motorlab_game_meta',settings:'motorlab_sync_settings',sync:'motorlab_sync_meta'};
-const DEFAULT_API='https://ugreen-tailscale.tailfc6c36.ts.net:8443/motorlab';
+const KEYS={sessions:'ludomundo_alpha_sessions',units:'ludomundo_alpha_units',overrides:'ludomundo_alpha_game_overrides',deleted:'ludomundo_alpha_deleted_games',deletedSessions:'ludomundo_alpha_deleted_sessions',deletedUnits:'ludomundo_alpha_deleted_units',meta:'ludomundo_alpha_game_meta',settings:'ludomundo_alpha_sync_settings',sync:'ludomundo_alpha_sync_meta'};
+const DEFAULT_API='';
 const CATALOG_VERSION='2026-10-06T16:30:00.000Z';
 let syncState='idle', syncTimer=null, sessionAddMode=false, sessionSelection=new Set(), videoThumbCache=new Map();
 
@@ -542,6 +542,8 @@ function renderSources(){$('#sourcesList').innerHTML=sources.map(s=>`<div class=
 function switchView(v){$('#studioView').classList.toggle('hidden',v!=='studio');$('#homeView').classList.toggle('hidden',v!=='home');if(v==='home')renderHome();$$('.tab').forEach(x=>x.classList.toggle('active',x.dataset.view===v));$('#libraryView').classList.toggle('hidden',v!=='library');$('#builderView').classList.toggle('hidden',v!=='builder');$('#unitsView')?.classList.toggle('hidden',v!=='units');if(v==='units')renderUnits()}
 function loadSyncSettingsUI(){const s=getSettings();$('#apiUrl').value=s.url;$('#apiToken').value=s.token}
 async function syncNow(opts={}){
+  if(!opts.silent)alert('Sincronización general desactivada en Alpha para proteger producción.');return;
+
   const s=getSettings();
   if(!s.url||!s.token){if(!opts.silent)openSyncDialog();return}
   setSyncState('syncing');write(KEYS.sync,{status:'syncing',at:now()});
