@@ -13,5 +13,21 @@ svg.addEventListener("pointerdown",e=>{if(e.button!==0)return;const hit=e.target
 svg.addEventListener("pointermove",e=>{if(!drag||drag.id!==e.pointerId||!current())return;const p=point(e),o=current();o.x=Math.max(20,Math.min(780,p.x+drag.dx));o.y=Math.max(20,Math.min(460,p.y+drag.dy));render()});
 for(const event of ["pointerup","pointercancel","lostpointercapture"])svg.addEventListener(event,()=>drag=null);
 svg.addEventListener("keydown",e=>{const hit=e.target.closest("[data-object]");if(hit&&(e.key==="Enter"||e.key===" ")){e.preventDefault();selected=Number(hit.dataset.object);render()}});
+let progress=0,playing=false,frame=0,last=null;
+const controls=document.createElement("div");controls.className="studio-tools";controls.innerHTML='<button type="button" data-play>▶ Reproducir</button><button type="button" data-reset>Reiniciar</button><label>Tiempo <input type="range" min="0" max="1000" value="0" data-time></label><label>Velocidad <select data-speed><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label><label><input type="checkbox" data-loop> Repetir</label>';svg.after(controls);
+const time=controls.querySelector("[data-time]"),play=controls.querySelector("[data-play]");
+function positionAt(o,t){const pts=[o,...o.path];if(pts.length===1)return o;const lengths=pts.slice(1).map((p,i)=>Math.hypot(p.x-pts[i].x,p.y-pts[i].y));let distance=lengths.reduce((a,b)=>a+b,0)*Math.max(0,Math.min(1,t));for(let i=0;i<lengths.length;i++){if(distance<=lengths[i]&&lengths[i]>0){const k=distance/lengths[i];return {x:pts[i].x+(pts[i+1].x-pts[i].x)*k,y:pts[i].y+(pts[i+1].y-pts[i].y)*k}}distance-=lengths[i]}return pts[pts.length-1]}
+function preview(){for(const g of layer.children){const o=objects.find(o=>o.id===Number(g.dataset.object));if(o){const p=positionAt(o,progress);g.setAttribute("transform","translate("+p.x+" "+p.y+")")}}time.value=Math.round(progress*1000)}
+function pause(){playing=false;cancelAnimationFrame(frame);last=null;play.textContent="▶ Reproducir"}
+function reset(){pause();progress=0;preview()}
+function tick(t){if(!playing)return;if(last!==null)progress+=Math.min(100,t-last)*Number(controls.querySelector("[data-speed]").value)/6000;last=t;if(progress>=1){if(controls.querySelector("[data-loop]").checked)progress%=1;else{progress=1;preview();pause();return}}preview();frame=requestAnimationFrame(tick)}
+play.onclick=()=>{if(playing){pause();return}if(progress>=1)progress=0;playing=true;last=null;play.textContent="Ⅱ Pausar";frame=requestAnimationFrame(tick)};
+controls.querySelector("[data-reset]").onclick=reset;time.oninput=()=>{pause();progress=Number(time.value)/1000;preview()};
+root.querySelector(".studio-tools").addEventListener("pointerdown",reset,true);
+svg.addEventListener("pointerdown",reset,true);
+svg.addEventListener("keydown",reset,true);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)pause()});
+new MutationObserver(()=>{if(root.classList.contains("hidden"))reset()}).observe(root,{attributes:true,attributeFilter:["class"]});
+
 render();
 })();
