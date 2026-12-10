@@ -35,6 +35,25 @@ const assert = require('node:assert/strict');
     assert.ok(await page.evaluate(ids=>ids.every(id=>games.some(g=>g.id===id)),entries.map(g=>g.id)));
     await page.locator('#closeDataTools').click();
    }else{assert.match(outcome,/No se encontró una combinación/)}
+   await planner.locator('[name=planType]').selectOption('unit');
+   await planner.locator('[name=unitName]').fill('Coordinación y cooperación');
+   await planner.locator('[name=unitCount]').fill('12');
+   await planner.locator('[name=unique]').check();
+   await planner.locator('form button.primary').click();
+   const unitOutcome=await planner.locator('[role=status]').textContent();
+   console.log(engine.name()+' 12-session unit: '+unitOutcome);
+   if(await planner.locator('[data-review]').isVisible()){
+    await planner.locator('[data-review]').click();
+    const p=JSON.parse(await page.locator('#dataToolsJson').inputValue());
+    assert.equal(p.units.length,1);
+    assert.equal(p.sessions.length,12);
+    const ids=p.sessions.flatMap(s=>s.games.map(g=>g.id));
+    assert.equal(ids.length,48);
+    assert.equal(new Set(ids).size,48);
+    assert.ok(p.sessions.every(s=>s.unitId===p.units[0].id&&s.games.length===4&&s.games.reduce((a,g)=>a+Number(g.minutes),0)===45));
+    assert.ok(await page.evaluate(ids=>ids.every(id=>games.some(g=>g.id===id)),ids));
+    await page.locator('#closeDataTools').click();
+   }else{assert.match(unitOutcome,/No se encontró una combinación/);console.log('UNIT CAPACITY NOT MET: '+unitOutcome)}
    await page.locator('[data-view=studio]').click();
    await page.locator('#studioView').waitFor({state:'visible'});
    for(const kind of ['alumno','aro','balon','cono'])await page.locator('[data-add='+kind+']').click();
