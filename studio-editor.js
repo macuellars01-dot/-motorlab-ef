@@ -67,5 +67,12 @@ iq("[data-waypoint-add]").onclick=()=>{const o=current();if(!o||o.path.length>=5
 
 function renderHandles(){handles.replaceChildren();const o=current();if(!o||mode!=="path")return;o.path.forEach((p,i)=>{const g=el("g",{"data-waypoint":i,transform:"translate("+p.x+" "+p.y+")",style:"cursor:grab;touch-action:none"});g.append(el("circle",{r:15,fill:"#fde047",stroke:"#172554","stroke-width":2}));const t=el("text",{"text-anchor":"middle",y:4,fill:"#172554","font-size":12,"pointer-events":"none"});t.textContent=String(i+1);g.append(t);handles.append(g)})}
 
+const workspace=document.createElement("div");workspace.className="studio-workspace";
+const toolbar=root.querySelector(".studio-tools");toolbar.classList.add("studio-creation");
+const stage=document.createElement("div");stage.className="studio-stage";
+toolbar.before(workspace);workspace.append(toolbar,stage,inspector);stage.append(svg,controls,status);
+inspector.classList.add("studio-inspector");library.classList.add("studio-library");
+const help=Array.from(root.children).find(n=>n.tagName==="P"&&n.textContent.startsWith("Modo trayectoria:"));if(help)help.textContent="Selecciona Trayectoria para dibujar y arrastrar puntos. Guarda la representación para conservar los cambios.";
+
 render();
 })();
