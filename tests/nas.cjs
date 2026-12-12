@@ -5,8 +5,8 @@ const token=process.env.MOTORLAB_TOKEN;
 const id=crypto.randomUUID();
 const stamp=new Date().toISOString();
 const entry={type:'session',id,version:0,updatedAt:stamp,deleted:false,data:{id,name:'Prueba',games:[],updatedAt:stamp}};
-async function send(items,secret=token){
- const response=await fetch(url+'/api/sync',{method:'POST',headers:{'X-MotorLab-Token':secret,'Content-Type':'application/json'},body:JSON.stringify({items})});
+async function send(items,secret=token,known=[]){
+ const response=await fetch(url+'/api/sync',{method:'POST',headers:{'X-MotorLab-Token':secret,'Content-Type':'application/json'},body:JSON.stringify({items,known})});
  const payload=await response.json();
  return {status:response.status,payload};
 }
@@ -28,6 +28,10 @@ async function send(items,secret=token){
  assert.ok(!(await send([])).payload.items.some(r=>r.id===other.id));
  assert.equal((await send([{...entry,version:2,deleted:true,data:null}])).status,200);
  assert.equal((await send([{...entry,version:3}])).status,409);
+ for(const key of [id,id+'-absent']){
+   assert.equal((await send([other],token,[['session',key,4]])).status,412);
+   assert.ok(!(await send([])).payload.items.some(r=>r.id===other.id));
+ }
  console.log('OK auth, validation, replay, concurrency, rollback, tombstone');
  const browser=await chromium.launch();
  try{
@@ -50,6 +54,7 @@ async function send(items,secret=token){
      },token);
      assert.match(state,/Confirmado/);
    }
+   await require('./sync-retry.cjs')(pages[0],pages[1],id);
    await require('./playback.cjs')(pages[0],pages[1],id);
    await require('./recovery.cjs')(pages[1],id);
    const key='manual-'+id;

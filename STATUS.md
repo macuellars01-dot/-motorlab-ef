@@ -52,3 +52,6 @@ Los tres flujos de b0eedb1 pasaron. En Chromium aislado con PostgreSQL pasaron l
 
 ## Integridad de restauración
 Los tres flujos de a239eec pasaron. En PostgreSQL 16 aislado se restauraron 174 registros, 64 revisiones históricas y dos tablas de IA vacías. El inventario y pg_dump comparten instantánea. tests/restore.sh comprobó traslado, falta de inventario, cambio de huella histórica con recuento intacto, corrupción del archivo y lectura de la copia anterior con aviso. El simulacro no incluyó datos de producción, medios ni configuración.
+
+## Sincronización después de un corte
+Los tres flujos de 92ba16a pasaron. También se recuperaron en local ambas tablas de IA con un asiento sintético cada una. En Chromium y PostgreSQL aislados se probó la pérdida de respuesta posterior al guardado, el reintento sin incremento de versión y el rechazo de respuestas de lectura incompletas, duplicadas o contradictorias. Pasaron 41 pruebas Python y la regresión de navegador. El control previo de escritura compara las revisiones conocidas que envía el cliente actualizado. No identifica una restauración en un dispositivo nuevo sin referencias locales ni comprueba el contenido de cada fila en el servidor antes de escribir.

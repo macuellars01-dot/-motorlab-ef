@@ -36,3 +36,6 @@ tests/nas.cjs comprueba sin red los tamaños reales de los iconos de la PWA y de
 
 ## Restauración desde el paquete
 tests/restore.sh ejecuta los scripts del ZIP en GitHub Actions. Usa una carpeta distinta para restaurar y compara registros, historial y las dos tablas de consumo con la instantánea exportada. Prueba también una huella histórica distinta con la misma cantidad de filas y las sumas externas recalculadas. Se espera un rechazo. Las pruebas negativas se ejecutan únicamente en bases aisladas.
+
+## Interrupción después del guardado
+tests/sync-retry.cjs corta la entrega al primer navegador después de recibir una respuesta real del servidor. El segundo navegador lee la ficha y el primero reintenta. Ambos conservan la revisión 1. Se alteran después tres respuestas de lectura en Playwright para simular una ausencia, un duplicado y un contenido distinto con la misma versión. La copia local se conserva. tests/nas.cjs comprueba que las escrituras con revisiones conocidas ausentes o anteriores en el destino reciben 412 sin inserciones.

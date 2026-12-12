@@ -119,12 +119,26 @@ def validate(item):
     return dict(type=kind, id=key, data=data, deleted=deleted, updatedAt=stamp)
 
 
-def sync(batch, *, insert_only=False):
+class OlderSnapshot(Exception):
+    pass
+
+
+def sync(batch, *, insert_only=False, known=()):
     if not isinstance(batch, list) or len(batch) > 5000:
         raise ValueError
     with psycopg.connect() as db:
         if batch:
             db.execute("LOCK TABLE records IN SHARE ROW EXCLUSIVE MODE")
+        if not isinstance(known, (list, tuple)):
+            raise ValueError
+        if known and batch:
+            # The write lock keeps this check and the complete batch atomic.
+            current = {(k,i):v for k,i,v in db.execute("SELECT kind,id,rev FROM records")}
+            for kind,key,revision in known:
+                if type(revision) is not int or revision < 1:
+                    raise ValueError
+                if current.get((kind,key), 0) < revision:
+                    raise OlderSnapshot
         seen = set()
         for item in batch:
             record = validate(item)
@@ -199,7 +213,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(payload, dict):
                     raise ValueError
             if path == "/api/sync":
-                result = sync(payload["items"])
+                result = sync(payload["items"], known=payload.get("known", []))
             elif path == "/api/usage":
                 result = providers.status()
             elif path == "/api/videos/search":
@@ -209,6 +223,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = chat(payload)
             else:
                 return self.send(404, {})
+        except OlderSnapshot:
+            return self.send(412, {"error":"El destino no contiene las revisiones confirmadas."})
         except Conflict as exc:
             return self.send(409, {"error":"Conflicto de versiones","remote":exc.args[0]})
         except (ValueError, KeyError, TypeError, AttributeError):

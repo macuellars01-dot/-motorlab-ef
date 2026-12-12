@@ -770,10 +770,13 @@ async function syncNow(opts={}){
     const local=buildLocalRecords();
     const changes=local.filter(r=>baseline[recordKey(r)]?.body!==fingerprint(r))
       .map(r=>({...r,version:baseline[recordKey(r)]?.version||0}));
+    const known=changes.length?Object.entries(baseline).map(([key,row])=>[...JSON.parse(key),row.version]):[];
+    const outdated='NAS incompleto o anterior. Revisa la base de destino antes de sincronizar.';
     const response=await fetch(url+'/sync',{
       method:'POST',headers:{'X-MotorLab-Token':token,'Content-Type':'application/json'},
-      body:JSON.stringify({items:changes}),signal:AbortSignal.timeout(30000)
+      body:JSON.stringify({items:changes,known}),signal:AbortSignal.timeout(30000)
     });
+    if(response.status===412)throw Error(outdated);
     if(response.status===409){
       const {remote}=await response.json();
       if(remote)showConflict(remote,changes.find(r=>recordKey(r)===recordKey(remote)));
@@ -783,6 +786,13 @@ async function syncNow(opts={}){
     const {protocol,items}=await response.json();
     if(protocol!==2||!Array.isArray(items))throw Error('Respuesta del NAS no válida');
     const next=Object.fromEntries(items.map(r=>[recordKey(r),{version:r.version,body:fingerprint(r)}]));
+    if(Object.keys(next).length!==items.length||items.some(r=>!Number.isSafeInteger(r.version)||r.version<1))
+      throw Error('Revisiones del NAS no válidas');
+    for(const [key,previous] of Object.entries(baseline)){
+      const row=next[key];
+      if(!row||row.version<previous.version||
+         (row.version===previous.version&&row.body!==previous.body))throw Error(outdated);
+    }
     if(changes.some(r=>next[recordKey(r)]?.body!==fingerprint(r)))throw Error('Falta confirmación del NAS');
     if(JSON.stringify(local)!==JSON.stringify(buildLocalRecords())){
       for(const r of changes)baseline[recordKey(r)]=next[recordKey(r)];

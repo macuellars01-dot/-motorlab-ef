@@ -53,3 +53,8 @@ En el generador de sesiones de LUDO IA, indica el curso, el número de participa
 
 ## Enlaces multimedia en varios dispositivos
 Utiliza una dirección accesible desde todos los equipos. En un teléfono, localhost apunta al propio teléfono. Para una aplicación HTTPS utiliza también HTTPS en los medios. Los enlaces completos conservan su puerto, sus carpetas y sus parámetros. Evita direcciones con credenciales o permisos temporales. Las miniaturas automáticas y la búsqueda de una variante H264 se limitan a vídeos MP4 sin parámetros en la carpeta videos de la base configurada. La sincronización guarda los enlaces y los archivos deben seguir disponibles en el servicio de medios.
+
+## Si se interrumpe el guardado
+Si la pantalla indica que el NAS no ha confirmado el cambio, conserva los datos del navegador. Recupera la conexión y pulsa Sincronizar. Una respuesta perdida puede corresponder a una operación que ya llegó a PostgreSQL. Reintentar el mismo cambio no crea otra versión.
+
+Si aparece «NAS incompleto o anterior», detén las ediciones en los dispositivos. Comprueba que estás conectado a la instalación correcta y revisa el inventario de la última restauración. Conserva una copia privada del navegador antes de resolver discrepancias. No borres el almacenamiento local para quitar el aviso.
