@@ -119,3 +119,6 @@ Pasaron los tres flujos de 3d25dca. Se incluye scripts/combine-media.sh para dia
 
 ## Integridad de relaciones al migrar
 Los tres flujos de c75295d pasaron. El importador comprueba las referencias del lote antes de escribir y dentro de la transacción, con 2724 identificadores del catálogo y los registros activos de destino. Pasaron 60 pruebas Python, sintaxis JS y tests/migrate.sh en PostgreSQL aislado. Se confirmó la reversión de un lote incompleto y la repetición sin duplicar registros. El control se aplica a migrate.py y no modifica las reglas de sincronización ordinaria.
+
+## Recuperación de copias cifradas sin sobrescrituras
+Pasaron los tres flujos de fd5d414. La ruta autenticada /api/recover comprueba registros nuevos y coincidentes dentro de una transacción de inserción exclusiva. Se bloquearon localmente un reemplazo concurrente y un lote con un juego ausente, sin inserciones parciales, en PostgreSQL aislado. Pasaron 60 pruebas Python y sintaxis JS. La prueba cifrada en navegador se ejecuta en GitHub Actions. Faltan copias reales.

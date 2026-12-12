@@ -33,6 +33,7 @@ async function send(items,secret=token,known=[]){
    assert.ok(!(await send([])).payload.items.some(r=>r.id===other.id));
  }
  console.log('OK auth, validation, replay, concurrency, rollback, tombstone');
+ await require('./recover-api.cjs')(send,url,token,id);
  const checkLegacy=await require('./legacy-sync.cjs')(send,id);
  const browser=await chromium.launch();
  try{

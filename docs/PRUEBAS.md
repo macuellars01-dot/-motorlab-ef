@@ -101,3 +101,6 @@ tests/combine-media.sh compara copias sintéticas, detecta una colisión de igua
 
 ### Relaciones entre registros migrados
 tests/migrate.sh ejecuta una transacción con unidad y sesión cuyo juego falta y comprueba que no persiste ninguna de las dos. Después combina una referencia al catálogo y otra al destino, con la unidad delante de la sesión. Al repetir conserva la revisión 1. test_migrate.py comprueba bajas, diagramas, Studio y límites del diagnóstico.
+
+### Recuperación transaccional desde el navegador
+tests/recover-api.cjs comprueba autenticación, repetición, intento de reemplazo con la revisión vigente y rechazo de referencias ausentes. Comprueba por API que no persisten inserciones parciales y que se conserva la edición concurrente. tests/recovery.cjs genera una copia cifrada incompleta y consulta el resultado desde un segundo navegador antes de recuperar la copia correcta.

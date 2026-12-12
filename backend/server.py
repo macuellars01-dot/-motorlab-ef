@@ -12,6 +12,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 import providers
 import private_media
+from migrate import MissingReferences, prepare
 from ludo_ai import chat, validate_diagram_items
 
 ROOT = Path(__file__).parent / "public"
@@ -199,7 +200,7 @@ class Handler(BaseHTTPRequestHandler):
     def send(self, code, payload):
         body = json.dumps(payload, allow_nan=False).encode()
         self.send_response(code)
-        if code == 200 and urlsplit(self.path).path == "/api/sync":
+        if code == 200 and urlsplit(self.path).path in ("/api/sync", "/api/recover"):
             private_media.grant(self, TOKEN)
             self.send_header("Vary", "Accept-Encoding")
             if len(body) >= 4096 and supports_gzip(self.headers.get("Accept-Encoding", "")):
@@ -259,6 +260,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = sync(payload["items"], known=payload.get("known", []))
                 if MEDIA_BASES and private_media.ROOT.is_dir():
                     result["legacyMedia"] = MEDIA_BASES
+            elif path == "/api/recover":
+                result = sync(prepare(payload), insert_only=True)
             elif path == "/api/usage":
                 result = providers.status()
             elif path == "/api/videos/search":
@@ -268,6 +271,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = chat(payload)
             else:
                 return self.send(404, {})
+        except MissingReferences:
+            return self.send(422, {"error":"Faltan registros vinculados."})
         except OlderSnapshot:
             return self.send(412, {"error":"El destino no contiene las revisiones confirmadas."})
         except Conflict as exc:

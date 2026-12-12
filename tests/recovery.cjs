@@ -42,6 +42,18 @@ module.exports=async function recovery(p,id,peer){
  await restore(file,'Wrong passphrase',/incorrecta/);
  p.once('dialog',d=>d.dismiss());
  await restore(file,password,/cancelada/);
+ await p.evaluate(id=>localStorage.setItem('ludomundo_alpha_sessions',JSON.stringify([
+   {id:id+'-incomplete',name:'Sesión incompleta',games:[id+'-missing'],updatedAt:now()}
+ ])),recordId);
+ const incomplete=await save();
+ p.once('dialog',d=>d.accept());
+ await restore(incomplete,password,/Faltan registros vinculados/);
+ assert.equal(await peer.evaluate(async id=>{
+   const {url,token}=getSettings();
+   const res=await fetch(url+'/sync',{headers:{'X-MotorLab-Token':token}});
+   return (await res.json()).items.some(row=>row.id===id||row.id===id+'-incomplete');
+ },recordId),false);
+ await p.evaluate(()=>localStorage.removeItem('ludomundo_alpha_sessions'));
  p.once('dialog',d=>d.accept());
  await restore(file,password,/NAS confirmado/);
  await restore(file,password,/idénticos/);

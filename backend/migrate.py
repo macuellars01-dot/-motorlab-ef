@@ -52,6 +52,10 @@ def catalog_ids(folder):
     return ids
 
 
+class MissingReferences(ValueError):
+    pass
+
+
 def check_references(batch, destination, catalog):
     active = {kind: set() for kind in ("game", "unit", "session")}
     active["game"].update(catalog)
@@ -89,7 +93,7 @@ def check_references(batch, destination, catalog):
             require("game", data["gameId"], "gameId")
     if missing:
         print(json.dumps(dict(missing_references=missing, issues=issues)), flush=True)
-        raise ValueError("Referencias incompletas.")
+        raise MissingReferences("Referencias incompletas.")
 
 
 def run():

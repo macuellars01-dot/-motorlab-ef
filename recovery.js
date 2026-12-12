@@ -127,15 +127,19 @@ async function restore(password){
       'Hay versiones distintas para '+item.type+' '+item.id+'. No se ha aplicado el lote.');
     if(!remote.has(id))fresh.push({...item,version:0});
   }
-  if(!fresh.length){status.textContent='El NAS ya contiene los '+items.length+' registros idénticos.';return}
+  // Recheck matching rows under the same lock as the inserts. Preserve legacy envelopes.
+  const stored=new Map(snapshot.items.map(row=>[recordKey(row),row]));
+  const batch=items.map(row=>stored.get(recordKey(row))||row);
   const removed=fresh.filter(r=>r.deleted).length;
-  if(!confirm('Se añadirán '+(fresh.length-removed)+' registros y '+removed+' marcas de baja al NAS. No se reemplazará ningún registro. ¿Continuar?')){
+  if(fresh.length&&!confirm('Se añadirán '+(fresh.length-removed)+' registros y '+removed+' marcas de baja al NAS. No se reemplazará ningún registro. ¿Continuar?')){
     status.textContent='Comprobación terminada. Recuperación cancelada.';return;
   }
-  const response=await fetch(url+'/sync',{method:'POST',headers,body:JSON.stringify({items:fresh}),signal:AbortSignal.timeout(30000)});
+  const response=await fetch(url+'/recover',{method:'POST',headers,body:JSON.stringify({items:batch}),signal:AbortSignal.timeout(30000)});
+  check(response.status!==422,'Faltan registros vinculados. Revisa juegos, sesiones y unidades de la copia. No se ha aplicado el lote.');
   check(response.ok,response.status===409?'Conflicto en el NAS. No se ha aplicado el lote.':'Recuperación sin confirmar. Repite la comprobación.');
   const result=await response.json(),confirmed=index(result.items);
   check(result.protocol===2&&items.every(r=>confirmed.get(recordKey(r))===fingerprint(r)),'Falta confirmación del NAS. Repite la comprobación.');
+  if(!fresh.length){status.textContent='El NAS ya contiene los '+items.length+' registros idénticos.';return}
   status.textContent='NAS confirmado · '+fresh.length+' registros. Sincroniza para actualizar este dispositivo.';
 }
 for(const [selector,action] of [['[data-backup]',backup],['[data-restore]',restore]]){
