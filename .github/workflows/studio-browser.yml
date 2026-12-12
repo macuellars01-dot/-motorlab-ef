@@ -55,3 +55,4 @@ jobs:
           docker compose exec -T app python -B - <tests/sync_load.py
           tests/migrate.sh
           (cd "$RUNNER_TEMP/ludomundo" && sh "$GITHUB_WORKSPACE/tests/restore.sh")
+          (cd "$RUNNER_TEMP/ludomundo" && LUDO_MEDIA_ENGINE=docker sh "$GITHUB_WORKSPACE/tests/combine-media.sh")

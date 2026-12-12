@@ -113,3 +113,6 @@ Los tres flujos de 5b237bd pasaron, incluido el simulacro Docker sin Python del 
 
 ## Direcciones antiguas y copia local
 Pasaron los tres flujos de 26031fa. Se añade LUDO_LEGACY_MEDIA al montaje opcional para resolver direcciones de Alpha y Beta en la presentación después de sincronizar. Se mantienen los enlaces originales en las fichas. Pasaron 58 casos Python y la sintaxis JS. Las rutas que coincidan entre ambos orígenes deben contener archivos iguales. No se han comparado las copias privadas reales.
+
+## Combinación de archivos de Alpha y Beta
+Pasaron los tres flujos de 3d25dca. Se incluye scripts/combine-media.sh para diagnosticar conflictos y generar una copia conjunta en un destino nuevo, con verificación de ambos orígenes. Pasaron localmente tests/combine-media.sh con Python, 58 pruebas Python y la sintaxis JS. Los datos son sintéticos. Falta comparar las carpetas reales.

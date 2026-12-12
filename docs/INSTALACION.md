@@ -142,3 +142,21 @@ LUDO_LEGACY_MEDIA="https://alpha.invalid:8443/club https://beta.invalid/media"
 Usa solo bases sin credenciales, consultas ni fragmentos. Comprueba primero que los archivos de los dos orígenes están en la copia y coinciden cuando comparten ruta. Si dos archivos diferentes usan la misma ruta, deja sin configurar ese origen hasta resolver la diferencia.
 
 Después de sincronizar, el reproductor y las imágenes usan la copia local para los enlaces coincidentes. La comparación incluye protocolo, servidor, puerto y carpeta. Los parámetros de consulta antiguos se conservan en la ficha y en la exportación, sin enviarse al nuevo servidor. La opción presupone archivos identificados por su ruta. Si el servidor antiguo seleccionaba el archivo mediante parámetros, conserva el acceso original. Sin configurar esta opción se siguen usando los enlaces anteriores.
+
+### Combinar las copias multimedia de Alpha y Beta
+
+Trabaja sobre dos copias privadas estables. Cada una debe contener images y videos. Comprueba primero que se pueden combinar, sin indicar destino.
+
+```sh
+sh scripts/combine-media.sh /ruta/privada/alpha /ruta/privada/beta
+```
+
+identical cuenta archivos con igual ruta y contenido. conflicts indica cuántas rutas tienen contenido distinto o son archivos en un árbol y carpetas en el otro. conflict_positions indica las primeras 20 posiciones en la lista combinada de rutas relativas, incluidas las carpetas, ordenada por caracteres Unicode desde 1. Los nombres se omiten por privacidad. Si hay conflictos, archivos vacíos o enlaces simbólicos, conserva ambas copias por separado y revisa las diferencias en privado. No actives los dos orígenes sobre una carpeta incompleta.
+
+Si la comprobación termina correctamente, repite con una tercera ruta nueva fuera de los dos originales.
+
+```sh
+sh scripts/combine-media.sh /ruta/privada/alpha /ruta/privada/beta /ruta/privada/combinada
+```
+
+Solo usa la carpeta combinada si aparece «Copia combinada verificada». Se vuelven a comprobar ambos orígenes y el resultado. Una interrupción puede dejar un destino parcial. Elige otra ruta libre al reintentar. No se modifican las fichas ni se inicia el servicio. Verifica además las referencias de cada exportación con --media antes de instalar.

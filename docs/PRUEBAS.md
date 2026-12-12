@@ -95,3 +95,6 @@ test_private_media.py cubre firma, caducidad, intervalos y lectura restringida. 
 
 ### Direcciones de instalaciones anteriores
 tests/playback.cjs usa bases ficticias distintas para imagen y vídeo, comprueba los enlaces generados para la interfaz y reproduce desde la copia privada. Contrasta los datos exportados con las direcciones originales y excluye coincidencias de puerto, carpeta o tipo incorrectos.
+
+### Combinación de medios
+tests/combine-media.sh compara copias sintéticas, detecta una colisión de igual tamaño con bytes diferentes, comprueba los originales y verifica el resultado combinado archivo a archivo. También prueba destinos ocupados o dentro del origen, archivos vacíos y enlaces simbólicos. La ejecución de integración usa Docker sobre el ZIP extraído.
