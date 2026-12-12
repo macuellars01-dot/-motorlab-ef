@@ -116,3 +116,6 @@ tests/nas.cjs comprueba en la revisión de una unidad el bloqueo obligatorio y m
 
 ### Reapertura en otro dispositivo
 tests/nas.cjs comprueba en un segundo cliente la protección contra quitar un juego bloqueado, las validaciones de exclusión, duración y participantes y la propagación del desbloqueo al cliente inicial.
+
+### Planificador local y sincronización
+La prueba de navegador bloquea un juego, intercambia dos veces las sesiones y comprueba el bloqueo antes de guardar. El segundo cliente verifica las existencias y las restricciones y ensaya la repetición de un calentamiento con la excepción de vuelta a la calma activada.

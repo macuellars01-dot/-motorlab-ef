@@ -134,3 +134,6 @@ Los tres flujos de e220b11 pasaron. La revisión de sesiones y unidades permite 
 
 ## Restricciones después de reabrir
 Los tres flujos de 194ca25 pasaron. Las nuevas planificaciones estructuradas guardan exclusiones y bloqueos y vuelven a validar las restricciones al editar. Se conserva la edición libre de sesiones antiguas. Pasaron 62 pruebas Python y la sintaxis JS. La prueba de dos clientes se ejecuta en GitHub Actions.
+
+## Restricciones del generador local
+Los tres flujos de 788fd00 pasaron. Las nuevas planificaciones locales conservan sus restricciones y bloqueos al cambiar el orden y al reabrir la sesión. La excepción de repetición se comprueba en ambas fases. Pasaron 62 pruebas Python y la sintaxis JS. La prueba de navegador usa una unidad sintética de tres sesiones.

@@ -151,6 +151,14 @@ async function send(items,secret=token,known=[]){
    await row.getByText('Desbloquear',{exact:true}).click();
    await row.getByText('Sustituir').click();
    assert.notEqual(await row.locator('legend').textContent(),title);
+   await row.getByText('Bloquear',{exact:true}).click();
+   const secondBlock=planner.locator('[data-result] details').nth(1);
+   await secondBlock.locator('summary').click();
+   await secondBlock.getByText('Subir sesión',{exact:true}).click();
+   await secondBlock.locator('summary').click();
+   await secondBlock.getByText('Subir sesión',{exact:true}).click();
+   await block.locator('summary').click();
+   assert.ok(await row.getByText('Sustituir').isDisabled());
    await row.locator('[aria-label=Minutos]').fill('11');
    await planner.locator('[data-plan-save]').click();
    assert.match(await planner.locator('[role=status]').textContent(),/suma/);
@@ -161,7 +169,18 @@ async function send(items,secret=token,known=[]){
    assert.ok(await pages[1].evaluate(()=>syncNow()));
    assert.equal(await pages[1].evaluate(id=>{
      const u=units.find(u=>u.name==='Unidad '+id);
-     return savedSessions.filter(s=>s.unitId===u.id).length;
+     const rows=savedSessions.filter(s=>s.unitId===u.id);
+     const locked=rows.find(s=>s.id===u.sessionOrder[0]);
+     if(!locked.games[0].locked||!locked.stock||!u.repeatCool||u.allowRepeat!==false)
+       throw Error('Se perdieron restricciones locales');
+     for(const s of rows)checkSavedPlan(structuredClone(s));
+     const other=rows.find(s=>s.id!==locked.id);
+     const duplicate=structuredClone(locked);
+     duplicate.games[0].id=other.games[0].id;
+     let blocked=false;
+     try{checkSavedPlan(duplicate)}catch(e){blocked=/repetido/.test(e.message)}
+     if(!blocked)throw Error('Se aceptó repetir un calentamiento');
+     return rows.length;
    },id),3);
    const firstOrder=await p.evaluate(id=>units.find(u=>u.name==='Unidad '+id).sessionOrder,id);
    assert.equal(new Set(firstOrder).size,3);

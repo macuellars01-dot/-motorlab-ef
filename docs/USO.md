@@ -95,3 +95,6 @@ Marca «Bloquear juego» para proteger una elección durante la revisión y desp
 
 ### Reabrir una planificación
 Las nuevas planificaciones estructuradas de LUDO IA conservan los bloqueos y las exclusiones al sincronizar. En el constructor pulsa Desbloquear antes de quitar un juego protegido. Los obligatorios permanecen protegidos. Puedes redistribuir minutos si las tres fases mantienen su orden y suman la duración indicada. Al guardar se comprueban también curso, número de participantes, material y espacio. Las sesiones antiguas sin estas restricciones siguen funcionando como antes.
+
+### Planificaciones locales sin IA
+Al subir una sesión dentro de la unidad, sus juegos bloqueados y obligatorios se desplazan con ella. Las nuevas sesiones locales conservan el curso, el espacio, las existencias, el material obligatorio y los juegos excluidos al generarlas. El constructor vuelve a comprobar esos datos al guardar. Si eliges evitar repeticiones y permites repetir en la vuelta a la calma, el mismo juego solo se puede repetir si en ambas sesiones pertenece a esa fase.

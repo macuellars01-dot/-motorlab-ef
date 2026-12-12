@@ -635,19 +635,25 @@ function renderSaved(){
 let editingSnapshot=null;
 function loadSession(i){const s=savedSessions[i];editingSnapshot=JSON.stringify(stable(s));$('#editingSessionId').value=s.id||'';session=structuredClone(s.games||[]).map(x=>typeof x==='string'?{id:x,phase:'Sin asignar',minutes:'',grouping:s.grouping||'Gran grupo',note:''}:x);fillSessionMeta(s);renderSession();$('#sessionCount').textContent=session.length;switchView('builder')}
 function fillSessionMeta(s){$('#sessionName').value=s.name||'';$('#sessionDate').value=s.date||'';$('#sessionGroup').value=s.group||'';if($('#studentCount'))$('#studentCount').value=s.students||'';if($('#sessionDuration'))$('#sessionDuration').value=s.duration||'';if($('#sessionGrouping'))$('#sessionGrouping').value=s.grouping||'Gran grupo';if($('#sessionUnit'))$('#sessionUnit').value=s.unitId||'';if($('#sessionObjectives'))$('#sessionObjectives').value=s.objectives||'';if($('#sessionCompetencies'))$('#sessionCompetencies').value=s.competencies||'';if($('#sessionObservations'))$('#sessionObservations').value=s.observations||''}
-function checkSavedPlan(draft){
+function checkSavedPlan(draft,allSessions=savedSessions,allUnits=units){
   if(draft.planningVersion!==1)return;
   const students=Number(draft.students),duration=Number(draft.duration);
   if(!Number.isInteger(students)||students<1||students>100)throw Error('Revisa el número de participantes.');
-  if(!Number.isInteger(duration)||duration<5||duration>180)throw Error('Revisa la duración de la sesión.');
+  const local=draft.planner==='local';
+  if(!Number.isInteger(duration)||duration<(local?3:5)||duration>(local?270:180))throw Error('Revisa la duración de la sesión.');
   const phases=['Calentamiento','Parte principal','Vuelta a la calma'];
   const times=Object.fromEntries(phases.map(name=>[name,0]));
   const used=new Set(),covered=new Set(),excluded=new Set(draft.excludedGameIds);
-  const unit=units.find(u=>u.id===draft.unitId);
+  const coolOnly=new Set();
+  const unit=allUnits.find(u=>u.id===draft.unitId);
   if(unit?.allowRepeat===false){
-    for(const other of savedSessions){
+    for(const other of allSessions){
       if(other.id===draft.id||other.unitId!==unit.id)continue;
-      for(const row of other.games)excluded.add(String(typeof row==='string'?row:row.id));
+      for(const row of other.games){
+        const id=String(typeof row==='string'?row:row.id);
+        if(unit.repeatCool&&row.phase==='Vuelta a la calma')coolOnly.add(id);
+        else excluded.add(id);
+      }
     }
   }
   if(!window.sessionEquipment)throw Error('Espera a que se cargue el planificador.');
@@ -657,7 +663,7 @@ function checkSavedPlan(draft){
     if(!game||game.needsReview)throw Error('Revisa la ficha de cada juego.');
     const cycle=draft.grade<=2?'1.º-2.º Primaria':draft.grade<=4?'3.º-4.º Primaria':'5.º-6.º Primaria';
     if(!['Primaria',cycle].includes(ageBucket(game)))throw Error('Revisa el curso de '+game.title);
-    if(excluded.has(id)||used.has(id))throw Error('Juego excluido o repetido en la planificación. Revisa '+game.title);
+    if(excluded.has(id)||used.has(id)||(coolOnly.has(id)&&entry.phase!=='Vuelta a la calma'))throw Error('Juego excluido o repetido en la planificación. Revisa '+game.title);
     used.add(id);
     const counts=window.sessionEquipment(game,students,draft.stock,draft.space);
     if(!counts)throw Error('Revisa el material y el espacio de '+game.title);
