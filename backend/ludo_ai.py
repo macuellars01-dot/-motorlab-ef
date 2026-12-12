@@ -75,7 +75,8 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
                             raise ValueError("Punto de trayectoria no válido.")
         elif proposal.get("format")=="ludomundo-games-import-v1":
             for game in proposal["games"]:
-                game.pop("id",None)
+                for field in ("id","videoUrl","video_url","urlVideo","imageUrls","images","image","imageUrl","imagen","imagenes","imágenes","videoFilename","videoFile","nombreVideo"):
+                    game.pop(field,None)
                 game["needsReview"]=True
                 source = source_url
                 if isinstance(source,str) and len(source)<=2000 and urlsplit(source).scheme in ("http","https") and urlsplit(source).hostname:

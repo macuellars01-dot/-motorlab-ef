@@ -39,6 +39,42 @@ const original=switchView;
 switchView=function(v){if(v==='ai'){previous=document.querySelector('.tab.active')?.dataset.view||'library';if(previous==='ai')previous='library'}original(v);panel.classList.toggle('hidden',v!=='ai');floating.hidden=v==='ai'};
 tab.onclick=floating.onclick=()=>switchView('ai');panel.querySelector('#ludoAiBack').onclick=()=>switchView(previous);
 const log=panel.querySelector('#ludoAiLog'),form=panel.querySelector('form'),input=panel.querySelector('#ludoAiInput'),importBtn=panel.querySelector('#ludoAiImport');
+const focusBox=document.createElement('p'),focusClear=document.createElement('button');
+let focus=null,lastDraft=null;
+focusClear.type='button';focusClear.textContent='Quitar contexto';focusClear.hidden=true;
+focusClear.onclick=()=>{focus=null;focusBox.textContent='';focusClear.hidden=true;history=[];lastDraft=null};
+form.before(focusBox,focusClear);
+window.askAbout=context=>{
+ focusClear.click();focus=context;focusBox.textContent='Contexto de la consulta · '+context.title;
+ focusClear.hidden=false;switchView('ai');input.focus();
+};
+const proposalForm=document.createElement('dialog');
+document.body.append(proposalForm);
+function reviewGames(draft){
+ const edited=structuredClone(draft);
+ proposalForm.innerHTML='<h2>Revisar fichas</h2><p>Comprueba el material, la seguridad y las coincidencias antes de guardar.</p>';
+ const fields={title:'Nombre',description:'Descripción',objectives:'Objetivos',age:'Edad',groupings:'Agrupamientos',material:'Material',space:'Espacio',intensity:'Intensidad',...fichaFields};
+ for(const game of edited.games){
+   const section=document.createElement('fieldset');section.className='form-grid';
+   for(const [key,label] of Object.entries(fields)){
+     const control=document.createElement('label'),value=document.createElement('textarea');
+     control.textContent=label;value.value=Array.isArray(game[key])?game[key].join('; '):game[key]||'';
+     value.name=key;value.oninput=()=>game[key]=value.value.trim();control.append(value);section.append(control);
+   }
+   proposalForm.append(section);
+ }
+ const save=document.createElement('button'),cancel=document.createElement('button'),out=document.createElement('p');
+ save.textContent='Guardar fichas revisadas';save.className='primary';cancel.textContent='Cerrar';
+ cancel.onclick=()=>proposalForm.close();
+ save.onclick=async()=>{
+   try{
+     if(!importGamesPayload(edited)){out.textContent='Sin cambios. Comprueba si hay duplicados.';return}
+     save.disabled=true;
+     out.textContent=getSettings().token&&await syncNow()?'Confirmado por el NAS':'Copia local. Pendiente del NAS.';
+   }catch(err){out.textContent=err.message}
+ };
+ proposalForm.append(save,cancel,out);proposalForm.showModal();
+}
 const discover=panel.querySelector('#ludoDiscoverQuery');
 panel.querySelector('#ludoAutoSearch').onclick=async()=>{
  const query=discover.value.trim(),settings=getAiSettings(),button=panel.querySelector('#ludoAutoSearch'),out=panel.querySelector('#ludoReferences');
@@ -112,6 +148,13 @@ sessionForm.onsubmit=async e=>{
  }catch(err){sessionStatus.textContent=String(err.message||err)}finally{sessionButton.disabled=chatButton.disabled=false}
 };
 form.onsubmit=async e=>{e.preventDefault();const prompt=input.value.trim();if(!prompt)return;const settings=getAiSettings();if(!settings.url||!settings.token){line('Sistema','Configura primero la sincronización con el NAS.');return}const button=form.querySelector('button');if(button.disabled||sessionButton.disabled)return;button.disabled=true;proposal=null;importBtn.hidden=true;line('Tú',prompt);
-try{const catalog=candidates(prompt);const response=await fetch(settings.url.replace(/\/$/,'')+'/ai/chat',{method:'POST',headers:{'Content-Type':'application/json','X-MotorLab-Token':settings.token},body:JSON.stringify({provider:provider(),prompt,history:history.slice(-6),catalog,sourceUrl:prompt.startsWith('Prepara una ficha a partir de estas reglas aportadas por el usuario.')?panel.querySelector('#ludoSourceUrl').value.trim():null,context:panel.querySelector('#ludoAiContext').checked?{games:session,name:document.querySelector('#sessionName').value}:null})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Error del servidor');line('LUDO IA',data.reply);history.push({role:'user',content:prompt},{role:'assistant',content:data.reply});if(data.proposal){if(data.proposal.format==="ludomundo-diagram-v1"){window.reviewStudioDiagram(data.proposal);return}if(data.proposal.format==="ludomundo-games-import-v1"){const result=validateGamesImport(data.proposal);proposal=data.proposal;line("Juegos propuestos",result.games.map(g=>g.title+" — "+g.description+"\nFuente: "+g.source).join("\n\n"));for(const g of result.games){const matches=similarGames(g);if(matches.length)line("Posibles coincidencias de "+g.title,matches.map(m=>m.game.title+" — similitud orientativa "+Math.round(m.score*100)+"%").join("\n"))}line("Revisión",result.skipped+" duplicados exactos omitidos. Comprueba las reglas y fuentes antes de importar.");importBtn.hidden=false;return}const valid=validateChatImport(data.proposal);proposal=data.proposal;line('Propuesta',valid.sessions.map(s=>s.name+' — '+s.games.map(g=>games.find(x=>String(x.id)===String(g.id))?.title+' ('+g.minutes+' min)').join(', ')).join('\n'));importBtn.hidden=false}input.value=''}catch(err){line('Sistema',String(err.message||err))}finally{button.disabled=false;usage()}};
-importBtn.onclick=()=>{if(!proposal)return;if(proposal.format==='ludomundo-games-import-v1'){importGamesPayload(proposal);return}document.querySelector('#dataToolsJson').value=JSON.stringify(proposal,null,2);document.querySelector('#dataToolsDialog').showModal()};
+try{const catalog=candidates([focus?.title,prompt].join(' '));
+const pinned=new Set([focus?.gameId,...(focus?.sessions||[]).flatMap(s=>s.games),...(lastDraft?.sessions||[]).flatMap(s=>s.games.map(g=>g.id)),lastDraft?.gameId]);
+if(panel.querySelector('#ludoAiContext').checked)session.forEach(g=>pinned.add(g.id));
+for(const id of [...pinned].slice(0,24)){
+ const g=games.find(x=>x.id===id);
+ if(g&&!catalog.some(x=>x.id===id))catalog.unshift({id:g.id,title:g.title,description:String(g.description).slice(0,900),material:g.material,age:g.age});
+}
+catalog.length=Math.min(48,catalog.length);const response=await fetch(settings.url.replace(/\/$/,'')+'/ai/chat',{method:'POST',headers:{'Content-Type':'application/json','X-MotorLab-Token':settings.token},body:JSON.stringify({provider:provider(),prompt,history:history.slice(-6),catalog,sourceUrl:prompt.startsWith('Prepara una ficha a partir de estas reglas aportadas por el usuario.')?panel.querySelector('#ludoSourceUrl').value.trim():null,context:{focus,lastDraft,session:panel.querySelector('#ludoAiContext').checked?{games:session,name:document.querySelector('#sessionName').value}:null}})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Error del servidor');line('LUDO IA',data.reply);history.push({role:'user',content:prompt},{role:'assistant',content:data.reply});if(data.proposal){lastDraft=data.proposal;if(data.proposal.format==="ludomundo-diagram-v1"){window.reviewStudioDiagram(data.proposal);return}if(data.proposal.format==="ludomundo-games-import-v1"){const result=validateGamesImport(data.proposal);proposal=data.proposal;line("Juegos propuestos",result.games.map(g=>g.title+" — "+g.description+"\nFuente: "+g.source).join("\n\n"));for(const g of result.games){const matches=similarGames(g);if(matches.length)line("Posibles coincidencias de "+g.title,matches.map(m=>m.game.title+" — similitud orientativa "+Math.round(m.score*100)+"%").join("\n"))}line("Revisión",result.skipped+" duplicados exactos omitidos. Comprueba las reglas y fuentes antes de importar.");importBtn.hidden=false;return}const valid=validateChatImport(data.proposal);proposal=data.proposal;line('Propuesta',valid.sessions.map(s=>s.name+' — '+s.games.map(g=>games.find(x=>String(x.id)===String(g.id))?.title+' ('+g.minutes+' min)').join(', ')).join('\n'));importBtn.hidden=false}input.value=''}catch(err){line('Sistema',String(err.message||err))}finally{button.disabled=false;usage()}};
+importBtn.onclick=()=>{if(!proposal)return;if(proposal.format==='ludomundo-games-import-v1'){reviewGames(proposal);return}document.querySelector('#dataToolsJson').value=JSON.stringify(proposal,null,2);document.querySelector('#dataToolsDialog').showModal()};
 })();

@@ -1,0 +1,64 @@
+# LUDOMUNDO 2.0 en UGREEN
+
+**Estado de integración. No instalar en producción.** Falta comparar la base y los medios de Alpha y Beta con los originales. Estas instrucciones describen la instalación aislada y los controles necesarios para aprobar el paso definitivo. No hace falta mantener encendido el Mac.
+
+## Antes de cambiar nada
+
+1. Guarda en una carpeta privada el paquete y su archivo de suma SHA-256. Comprueba en la máquina que lo generó que la suma coincide. Conserva el paquete anterior.
+2. En la aplicación Docker de UGREEN identifica por separado producción, Alpha y Beta, sus carpetas, puertos y volúmenes. Registra las versiones de las imágenes. No reutilices conexiones, nombres de proyecto ni volúmenes existentes.
+3. Antes de migrar, deja de editar en todos los dispositivos y confirma qué cambios solo están en cada navegador. No borres datos de Safari ni la aplicación anterior. Conserva los archivos de importación y exportación locales. Una copia de PostgreSQL no captura lo que nunca se sincronizó.
+4. Para cada servidor original se necesita una copia lógica de PostgreSQL, una copia independiente de los medios y otra privada del Compose y la configuración. Las rutas, usuarios y esquema originales deben verificarse primero. No copies el directorio de una base en ejecución como sustituto de una copia lógica. Verifica una restauración en una base aislada antes de continuar. No subas estas copias al repositorio.
+
+## Instalación limpia en entorno vacío
+
+1. Descomprime en una carpeta nueva. Dentro de ludomundo deben aparecer compose.yaml y la carpeta scripts. Los nombres que empiezan por punto pueden estar ocultos.
+2. Abre la terminal del equipo de pruebas en esa carpeta. Comprueba que Docker Compose v2 y OpenSSL están instalados. Ejecuta las órdenes de una en una. Detente ante cualquier error.
+
+```sh
+docker compose ls
+docker ps
+sh scripts/prepare.sh
+docker compose config -q
+docker compose up -d --build --wait
+docker compose ps
+```
+
+Antes de iniciar, comprueba que el nombre ludomundo-final y el puerto 8096 están libres. El archivo .env se genera una sola vez. Protege su copia como una contraseña. No envíes capturas ni lo compartas. Si ya hay un .env, el asistente se detiene. No cambies DB_PASSWORD después de crear el volumen.
+
+3. Comprueba desde el propio servidor que http://127.0.0.1:8096 abre Inicio. La primera compilación descarga PostgreSQL 16, Python y psycopg. La base no publica puertos. Los servicios vuelven a arrancar con Docker salvo parada manual.
+4. Para iPhone, iPad y ordenador se necesita una dirección HTTPS privada y exclusiva de Tailscale que apunte al puerto local de la aplicación. Mantén todos los accesos bajo el mismo origen, incluida la ruta /api. No reemplaces una regla existente. Verifica el modo de red de Tailscale antes de configurar la ruta, pues el bucle local de otro contenedor es distinto. Restringe el acceso al usuario y dispositivos autorizados. No habilites Funnel ni reenvíes puertos del router. La interfaz y el catálogo estático están disponibles para quien alcance esa ruta. La API requiere además el token.
+5. En cada dispositivo entra en Sincronización. Copia únicamente el valor de MOTORLAB_TOKEN desde el archivo privado a la casilla de token. El navegador lo conserva durante la sesión de la pestaña. Configura la dirección HTTPS de la carpeta de medios existente si procede. Comprueba el mensaje Confirmado por el NAS y la recepción desde otro dispositivo.
+
+## Migración controlada
+
+El importador acepta una instantánea JSON con items del contrato /sync original, hasta 5000 registros. Conserva el ID, la fecha, los enlaces y los datos. No lee tablas antiguas directamente. No convierte formatos desconocidos. No establece conexiones con servidores externos. Solo opera contra la base del nuevo proyecto.
+
+Copia el fichero privado en una carpeta segura fuera del proyecto. Sustituye la ruta de ejemplo. Ejecuta primero el diagnóstico.
+
+```sh
+docker compose exec -T app python -B migrate.py < /ruta/privada/items.json
+```
+
+Compara input, unique y new con el inventario de partida. Si hay variantes para el mismo identificador, resuélvelas en una copia de trabajo y conserva los originales. Solo tras verificar la copia previa y con autorización para el destino ejecuta la aplicación del lote.
+
+```sh
+docker compose exec -T app python -B migrate.py --apply < /ruta/privada/items.json
+docker compose exec -T app python -B migrate.py < /ruta/privada/items.json
+```
+
+La última comprobación debe indicar cero nuevos. Verifica además ID y contenido de sesiones, fichas, unidades, eliminaciones y escenas. Comprueba imágenes y vídeos desde cada dispositivo. Las URL por sí solas no incluyen los archivos. Mantén las instalaciones originales disponibles durante toda la verificación.
+
+## Copia y restauración del proyecto nuevo
+
+Elige una carpeta privada con espacio disponible, ajena al repositorio y al volumen de PostgreSQL. Haz una copia antes de cada migración o actualización y otra tras verificarla. Conserva una segunda copia fuera del NAS.
+
+```sh
+sh scripts/backup.sh /ruta/privada/copias
+sh scripts/verify-restore.sh /ruta/privada/copias/nombre.dump
+```
+
+Usa el nombre exacto de la primera orden. El segundo script valida la suma, crea otra base con nombre único y restaura en una transacción. Devuelve el número de registros y una huella para comparar durante una pausa de escrituras. No redirige el servicio. Cada simulacro conserva su base y ocupa espacio. Los medios, .env, los paquetes y los borradores locales necesitan copias independientes.
+
+## Vuelta atrás
+
+Antes del cambio definitivo conserva la dirección privada anterior. Si aparece una discrepancia, deja de editar, guarda una copia del destino y conserva los cambios recientes. Detén solo la aplicación nueva con `docker compose stop app` desde su carpeta verificada. Vuelve a la dirección original sin eliminar contenedores ni volúmenes. No mezcles automáticamente registros de ambas bases. Para recuperar el proyecto nuevo, valida primero una restauración separada y su inventario. No actives la base restaurada sin revisar también el consumo de IA posterior a la copia. Mantén GPT desactivado.

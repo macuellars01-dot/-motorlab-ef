@@ -1,0 +1,25 @@
+# Proveedores y ChatGPT Plus
+
+ChatGPT Plus y el uso de la API de OpenAI se facturan por separado. La aplicación no recibe las conversaciones ni la memoria de ChatGPT. En la [guía de conexiones MCP](https://help.openai.com/en/articles/12584461), OpenAI atribuye el soporte completo y las conexiones MCP personalizadas a Business y Enterprise/Edu en la web. No se ha verificado esa capacidad en la cuenta Plus del usuario. La [documentación técnica](https://developers.openai.com/api/docs/guides/developer-mode) describe servidores remotos y túneles compatibles, sujetos a permisos. Una dirección privada de Tailscale por sí sola no conecta ChatGPT al NAS.
+
+backend/mcp_catalog.py ofrece búsqueda, ficha y validación por stdio a clientes compatibles. Lee un fichero de catálogo y carece de escritura remota. No se ha publicado ni conectado a ChatGPT. Para el trabajo diario usa el asistente integrado. El importador anterior sigue disponible para intercambios puntuales. Nunca pegues el token del NAS en ChatGPT.
+
+## Configuración privada
+
+Por defecto el archivo generado deja todas las claves y autorizaciones de IA vacías. La planificación local funciona sin ellas. Para Gemini usa exclusivamente un proyecto sin facturación y un modelo activo comprobado en la cuenta. GEMINI_API_KEY y GEMINI_MODEL pertenecen al entorno del servidor. La aplicación no comprueba el estado de facturación de Google. Si hay dudas, deja ambas variables vacías. La búsqueda de referencias puede consultar MediaWiki al solicitarla. Los enlaces a buscadores externos envían las palabras de búsqueda al abrirlos.
+
+GPT permanece bloqueado por defecto. No hay un precio fijo incluido. La autorización del proyecto actual excluye cualquier gasto. No actives las opciones siguientes. El adaptador solo contempla texto, sin herramientas facturables. Su contabilidad interna no sustituye un límite contractual de facturación.
+
+| Variable | Función |
+|---|---|
+| OPENAI_ENABLED, ALLOW_GPT_FALLBACK | Permisos diferentes para solicitud GPT y cambio automático desde Gemini |
+| OPENAI_API_KEY, OPENAI_MODEL | Credencial del servidor y modelo compatible con Chat Completions y JSON |
+| VERIFIED_PRICE_MODEL, VERIFIED_PRICE_UTC | Modelo exacto y fecha de revisión UTC de la tarifa. Caduca cada día |
+| MODEL_CONTEXT_LIMIT | Cota superior comprobada del contexto del modelo en tokens |
+| MAX_USD_CENTS_PER_M_INPUT, MAX_USD_CENTS_PER_M_OUTPUT | Céntimos de dólar por millón de tokens, usando el tramo más caro y redondeando al alza |
+| EUR_PER_USD_TAX_MARGIN_PERCENT | Cota de euros por dólar con impuestos y margen, en porcentaje. Mínimo 150 |
+| DEDICATED_HARD_CAP_CONFIRMED | Exige confirmación independiente del límite externo. Una alerta de presupuesto no lo garantiza |
+
+El servidor reserva el contexto máximo y 4096 tokens de salida antes de abrir la conexión. El límite es 5 000 000 de microeuros por mes UTC. Solo se admite una reserva pendiente. Si falta el resultado, se mantiene incluso tras el cambio de mes. Revisar la factura real antes de cualquier conciliación. El coste mostrado usa cotas conservadoras. No se garantiza el total de una cuenta usada fuera de esta instalación. Si no pueden verificarse precios, impuestos, modelo o techo externo, mantener el proveedor de pago apagado.
+
+No introduzcas nombres de menores, datos médicos identificables ni información privada. Al enviar consultas se transmiten al proveedor los términos, el contexto seleccionado, la propuesta anterior, hasta seis mensajes y una selección acotada de fichas. Para empezar otro tema quita el contexto o recarga la pestaña.

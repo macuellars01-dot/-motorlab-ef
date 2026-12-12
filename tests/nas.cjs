@@ -92,6 +92,7 @@ async function send(items,secret=token){
    await planner.locator('[name=unitCount]').fill('3');
    await planner.locator('[name=unitName]').fill('Unidad '+id);
    await planner.locator('[name=unique]').check();
+   await planner.locator("[name=avoid]").uncheck();
    await planner.locator('[name=repeatCool]').check();
    await planner.locator('form button.primary').click();
    const block=planner.locator('[data-result] details').first();
@@ -116,6 +117,31 @@ async function send(items,secret=token){
      return savedSessions.filter(s=>s.unitId===u.id).length;
    },id),3);
    console.log('OK planner lock, replace, timing, unit sync');
+   await p.evaluate(id=>{
+     const native=window.fetch;
+     window.fetch=(url,options)=>{
+       if(!String(url).endsWith('/api/ai/chat'))return native(url,options);
+       const request=JSON.parse(options.body);
+       window.lastAiRequest=request;
+       return Promise.resolve(Response.json({reply:'Simulación',proposal:{format:'ludomundo-games-import-v1',games:[{
+          title:'Prueba IA '+id,description:'Ficha simulada',needsReview:true,source:'Creación original mediante IA'
+       }]}}));
+     };
+   },id);
+   await p.locator('#aiProvider').selectOption('gemini');
+   await p.locator('#ludoAiInput').fill('Crear un juego de orientación con aros');
+   await p.locator('#ludoAiForm button').click();
+   await p.locator('#ludoAiImport').click();
+   const draft=p.locator('dialog[open]');
+   await draft.locator('[name=safety]').fill('Revisado');
+   p.once('dialog',d=>d.accept());
+   await draft.getByText('Guardar fichas revisadas').click();
+   await draft.getByText('Confirmado por el NAS').waitFor({timeout:6000});
+   await draft.getByText('Cerrar',{exact:true}).click();
+   assert.ok(await p.evaluate(()=>lastAiRequest.provider==='gemini'&&lastAiRequest.catalog.length<=48));
+   assert.ok(await pages[1].evaluate(()=>syncNow()));
+   assert.equal(await pages[1].evaluate(id=>games.find(g=>g.title==='Prueba IA '+id)?.safety,id),'Revisado');
+   console.log('OK mocked chat, bounded context, reviewed game persisted');
    await p.locator('[data-view=library]').click();
    await p.locator('#favoritesOnly').check();
    assert.ok(await p.locator('.favorite[aria-pressed=true]').count());

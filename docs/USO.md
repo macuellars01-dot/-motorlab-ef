@@ -1,0 +1,30 @@
+# Guía de uso de LUDOMUNDO 2.0
+
+## Primer acceso
+Abre la dirección privada en Safari o Chrome. En iPhone o iPad, con HTTPS, usa Compartir y Añadir a pantalla de inicio. En ordenador puedes usar el menú de instalación del navegador. La primera visita debe realizarse con conexión. Espera a que termine de cargar el catálogo. Las pruebas automatizadas cubren Chromium y WebKit. Falta validar la instalación en dispositivos Apple físicos.
+
+En Sincronización introduce el token de este servidor. El estado **Solo local** indica que los cambios siguen en el navegador. **Confirmado por el NAS** indica que la aplicación ha recibido y contrastado la respuesta del servidor. Si hay un error, no borres los datos del navegador. Comprueba Tailscale, la dirección y el token. Pulsa el indicador para volver a intentar. La aplicación también consulta al volver a la pestaña y cada minuto mientras está visible.
+
+Si aparece **Hay dos versiones**, compara ambas copias. Puedes aplazar la decisión, aceptar la versión del NAS o autorizar reemplazarla por la local. Una baja remota impide reactivar el mismo ID por accidente. No edites a la vez en varias pestañas del mismo navegador.
+
+## Juegos y vídeos
+En Biblioteca escribe varias palabras. Puedes omitir tildes y combinar filtros. Marca la estrella de una ficha para localizarla con Favoritos. Usa Añadir juego o Editar ficha para completar los datos. Mantén separadas las reglas originales de las adaptaciones y anota las medidas de seguridad.
+
+En la edición de la ficha escribe palabras del título o de las reglas en Buscar vídeos explicativos. Abre el resultado del catálogo para revisarlo y selecciona Usar este vídeo. También puedes abrir la búsqueda externa y pegar la URL comprobada. Sustituye la URL para cambiar el vídeo o vacía el campo para retirar la asociación. Esto no elimina el archivo. Las URL de imágenes y vídeos deben seguir siendo accesibles. La reproducción depende del navegador, de las autorizaciones y del servidor de medios.
+
+## Sesiones y unidades
+Desde el constructor añade juegos de la biblioteca y revisa las fases. En LUDO IA, el generador local funciona sin clave. Indica curso, alumnado, espacio, minutos por fase y cantidades de material. Distingue entre material disponible y obligatorio. Para excluir o exigir juegos usa nombres exactos o ID separados por punto y coma.
+
+Para una unidad elige su nombre, el número de sesiones y la progresión. La selección estricta puede quedarse sin juegos compatibles. Revisa los materiales y los juegos recientes antes de decidir si permites repetir la vuelta a la calma. La aplicación no debe guardar una unidad incompleta.
+
+Despliega cada sesión, ajusta minutos y agrupamientos, bloquea juegos y sustituye los demás. Usa Subir sesión para cambiar el orden de la propuesta. Antes de guardar verifica que el reparto y el material sean posibles y que nadie quede excluido. El cálculo automático es orientativo. Guarda la planificación y espera la confirmación del NAS. No se atribuyen referencias curriculares sin contrastar.
+
+## LUDO IA
+Usa el botón flotante o Consultar en LUDO IA desde la ficha o unidad. Puedes incluir la sesión actual. Revisa el proveedor y el consumo antes de enviar. Para crear una ficha describe edad, propósito, espacio y material. Pide cambios en la misma conversación. Verifica las coincidencias, edita la propuesta y pulsa Guardar fichas revisadas. Las propuestas de planificación también admiten revisión antes de importar. Una conversación no equivale a un registro guardado.
+
+## LUDO Studio
+Añade alumnado y material, selecciona un elemento y arrástralo. Cambia su color, tamaño o giro. Con Selección múltiple marca varios objetos y desactiva la casilla para arrastrar el grupo desde uno de ellos. El botón de equipo reúne los del mismo tipo y color.
+
+Usa el modo de trayectoria y toca la pista para crear puntos. Mueve los puntos y decide si cerrar el recorrido. Para representar un pase, crea el recorrido del balón. Para relevos asigna intervalos de inicio y fin diferentes en porcentaje. Ajusta segundos y velocidad. Reproduce, pausa, reinicia y revisa a pantalla completa. Exportar SVG descarga una vista gráfica.
+
+Selecciona el juego, nombra la escena y guarda en la biblioteca. Puedes crear varias escenas del mismo juego, buscar por nombre, abrir, renombrar y actualizar. Revisa la confirmación de sincronización. Una propuesta gráfica de IA requiere comprobar alumnado, equipos, materiales y movimientos antes de guardar.

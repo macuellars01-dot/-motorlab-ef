@@ -12,3 +12,6 @@ Chromium abrió el catálogo sin red y conservó un favorito. El contenedor loca
 
 ## Pruebas posteriores
 Actions de f28df49 superó 48948462080, 48948462089 y 48948462103. Total local actualizado a 27 pruebas Python. Migración sintética desde items aplicada y repetida sin duplicados. Se rechazó el mismo ID con datos distintos y se confirmó intacto el original. Chromium con PostgreSQL superó el alta desde formulario, búsqueda sin tilde, recuperación del campo de seguridad y de una escena Studio, resolución de conflicto aceptando el NAS, bloqueo y sustitución, rechazo de tiempos erróneos y guardado de tres sesiones con una unidad recuperada en un segundo cliente. Chromium y WebKit superaron giro, escala, trayectoria, animación, reinicio y descarga SVG. La comprobación de descarga verifica el nombre del archivo.
+
+## Comprobaciones de planificación e IA
+Actions de 9794430 superó 48948990821, 48948990822 y 48948990823. En la prueba local adicional de chat se simuló la respuesta en navegador y se guardó una ficha revisada mediante la API y PostgreSQL reales. En una segunda ejecución con datos previos se agotaron los candidatos de calma por el filtro de recientes. El escenario repetible de tres sesiones desmarca explícitamente ese filtro. El caso estricto sigue separado en studio-smoke.cjs.
