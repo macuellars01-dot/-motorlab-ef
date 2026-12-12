@@ -25,9 +25,15 @@ def attempt(rates):
 
 with patch.object(p,"database",connect):
     with connect() as db:
-        p.initialize(db)
+        db.execute("""CREATE TABLE ai_usage(
+            id bigserial PRIMARY KEY, started timestamptz NOT NULL DEFAULT now(),
+            model text NOT NULL, reserved bigint NOT NULL, charged bigint,
+            input_tokens bigint, output_tokens bigint)""")
         db.execute("""INSERT INTO ai_usage(started,model,reserved,charged)
             VALUES(now()-interval '2 months','fixture',5000000,5000000)""")
+        p.initialize(db)
+        p.initialize(db)
+        assert db.execute("SELECT charged, settled_at FROM ai_usage").fetchall()==[(5000000,None)]
     with patch.dict("os.environ",GEMINI_UNBILLED_PROJECT="yes",GEMINI_DAILY_REQUESTS="2"):
         with ThreadPoolExecutor(5) as pool:
             days=list(pool.map(lambda _:p.reserve_free(),range(5)))
@@ -44,7 +50,7 @@ with patch.object(p,"database",connect):
     with connect() as db:
         db.execute("UPDATE ai_usage SET charged=reserved WHERE charged IS NULL")
     assert attempt(rates) is None
-    response = dict(usage=dict(prompt_tokens=20,completion_tokens=10),
+    response = dict(model="gpt-fixture",usage=dict(prompt_tokens=20,completion_tokens=10,total_tokens=30),
                     choices=[dict(message=dict(content='{"reply":"ok"}'))])
     with patch.object(p,"tariff",return_value=("gpt-fixture",32000,10,100,150)), patch.dict(
          "os.environ",OPENAI_API_KEY="fixture"),patch("urllib.request.urlopen",
@@ -52,3 +58,33 @@ with patch.object(p,"database",connect):
         assert p.gpt("test","test")["reply"]=="ok"
     assert p.status()["outputTokens"]==10
     print("OK monthly rollover, concurrent reservations, cap, simulated GPT accounting")
+
+    # Move only the request start to last month. Settlement was this month.
+    before=p.status()
+    with connect() as db:
+        db.execute("UPDATE ai_usage SET started=now()-interval '1 month' WHERE settled_at IS NOT NULL")
+    assert p.status()==before
+    with connect() as db:
+        db.execute("UPDATE ai_usage SET settled_at=started WHERE settled_at IS NOT NULL")
+    assert p.status()["outputTokens"]==0
+
+    small=("gpt-fixture",32000,10,100,150)
+    with patch.object(p,"tariff",return_value=small),patch.dict("os.environ",OPENAI_API_KEY="fixture"),patch(
+            "urllib.request.urlopen",side_effect=TimeoutError) as remote:
+        try:
+            p.gpt("test","test")
+        except TimeoutError:
+            pass
+        else:
+            raise AssertionError("Timeout expected")
+        with connect() as db:
+            db.execute("UPDATE ai_usage SET started=now()-interval '1 month' WHERE charged IS NULL")
+        assert p.status()["pending"]==1
+        try:
+            p.gpt("test","test")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Pending request must block new calls")
+        remote.assert_called_once()
+    print("OK settlement across UTC months and unresolved timeout without retry")

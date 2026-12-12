@@ -83,3 +83,6 @@ Pasaron los tres flujos de 001bcb5. La API ofrece gzip para respuestas correctas
 
 ## Reimportación de fichas
 Pasaron los tres flujos de fbec423. La comprobación de duplicados prioriza el ID y revisa cambios en favoritos, atributos de la ficha y referencias multimedia. Chromium descargó y revalidó 2724 filas sin altas, preservó dos ID con el mismo texto y detectó seis variantes en conflicto. Una ficha sintética importada con nombres de campo alternativos se recuperó desde otro cliente a través de PostgreSQL. Pasaron 48 pruebas Python. Continúa pendiente el contraste con las copias privadas originales.
+
+## Cierre mensual de GPT
+Los tres flujos de fd95f11 pasaron. Se añadió la fecha de cierre de reserva y se exige correspondencia entre modelo, límites y total de tokens. Pasaron 49 pruebas Python, tests/budget_pg.py con esquema previo simulado y tests/restore.sh en PostgreSQL aislado. Las fechas y las API se simularon. No hubo consumo de pago. La configuración de un límite externo verificable permanece pendiente y GPT continúa desactivado por defecto.

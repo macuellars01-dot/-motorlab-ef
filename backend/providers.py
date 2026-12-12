@@ -41,7 +41,8 @@ def initialize(db):
     db.execute("""CREATE TABLE IF NOT EXISTS ai_usage(
         id bigserial PRIMARY KEY, started timestamptz NOT NULL DEFAULT now(),
         model text NOT NULL, reserved bigint NOT NULL, charged bigint,
-        input_tokens bigint, output_tokens bigint)""")
+        input_tokens bigint, output_tokens bigint, settled_at timestamptz)""")
+    db.execute("ALTER TABLE ai_usage ADD COLUMN IF NOT EXISTS settled_at timestamptz")
 
 
 def usage(db):
@@ -49,7 +50,7 @@ def usage(db):
     return db.execute("""SELECT coalesce(sum(coalesce(charged,reserved)),0)::bigint,
         coalesce(sum(input_tokens),0)::bigint,coalesce(sum(output_tokens),0)::bigint,
         count(*) FILTER(WHERE charged IS NULL)
-        FROM ai_usage WHERE charged IS NULL OR started >=
+        FROM ai_usage WHERE charged IS NULL OR greatest(started,settled_at) >=
         date_trunc('month',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'""").fetchone()
 
 
@@ -123,13 +124,19 @@ def gpt(system, content):
     # No retries. Ambiguous failures retain the whole reservation.
     with urllib.request.urlopen(request, timeout=90) as response:
         result = json.load(response)
-    tokens = result["usage"]
-    i, o = tokens["prompt_tokens"], tokens["completion_tokens"]
-    if type(i) is not int or type(o) is not int or not (0 < i <= rates[1] and 0 <= o <= OUTPUT):
+    tokens = result.get("usage") if isinstance(result,dict) else None
+    if not isinstance(tokens,dict) or result.get("model") != rates[0]:
+        raise ValueError("Modelo o consumo incierto. Reserva retenida.")
+    i, o, total = (tokens.get(k) for k in ("prompt_tokens","completion_tokens","total_tokens"))
+    if (any(type(n) is not int for n in (i,o,total)) or not 0 < i <= rates[1]
+            or not 0 <= o <= OUTPUT or total != i+o or total > rates[1]):
         raise ValueError("Consumo incierto. Reserva retenida.")
     with database() as db:
-        db.execute("""UPDATE ai_usage SET input_tokens=%s,output_tokens=%s,charged=%s
-            WHERE id=%s AND charged IS NULL""", (i,o,estimate(rates,i,o),reservation))
+        updated = db.execute("""UPDATE ai_usage SET input_tokens=%s,output_tokens=%s,charged=%s,settled_at=clock_timestamp()
+            WHERE id=%s AND charged IS NULL AND model=%s AND reserved>=%s""",
+            (i,o,estimate(rates,i,o),reservation,rates[0],estimate(rates,i,o)))
+        if updated.rowcount != 1:
+            raise ValueError("No se pudo confirmar el consumo.")
     return json.loads(result["choices"][0]["message"]["content"])
 
 

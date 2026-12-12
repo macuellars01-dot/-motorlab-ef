@@ -4,7 +4,7 @@ Las ejecuciones de integración usan un proyecto Compose independiente y datos d
 
 | Prueba | Resultado observado |
 |---|---|
-| python -B -m unittest discover -s backend | 48 casos correctos. Búsqueda, adaptadores, validación, diagramas, restricciones de sesión, cuotas y migración |
+| python -B -m unittest discover -s backend | 49 casos correctos. Búsqueda, adaptadores, validación, diagramas, restricciones de sesión, cuotas y migración |
 | node tests/participation.cjs | Cinco casos correctos de cantidades por persona, parejas impares, equipos fijos, material combinado y texto ambiguo |
 | tests/studio-smoke.cjs | Chromium y WebKit. Sesión de 45 minutos, unidad de 12 sesiones con calma repetible y sin materiales obligatorios, editor, animación, SVG y recarga local |
 | Restricciones estrictas | El escenario con aros y pelotas obligatorios, doce sesiones y sin repetición carece de candidatos para la segunda calma. El test acepta una explicación sin guardar datos parciales. No demuestra que exista un plan estricto |
@@ -66,3 +66,6 @@ La reducción del 83,9 % corresponde a esta muestra. El tiempo incluye la transf
 
 ## Exportación y reimportación
 tests/catalog-roundtrip.cjs descarga el JSON desde Chromium y lo vuelve a validar contra el mismo catálogo. Comprueba dos identificadores con texto coincidente, repeticiones exactas y seis variantes conflictivas. Otra prueba importa una ficha sintética, la sincroniza con PostgreSQL y comprueba desde un segundo cliente las referencias a dos imágenes, el vídeo, su nombre y atribución, el favorito, el curso y la intensidad. Prueba las referencias, sin descargar contenido externo.
+
+## Cierre de reservas
+tests/budget_pg.py parte de la tabla anterior en un esquema de prueba, aplica la actualización dos veces y comprueba la conservación del asiento original. Simula fechas a ambos lados del cambio de mes, una respuesta válida y un tiempo de espera agotado. El segundo intento queda bloqueado antes de abrir otra conexión. backend/test_usage_guard.py comprueba seis respuestas incoherentes con reserva simulada. Ninguna prueba usa credenciales de pago.
