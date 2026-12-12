@@ -91,4 +91,7 @@ Los juegos obligatorios se incluyen en la primera sesión. Las exclusiones y el 
 ### Sustituir juegos durante la revisión de LUDO IA
 En una planificación generada con el formulario de sesiones y unidades, abre «Juego de la fase». Las alternativas proceden de los candidatos compatibles de la solicitud inicial. Se mantienen los minutos y la fase. Revisa las reglas, el agrupamiento y las adaptaciones del nuevo juego. Si vuelves al anterior durante la misma revisión, recuperas sus notas. No se hace otra consulta a la IA.
 
-Marca «Bloquear juego» para proteger una elección durante la revisión. Los obligatorios de la primera sesión están bloqueados de partida. Si no quedan alternativas compatibles, el selector permanece desactivado. Al guardar se vuelve a comprobar el catálogo y se guarda únicamente la selección final.
+Marca «Bloquear juego» para proteger una elección durante la revisión y después de guardar. Los obligatorios de la primera sesión están bloqueados de partida. Si no quedan alternativas compatibles, el selector permanece desactivado. Al guardar se vuelve a comprobar el catálogo y se guarda únicamente la selección final.
+
+### Reabrir una planificación
+Las nuevas planificaciones estructuradas de LUDO IA conservan los bloqueos y las exclusiones al sincronizar. En el constructor pulsa Desbloquear antes de quitar un juego protegido. Los obligatorios permanecen protegidos. Puedes redistribuir minutos si las tres fases mantienen su orden y suman la duración indicada. Al guardar se comprueban también curso, número de participantes, material y espacio. Las sesiones antiguas sin estas restricciones siguen funcionando como antes.

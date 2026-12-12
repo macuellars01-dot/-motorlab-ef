@@ -131,3 +131,6 @@ Pasaron los tres flujos de 8ea4c0f. Se amplía la solicitud estructurada de LUDO
 
 ## Sustituciones en propuestas estructuradas
 Los tres flujos de e220b11 pasaron. La revisión de sesiones y unidades permite cambiar juegos entre los candidatos compatibles de la petición, bloquear elecciones temporalmente y mantener notas separadas. Pasaron 62 pruebas Python y la sintaxis JS. La comprobación de interfaz y persistencia se ejecuta en GitHub Actions con propuestas simuladas.
+
+## Restricciones después de reabrir
+Los tres flujos de 194ca25 pasaron. Las nuevas planificaciones estructuradas guardan exclusiones y bloqueos y vuelven a validar las restricciones al editar. Se conserva la edición libre de sesiones antiguas. Pasaron 62 pruebas Python y la sintaxis JS. La prueba de dos clientes se ejecuta en GitHub Actions.

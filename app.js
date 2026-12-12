@@ -549,7 +549,7 @@ function sessionMetaFromUI(){return{name:$('#sessionName').value.trim(),date:$('
 function addToSession(id){if(!session.some(x=>x.id===id)){session.push({id,phase:'Sin asignar',minutes:'',grouping:$('#sessionGrouping')?.value||'Gran grupo',note:''});markPending()}renderSession();$('#sessionCount').textContent=session.length}
 function removeFromSession(i){session.splice(i,1);renderSession();$('#sessionCount').textContent=session.length;markPending()}
 function phaseOptions(current){return ['Sin asignar','Calentamiento','Parte principal','Vuelta a la calma'].map(p=>`<option ${p===current?'selected':''}>${p}</option>`).join('')}
-function renderSession(){const box=$('#sessionList');box.innerHTML='';if(!session.length){box.innerHTML='<div class="dropzone" id="dropzone">Arrastra aquí juegos para empezar</div>';bindDrop();updateTotals();return}session.forEach((item,i)=>{const g=games.find(x=>x.id===item.id);if(!g)return;const el=document.createElement('div');el.className='session-item';el.draggable=true;el.innerHTML=`<div class="drag">☷</div><div class="session-game-info"><h4>${esc(i+1+'. '+g.title)}</h4><p>${esc(g.age||'')} · ${esc(materialTag(g.material))}</p><div class="session-description">${esc(g.description||'Descripción no disponible.')}</div><div class="session-total">${esc(item.note||'')}</div></div><div class="session-controls"><select class="phase">${phaseOptions(item.phase)}</select><input class="minutes" type="number" min="1" placeholder="min" value="${esc(item.minutes||'')}"><input class="note" placeholder="Variante / observación" value="${esc(item.note||'')}"></div><button class="remove">×</button>`;el.querySelector('.phase').onchange=e=>{item.phase=e.target.value||'Sin asignar';if(phasePercentages().total===100&&Number($('#sessionDuration')?.value)>0)redistributePhaseTimes();else{updateTotals();markPending()}};el.querySelector('.minutes').onchange=e=>{item.minutes=e.target.value;updateTotals();markPending()};el.querySelector('.note').oninput=e=>{item.note=e.target.value;el.querySelector('.session-total').textContent=e.target.value;markPending()};el.querySelector('.remove').onclick=()=>removeFromSession(i);el.ondragstart=e=>e.dataTransfer.setData('text/plain',JSON.stringify({id:item.id,from:i}));el.ondragover=e=>e.preventDefault();el.ondrop=e=>{e.preventDefault();try{const d=JSON.parse(e.dataTransfer.getData('text/plain'));if(d.from!==undefined){const moved=session.splice(d.from,1)[0];session.splice(i,0,moved);renderSession();markPending()}else addToSession(d.id||e.dataTransfer.getData('text/plain'))}catch(_){}};box.appendChild(el)});const dz=document.createElement('div');dz.className='dropzone';dz.textContent='Suelta aquí para añadir otro juego';dz.id='dropzone';box.appendChild(dz);bindDrop();updateTotals()}
+function renderSession(){const box=$('#sessionList');box.innerHTML='';if(!session.length){box.innerHTML='<div class="dropzone" id="dropzone">Arrastra aquí juegos para empezar</div>';bindDrop();updateTotals();return}session.forEach((item,i)=>{const g=games.find(x=>x.id===item.id);if(!g)return;const el=document.createElement('div');el.className='session-item';el.draggable=true;el.innerHTML=`<div class="drag">☷</div><div class="session-game-info"><h4>${esc(i+1+'. '+g.title)}</h4><p>${esc(g.age||'')} · ${esc(materialTag(g.material))}</p><div class="session-description">${esc(g.description||'Descripción no disponible.')}</div><div class="session-total">${esc(item.note||'')}</div></div><div class="session-controls"><select class="phase">${phaseOptions(item.phase)}</select><input class="minutes" type="number" min="1" placeholder="min" value="${esc(item.minutes||'')}"><input class="note" placeholder="Variante / observación" value="${esc(item.note||'')}"></div><button class="remove">×</button>`;el.querySelector('.phase').onchange=e=>{item.phase=e.target.value||'Sin asignar';if(phasePercentages().total===100&&Number($('#sessionDuration')?.value)>0)redistributePhaseTimes();else{updateTotals();markPending()}};el.querySelector('.minutes').onchange=e=>{item.minutes=e.target.value;updateTotals();markPending()};el.querySelector('.note').oninput=e=>{item.note=e.target.value;el.querySelector('.session-total').textContent=e.target.value;markPending()};el.querySelector('.remove').onclick=()=>removeFromSession(i);sessionLock(el,item);el.ondragstart=e=>e.dataTransfer.setData('text/plain',JSON.stringify({id:item.id,from:i}));el.ondragover=e=>e.preventDefault();el.ondrop=e=>{e.preventDefault();try{const d=JSON.parse(e.dataTransfer.getData('text/plain'));if(d.from!==undefined){const moved=session.splice(d.from,1)[0];session.splice(i,0,moved);renderSession();markPending()}else addToSession(d.id||e.dataTransfer.getData('text/plain'))}catch(_){}};box.appendChild(el)});const dz=document.createElement('div');dz.className='dropzone';dz.textContent='Suelta aquí para añadir otro juego';dz.id='dropzone';box.appendChild(dz);bindDrop();updateTotals()}
 function updateTotals(){
   const mins=session.reduce((a,x)=>a+(Number(x.minutes)||0),0),target=Number($('#sessionDuration')?.value||0);
   $('#sessionTotals').textContent=`${session.length} juegos · ${mins} min${target?` / objetivo ${target} min`:``}`;
@@ -635,6 +635,60 @@ function renderSaved(){
 let editingSnapshot=null;
 function loadSession(i){const s=savedSessions[i];editingSnapshot=JSON.stringify(stable(s));$('#editingSessionId').value=s.id||'';session=structuredClone(s.games||[]).map(x=>typeof x==='string'?{id:x,phase:'Sin asignar',minutes:'',grouping:s.grouping||'Gran grupo',note:''}:x);fillSessionMeta(s);renderSession();$('#sessionCount').textContent=session.length;switchView('builder')}
 function fillSessionMeta(s){$('#sessionName').value=s.name||'';$('#sessionDate').value=s.date||'';$('#sessionGroup').value=s.group||'';if($('#studentCount'))$('#studentCount').value=s.students||'';if($('#sessionDuration'))$('#sessionDuration').value=s.duration||'';if($('#sessionGrouping'))$('#sessionGrouping').value=s.grouping||'Gran grupo';if($('#sessionUnit'))$('#sessionUnit').value=s.unitId||'';if($('#sessionObjectives'))$('#sessionObjectives').value=s.objectives||'';if($('#sessionCompetencies'))$('#sessionCompetencies').value=s.competencies||'';if($('#sessionObservations'))$('#sessionObservations').value=s.observations||''}
+function checkSavedPlan(draft){
+  if(draft.planningVersion!==1)return;
+  const students=Number(draft.students),duration=Number(draft.duration);
+  if(!Number.isInteger(students)||students<1||students>100)throw Error('Revisa el número de participantes.');
+  if(!Number.isInteger(duration)||duration<5||duration>180)throw Error('Revisa la duración de la sesión.');
+  const phases=['Calentamiento','Parte principal','Vuelta a la calma'];
+  const times=Object.fromEntries(phases.map(name=>[name,0]));
+  const used=new Set(),covered=new Set(),excluded=new Set(draft.excludedGameIds);
+  const unit=units.find(u=>u.id===draft.unitId);
+  if(unit?.allowRepeat===false){
+    for(const other of savedSessions){
+      if(other.id===draft.id||other.unitId!==unit.id)continue;
+      for(const row of other.games)excluded.add(String(typeof row==='string'?row:row.id));
+    }
+  }
+  if(!window.sessionEquipment)throw Error('Espera a que se cargue el planificador.');
+  let previous=-1;
+  for(const entry of draft.games){
+    const id=String(entry.id),game=games.find(g=>String(g.id)===id);
+    if(!game||game.needsReview)throw Error('Revisa la ficha de cada juego.');
+    const cycle=draft.grade<=2?'1.º-2.º Primaria':draft.grade<=4?'3.º-4.º Primaria':'5.º-6.º Primaria';
+    if(!['Primaria',cycle].includes(ageBucket(game)))throw Error('Revisa el curso de '+game.title);
+    if(excluded.has(id)||used.has(id))throw Error('Juego excluido o repetido en la planificación. Revisa '+game.title);
+    used.add(id);
+    const counts=window.sessionEquipment(game,students,draft.stock,draft.space);
+    if(!counts)throw Error('Revisa el material y el espacio de '+game.title);
+    for(const [kind,count] of Object.entries(counts))if(count>0)covered.add(kind);
+    const index=phases.indexOf(entry.phase),minutes=Number(entry.minutes);
+    if(index<0||index<previous||!Number.isInteger(minutes)||minutes<1)
+      throw Error('Revisa el orden de las fases y los minutos de cada juego.');
+    previous=index;
+    times[entry.phase]+=minutes;
+  }
+  if(draft.requiredGameIds.some(id=>!used.has(id)))throw Error('Falta un juego obligatorio.');
+  if(draft.requiredMaterials.some(kind=>!covered.has(kind)))throw Error('Falta material obligatorio.');
+  if(Object.values(times).some(n=>!n)||Object.values(times).reduce((a,b)=>a+b,0)!==duration)
+    throw Error('Revisa las tres fases y la duración total.');
+  Object.assign(draft,{duration,students,phaseMinutes:times});
+}
+function sessionLock(el,item){
+  const saved=savedSessions.find(s=>s.id===$('#editingSessionId').value);
+  if(saved?.planningVersion!==1&&!item.locked)return;
+  const required=saved?.requiredGameIds?.includes(String(item.id));
+  const lock=document.createElement('button');
+  lock.type='button';lock.className='session-lock';
+  const update=()=>{
+    lock.disabled=!!required;
+    lock.textContent=required?'Obligatorio':item.locked?'Desbloquear':'Bloquear';
+    el.querySelector('.remove').disabled=!!(required||item.locked);
+  };
+  lock.onclick=()=>{item.locked=!item.locked;update()};
+  el.querySelector('.session-game-info').append(lock);
+  update();
+}
 function saveCurrentSession(){const meta=sessionMetaFromUI();if(!meta.name){alert('Pon un nombre a la sesión antes de guardarla.');return}let existingId=$('#editingSessionId').value;
 const original=savedSessions.find(s=>s.id===existingId);
 if(existingId&&editingSnapshot!==JSON.stringify(stable(original))){
@@ -642,6 +696,7 @@ if(existingId&&editingSnapshot!==JSON.stringify(stable(original))){
  existingId='';
 }
 const s={...original,...meta,id:existingId||uid('session'),games:structuredClone(session),updatedAt:now()};
+try{checkSavedPlan(s)}catch(err){alert(err.message);return}
 existingId=s.id;editingSnapshot=JSON.stringify(stable(s));const idx=savedSessions.findIndex(x=>x.id===existingId);if(idx>=0)savedSessions[idx]=s;else savedSessions.unshift(s);write(KEYS.sessions,savedSessions);$('#editingSessionId').value=existingId;renderSaved();markPending();if(getSettings().token)syncNow();else alert('Sesión solo en este dispositivo. Configura el NAS para sincronizar.')}
 function renameSession(i){const s=savedSessions[i],name=prompt('Nuevo nombre de la sesión:',s.name||'');if(name&&name.trim()){s.name=name.trim();s.updatedAt=now();write(KEYS.sessions,savedSessions);renderSaved();markPending()}}
 function deleteSession(i){const s=savedSessions[i];if(!s||!confirm('¿Eliminar esta sesión del repositorio?'))return;savedSessions.splice(i,1);const deleted=read(KEYS.deletedSessions,{});deleted[s.id]={id:s.id,updatedAt:now()};write(KEYS.deletedSessions,deleted);write(KEYS.sessions,savedSessions);renderSaved();markPending()}
@@ -1048,7 +1103,7 @@ function validateChatImport(payload){
     const entries=s.games.map((entry,j)=>{
       const e=typeof entry==='string'?{id:entry}:entry;
       if(!e||!['string','number'].includes(typeof e.id)||!validGames.has(String(e.id)))throw new Error('La sesión "'+s.name+'" referencia un juego que no existe en el catálogo (juego '+(j+1)+').');
-      return typeof entry==='string'?{id:e.id,phase:'Sin asignar',minutes:'',grouping:s.grouping||'Gran grupo',note:''}:{id:e.id,phase:String(e.phase||'Sin asignar'),minutes:String(e.minutes??''),grouping:String(e.grouping||s.grouping||'Gran grupo'),note:String(e.note||'')};
+      return typeof entry==='string'?{id:e.id,phase:'Sin asignar',minutes:'',grouping:s.grouping||'Gran grupo',note:''}:{id:e.id,...(e.locked===true?{locked:true}:{}),phase:String(e.phase||'Sin asignar'),minutes:String(e.minutes??''),grouping:String(e.grouping||s.grouping||'Gran grupo'),note:String(e.note||'')};
     });
     const unitId=typeof s.unitId==='string'&&validUnitIds.has(s.unitId)?s.unitId:'';
     return {...s,id:typeof s.id==='string'&&s.id.trim()?s.id.trim():uid('session'),name:s.name.trim(),games:entries,unitId,updatedAt:now()};

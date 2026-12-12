@@ -344,6 +344,7 @@ async function send(items,secret=token,known=[]){
    assert.equal(await note.inputValue(),'Adaptación inicial');
    await pick.selectOption(replacement);
    assert.equal(await note.inputValue(),'Por parejas');
+   await lock.check();
    assert.equal(await minutes.nth(4).inputValue(),'30');
    assert.ok(await plan.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
    await minutes.nth(3).fill('9');
@@ -368,6 +369,41 @@ async function send(items,secret=token,known=[]){
      const entry=savedSessions.find(s=>s.id===unit.sessionOrder[1]).games[1];
      return [entry.id,entry.note,entry.phase,Number(entry.minutes)];
    },id),[replacement,'Por parejas','Parte principal',30]);
+   const peerBuilder=pages[1];
+   const sessionKey=await peerBuilder.evaluate(id=>{
+     const unit=units.find(u=>u.name==='Unidad guiada '+id);
+     const key=unit.sessionOrder[1];
+     loadSession(savedSessions.findIndex(s=>s.id===key));
+     return key;
+   },id);
+   const item=peerBuilder.locator('#sessionList .session-item').nth(1);
+   assert.ok(await item.locator('.remove').isDisabled());
+   await item.locator('.session-lock').click();
+   assert.ok(await item.locator('.remove').isEnabled());
+   const validation=await peerBuilder.evaluate(([key,omit])=>{
+     const draft=structuredClone(savedSessions.find(s=>s.id===key));
+     checkSavedPlan(draft);
+     const messages=[];
+     function invalid(change){
+       const copy=structuredClone(draft);
+       change(copy);
+       try{checkSavedPlan(copy)}catch(e){messages.push(e.message)}
+     }
+     invalid(s=>s.games[1].id=omit);
+     invalid(s=>s.duration++);
+     invalid(s=>s.students=0);
+     return messages;
+   },[sessionKey,omit]);
+   assert.match(validation[0],/excluido/);
+   assert.match(validation[1],/duración/);
+   assert.match(validation[2],/participantes/);
+   assert.ok(await peerBuilder.evaluate(async()=>{
+     if(activeSync)await activeSync;
+     saveCurrentSession();
+     return await activeSync;
+   }));
+   assert.ok(await p.evaluate(()=>syncNow()));
+   assert.equal(await p.evaluate(key=>savedSessions.find(s=>s.id===key).games[1].locked,sessionKey),false);
    console.log('OK structured unit, second session validation, repeated games, progression and peer');
    await p.locator('#aiProvider').selectOption('gemini');
    await p.locator('#ludoAiInput').fill('Crear un juego de orientación con aros');

@@ -130,6 +130,8 @@ function verifySessionLimits(session,limits){
  if(limits.requiredIds.some(id=>!used.has(id))||[...used].some(id=>limits.excluded.has(id)))
    throw Error('Revisa los juegos obligatorios y excluidos.');
  session.requiredGameIds=limits.requiredIds;
+ session.excludedGameIds=[...limits.excluded];
+ session.planningVersion=1;
  if(required.some(kind=>!covered.has(kind)))throw Error('Falta material obligatorio en la sesión.');
  Object.assign(session,{students,stock,space,grade,requiredMaterials:required,phaseMinutes:phases});
 }
@@ -309,7 +311,8 @@ function reviewPlan(draft){
    pin.append(lock,mandatory?' Obligatorio en esta sesión':' Bloquear juego');
    const details=document.createElement('p');details.className='plan-game-info';
    const memo=new Map();
-   lock.onchange=refreshChoices;
+   entry.locked=mandatory;
+   lock.onchange=()=>{entry.locked=lock.checked;refreshChoices()};
    select.onchange=()=>{
      const next=select.value;
      refreshChoices();

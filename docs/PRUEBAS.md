@@ -113,3 +113,6 @@ test_session_constraints.py simula el proveedor para validar disponibilidad, nú
 
 ### Sustitución en una unidad
 tests/nas.cjs comprueba en la revisión de una unidad el bloqueo obligatorio y manual, las exclusiones, la ausencia de duplicados en la sesión, la recuperación de notas al alternar y la lectura del cambio, fase y duración desde otro cliente.
+
+### Reapertura en otro dispositivo
+tests/nas.cjs comprueba en un segundo cliente la protección contra quitar un juego bloqueado, las validaciones de exclusión, duración y participantes y la propagación del desbloqueo al cliente inicial.
