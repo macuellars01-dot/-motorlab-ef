@@ -14,7 +14,7 @@ git archive --format=zip --prefix=ludomundo/ -o "$out" HEAD -- \
  ludomundo-icon.jpg styles.css studio-theme.css app.js studio-editor.js \
  studio-local-planner.js video-card.js video-poster.js ludo-ai.js sw.js 'data/*.json' \
  scripts/prepare.sh scripts/backup.sh scripts/verify-restore.sh \
- docs/INSTALACION.md docs/USO.md docs/IA.md STATUS.md
+ docs/INSTALACION.md docs/USO.md docs/IA.md docs/PRUEBAS.md STATUS.md
 unzip -tq "$out"
 sha256sum "$out" > "$out.sha256"
 echo "$out"

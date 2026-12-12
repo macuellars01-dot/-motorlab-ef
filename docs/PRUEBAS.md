@@ -1,0 +1,24 @@
+# Evidencias y límites
+
+Las ejecuciones de integración usan un proyecto Compose independiente y datos de prueba. GitHub Actions construye desde el archivo ZIP extraído, inicia PostgreSQL 16 y la API y prueba el navegador. Los pasos se conservan en [Studio browser checks](https://github.com/macuellars01-dot/-motorlab-ef/actions/workflows/studio-browser.yml?query=branch%3Aludomundo-2-final).
+
+| Prueba | Resultado observado |
+|---|---|
+| python -B -m unittest discover -s backend | 27 casos correctos. Búsqueda, adaptadores, validación, diagramas, cuotas y migración |
+| tests/studio-smoke.cjs | Chromium y WebKit. Sesión de 45 minutos, unidad de 12 sesiones con calma repetible y sin materiales obligatorios, editor, animación, SVG y recarga local |
+| Restricciones estrictas | El escenario con aros y pelotas obligatorios, doce sesiones y sin repetición carece de candidatos para la segunda calma. El test acepta una explicación sin guardar datos parciales. No demuestra que exista un plan estricto |
+| tests/nas.cjs | Chromium en 390, 820 y 1440 píxeles. Seis vistas, token erróneo, dato inválido, reintento, conflicto, operación atómica, baja lógica, intercambio entre clientes, favorito y modo sin red |
+| Guardado y revisión | Alta desde formulario, revisión de ficha con respuesta IA simulada, unidad de tres sesiones, edición de minutos, bloqueo y sustitución. Datos confirmados por PostgreSQL y recuperados en un segundo cliente |
+| Regresión de edición local | Se abre la representación desde otra ficha sincronizada y se comprueba que una edición concurrente de sesión no se sobrescribe al cancelar el guardado como copia |
+| tests/budget_pg.py | PostgreSQL real. El cambio mensual se simula insertando un asiento antiguo. Solo una de ocho reservas GPT simultáneas y dos de cinco intentos Gemini con cuota dos. Uso ficticio de tokens |
+| tests/migrate.sh | Instantánea sintética con ID y vídeo. Diagnóstico, alta, reintento sin duplicado y rechazo de variante conflictiva |
+| Restauración | pg_dump y pg_restore en base nueva. En la primera comprobación local coincidieron la cuenta de cinco registros y la huella agregada. Se comprueba también la integridad SHA-256 del archivo |
+
+## Ejecuciones completas verificadas
+
+- 5eada21 · [Python y JS](https://github.com/macuellars01-dot/-motorlab-ef/actions/runs/48949819256), [trayectorias](https://github.com/macuellars01-dot/-motorlab-ef/actions/runs/48949819254) y [navegadores y paquete](https://github.com/macuellars01-dot/-motorlab-ef/actions/runs/48949819260).
+- 840a4d2 · [primera ejecución desde ZIP](https://github.com/macuellars01-dot/-motorlab-ef/actions/runs/48949456626).
+
+## Pendiente antes de instalación
+
+No se hicieron solicitudes de pago, conexiones al NAS, restauraciones con datos de producción, pruebas físicas en iOS ni verificaciones de cuentas de IA. La simulación del chat se limita a la respuesta generativa. No acredita la calidad pedagógica del proveedor. Los vídeos externos no se verificaron. El catálogo empaquetado no incluye archivos multimedia privados. Falta comparar la exportación original y los datos de cada navegador, comprobar capacidad bajo carga real y validar una recuperación completa con los medios.

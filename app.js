@@ -6,8 +6,20 @@ const DEFAULT_API=location.origin+'/api';
 const CATALOG_VERSION='2026-10-06T16:30:00.000Z';
 let syncState='idle', syncTimer=null, sessionAddMode=false, sessionSelection=new Set(), videoThumbCache=new Map();
 
-function read(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch(_){return f}}
-function write(k,v){localStorage.setItem(k,JSON.stringify(v))}
+const unreadable=new Set();
+function read(k,f){
+ try{return JSON.parse(localStorage.getItem(k))??f}
+ catch{unreadable.add(k);return f}
+}
+function write(k,v){
+ try{
+   if(unreadable.has(k))throw Error();
+   localStorage.setItem(k,JSON.stringify(v));
+ }catch{
+   setSyncState('error','No se pudo escribir en este dispositivo');
+   throw Error('Almacenamiento local lleno o ilegible. Conserva los datos y revisa el espacio disponible.');
+ }
+}
 function now(){return new Date().toISOString()}
 function uid(prefix){return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2,8)}`}
 function getSettings(){return {url:DEFAULT_API,token:sessionStorage.getItem(KEYS.settings)||''}}
@@ -433,7 +445,7 @@ function fichaExtras(g,edit){
 function openGame(id){const g=games.find(x=>x.id===id);if(!g)return;const videoUrl=normalizeNasMediaUrl(g.videoUrl);const imageUrls=normalizeImageUrls(g.imageUrls);const imageBlock=imageUrls.length?imageThumbMarkup(imageUrls,'detail-images'):'';const yt=youtubeVideoId(videoUrl);
 const videoBlock=yt?'<iframe width="100%" height="260" loading="lazy" title="Vídeo asociado" src="https://www.youtube-nocookie.com/embed/'+yt+'" allowfullscreen></iframe><a target="_blank" rel="noopener noreferrer" href="'+esc(videoUrl)+'">Abrir en YouTube</a>':videoUrl?'<div class="game-video-detail"><video class="detail-video-player" controls playsinline webkit-playsinline preload="metadata" poster="'+esc(videoPosterUrl(videoUrl))+'" src="'+esc(videoUrl)+'"></video><a class="video-link" href="'+esc(videoUrl)+'" target="_blank" rel="noopener">Abrir vídeo en una pestaña nueva ↗</a><div class="video-detail-help">Si el reproductor no carga, abre el vídeo en una pestaña nueva para comprobar el acceso al archivo.</div></div>':'';$('#dialogContent').innerHTML='<div class="eyebrow">FICHA DE JUEGO</div><div class="source-box" style="margin:0 0 12px"><strong>FUENTE DE PROCEDENCIA</strong><br>'+esc(g.source||'MotorLab')+' · página '+esc(g.page||'—')+'</div><h2>'+esc(g.title)+'</h2>'+videoBlock+imageBlock+'<div class="detail-meta"><span class="tag">'+esc(g.age||'Edad variable')+'</span><span class="chip">'+esc(materialTag(g.material))+'</span><span class="chip">'+esc(g.space||'')+'</span><span class="chip">'+esc(inferIntensity(g))+'</span>'+groupingValues(g).map(v=>'<span class="chip">👥 '+esc(v)+'</span>').join('')+objectiveValues(g).map(v=>'<span class="chip">🎯 '+esc(v)+'</span>').join('')+'</div><p class="detail-desc">'+esc(g.description||'')+'</p>'+fichaExtras(g,false)+'<div class="source-box"><strong>Fuente</strong><br>'+esc(g.source||'MotorLab')+' · página '+esc(g.page||'—')+'<br><small>Material original: '+esc(g.material||'')+'</small></div><div class="dialog-actions"><button class="primary" id="editGameBtn">✏️ Editar ficha</button><button class="primary secondary" id="addGameSessionBtn">＋ Añadir a sesión</button><button class="ghost" onclick="gameDialog.close()">Cerrar</button></div>';const detailPlayer=$('#dialogContent .detail-video-player');if(detailPlayer){detailPlayer.addEventListener('error',()=>{const fallback=nasH264FallbackUrl(videoUrl);if(fallback&&!detailPlayer.dataset.h264FallbackTried){detailPlayer.dataset.h264FallbackTried='1';detailPlayer.src=fallback;detailPlayer.load();}}, {once:true})}$('#editGameBtn').onclick=()=>{gameDialog.close();openGameEditor(g.id)};$('#addGameSessionBtn').onclick=()=>{addToSession(g.id);gameDialog.close()};const consult=document.createElement('button');
 consult.textContent='Consultar en LUDO IA';consult.onclick=()=>{gameDialog.close();window.askAbout({gameId:g.id,title:g.title})};
-$('#dialogContent').append(consult);gameDialog.showModal()}
+$('#dialogContent').append(consult);window.studioForGame?.(g.id,$('#dialogContent'));gameDialog.showModal()}
 let NAS_BASE_URL=localStorage.getItem('ludomundo_final_media')||location.origin+'/motorlab/media';
 function buildNasUrl(kind,filename){
   let f=String(filename||'').trim().replace(/^['"]|['"]$/g,'').replace(/\\/g,'/');
@@ -460,7 +472,10 @@ function addNasImageUrl(){
   if(!urls.includes(url))urls.push(url);
   input.value=urls.join('\\n'); input.dispatchEvent(new Event('input',{bubbles:true}));
 }
-function openGameEditor(id=null){const g=id?games.find(x=>x.id===id):{id:uid('manual'),title:'',description:'',age:'Primaria',material:'Sin material',space:'Pista / gimnasio',intensity:'Media',source:'Creación propia',page:'—',manual:true,needsReview:false,videoUrl:'',imageUrls:[],updatedAt:now()};if(!g)return;$('#editGameDialogContent').innerHTML='<div class="dialog-head"><div><div class="eyebrow">'+(id?'EDITAR FICHA':'NUEVO JUEGO')+'</div><h2>'+(id?'Editar juego':'Añadir juego al repositorio')+'</h2></div><button class="icon" onclick="editGameDialog.close()">×</button></div><form id="gameForm" class="form-grid"><label>Nombre*<input name="title" required value="'+esc(g.title)+'"></label><label>Edad<input name="age" value="'+esc(g.age)+'"></label><label>Material<input name="material" value="'+esc(g.material)+'"></label><label>Espacio<input name="space" value="'+esc(g.space)+'"></label><label>Intensidad<select name="intensity"><option '+(g.intensity==='Baja'?'selected':'')+'>Baja</option><option '+(g.intensity==='Media'?'selected':'')+'>Media</option><option '+(g.intensity==='Alta'?'selected':'')+'>Alta</option></select></label><label>Fuente<input name="source" value="'+esc(g.source)+'"></label><label>Página<input name="page" value="'+esc(g.page||'—')+'"></label><label class="full">URL del vídeo<div class="inline-field"><input name="videoUrl" type="url" placeholder="https://.../juego.mp4" value="'+esc(g.videoUrl||'')+'"><button type="button" class="small ghost" onclick="addNasVideoUrl()">🔗 NAS</button></div><small class="form-help">Puedes pegar la URL directamente o pulsar <strong>🔗 NAS</strong> y escribir solo el nombre exacto del archivo que has guardado en <code>videos</code>.</small><div id="editorVideoPreview" class="full video-editor-preview"></div></label><label class="full">Imágenes del juego<div class="inline-field"><textarea name="imageUrls" rows="4" placeholder="Una URL por línea&#10;https://.../imagen1.jpg&#10;https://.../imagen2.jpg">'+esc(normalizeImageUrls(g.imageUrls).join('\n'))+'</textarea><button type="button" class="small ghost" onclick="addNasImageUrl()">🔗 Añadir NAS</button></div><small class="form-help">Una URL por línea. Pulsa <strong>🔗 Añadir NAS</strong> para añadir una imagen indicando solo su nombre de archivo.</small><div id="editorImagePreview" class="full image-editor-preview"></div></label><label class="full">Descripción / reglas<textarea name="description" rows="7" required>'+esc(g.description)+'</textarea></label>'+fichaExtras(g,true)+'<div class="form-actions full"><button type="button" class="ghost" onclick="editGameDialog.close()">Cancelar</button><button class="primary">Guardar ficha</button></div></form>';videoSearch($('#gameForm'));const videoInput=$('#gameForm [name=videoUrl]');const imageInput=$('#gameForm [name=imageUrls]');const refreshVideoPreview=()=>{const box=$('#editorVideoPreview');const url=videoInput.value.trim();box.innerHTML=url?videoThumbMarkup(url,'editor-video-thumb'): '<div class="video-empty">Aquí aparecerá la miniatura del vídeo</div>';if(url)hydrateVideoThumbnail(box.querySelector('.video-thumb'),url)};videoInput.addEventListener('input',refreshVideoPreview);const refreshImagePreview=()=>{const box=$('#editorImagePreview');const urls=normalizeImageUrls(imageInput.value);box.innerHTML=urls.length?imageThumbMarkup(urls,'editor-images'):'<div class="image-empty">Aquí aparecerán las miniaturas de las imágenes</div>';refreshVideoPreview()};imageInput.addEventListener('input',refreshImagePreview);refreshImagePreview();$('#gameForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);if(f.get('videoUrl').trim()&&!normalizeNasMediaUrl(f.get('videoUrl'))){alert('URL de vídeo no válida');return}const updated={...g,...Object.fromEntries(Object.keys(fichaFields).map(k=>[k,String(f.get(k)??g[k]??'').trim()])),title:f.get('title').trim(),age:f.get('age').trim(),material:f.get('material').trim(),space:f.get('space').trim(),intensity:f.get('intensity'),source:(g.manual||!id)?(g.source||'Creación propia'):(f.get('source').trim()||'Fuente no especificada'),page:f.get('page').trim()||'—',description:f.get('description').trim(),videoUrl:f.get('videoUrl').trim(),imageUrls:normalizeImageUrls(f.get('imageUrls')),updatedAt:now(),manual:g.manual||!id};games=games.map(x=>x.id===updated.id?updated:x);if(!id)games.push(updated);persistGame(updated);renderGames();editGameDialog.close();openGame(updated.id)};editGameDialog.showModal()}
+function openGameEditor(id=null){const g=id?games.find(x=>x.id===id):{id:uid('manual'),title:'',description:'',age:'Primaria',material:'Sin material',space:'Pista / gimnasio',intensity:'Media',source:'Creación propia',page:'—',manual:true,needsReview:false,videoUrl:'',imageUrls:[],updatedAt:now()};if(!g)return;const gameSnapshot=JSON.stringify(stable(g));$('#editGameDialogContent').innerHTML='<div class="dialog-head"><div><div class="eyebrow">'+(id?'EDITAR FICHA':'NUEVO JUEGO')+'</div><h2>'+(id?'Editar juego':'Añadir juego al repositorio')+'</h2></div><button class="icon" onclick="editGameDialog.close()">×</button></div><form id="gameForm" class="form-grid"><label>Nombre*<input name="title" required value="'+esc(g.title)+'"></label><label>Edad<input name="age" value="'+esc(g.age)+'"></label><label>Material<input name="material" value="'+esc(g.material)+'"></label><label>Espacio<input name="space" value="'+esc(g.space)+'"></label><label>Intensidad<select name="intensity"><option '+(g.intensity==='Baja'?'selected':'')+'>Baja</option><option '+(g.intensity==='Media'?'selected':'')+'>Media</option><option '+(g.intensity==='Alta'?'selected':'')+'>Alta</option></select></label><label>Fuente<input name="source" value="'+esc(g.source)+'"></label><label>Página<input name="page" value="'+esc(g.page||'—')+'"></label><label class="full">URL del vídeo<div class="inline-field"><input name="videoUrl" type="url" placeholder="https://.../juego.mp4" value="'+esc(g.videoUrl||'')+'"><button type="button" class="small ghost" onclick="addNasVideoUrl()">🔗 NAS</button></div><small class="form-help">Puedes pegar la URL directamente o pulsar <strong>🔗 NAS</strong> y escribir solo el nombre exacto del archivo que has guardado en <code>videos</code>.</small><div id="editorVideoPreview" class="full video-editor-preview"></div></label><label class="full">Imágenes del juego<div class="inline-field"><textarea name="imageUrls" rows="4" placeholder="Una URL por línea&#10;https://.../imagen1.jpg&#10;https://.../imagen2.jpg">'+esc(normalizeImageUrls(g.imageUrls).join('\n'))+'</textarea><button type="button" class="small ghost" onclick="addNasImageUrl()">🔗 Añadir NAS</button></div><small class="form-help">Una URL por línea. Pulsa <strong>🔗 Añadir NAS</strong> para añadir una imagen indicando solo su nombre de archivo.</small><div id="editorImagePreview" class="full image-editor-preview"></div></label><label class="full">Descripción / reglas<textarea name="description" rows="7" required>'+esc(g.description)+'</textarea></label>'+fichaExtras(g,true)+'<div class="form-actions full"><button type="button" class="ghost" onclick="editGameDialog.close()">Cancelar</button><button class="primary">Guardar ficha</button></div></form>';videoSearch($('#gameForm'));const videoInput=$('#gameForm [name=videoUrl]');const imageInput=$('#gameForm [name=imageUrls]');const refreshVideoPreview=()=>{const box=$('#editorVideoPreview');const url=videoInput.value.trim();box.innerHTML=url?videoThumbMarkup(url,'editor-video-thumb'): '<div class="video-empty">Aquí aparecerá la miniatura del vídeo</div>';if(url)hydrateVideoThumbnail(box.querySelector('.video-thumb'),url)};videoInput.addEventListener('input',refreshVideoPreview);const refreshImagePreview=()=>{const box=$('#editorImagePreview');const urls=normalizeImageUrls(imageInput.value);box.innerHTML=urls.length?imageThumbMarkup(urls,'editor-images'):'<div class="image-empty">Aquí aparecerán las miniaturas de las imágenes</div>';refreshVideoPreview()};imageInput.addEventListener('input',refreshImagePreview);refreshImagePreview();$('#gameForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);if(f.get('videoUrl').trim()&&!normalizeNasMediaUrl(f.get('videoUrl'))){alert('URL de vídeo no válida');return}if(id&&JSON.stringify(stable(games.find(x=>x.id===id)))!==gameSnapshot){
+ alert('La ficha cambió durante la edición. Copia tus cambios y vuelve a abrirla para comparar.');return;
+}
+const updated={...g,...Object.fromEntries(Object.keys(fichaFields).map(k=>[k,String(f.get(k)??g[k]??'').trim()])),title:f.get('title').trim(),age:f.get('age').trim(),material:f.get('material').trim(),space:f.get('space').trim(),intensity:f.get('intensity'),source:(g.manual||!id)?(g.source||'Creación propia'):(f.get('source').trim()||'Fuente no especificada'),page:f.get('page').trim()||'—',description:f.get('description').trim(),videoUrl:f.get('videoUrl').trim(),imageUrls:normalizeImageUrls(f.get('imageUrls')),updatedAt:now(),manual:g.manual||!id};games=games.map(x=>x.id===updated.id?updated:x);if(!id)games.push(updated);persistGame(updated);renderGames();editGameDialog.close();openGame(updated.id)};editGameDialog.showModal()}
 function sessionMetaFromUI(){return{name:$('#sessionName').value.trim(),date:$('#sessionDate').value,group:$('#sessionGroup').value.trim(),students:$('#studentCount')?.value||'',duration:$('#sessionDuration')?.value||'',grouping:$('#sessionGrouping')?.value||'Gran grupo',unitId:$('#sessionUnit')?.value||'',objectives:$('#sessionObjectives')?.value.trim()||'',competencies:$('#sessionCompetencies')?.value.trim()||'',observations:$('#sessionObservations')?.value.trim()||''}}
 function addToSession(id){if(!session.some(x=>x.id===id)){session.push({id,phase:'Sin asignar',minutes:'',grouping:$('#sessionGrouping')?.value||'Gran grupo',note:''});markPending()}renderSession();$('#sessionCount').textContent=session.length}
 function removeFromSession(i){session.splice(i,1);renderSession();$('#sessionCount').textContent=session.length;markPending()}
@@ -548,9 +563,17 @@ function renderSaved(){
     el.appendChild(d);
   })
 }
-function loadSession(i){const s=savedSessions[i];$('#editingSessionId').value=s.id||'';session=(s.games||[]).map(x=>typeof x==='string'?{id:x,phase:'Sin asignar',minutes:'',grouping:s.grouping||'Gran grupo',note:''}:x);fillSessionMeta(s);renderSession();$('#sessionCount').textContent=session.length;switchView('builder')}
+let editingSnapshot=null;
+function loadSession(i){const s=savedSessions[i];editingSnapshot=JSON.stringify(stable(s));$('#editingSessionId').value=s.id||'';session=structuredClone(s.games||[]).map(x=>typeof x==='string'?{id:x,phase:'Sin asignar',minutes:'',grouping:s.grouping||'Gran grupo',note:''}:x);fillSessionMeta(s);renderSession();$('#sessionCount').textContent=session.length;switchView('builder')}
 function fillSessionMeta(s){$('#sessionName').value=s.name||'';$('#sessionDate').value=s.date||'';$('#sessionGroup').value=s.group||'';if($('#studentCount'))$('#studentCount').value=s.students||'';if($('#sessionDuration'))$('#sessionDuration').value=s.duration||'';if($('#sessionGrouping'))$('#sessionGrouping').value=s.grouping||'Gran grupo';if($('#sessionUnit'))$('#sessionUnit').value=s.unitId||'';if($('#sessionObjectives'))$('#sessionObjectives').value=s.objectives||'';if($('#sessionCompetencies'))$('#sessionCompetencies').value=s.competencies||'';if($('#sessionObservations'))$('#sessionObservations').value=s.observations||''}
-function saveCurrentSession(){const meta=sessionMetaFromUI();if(!meta.name){alert('Pon un nombre a la sesión antes de guardarla.');return}const existingId=$('#editingSessionId').value||uid('session');const s={...meta,id:existingId,games:[...session],updatedAt:now()};const idx=savedSessions.findIndex(x=>x.id===existingId);if(idx>=0)savedSessions[idx]=s;else savedSessions.unshift(s);write(KEYS.sessions,savedSessions);$('#editingSessionId').value=existingId;renderSaved();markPending();if(getSettings().token)syncNow();else alert('Sesión solo en este dispositivo. Configura el NAS para sincronizar.')}
+function saveCurrentSession(){const meta=sessionMetaFromUI();if(!meta.name){alert('Pon un nombre a la sesión antes de guardarla.');return}let existingId=$('#editingSessionId').value;
+const original=savedSessions.find(s=>s.id===existingId);
+if(existingId&&editingSnapshot!==JSON.stringify(stable(original))){
+ if(!confirm('La sesión ha cambiado o se ha eliminado en otro dispositivo. ¿Guardar esta edición como una sesión nueva?'))return;
+ existingId='';
+}
+const s={...original,...meta,id:existingId||uid('session'),games:structuredClone(session),updatedAt:now()};
+existingId=s.id;editingSnapshot=JSON.stringify(stable(s));const idx=savedSessions.findIndex(x=>x.id===existingId);if(idx>=0)savedSessions[idx]=s;else savedSessions.unshift(s);write(KEYS.sessions,savedSessions);$('#editingSessionId').value=existingId;renderSaved();markPending();if(getSettings().token)syncNow();else alert('Sesión solo en este dispositivo. Configura el NAS para sincronizar.')}
 function renameSession(i){const s=savedSessions[i],name=prompt('Nuevo nombre de la sesión:',s.name||'');if(name&&name.trim()){s.name=name.trim();s.updatedAt=now();write(KEYS.sessions,savedSessions);renderSaved();markPending()}}
 function deleteSession(i){const s=savedSessions[i];if(!s||!confirm('¿Eliminar esta sesión del repositorio?'))return;savedSessions.splice(i,1);const deleted=read(KEYS.deletedSessions,{});deleted[s.id]={id:s.id,updatedAt:now()};write(KEYS.deletedSessions,deleted);write(KEYS.sessions,savedSessions);renderSaved();markPending()}
 function renderUnits(){const list=$('#unitsList');if(!list)return;const countEl=$('#unitCount');if(countEl)countEl.textContent=units.length;list.innerHTML=units.length?'':'<p class="muted">Aún no hay unidades didácticas.</p>';units.forEach((u,i)=>{const count=savedSessions.filter(s=>s.unitId===u.id).length;const d=document.createElement('div');d.className='saved-card';d.innerHTML=`<strong>📚 ${esc(u.name)}</strong><small>${count} sesiones · ${esc(u.updatedAt?.slice(0,10)||'')}</small><div class="card-actions"><button data-a="rename">Renombrar</button><button data-a="open">Ver sesiones</button><button data-a="delete">Eliminar</button></div>`;const ask=document.createElement('button');ask.textContent='Consultar en LUDO IA';
@@ -605,6 +628,7 @@ async function syncNow(opts={}){
   if(!token){if(!opts.silent)openSyncDialog();return false}
   setSyncState('syncing');
   try{
+    if(unreadable.size)throw Error('Datos locales ilegibles. Sincronización detenida.');
     const local=buildLocalRecords();
     const changes=local.filter(r=>baseline[recordKey(r)]?.body!==fingerprint(r))
       .map(r=>({...r,version:baseline[recordKey(r)]?.version||0}));
@@ -627,14 +651,14 @@ async function syncNow(opts={}){
       write(KEYS.sync+'.versions',baseline);
       setSyncState('pending');scheduleSync();return false;
     }
-    const incoming=items.filter(r=>baseline[recordKey(r)]?.version!==r.version);
+    const incoming=items.filter(r=>baseline[recordKey(r)]?.version!==r.version||baseline[recordKey(r)]?.body!==fingerprint(r));
     mergeRemote(incoming);
     window.studioSync.apply(incoming);
     const confirmed=buildLocalRecords();
     if(confirmed.some(r=>next[recordKey(r)]?.body!==fingerprint(r))||confirmed.length!==items.length)
       throw Error('Revisa los registros incompatibles');
     write(KEYS.sync+'.versions',next);baseline=next;
-    renderGames();renderSaved();renderUnits();renderHome();
+    if(incoming.length){renderGames();renderSaved();renderUnits();renderHome()}
     setSyncState('idle','Confirmado por el NAS');return true;
   }catch(e){setSyncState('error',e.name==='Error'?e.message:'NAS sin confirmar');return false}
 }
@@ -657,53 +681,38 @@ function mergeRemote(remote){
       const d=r.data;
       if(r.deleted||!d||r.id!=='diagram:'+d.gameId||!Array.isArray(d.items)||d.items.length>100||!d.items.every(v=>v&&['blue','red','cone','hoop','ball','stick','rope','bench','mat','racket'].includes(v.kind)&&['x','y','tx','ty'].every(k=>((k==='tx'||k==='ty')&&!(k in v))||(typeof v[k]==='number'&&v[k]>=15&&v[k]<=(k.endsWith('x')?585:345)))&&(('tx' in v)===('ty' in v))))return;
       const all=read('ludomundo_final_diagrams',{});
-      if(!all[d.gameId]||new Date(r.updatedAt)>new Date(all[d.gameId].updatedAt)){all[d.gameId]={gameId:d.gameId,items:d.items,updatedAt:r.updatedAt};write('ludomundo_final_diagrams',all)}
+      all[d.gameId]={...d,updatedAt:r.updatedAt};write('ludomundo_final_diagrams',all);
       return;
     }
     if(r.type==='game'){
       if(r.deleted)return;
-      const base=games.find(g=>g.id===r.id);
-
-      const remoteIsManual=Boolean(r.data?.manual);
-      if(!base&&!remoteIsManual)return;
-
-
-      {
-        const g={...r.data,updatedAt:r.data?.updatedAt||r.updatedAt};
-        const idx=games.findIndex(x=>x.id===g.id);
-        if(idx>=0)games[idx]=g;else if(remoteIsManual)games.push(g);
-        override[g.id]=g;
-        changed=true;
-      }
+      const idx=games.findIndex(x=>x.id===r.id);
+      if(idx<0&&!r.data?.manual)return;
+      const g={...r.data,updatedAt:r.data?.updatedAt||r.updatedAt};
+      if(idx>=0)games[idx]=g;else games.push(g);
+      override[g.id]=g;
+      changed=true;
     }else if(r.type==='session')remoteSessions.push(r);
     else if(r.type==='unit')remoteUnits.push(r);
   });
   const deletedSessions=read(KEYS.deletedSessions,{});
   const deletedUnits=read(KEYS.deletedUnits,{});
-  remoteSessions.forEach(r=>{
-    const i=savedSessions.findIndex(x=>x.id===r.id);
-    const tomb=deletedSessions[r.id];
-    const remoteDate=new Date(r.updatedAt);
-    const localDate=i>=0?new Date(savedSessions[i].updatedAt||0):new Date(0);
-    const tombDate=tomb?new Date(tomb.updatedAt):new Date(0);
-    {
-      if(r.deleted){if(i>=0)savedSessions.splice(i,1);deletedSessions[r.id]={id:r.id,updatedAt:r.updatedAt}}
-      else {if(i>=0)savedSessions[i]=r.data;else savedSessions.push(r.data);delete deletedSessions[r.id]}
+  // The committed revision is authoritative even when device clocks differ.
+  function applyRows(rows,collection,tombs){
+    for(const row of rows){
+      const index=collection.findIndex(x=>x.id===row.id);
+      if(row.deleted){
+        if(index>=0)collection.splice(index,1);
+        tombs[row.id]={id:row.id,updatedAt:row.updatedAt};
+      }else{
+        if(index>=0)collection[index]=row.data;else collection.push(row.data);
+        delete tombs[row.id];
+      }
       changed=true;
     }
-  });
-  remoteUnits.forEach(r=>{
-    const i=units.findIndex(x=>x.id===r.id);
-    const tomb=deletedUnits[r.id];
-    const remoteDate=new Date(r.updatedAt);
-    const localDate=i>=0?new Date(units[i].updatedAt||0):new Date(0);
-    const tombDate=tomb?new Date(tomb.updatedAt):new Date(0);
-    {
-      if(r.deleted){if(i>=0)units.splice(i,1);deletedUnits[r.id]={id:r.id,updatedAt:r.updatedAt}}
-      else {if(i>=0)units[i]=r.data;else units.push(r.data);delete deletedUnits[r.id]}
-      changed=true;
-    }
-  });
+  }
+  applyRows(remoteSessions,savedSessions,deletedSessions);
+  applyRows(remoteUnits,units,deletedUnits);
   if(changed){
     write(KEYS.overrides,override);
     write(KEYS.sessions,savedSessions);

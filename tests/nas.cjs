@@ -85,6 +85,13 @@ async function send(items,secret=token){
    assert.ok(await p.evaluate(()=>syncNow()));
    assert.ok(await pages[1].evaluate(()=>syncNow()));
    assert.ok(await pages[1].evaluate(id=>window.studioSync.collect().some(r=>r.data?.name==='Escena '+id),id));
+   await pages[1].evaluate(id=>{
+     const record=window.studioSync.collect().find(r=>r.data?.name==='Escena '+id);
+     openGame(record.data.gameId);
+   },id);
+   pages[1].once('dialog',d=>d.accept());
+   await pages[1].locator('#gameDialog').getByText('Escena '+id,{exact:false}).click();
+   assert.equal(await pages[1].locator('#studioView [data-object]').count(),1);
    await p.locator('[data-view=library]').click();
    await p.locator('[data-view=ai]').click();
    const planner=p.locator('#ludoAiView .studio-recent').filter({has:p.locator('[name=grade]')});
@@ -118,7 +125,26 @@ async function send(items,secret=token){
      const u=units.find(u=>u.name==='Unidad '+id);
      return savedSessions.filter(s=>s.unitId===u.id).length;
    },id),3);
-   console.log('OK planner lock, replace, timing, unit sync');
+   const sessionId=await pages[1].evaluate(id=>{
+     const u=units.find(u=>u.name==='Unidad '+id);
+     const i=savedSessions.findIndex(s=>s.unitId===u.id);
+     loadSession(i);
+     session[0].minutes='777';
+     if(savedSessions[i].games[0].minutes==='777')throw Error('Mutación antes de guardar');
+     return savedSessions[i].id;
+   },id);
+   assert.ok(await p.evaluate(sid=>{
+     const s=savedSessions.find(x=>x.id===sid);
+     s.name='Cambio remoto';s.updatedAt=now();write(KEYS.sessions,savedSessions);
+     return syncNow();
+   },sessionId));
+   assert.ok(await pages[1].evaluate(()=>syncNow()));
+   let warned=false;
+   pages[1].once('dialog',async d=>{warned=d.message().includes('sesión nueva');await d.dismiss()});
+   await pages[1].evaluate(()=>saveCurrentSession());
+   assert.ok(warned);
+   assert.equal(await pages[1].evaluate(sid=>savedSessions.find(x=>x.id===sid).name,sessionId),'Cambio remoto');
+   console.log('OK planner lock, replace, timing, unit sync, stale editor guard');
    await p.evaluate(id=>{
      const native=window.fetch;
      window.fetch=(url,options)=>{
