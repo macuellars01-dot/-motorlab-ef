@@ -32,3 +32,21 @@ class MediaAudit(TestCase):
         for tail in ("%2e%2e/name", "a%2fb", "link/name"):
             with self.assertRaises(ValueError):
                 self.check_media(self.base+"/images/"+tail)
+
+    def test_relative_media_and_private_report(self):
+        result = self.check_media(self.ref, "/images/á%20b.jpg", "./images/á b.jpg",
+                                  "/media/images/á b.jpg", "images/privado.jpg?secret=123",
+                                  "//example.net/images/á%20b.jpg")
+        self.assertEqual(result["checked"], 1)
+        self.assertEqual(result["other"], 1)
+        self.assertEqual(result["missing_copy"], 1)
+        self.assertEqual(result["issues"][0], dict(record=1, field="imageUrls[4]", reason="missing_source"))
+        for private in ("privado", "secret", "example.net"):
+            self.assertNotIn(private, str(result))
+
+    def test_relative_traversal_and_bounded_diagnostics(self):
+        with self.assertRaises(ValueError):
+            self.check_media("/videos/%2e%2e/test.mp4")
+        result = self.check_media(*(f"images/{i}.jpg" for i in range(25)))
+        self.assertEqual(result["missing_source"], 25)
+        self.assertEqual(len(result["issues"]), 20)

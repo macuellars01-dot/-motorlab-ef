@@ -26,19 +26,36 @@ def audit(rows, origin, source, copy):
     prefix = base.path.rstrip("/") + "/"
     counts = dict(checked=0, missing_source=0, missing_copy=0, changed=0, other=0)
     seen = set()
-    for row in rows:
+    counts["issues"] = []
+    for position, row in enumerate(rows, 1):
         if row["type"] != "game" or row.get("deleted"):
             continue
         data = row["data"]
-        for value in [data.get("videoUrl"), *data.get("imageUrls", [])]:
+        for index, value in enumerate([data.get("videoUrl"), *data.get("imageUrls", [])]):
             if not value:
                 continue
             url = urlsplit(value)
-            if ((url.scheme, url.netloc) != (base.scheme, base.netloc)
-                    or not url.path.startswith(prefix)):
-                counts["other"] += 1
-                continue
-            parts = tuple(unquote(s, errors="strict") for s in url.path[len(prefix):].split("/"))
+            def issue(reason):
+                counts[reason] += 1
+                if len(counts["issues"]) < 20:
+                    field = f"imageUrls[{index-1}]" if index else "videoUrl"
+                    counts["issues"].append(dict(record=position, field=field, reason=reason))
+
+            if url.scheme or url.netloc:
+                if ((url.scheme, url.netloc) != (base.scheme, base.netloc)
+                        or not url.path.startswith(prefix)):
+                    issue("other")
+                    continue
+                path = url.path[len(prefix):]
+            else:
+                path = url.path.removeprefix("./").removeprefix("/")
+                folder = prefix.lstrip("/")
+                if folder and path.startswith(folder):
+                    path = path[len(folder):]
+                if not path.startswith(("images/", "videos/")):
+                    issue("other")
+                    continue
+            parts = tuple(unquote(s, errors="strict") for s in path.split("/"))
             if (len(parts) < 2 or parts[0] not in ("images", "videos")
                     or any(s in ("", ".", "..") or "/" in s or chr(92) in s or chr(0) in s for s in parts)):
                 raise ValueError("Ruta multimedia no admitida.")
@@ -47,9 +64,12 @@ def audit(rows, origin, source, copy):
             seen.add(parts)
             a, b = digest(source, parts), digest(copy, parts)
             if a is None:
-                counts["missing_source"] += 1
+                issue("missing_source")
             if b is None:
-                counts["missing_copy"] += 1
+                issue("missing_copy")
             if a and b:
-                counts["checked" if a == b else "changed"] += 1
+                if a == b:
+                    counts["checked"] += 1
+                else:
+                    issue("changed")
     return counts

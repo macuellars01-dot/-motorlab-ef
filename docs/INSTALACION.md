@@ -83,7 +83,7 @@ docker compose run --rm --no-deps -T \
   < /ruta/privada/items.json
 ```
 
-El diagnóstico no escribe registros. Compara los bytes mediante SHA-256 sin descargar enlaces. Cuenta archivos únicos iguales (checked), ausentes o vacíos (missing_source y missing_copy), distintos (changed) y referencias fuera de esa base (other). Revisa aparte todas las referencias other, incluidas las relativas. El control cubre videoUrl e imageUrls de juegos activos. No cubre archivos sin asociar ni comprueba la reproducción. Si existe un fallo o no hay coincidencias verificadas, se bloquea la importación con esta opción.
+El diagnóstico no escribe registros. Compara los bytes mediante SHA-256 sin descargar enlaces. Cuenta archivos únicos iguales (checked), ausentes o vacíos (missing_source y missing_copy), distintos (changed) y referencias fuera de esa base (other). Se comprueban también rutas relativas de images y videos, con o sin el prefijo del origen configurado. Revisa aparte las referencias other. El control cubre videoUrl e imageUrls de juegos activos. No cubre archivos sin asociar ni comprueba la reproducción. Si existe un fallo o no hay coincidencias verificadas, se bloquea la importación con esta opción.
 
 Tras validar la copia, añade --apply después de /copia en la línea de Python para repetir la comprobación al importar. Conserva los archivos originales. La operación mantiene las direcciones anteriores y no aloja los medios. La disponibilidad desde cada dispositivo requiere un servicio de medios privado accesible en esas direcciones.
 
@@ -91,3 +91,6 @@ Tras validar la copia, añade --apply después de /copia en la línea de Python 
 Si el registro exportado incluye updatedAt y falta esa fecha dentro de data, conserva el archivo tal cual. Al sincronizar, el navegador usa la fecha externa. Si ambas fechas existen y difieren, detén la migración y comprueba la copia de origen antes de continuar.
 
 Si aparece «La clave y el identificador de un registro no coinciden», conserva el perfil del navegador sin borrar sus datos. La copia se ha detenido para evitar asociar contenido a otro registro. Revisa la procedencia de la ficha, la baja o el diagrama antes de reintentar. No cambies los identificadores para forzar la importación.
+
+### Localizar incidencias multimedia
+El informe de --media muestra hasta 20 incidencias en issues sin imprimir nombres, direcciones ni identificadores. record empieza en 1 y corresponde al orden de los registros únicos del lote. imageUrls[0] indica la primera imagen, imageUrls[1] la segunda y videoUrl el vídeo. Los totales incluyen las incidencias que no caben en la lista. Comprueba los archivos en privado y repite el diagnóstico antes de aplicar la migración.

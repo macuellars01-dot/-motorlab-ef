@@ -39,7 +39,7 @@ docker compose exec -T app sh -ec '
  printf other > "$1/copy/videos/a.mp4"
 ' sh "$root"
 media_snapshot(){
- snapshot EF | sed 's@"https://example.org/video"@"https://example.org/media/videos/a.mp4","imageUrls":["https://example.org/media/images/a%20b.jpg"]@'
+ snapshot EF | sed 's@"https://example.org/video"@"https://example.org/media/videos/a.mp4","imageUrls":["https://example.org/media/images/a%20b.jpg","/images/segunda.jpg?v=2"]@'
 }
 audit_copy(){
  media_snapshot | migrate --media https://example.org/media "$root/source" "$root/copy" --apply
@@ -47,6 +47,10 @@ audit_copy(){
 if audit_copy; then exit 1; fi
 media_snapshot | migrate | grep '"new": 1'
 docker compose exec -T app sh -ec 'printf video > "$1/copy/videos/a.mp4"' sh "$root"
+docker compose exec -T app sh -ec 'printf segunda > "$1/source/images/segunda.jpg"' sh "$root"
+if audit_copy; then exit 1; fi
+media_snapshot | migrate | grep '"new": 1'
+docker compose exec -T app sh -ec 'printf segunda > "$1/copy/images/segunda.jpg"' sh "$root"
 audit_copy | grep '"new": 1'
 audit_copy | grep '"new": 0'
 curl -fsS -H "X-MotorLab-Token: $MOTORLAB_TOKEN" "http://127.0.0.1:$LUDO_PORT/api/sync" |
@@ -55,7 +59,7 @@ rows=[r for r in json.load(sys.stdin)["items"] if r["id"]==sys.argv[1]]
 assert len(rows)==1 and rows[0]["version"]==1
 game=rows[0]["data"]
 assert game["videoUrl"]=="https://example.org/media/videos/a.mp4"
-assert game["imageUrls"]==["https://example.org/media/images/a%20b.jpg"]' "$id"
+assert game["imageUrls"]==["https://example.org/media/images/a%20b.jpg","/images/segunda.jpg?v=2"]' "$id"
 docker compose exec -T app python -B - "$id" <<'PY'
 import sys
 from server import sync, Conflict

@@ -98,3 +98,6 @@ Los tres flujos de b050c87 pasaron. El cliente recupera la fecha externa si falt
 
 ## Integridad de los perfiles antiguos
 Los tres flujos de 7dbc5a0 pasaron. La copia cifrada comprueba la correspondencia de claves de fichas, bajas de sesiones y unidades y diagramas Beta. Pruebas locales superadas con 52 casos Python, sintaxis JS y Chromium en Docker con PostgreSQL. Otro cliente recuperó exactamente la ficha sintética, su fecha y los enlaces a dos imágenes y un vídeo. Falta contrastar los perfiles reales.
+
+## Auditoría de enlaces relativos
+Los tres flujos de c01a610 pasaron. El control --media incluye rutas relativas de imágenes y vídeos y muestra posiciones sin imprimir rutas. Pasaron 54 pruebas Python y la migración en Docker aislado. Una segunda imagen ausente bloqueó el lote sintético. Tras completar la copia se importó una sola vez. Quedan por revisar los archivos reales y las referencias externas.

@@ -81,3 +81,6 @@ tests/migrate.sh importa dos veces una ficha sintética sin fecha interna y comp
 
 ### Perfiles antiguos
 tests/recovery.cjs comprueba que una clave incorrecta detiene la copia sin alterar el original. Con la clave correcta verifica en otro cliente la igualdad de la ficha recuperada, incluida la fecha, las rutas de imágenes y la consulta del vídeo. Se utilizan enlaces sintéticos. Los archivos físicos se comprueban por separado en la migración.
+
+### Enlaces multimedia relativos
+tests/migrate.sh verifica el bloqueo de la escritura con una segunda imagen relativa ausente en destino, incluso si el vídeo y la primera imagen coinciden. Al completar la copia comprueba la importación, la repetición sin duplicados y los enlaces intactos por API. Las pruebas unitarias cubren rutas equivalentes, referencias externas, privacidad y límite de incidencias.
