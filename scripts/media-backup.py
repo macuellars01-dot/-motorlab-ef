@@ -36,10 +36,14 @@ def inventory(root):
     return digest.hexdigest()
 
 
-def duplicate(source, target, expected):
+def duplicate(source, target, expected, mounted=False):
     if source.resolve() in target.resolve().parents:
         raise ValueError
-    target.mkdir(mode=0o700)
+    if mounted:
+        if any(target.iterdir()):
+            raise ValueError
+    else:
+        target.mkdir(mode=0o700)
     for name in ("images", "videos"):
         shutil.copytree(source / name, target / name, symlinks=True, copy_function=shutil.copyfile)
     if inventory(target) != expected or inventory(source) != expected:
@@ -51,7 +55,9 @@ if __name__ == "__main__":
     try:
         source = Path(sys.argv[1])
         checksum = inventory(source)
-        if len(sys.argv) == 3:
+        if sys.argv[0] == "-" and os.getenv("LUDO_MEDIA_DEST") == "/output":
+            duplicate(source, Path("/output"), checksum, mounted=True)
+        elif len(sys.argv) == 3:
             duplicate(source, Path(sys.argv[2]), checksum)
         print(checksum)
     except (OSError, ValueError, shutil.Error, RecursionError, IndexError):

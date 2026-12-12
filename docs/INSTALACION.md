@@ -97,7 +97,7 @@ El informe de --media muestra hasta 20 incidencias en issues sin imprimir nombre
 
 ### Copia conjunta con imágenes y vídeos
 
-Esta opción requiere Python 3.8 o posterior en el equipo que ejecuta los comandos. Comprueba que la carpeta de medios contiene los dos directorios images y videos, sin enlaces simbólicos. Elige un destino privado fuera del proyecto y de los medios. Evita ediciones durante toda la operación. PostgreSQL y el sistema de archivos se leen por separado.
+El script usa Python 3.8 o posterior si está disponible. Si falta, usa la imagen local del servicio app mediante Docker. En ese caso ejecuta las órdenes en el NAS desde la carpeta del proyecto con el servicio creado y espacio libre para un contenedor temporal. Usa rutas sin comas y un usuario con permisos de lectura y escritura en las carpetas correspondientes. Comprueba que la carpeta de medios contiene los dos directorios images y videos, sin enlaces simbólicos. Elige un destino privado fuera del proyecto y de los medios. Evita ediciones durante toda la operación. PostgreSQL y el sistema de archivos se leen por separado.
 
 Desde la carpeta del proyecto, adapta las rutas y ejecuta la primera orden. Usa el nombre completo del .dump que imprime para la segunda.
 
@@ -111,7 +111,7 @@ Conserva juntos el .dump, .dump.inventory, .dump.sha256 y la carpeta .dump.media
 Para recuperar los medios verificados en una carpeta nueva, ejecuta esta orden con tus rutas.
 
 ```sh
-python3 scripts/media-backup.py /ruta/privada/copias/nombre.dump.media /ruta/privada/medios-recuperados
+sh scripts/media-backup.sh /ruta/privada/copias/nombre.dump.media /ruta/privada/medios-recuperados
 ```
 
 Compara la suma impresa con el inicio de la tercera línea del .dump.sha256. El destino debe estar libre. La herramienta conserva subdirectorios y contenido, sin copiar permisos ni cambiar la aplicación activa. No descarga enlaces externos. El control de referencias de las fichas se realiza aparte con --media.

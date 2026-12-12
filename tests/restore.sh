@@ -39,13 +39,14 @@ grep -F 'Copia antigua sin inventario' "$dir/report"
 mkdir -p "$dir/source/images/álbum" "$dir/source/videos"
 printf sample > "$dir/source/images/álbum/foto 1.jpg"
 printf movie > "$dir/source/videos/test.mp4"
+export LUDO_MEDIA_ENGINE=docker
 file=$(scripts/backup.sh "$dir" "$dir/source")
 scripts/verify-restore.sh "$file" > "$dir/report"
 grep -Fx 'Medios verificados' "$dir/report"
 grep -Fx 'Inventario verificado' "$dir/report"
-python3 scripts/media-backup.py "$file.media" "$dir/restored" >/dev/null
+sh scripts/media-backup.sh "$file.media" "$dir/restored" >/dev/null
 diff -r "$dir/source" "$dir/restored"
-if python3 scripts/media-backup.py "$file.media" "$dir/restored"; then exit 1; fi
+if sh scripts/media-backup.sh "$file.media" "$dir/restored"; then exit 1; fi
 printf changed > "$file.media/videos/test.mp4"
 reject 'Inventario multimedia distinto'
 mv "$file.media" "$dir/missing"

@@ -14,7 +14,7 @@ verify "$file" 1
 lines=$(wc -l < "$file.sha256")
 if [ "$lines" -eq 3 ]; then
   expected=$(awk 'NR==3 {print $1}' "$file.sha256")
-  actual=$(python3 "$(dirname "$0")/media-backup.py" "$file.media")
+  actual=$(sh "$(dirname "$0")/media-backup.sh" "$file.media")
   test "$actual" = "$expected" || { echo 'Inventario multimedia distinto.' >&2; exit 1; }
   echo 'Medios verificados'
 elif [ -e "$file.media" ] || [ -L "$file.media" ]; then

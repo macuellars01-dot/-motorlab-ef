@@ -104,3 +104,6 @@ Los tres flujos de c01a610 pasaron. El control --media incluye rutas relativas d
 
 ## Copia conjunta de base y medios
 Los tres flujos de 8522cd3 pasaron. Se incorpora la opción de copia de images y videos con inventario SHA-256 y recuperación en destino nuevo. Pasaron 54 pruebas Python y el simulacro local tests/restore.sh con Docker aislado y medios sintéticos. Se requiere Python 3.8 o posterior en el anfitrión para esta opción y evitar ediciones durante la copia. Falta validar en UGREEN y hacer la copia real autorizada.
+
+## Copia multimedia sin Python en el NAS
+Los tres flujos de 326a87f pasaron. El paquete elige Python local compatible o la imagen Docker de app. La comparación local de archivos con Python, 54 casos Python y la sintaxis JS pasaron. El segundo contenedor Docker local no llegó a arrancar por falta de espacio en el almacenamiento VFS. Se fuerza esa variante en tests/restore.sh para ejecutarla desde el paquete en GitHub Actions. No se han tocado los volúmenes del NAS.
