@@ -1,0 +1,48 @@
+import unittest
+from unittest.mock import patch
+from ludo_ai import chat
+
+
+class SessionConstraints(unittest.TestCase):
+    def setUp(self):
+        phases={"Calentamiento":10,"Parte principal":30,"Vuelta a la calma":5}
+        catalog=[dict(id=str(n),equipment={"aro":3} if n==3 else {}) for n in range(4)]
+        self.payload=dict(operation="generate_session", grade=4,students=24,space="Interior",
+                          stock={"aro":3,"pelota":0},materials=["aro"],required_materials=["aro"],
+                          catalog=catalog,phases=phases,duration=45,count=3)
+        self.entries=[dict(id=str(n),phase=phase,minutes=minutes)
+                      for n,(phase,minutes) in enumerate(phases.items())]
+        self.proposal=dict(format="ludomundo-chat-import-v1",units=[],
+                           sessions=[dict(name="EF",games=self.entries)])
+        mock=patch("providers.generate",return_value=dict(reply="ok",proposal=self.proposal))
+        self.generate=mock.start()
+        self.addCleanup(mock.stop)
+
+    def test_inventory_rejected_before_provider(self):
+        self.payload["stock"]["aro"]=2
+        with self.assertRaises(ValueError):
+            chat(self.payload)
+        self.generate.assert_not_called()
+
+    def test_invalid_grade_and_students(self):
+        for key,value in (("students",0),("students",True),("grade",7),("space","")):
+            with self.assertRaises(ValueError):
+                chat(dict(self.payload,**{key:value}))
+        self.generate.assert_not_called()
+
+    def test_missing_required_material(self):
+        with self.assertRaisesRegex(ValueError,"obligatorio"):
+            chat(self.payload)
+
+    def test_ordered_phases(self):
+        self.entries[1]["id"]="3"
+        self.entries.reverse()
+        with self.assertRaisesRegex(ValueError,"desordenadas"):
+            chat(self.payload)
+
+    def test_class_settings_survive_generation(self):
+        self.entries[1]["id"]="3"
+        result=chat(self.payload)
+        session=result["proposal"]["sessions"][0]
+        for field in ("students","stock","duration","space","grade"):
+            self.assertEqual(self.payload[field],session[field])

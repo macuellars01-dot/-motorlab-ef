@@ -625,14 +625,98 @@ const s={...original,...meta,id:existingId||uid('session'),games:structuredClone
 existingId=s.id;editingSnapshot=JSON.stringify(stable(s));const idx=savedSessions.findIndex(x=>x.id===existingId);if(idx>=0)savedSessions[idx]=s;else savedSessions.unshift(s);write(KEYS.sessions,savedSessions);$('#editingSessionId').value=existingId;renderSaved();markPending();if(getSettings().token)syncNow();else alert('Sesión solo en este dispositivo. Configura el NAS para sincronizar.')}
 function renameSession(i){const s=savedSessions[i],name=prompt('Nuevo nombre de la sesión:',s.name||'');if(name&&name.trim()){s.name=name.trim();s.updatedAt=now();write(KEYS.sessions,savedSessions);renderSaved();markPending()}}
 function deleteSession(i){const s=savedSessions[i];if(!s||!confirm('¿Eliminar esta sesión del repositorio?'))return;savedSessions.splice(i,1);const deleted=read(KEYS.deletedSessions,{});deleted[s.id]={id:s.id,updatedAt:now()};write(KEYS.deletedSessions,deleted);write(KEYS.sessions,savedSessions);renderSaved();markPending()}
-function renderUnits(){const list=$('#unitsList');if(!list)return;const countEl=$('#unitCount');if(countEl)countEl.textContent=units.length;list.innerHTML=units.length?'':'<p class="muted">Aún no hay unidades didácticas.</p>';units.forEach((u,i)=>{const count=savedSessions.filter(s=>s.unitId===u.id).length;const d=document.createElement('div');d.className='saved-card';d.innerHTML=`<strong>📚 ${esc(u.name)}</strong><small>${count} sesiones · ${esc(u.updatedAt?.slice(0,10)||'')}</small><div class="card-actions"><button data-a="rename">Renombrar</button><button data-a="open">Ver sesiones</button><button data-a="delete">Eliminar</button></div>`;const ask=document.createElement('button');ask.textContent='Consultar en LUDO IA';
-ask.onclick=()=>window.askAbout({title:u.name,unit:u.name,sessions:savedSessions.filter(s=>s.unitId===u.id).slice(0,30).map(s=>({name:s.name,games:s.games.map(g=>g.id||g)}))});
+function orderedSessions(unit){
+  const rank=new Map((Array.isArray(unit.sessionOrder)?unit.sessionOrder:[]).map((id,i)=>[id,i]));
+  const position=s=>rank.get(s.id)??Infinity;
+  return savedSessions.filter(s=>s.unitId===unit.id).sort((a,b)=>
+    position(a)-position(b)||String(a.date||'').localeCompare(String(b.date||''))||
+    String(a.name).localeCompare(String(b.name),'es',{numeric:true})||String(a.id).localeCompare(String(b.id)));
+}
+function editUnitPlan(unit){
+  const snapshot=JSON.stringify(stable(unit));
+  const rows=orderedSessions(unit);
+  const original=JSON.stringify(rows.map(s=>s.id));
+  const dialog=document.createElement('dialog');
+  dialog.className='unit-plan';
+  dialog.innerHTML='<form><h2></h2><div class="form-grid"></div><h3>Orden de las sesiones</h3><ol></ol><p role="status"></p><div class="form-actions"><button type="button" class="ghost">Cancelar</button><button type="submit" class="primary">Guardar unidad</button></div></form>';
+  const form=dialog.querySelector('form'),list=form.querySelector('ol'),out=form.querySelector('[role=status]');
+  form.querySelector('h2').textContent=unit.name;
+  const fields={grade:'Curso',space:'Espacio',objectives:'Objetivos',contents:'Contenidos',progression:'Progresión pedagógica',adaptations:'Adaptaciones previstas'};
+  for(const [key,text] of Object.entries(fields)){
+    const label=document.createElement('label');
+    const control=document.createElement(['grade','space'].includes(key)?'input':'textarea');
+    label.textContent=text;control.name=key;control.maxLength=4000;
+    control.value=unit[key]??'';label.append(control);form.querySelector('.form-grid').append(label);
+  }
+  function draw(){
+    list.replaceChildren();
+    if(!rows.length)list.textContent='Vincula sesiones desde el constructor para ordenarlas aquí.';
+    rows.forEach((s,i)=>{
+      const li=document.createElement('li'),label=document.createElement('span');
+      li.dataset.sessionId=s.id;
+      label.textContent=(i+1)+'. '+s.name+' · '+s.games.reduce((sum,g)=>sum+(Number(g.minutes)||0),0)+' min';
+      li.append(label);
+      for(const [step,title] of [[-1,'Subir'],[1,'Bajar']]){
+        const b=document.createElement('button');b.type='button';b.textContent=title;b.className='ghost';
+        b.disabled=!rows[i+step];b.setAttribute('aria-label',title+' '+s.name);
+        b.onclick=()=>{
+          rows.splice(i,1);rows.splice(i+step,0,s);draw();
+          list.children[i+step].querySelector('button:not(:disabled)')?.focus();
+        };
+        li.append(b);
+      }
+      list.append(li);
+    });
+  }
+  draw();
+  form.querySelector('.form-actions .ghost').onclick=()=>dialog.close();
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const current=units.find(u=>u.id===unit.id);
+    if(!current||JSON.stringify(stable(current))!==snapshot||
+       JSON.stringify(orderedSessions(current).map(s=>s.id))!==original){
+      out.textContent='La unidad cambió mientras la editabas. Conserva tus notas y vuelve a abrirla.';return;
+    }
+    const updated={...current,sessionOrder:rows.map(s=>s.id),updatedAt:now()};
+    for(const [key,value] of new FormData(form)){
+      if(value!==String(current[key]??''))updated[key]=value.trim();
+    }
+    const next=units.map(u=>u.id===unit.id?updated:u);
+    try{write(KEYS.units,next)}catch(err){out.textContent=err.message;return}
+    units=next;renderUnits();renderSaved();markPending();dialog.close();
+    if(getSettings().token)await syncNow();
+  };
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.append(dialog);dialog.showModal();
+}
+function renderUnits(){const list=$('#unitsList');if(!list)return;const countEl=$('#unitCount');if(countEl)countEl.textContent=units.length;list.innerHTML=units.length?'':'<p class="muted">Aún no hay unidades didácticas.</p>';units.forEach((u,i)=>{const count=savedSessions.filter(s=>s.unitId===u.id).length;const d=document.createElement('div');d.className='saved-card';d.innerHTML=`<strong>📚 ${esc(u.name)}</strong><small>${count} sesiones · ${esc(u.updatedAt?.slice(0,10)||'')}</small><div class="card-actions"><button data-a="rename">Renombrar</button><button data-a="open">Ver sesiones</button><button data-a="delete">Eliminar</button></div>`;d.dataset.unitId=u.id;
+const edit=document.createElement('button');edit.textContent='Editar planificación';edit.dataset.editPlan='';
+edit.onclick=()=>editUnitPlan(u);d.querySelector('.card-actions').prepend(edit);
+const ask=document.createElement('button');ask.textContent='Consultar en LUDO IA';
+ask.onclick=()=>window.askAbout({title:u.name,unit:u.name,objectives:u.objectives,contents:u.contents,progression:u.progression,sessions:orderedSessions(u).slice(0,30).map(s=>({name:s.name,games:s.games.map(g=>g.id||g)}))});
 d.querySelector('.card-actions').append(ask);d.querySelector('[data-a=rename]').onclick=()=>renameUnit(i);d.querySelector('[data-a=open]').onclick=()=>filterSessionsByUnit(u.id);d.querySelector('[data-a=delete]').onclick=()=>deleteUnit(i);list.appendChild(d)});renderUnitSelect()}
 function renderUnitSelect(){const sel=$('#sessionUnit');if(!sel)return;const current=sel.value;sel.innerHTML='<option value="">Sin unidad didáctica</option>'+units.map(u=>`<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('');sel.value=current}
 function createUnit(){const name=prompt('Nombre de la unidad didáctica:');if(!name||!name.trim())return;const u={id:uid('unit'),name:name.trim(),updatedAt:now()};units.unshift(u);write(KEYS.units,units);renderUnits();$('#sessionUnit').value=u.id;markPending()}
 function renameUnit(i){const u=units[i],name=prompt('Nuevo nombre de la unidad didáctica:',u.name);if(name&&name.trim()){u.name=name.trim();u.updatedAt=now();write(KEYS.units,units);renderUnits();renderSaved();markPending()}}
 function deleteUnit(i){const u=units[i];if(!u||!confirm(`¿Eliminar la unidad "${u.name}"? Las sesiones no se borrarán.`))return;units.splice(i,1);const deleted=read(KEYS.deletedUnits,{});deleted[u.id]={id:u.id,updatedAt:now()};savedSessions=savedSessions.map(s=>s.unitId===u.id?{...s,unitId:'',updatedAt:now()}:s);write(KEYS.deletedUnits,deleted);write(KEYS.units,units);write(KEYS.sessions,savedSessions);renderUnits();renderSaved();markPending()}
-function filterSessionsByUnit(unitId){switchView('builder');const cards=$$('#savedList .saved-card');cards.forEach((c,i)=>{const s=savedSessions[i];c.classList.toggle('dimmed',s?.unitId!==unitId)})}
+function filterSessionsByUnit(unitId){
+  const unit=units.find(u=>u.id===unitId);
+  if(!unit)return;
+  switchView('builder');renderSaved();
+  const list=$('#savedList'),cards=[...list.querySelectorAll('.saved-card')];
+  const reset=document.createElement('button');
+  reset.type='button';reset.className='ghost';reset.textContent='Ver todas las sesiones';
+  reset.onclick=renderSaved;
+  for(const card of cards)card.hidden=true;
+  const rows=orderedSessions(unit);
+  for(const s of rows){
+    const card=cards[savedSessions.indexOf(s)];
+    card.hidden=false;list.append(card);
+  }
+  list.prepend(reset);
+  if(!rows.length)list.append(document.createTextNode('Esta unidad aún no tiene sesiones.'));
+  list.scrollIntoView({block:'center'});
+}
 function renderSources(){$('#sourcesList').innerHTML=sources.map(s=>`<div class="source-row"><strong>${esc(s.display)}</strong><small>${esc(s.name)} · ${s.pages} páginas · ${s.type}${s.loaded_games?` · ${s.loaded_games} juegos extraídos`:''}</small></div>`).join('')}
 function switchView(v){$('#studioView').classList.toggle('hidden',v!=='studio');$('#homeView').classList.toggle('hidden',v!=='home');if(v==='home')renderHome();$$('.tab').forEach(x=>x.classList.toggle('active',x.dataset.view===v));$('#libraryView').classList.toggle('hidden',v!=='library');$('#builderView').classList.toggle('hidden',v!=='builder');$('#unitsView')?.classList.toggle('hidden',v!=='units');if(v==='units')renderUnits()}
 function loadSyncSettingsUI(){const s=getSettings();$('#apiUrl').value=s.url;$('#mediaUrl').value=NAS_BASE_URL;$('#apiToken').value=s.token}
@@ -908,6 +992,11 @@ function validateChatImport(payload){
     const unitId=typeof s.unitId==='string'&&validUnitIds.has(s.unitId)?s.unitId:'';
     return {...s,id:typeof s.id==='string'&&s.id.trim()?s.id.trim():uid('session'),name:s.name.trim(),games:entries,unitId,updatedAt:now()};
   });
+  for(const u of validUnits){
+    if(u.sessionOrder===undefined)u.sessionOrder=validSessions.filter(s=>s.unitId===u.id).map(s=>s.id);
+    if(!Array.isArray(u.sessionOrder)||u.sessionOrder.some(id=>typeof id!=='string'||!id)||new Set(u.sessionOrder).size!==u.sessionOrder.length)
+      throw Error('Orden de sesiones no válido en '+u.name);
+  }
   return {units:validUnits,sessions:validSessions};
 }
 async function importChatImportData(){

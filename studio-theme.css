@@ -104,3 +104,11 @@ button[aria-label="Abrir LUDO IA"]{box-shadow:0 5px 16px #13274842;border:2px so
 .recovery summary{cursor:pointer;font-weight:700}
 .recovery label{display:grid;gap:6px;margin-block:12px}
 .recovery :is(select,input){width:100%;min-width:0;border:1px solid #b9c9de;background:white;padding:10px;border-radius:10px;font:inherit}
+.unit-plan{width:min(720px,94vw);max-height:88dvh;overflow:auto}
+.unit-plan ol{list-style:none;padding:0}
+.unit-plan li{display:flex;align-items:center;gap:6px;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.unit-plan li span{flex:1 1 200px;overflow-wrap:anywhere}
+.unit-plan button:disabled{opacity:.45}
+.unit-plan .form-grid label{min-width:0}
+.unit-plan :is(input,textarea){width:100%;min-width:0;font:inherit}
+#savedList .saved-card[hidden]{display:none}

@@ -4,7 +4,7 @@ Las ejecuciones de integración usan un proyecto Compose independiente y datos d
 
 | Prueba | Resultado observado |
 |---|---|
-| python -B -m unittest discover -s backend | 30 casos correctos. Búsqueda, adaptadores, validación, diagramas, cuotas y migración |
+| python -B -m unittest discover -s backend | 35 casos correctos. Búsqueda, adaptadores, validación, diagramas, restricciones de sesión, cuotas y migración |
 | node tests/participation.cjs | Cinco casos correctos de cantidades por persona, parejas impares, equipos fijos, material combinado y texto ambiguo |
 | tests/studio-smoke.cjs | Chromium y WebKit. Sesión de 45 minutos, unidad de 12 sesiones con calma repetible y sin materiales obligatorios, editor, animación, SVG y recarga local |
 | Restricciones estrictas | El escenario con aros y pelotas obligatorios, doce sesiones y sin repetición carece de candidatos para la segunda calma. El test acepta una explicación sin guardar datos parciales. No demuestra que exista un plan estricto |

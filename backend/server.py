@@ -60,6 +60,11 @@ def validate_payload(kind,data,stamp):
         raise ValueError
     if kind=="studio-representation":
         validate_scene(data)
+    if kind=="unit" and "sessionOrder" in data:
+        order=data["sessionOrder"]
+        if (not isinstance(order,list) or any(not isinstance(k,str) or not k.strip() for k in order)
+                or len(set(order))!=len(order)):
+            raise ValueError
     if kind=="session":
         if not isinstance(data["games"],list) or len(data["games"])>500:
             raise ValueError

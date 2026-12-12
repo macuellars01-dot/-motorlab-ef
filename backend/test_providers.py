@@ -47,7 +47,8 @@ class Budget(unittest.TestCase):
         phases = {"Calentamiento":10,"Parte principal":30,"Vuelta a la calma":5}
         games = [dict(id=str(n),phase=k,minutes=v) for n,(k,v) in enumerate(phases.items())]
         payload = dict(operation="generate_session", grade=5, duration=45, count=3,
-                       phases=phases, materials=[], required_materials=[],catalog=games)
+                       phases=phases, materials=[], required_materials=[],students=25, space="Exterior",
+                       stock={"aro":0,"pelota":0},catalog=[dict(id=g["id"],equipment={}) for g in games])
         proposal=dict(format="ludomundo-chat-import-v1",units=[],sessions=[dict(name="EF",games=games)])
         with patch("providers.generate",return_value=dict(reply="ok",proposal=proposal)):
             self.assertTrue(chat(payload)["validation"]["valid"])

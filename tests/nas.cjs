@@ -6,23 +6,26 @@ const id=crypto.randomUUID();
 const stamp=new Date().toISOString();
 const entry={type:'session',id,version:0,updatedAt:stamp,deleted:false,data:{id,name:'Prueba',games:[],updatedAt:stamp}};
 async function send(items,secret=token){
- return fetch(url+'/api/sync',{method:'POST',headers:{'X-MotorLab-Token':secret,'Content-Type':'application/json'},body:JSON.stringify({items})});
+ const response=await fetch(url+'/api/sync',{method:'POST',headers:{'X-MotorLab-Token':secret,'Content-Type':'application/json'},body:JSON.stringify({items})});
+ const payload=await response.json();
+ return {status:response.status,payload};
 }
 (async()=>{
  assert.ok(token);
  assert.equal((await send([], 'wrong')).status,401);
  assert.equal((await fetch(url+'/.env')).status,404);
  assert.equal((await send([{...entry,id:'wrong'}])).status,400);
+ assert.equal((await send([{...entry,type:'unit',data:{...entry.data,sessionOrder:['same','same']}}])).status,400);
  for(let i=0;i<2;i++){
    const result=await send([entry]);
    assert.equal(result.status,200);
-   assert.equal((await result.json()).items.find(r=>r.id===id).version,1);
+   assert.equal(result.payload.items.find(r=>r.id===id).version,1);
  }
  const results=await Promise.all(['A','B'].map(name=>send([{...entry,version:1,data:{...entry.data,name}}])));
  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
  const other={...entry,id:id+'x',data:{...entry.data,id:id+'x'}};
  assert.equal((await send([other,entry])).status,409);
- assert.ok(!(await (await send([])).json()).items.some(r=>r.id===other.id));
+ assert.ok(!(await send([])).payload.items.some(r=>r.id===other.id));
  assert.equal((await send([{...entry,version:2,deleted:true,data:null}])).status,200);
  assert.equal((await send([{...entry,version:3}])).status,409);
  console.log('OK auth, validation, replay, concurrency, rollback, tombstone');
@@ -138,6 +141,32 @@ async function send(items,secret=token){
      const u=units.find(u=>u.name==='Unidad '+id);
      return savedSessions.filter(s=>s.unitId===u.id).length;
    },id),3);
+   const firstOrder=await p.evaluate(id=>units.find(u=>u.name==='Unidad '+id).sessionOrder,id);
+   assert.equal(new Set(firstOrder).size,3);
+   for(const client of [p,pages[1]]){
+     await client.locator('[data-view=units]').click();
+     await client.locator('#unitsList .saved-card').filter({hasText:'Unidad '+id}).locator('[data-edit-plan]').click();
+   }
+   const editor=p.locator('.unit-plan');
+   await editor.locator('li').nth(1).getByRole('button',{name:/Subir/}).click();
+   await editor.locator('[name=contents]').fill('Equilibrio en parejas');
+   await editor.getByRole('button',{name:'Guardar unidad'}).click();
+   await p.waitForFunction(()=>syncState==='idle');
+   assert.ok(await pages[1].evaluate(()=>syncNow()));
+   const stale=pages[1].locator('.unit-plan');
+   await stale.getByRole('button',{name:'Guardar unidad'}).click();
+   assert.match(await stale.locator('[role=status]').textContent(),/cambió/);
+   await stale.getByText('Cancelar').click();
+   const expected=[firstOrder[1],firstOrder[0],firstOrder[2]];
+   assert.deepEqual(await pages[1].evaluate(id=>{
+     const unit=units.find(u=>u.name==='Unidad '+id);
+     return [unit.contents,orderedSessions(unit).map(s=>s.id)];
+   },id),['Equilibrio en parejas',expected]);
+   await pages[1].locator('#unitsList .saved-card').filter({hasText:'Unidad '+id}).locator('[data-a=open]').click();
+   assert.equal(await pages[1].locator('#savedList .saved-card:visible').count(),3);
+   await pages[1].getByText('Ver todas las sesiones',{exact:true}).click();
+   await p.locator('[data-view=ai]').click();
+   console.log('OK unit order, metadata, filter and concurrent edits');
    const sessionId=await pages[1].evaluate(id=>{
      const u=units.find(u=>u.name==='Unidad '+id);
      const i=savedSessions.findIndex(s=>s.unitId===u.id);
@@ -169,6 +198,21 @@ async function send(items,secret=token){
        }]}}));
      };
    },id);
+   const structured=p.locator('#ludoStructuredSession');
+   await structured.locator('[name=prompt]').fill('Coordinación y saltos');
+   await structured.locator('[name=students]').fill('23');
+   await structured.locator('[name=balls]').fill('0');
+   await structured.locator('button').click();
+   assert.match(await structured.locator('[role=status]').textContent(),/existencias/);
+   assert.equal(await p.evaluate(()=>window.lastAiRequest),undefined);
+   await structured.locator('[name=materials][value=pelota]').uncheck();
+   await structured.locator('[name=hoops]').fill('2');
+   p.once('dialog',d=>d.accept());
+   await structured.locator('button').click();
+   const request=await p.evaluate(()=>window.lastAiRequest);
+   assert.equal(request.students,23);
+   assert.deepEqual(request.stock,{aro:2,pelota:0});
+   assert.ok(request.catalog.length>=3&&request.catalog.every(row=>!row.equipment.pelota&&(row.equipment.aro||0)<=2));
    await p.locator('#aiProvider').selectOption('gemini');
    await p.locator('#ludoAiInput').fill('Crear un juego de orientación con aros');
    await p.locator('#ludoAiForm button').click();

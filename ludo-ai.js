@@ -19,16 +19,17 @@ async function usage(){
  }catch{out.textContent='No se pudo verificar el consumo. Comprueba el acceso al NAS.'}
 }
 controls.querySelector('button').onclick=usage;
-function candidates(query,grade){
+function candidates(query,grade,config){
  const terms=[...new Set(normalize(query).match(/[a-z0-9]{3,}/g)||[])];
  const rows=games.filter(g=>!['page-review','fragment-review'].includes(g.kind)&&!['review','reference'].includes(g.visibility)&&(!grade||!g.needsReview))
  .map(g=>{
+   const equipment=config?window.sessionEquipment(g,config.students,config.stock,config.space):undefined;
    const title=normalize(g.title),text=normalize([g.description,g.material,g.objectives,g.space].join(' '));
    const score=terms.reduce((s,t)=>s+(title.includes(t)?10:text.includes(t)?1:0),0);
-   return {g,score};
- }).sort((a,b)=>b.score-a.score);
+   return {g,score:score+(config?.required.some(k=>equipment?.[k])?100:0),equipment};
+ }).filter(row=>row.equipment!==null).sort((a,b)=>b.score-a.score);
  const chosen=grade?['Baja','Media','Alta'].flatMap(level=>rows.filter(({g})=>intensityBucket(g)===level&&['Primaria',grade<=2?'1.º-2.º Primaria':grade<=4?'3.º-4.º Primaria':'5.º-6.º Primaria'].includes(ageBucket(g))).slice(0,12)):rows.slice(0,36);
- return chosen.map(({g})=>({id:g.id,title:g.title,age:g.age,material:g.material,space:g.space,intensity:g.intensity,type:g.type,description:String(g.description||'').slice(0,900)}));
+ return chosen.map(({g,equipment})=>({id:g.id,equipment,title:g.title,age:g.age,material:g.material,space:g.space,intensity:g.intensity,type:g.type,description:String(g.description||'').slice(0,900)}));
 }
 const connect=document.createElement('button');connect.textContent='Configurar acceso al NAS';connect.onclick=openSyncDialog;panel.prepend(connect);
 
@@ -113,7 +114,11 @@ sessionForm.innerHTML=`<fieldset><legend>Generador de sesiones</legend>
 <label>Duración (min) <input name="duration" type="number" min="5" max="180" value="45" required></label>
 <label>Número de juegos <input name="count" type="number" min="3" max="12" value="3" required></label>
 <label>Objetivos <textarea name="prompt" required maxlength="3000" rows="3"></textarea></label>
+<label>Participantes <input name="students" type="number" min="1" max="100" required value="25"></label>
+<label>Espacio <select name="space"><option>Exterior</option><option>Interior</option></select></label>
 <p>Material disponible</p>
+<label>Cantidad de aros <input name="hoops" type="number" min="0" max="100" value="12" required></label>
+<label>Cantidad de pelotas <input name="balls" type="number" min="0" max="100" value="6" required></label>
 <label><input type="checkbox" name="materials" value="aro" checked> Aros</label>
 <label><input type="checkbox" name="materials" value="pelota" checked> Pelotas</label>
 <p>Material obligatorio</p>
@@ -149,11 +154,21 @@ sessionForm.onsubmit=async e=>{
  const phases={'Calentamiento':Number(fd.get('warm')),'Parte principal':Number(fd.get('main')),'Vuelta a la calma':Number(fd.get('cool'))};
  if(Object.values(phases).reduce((a,b)=>a+b,0)!==duration){sessionStatus.textContent='Los tiempos de las fases deben sumar la duración total.';return}
  if(count>duration||required.some(m=>!materials.includes(m))){sessionStatus.textContent='Revisa el número de juegos y los materiales obligatorios.';return}
+ const config={required,students:Number(fd.get('students')),space:fd.get('space'),stock:{
+   aro:materials.includes('aro')?Number(fd.get('hoops')):0,
+   pelota:materials.includes('pelota')?Number(fd.get('balls')):0
+ }};
+ if(materials.some(k=>!config.stock[k])){sessionStatus.textContent='Desmarca el material sin existencias o actualiza su cantidad.';return}
+ if(!window.sessionEquipment){sessionStatus.textContent='Espera a que se cargue el planificador.';return}
+ const options=candidates(String(fd.get('prompt'))+' '+materials.join(' '),Number(fd.get('grade')),config);
+ if(options.length<count||required.some(k=>!options.some(g=>g.equipment[k]))){
+   sessionStatus.textContent='No hay suficientes candidatos compatibles. Revisa curso, espacio y material.';return
+ }
  const cfg=getAiSettings();if(!cfg.url||!cfg.token){sessionStatus.textContent='Configura la conexión con el NAS.';return}
  if(!confirm('¿Generar en el NAS configurado? Se utilizará el proveedor seleccionado según los límites del NAS.'))return;
  sessionButton.disabled=chatButton.disabled=true;proposal=null;importBtn.hidden=true;sessionStatus.textContent='Generando y validando…';
  try{
- const res=await fetch(cfg.url.replace(/\/$/,'')+'/ai/chat',{method:'POST',headers:{'Content-Type':'application/json','X-MotorLab-Token':cfg.token},body:JSON.stringify({operation:'generate_session',provider:provider(),catalog:candidates(String(fd.get('prompt'))+' '+materials.join(' '),Number(fd.get('grade'))),grade:Number(fd.get('grade')),duration,count,materials,required_materials:required,phases,prompt:String(fd.get('prompt')).trim()+'\nCompleta agrupamientos y notas pedagógicas fieles al catálogo.'})});
+ const res=await fetch(cfg.url.replace(/\/$/,'')+'/ai/chat',{method:'POST',headers:{'Content-Type':'application/json','X-MotorLab-Token':cfg.token},body:JSON.stringify({operation:'generate_session',provider:provider(),catalog:options,...config,grade:Number(fd.get('grade')),duration,count,materials,required_materials:required,phases,prompt:String(fd.get('prompt')).trim()+'\nCompleta agrupamientos y notas pedagógicas fieles al catálogo.'})});
  const data=await res.json();if(!res.ok)throw Error(data.error||'Error del servidor');
  if(data.validation?.valid!==true||!data.proposal)throw Error(data.validation?.errors?.join('; ')||data.reply||'Propuesta no validada');
  const valid=validateChatImport(data.proposal);

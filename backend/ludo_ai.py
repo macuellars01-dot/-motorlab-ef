@@ -28,6 +28,41 @@ def validate_diagram_items(items):
                 if not isinstance(point, dict) or any(type(point.get(k)) not in (int,float) or not 15 <= point[k] <= upper for k,upper in (("x",585),("y",345))):
                     raise ValueError("Punto de trayectoria no válido.")
 
+def session_candidates(payload, catalog):
+    """Check hard constraints before contacting either provider."""
+    limits = {"grade": (1,6), "students": (1,100), "duration": (5,180), "count": (3,12)}
+    for key,(low,high) in limits.items():
+        value = payload.get(key)
+        if type(value) is not int or not low <= value <= high:
+            raise ValueError("Configuración de sesión no válida.")
+    phases = payload.get("phases")
+    if (not isinstance(phases,dict) or set(phases)!={"Calentamiento","Parte principal","Vuelta a la calma"}
+            or any(type(n) is not int or n<1 for n in phases.values())
+            or sum(phases.values())!=payload["duration"] or payload["count"]>payload["duration"]):
+        raise ValueError("Duración o fases incompatibles.")
+    stock=payload.get("stock")
+    if (not isinstance(stock,dict) or set(stock)!={"aro","pelota"}
+            or any(type(n) is not int or not 0<=n<=100 for n in stock.values())
+            or payload.get("space") not in ("Interior","Exterior")):
+        raise ValueError("Espacio o inventario no válido.")
+    available={k for k,v in stock.items() if v}
+    required=payload.get("required_materials")
+    if (not isinstance(required,list) or not set(required)<=available
+            or set(payload.get("materials",[]))!=available):
+        raise ValueError("Material obligatorio no disponible.")
+    resources={}
+    for game in catalog:
+        counts=game.get("equipment")
+        gid=str(game["id"])
+        if (gid in resources or not isinstance(counts,dict)
+                or any(k not in available or type(v) is not int or not 1<=v<=stock[k] for k,v in counts.items())):
+            raise ValueError("Inventario de candidatos incompatible.")
+        resources[gid]=set(counts)
+    if len(resources)<payload["count"] or not set(required)<=set().union(*resources.values()):
+        raise ValueError("Faltan juegos compatibles con el material solicitado.")
+    return resources
+
+
 def chat(payload):
     if payload.get("operation") == "read_reference":
         from game_search import read_reference
@@ -53,8 +88,9 @@ Para sesiones usa format ludomundo-chat-import-v1, units y sessions; cada sesió
 Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items (máximo 100) con kind blue, red, cone, hoop, ball, stick, rope, bench, mat o racket, x entre 15 y 585, y entre 15 y 345. Usa opcionalmente path con hasta 12 puntos {x,y} dentro de esos límites, o tx,ty como destino, nunca ambos. Representa una organización ilustrativa coherente con las reglas. Para crear juegos usa format ludomundo-games-import-v1 y games con title, description, age, material, space, intensity, objectives, groupings, course, type, organization, development, rules, variants, adaptations, safety, source y needsReview=true. No asignes IDs nuevos. Marca fuente Creación original mediante IA. No inventes fuentes web ni afirmes haber buscado Internet. Evita actividades peligrosas. No guardes nada automáticamente."""
     structured = payload.get("operation") == "generate_session"
     if structured:
+        resources=session_candidates(payload,catalog)
         prompt += "\nGenera una sesión exacta con las siguientes restricciones: " + json.dumps({
-            k:payload[k] for k in ("grade","duration","count","phases","materials","required_materials")})
+            k:payload[k] for k in ("grade","students","space","stock","duration","count","phases","materials","required_materials")})
     body = {"systemInstruction":{"parts":[{"text":system}]},
             "contents":[{"role":"user","parts":[{"text":json.dumps({"prompt":prompt,"catalog":catalog,"history":payload.get("history", [])[-6:],"context":payload.get("context")},ensure_ascii=False)}]}],
             "generationConfig":{"responseMimeType":"application/json","maxOutputTokens":8192}}
@@ -91,17 +127,29 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
         from proposal_validation import validate_proposal
         validation = validate_proposal(proposal, catalog)
         sessions = proposal["sessions"]
-        if len(sessions)!=1 or len(sessions[0]["games"])!=payload["count"]:
+        if proposal["units"] or len(sessions)!=1 or len(sessions[0]["games"])!=payload["count"]:
             raise ValueError("Número de juegos incorrecto.")
         totals = dict.fromkeys(("Calentamiento","Parte principal","Vuelta a la calma"),0)
         seen = set()
+        covered = set()
+        previous = -1
         for entry in sessions[0]["games"]:
             minutes = entry["minutes"]
-            if type(minutes)!=int or minutes<1 or entry["id"] in seen or entry["phase"] not in totals:
+            if type(minutes)!=int or minutes<1 or str(entry["id"]) in seen or entry["phase"] not in totals:
                 raise ValueError("Fase, tiempo o repetición incorrectos.")
-            seen.add(entry["id"])
+            position = list(totals).index(entry["phase"])
+            if position<previous:
+                raise ValueError("Fases desordenadas.")
+            previous=position
+            gid=str(entry["id"])
+            seen.add(gid)
+            covered.update(resources[gid])
             totals[entry["phase"]] += minutes
         if totals != payload["phases"] or sum(totals.values()) != payload["duration"]:
             raise ValueError("Tiempos incorrectos.")
+        if not set(payload["required_materials"])<=covered:
+            raise ValueError("La propuesta no incluye el material obligatorio.")
+        sessions[0].update(students=payload["students"],duration=payload["duration"],
+                           space=payload["space"],stock=payload["stock"],grade=payload["grade"])
         output["validation"]={"valid":True,"warnings":validation["warnings"]}
     return output

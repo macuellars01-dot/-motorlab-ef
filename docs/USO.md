@@ -45,3 +45,8 @@ Para una transición de versión o una incidencia, abre **Sincronización → Co
 5. Sincroniza y comprueba los datos desde otro dispositivo. Para editar un diagrama Beta recuperado, abre su juego y pulsa **Abrir esquema anterior**. Guarda la nueva escena en Studio. El esquema recuperado permanece intacto.
 
 La copia necesita HTTPS o localhost. Solo puede acceder al almacenamiento de ese navegador y origen, con el mismo protocolo, dominio y puerto. Una dirección distinta, otro perfil o el almacenamiento aislado de una PWA pueden impedir que aparezcan los datos. No cambies rutas de producción ni borres la aplicación anterior para intentar acceder a ellos. Una ausencia de registros en esta pantalla no demuestra que se hayan perdido. No se incluyen los archivos multimedia, las contraseñas de conexión ni los cambios sin guardar. Las copias del navegador no sustituyen a las de PostgreSQL, medios y configuración. Límite de 5000 registros y 15 MB de datos antes del cifrado.
+
+## Ajustar una unidad y preparar una sesión
+En Unidades, abre «Editar planificación». Revisa los contenidos, objetivos, espacio y progresión. Reordena las sesiones y guarda. Si hay una edición más reciente en otro dispositivo, sincroniza y revisa sus cambios antes de volver a editar.
+
+En el generador de sesiones de LUDO IA, indica el curso, el número de participantes, el espacio y las cantidades disponibles. Distingue el material que puedes usar del que debe aparecer en la sesión. Si faltan juegos compatibles, revisa las restricciones y el inventario real. Comprueba los turnos, las adaptaciones y el espacio en cada ficha. El cálculo de cantidades depende de las proporciones que el programa pueda reconocer en el texto.
