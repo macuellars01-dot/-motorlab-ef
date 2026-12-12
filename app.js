@@ -899,6 +899,8 @@ async function performSync(opts){
     if(confirmed.some(r=>next[recordKey(r)]?.body!==fingerprint(r))||confirmed.length!==items.length)
       throw Error('Revisa los registros incompatibles');
     write(KEYS.sync+'.versions',next);baseline=next;
+    try{localStorage.setItem(KEYS.sync+'.confirmed',String(Date.now()))}catch{}
+    if($('#syncDialog')?.open)renderPendingChanges();
     const mediaChanged=JSON.stringify(legacyMedia)!==JSON.stringify(bases);
     legacyMedia=bases.map(base=>new URL(base));
     if(incoming.length||mediaChanged){renderGames();renderSaved();renderUnits();renderHome()}
@@ -964,7 +966,48 @@ function mergeRemote(remote){
     write(KEYS.deletedUnits,deletedUnits);
   }
 }
-function openSyncDialog(){loadSyncSettingsUI();syncDialog.showModal()}
+function renderPendingChanges(){
+  const panel=$('#pendingChanges');
+  if(!panel)return;
+  panel.replaceChildren();
+  const add=(tag,text)=>{
+    const node=document.createElement(tag);
+    node.textContent=text;
+    panel.append(node);
+  };
+  if(!window.catalogReady||!window.studioSync){
+    add('p','Espera a que termine de cargar la biblioteca.');
+    return;
+  }
+  try{
+    const labels={game:'Juegos',session:'Sesiones',unit:'Unidades',diagram:'Esquemas',
+      'studio-representation':'LUDO Studio'};
+    const counts=new Map(),keys=new Set();
+    let pending=0,removed=0;
+    for(const row of buildLocalRecords()){
+      const key=recordKey(row);
+      if(keys.has(key))throw Error();
+      keys.add(key);
+      if(baseline[key]?.body===fingerprint(row))continue;
+      pending++;
+      if(row.deleted)removed++;
+      else counts.set(row.type,(counts.get(row.type)||0)+1);
+    }
+    const last=read(KEYS.sync+'.confirmed',null);
+    if(unreadable.size||Object.keys(baseline).some(key=>!keys.has(key)))throw Error();
+    add('strong',pending?'Cambios pendientes de confirmar · '+pending:'Sin cambios locales pendientes');
+    for(const [kind,count] of counts)add('span',labels[kind]+' · '+count);
+    if(removed)add('span','Bajas pendientes · '+removed);
+    add('p',Number.isFinite(last)?'Última confirmación completa del NAS · '+new Date(last).toLocaleString('es-ES'):
+      'Todavía no consta una confirmación completa del NAS en este navegador.');
+    if(pending&&!getSettings().token)add('p','Introduce el token para enviar los cambios guardados en este dispositivo.');
+    add('small','Solo se cuentan registros guardados. Los borradores abiertos no se incluyen.');
+  }catch{
+    panel.replaceChildren();
+    add('p','No se pudo comprobar la copia local. Conserva los datos de este navegador.');
+  }
+}
+function openSyncDialog(){loadSyncSettingsUI();renderPendingChanges();syncDialog.showModal()}
 function csvCell(value){
   const text=Array.isArray(value)?value.join('; '):(value&&typeof value==='object'?JSON.stringify(value):String(value??''));
   return '"'+text.replace(/"/g,'""')+'"';

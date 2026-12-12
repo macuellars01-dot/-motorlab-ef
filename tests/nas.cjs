@@ -467,6 +467,7 @@ async function send(items,secret=token,known=[]){
      }));
    }),[['192x192',192,192],['512x512',512,512],['180x180',180,180]]);
    console.log('OK offline PWA icons');
+   await require('./offline-reopen.cjs')(browser,p,pages[1],url,token,id);
    console.log('OK offline catalog, favorite, offline sync denied');
    assert.deepEqual(errors,[]);
    console.log('OK 390/820/1440, shared game, stale client');

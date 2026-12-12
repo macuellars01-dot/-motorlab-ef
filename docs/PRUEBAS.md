@@ -125,3 +125,6 @@ tests/budget_pg.py simula una tarifa caducada mientras se obtiene el bloqueo. Co
 
 ### Identificación de proveedores
 Con respuestas simuladas se comprueban HTTP 429 con y sin cambio automático, límite local con GPT bloqueado y una respuesta que atribuye falsamente su origen a GPT. El servidor sustituye los campos de identificación por los de la llamada que realizó. La prueba de navegador comprueba el mensaje de cambio automático con una respuesta simulada.
+
+### Recuperación de cambios locales
+tests/offline-reopen.cjs guarda una sesión sin red y recrea un contexto de Chromium con el almacenamiento persistente del origen, sin cookies ni almacenamiento de sesión. Comprueba el token vacío, el recuento pendiente, la confirmación y la lectura única desde un segundo cliente. No simula la pérdida física del almacenamiento ni el cierre del sistema operativo.

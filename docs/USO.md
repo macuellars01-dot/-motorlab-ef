@@ -98,3 +98,8 @@ Las nuevas planificaciones estructuradas de LUDO IA conservan los bloqueos y las
 
 ### Planificaciones locales sin IA
 Al subir una sesión dentro de la unidad, sus juegos bloqueados y obligatorios se desplazan con ella. Las nuevas sesiones locales conservan el curso, el espacio, las existencias, el material obligatorio y los juegos excluidos al generarlas. El constructor vuelve a comprobar esos datos al guardar. Si eliges evitar repeticiones y permites repetir en la vuelta a la calma, el mismo juego solo se puede repetir si en ambas sesiones pertenece a esa fase.
+
+### Cambios guardados sin conexión
+Abre la configuración de sincronización para ver los registros pendientes por tipo y las bajas todavía sin confirmar. El recuento compara los datos guardados en este navegador con la última copia confirmada. La fecha usa el reloj del dispositivo. No incluye borradores abiertos ni indica si otro dispositivo ha realizado cambios desde entonces.
+
+Si cierras la pestaña, vuelve a introducir el token en el mismo navegador y dirección cuando tengas conexión. Espera a que aparezca «Confirmado por el NAS». No borres los datos locales ni uses navegación privada para trabajar sin conexión. Si el navegador elimina su almacenamiento, esos cambios pueden perderse.

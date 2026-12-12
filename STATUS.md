@@ -145,3 +145,6 @@ Los tres flujos de b2b316c pasaron. Ahora se comprueba la tarifa tras obtener el
 
 ## Información de proveedores
 Pasaron los tres flujos de 8d7b19d. Los errores previstos de proveedores tienen mensajes específicos y el servidor identifica qué proveedor respondió y el motivo de un cambio automático. Se ajustó la prueba de HTTP 429 para distinguir el límite de solicitudes de una cuota diaria agotada. Pasaron 66 pruebas Python y la sintaxis JS. No hubo llamadas a proveedores reales.
+
+## Estado de cambios sin conexión
+Pasaron los tres flujos de 9d40a4b. El diálogo de sincronización muestra altas y cambios agrupados por tipo, bajas y hora de la última confirmación completa, sin exponer nombres ni identificadores. Pasaron 66 casos Python y la sintaxis JS. La recuperación de una sesión sin red se comprueba en Chromium mediante almacenamiento persistente recreado.
