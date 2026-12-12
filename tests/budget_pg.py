@@ -43,13 +43,26 @@ with patch.object(p,"database",connect):
         assert p.status()["geminiTokens"]==60
     rates = ("gpt-fixture",1000000,200,100,150)
     assert p.status()["microEUR"]==0
-    with ThreadPoolExecutor(8) as pool:
+    with patch.object(p,"tariff",side_effect=[rates,ValueError("expired")]), patch.dict(
+            "os.environ",OPENAI_API_KEY="fixture"),patch("urllib.request.urlopen") as remote:
+        try:
+            p.gpt("test","test")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Expired tariff")
+        remote.assert_not_called()
+    assert p.status()["pending"]==0
+    with patch.object(p,"tariff",return_value=rates), ThreadPoolExecutor(8) as pool:
         reservations = list(pool.map(attempt,[rates]*8))
     assert sum(bool(r) for r in reservations)==1
     assert p.status()["pending"]==1
     with connect() as db:
         db.execute("UPDATE ai_usage SET charged=reserved WHERE charged IS NULL")
-    assert attempt(rates) is None
+    with patch.object(p,"tariff",return_value=rates),patch.dict("os.environ",OPENAI_ENABLED="yes"):
+        assert attempt(rates) is None
+        assert p.status()["blockedReason"]=="insufficient"
+        assert p.status()["accountedMicroEUR"]==p.estimate(rates,rates[1],p.OUTPUT)
     response = dict(model="gpt-fixture",usage=dict(prompt_tokens=20,completion_tokens=10,total_tokens=30),
                     choices=[dict(message=dict(content='{"reply":"ok"}'))])
     with patch.object(p,"tariff",return_value=("gpt-fixture",32000,10,100,150)), patch.dict(
@@ -79,7 +92,10 @@ with patch.object(p,"database",connect):
             raise AssertionError("Timeout expected")
         with connect() as db:
             db.execute("UPDATE ai_usage SET started=now()-interval '1 month' WHERE charged IS NULL")
-        assert p.status()["pending"]==1
+        state=p.status()
+        assert state["pending"]==1 and state["blockedReason"]=="pending"
+        assert state["heldMicroEUR"]==p.estimate(small,small[1],p.OUTPUT)
+        assert state["accountedMicroEUR"]+state["heldMicroEUR"]+state["remainingMicroEUR"]==p.CAP
         try:
             p.gpt("test","test")
         except ValueError:

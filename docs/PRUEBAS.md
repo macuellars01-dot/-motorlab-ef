@@ -119,3 +119,6 @@ tests/nas.cjs comprueba en un segundo cliente la protección contra quitar un ju
 
 ### Planificador local y sincronización
 La prueba de navegador bloquea un juego, intercambia dos veces las sesiones y comprueba el bloqueo antes de guardar. El segundo cliente verifica las existencias y las restricciones y ensaya la repetición de un calentamiento con la excepción de vuelta a la calma activada.
+
+### Vigencia de tarifas y saldo
+tests/budget_pg.py simula una tarifa caducada mientras se obtiene el bloqueo. Comprueba los importes contabilizados, pendientes y disponibles y el bloqueo por saldo insuficiente. test_usage_guard.py cubre caducidad después de reservar y ocultación de credenciales. tests/nas.cjs comprueba la presentación del saldo con el proveedor de pago desactivado.

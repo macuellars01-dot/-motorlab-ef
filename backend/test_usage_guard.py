@@ -24,3 +24,24 @@ class UsageGuard(unittest.TestCase):
                     providers.gpt("test","test")
                 reserve.assert_called_once()
                 db.assert_not_called()
+
+    def test_expired_after_commit_never_contacts_provider(self):
+        rates=("gpt-fixture",32000,10,100,150)
+        with patch.dict("os.environ",OPENAI_API_KEY="fixture"), \
+             patch.object(providers,"tariff",side_effect=[rates,ValueError("expired")]), \
+             patch.object(providers,"reserve",return_value=1) as reserve, \
+             patch("urllib.request.urlopen") as remote:
+            with self.assertRaisesRegex(ValueError,"expired"):
+                providers.gpt("test","test")
+            reserve.assert_called_once_with(rates)
+            remote.assert_not_called()
+
+    def test_invalid_tariff_discloses_no_config(self):
+        with patch.object(providers,"database") as connect, \
+             patch.object(providers,"usage",return_value=(0,0,0,0,0)), \
+             patch.dict("os.environ",{"OPENAI_ENABLED":"yes","OPENAI_API_KEY":"fixture-secret"},clear=True):
+            connect.return_value.__enter__.return_value.execute.return_value.fetchone.return_value=None
+            status=providers.status()
+            self.assertEqual(status["blockedReason"],"unverified")
+            self.assertIsNone(status["maximum"])
+            self.assertNotIn("fixture-secret",json.dumps(status))

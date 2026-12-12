@@ -426,6 +426,10 @@ async function send(items,secret=token,known=[]){
    assert.ok(await p.evaluate(()=>syncNow()));
    assert.equal(await p.evaluate(key=>savedSessions.find(s=>s.id===key).games[1].locked,sessionKey),false);
    console.log('OK structured unit, second session validation, repeated games, progression and peer');
+   const usagePanel=p.locator('#ludoAiView fieldset').filter({has:p.locator('#aiProvider')});
+   await usagePanel.getByText('Consultar consumo',{exact:true}).click();
+   await usagePanel.getByText(/Proveedor de pago desactivado/).waitFor({timeout:5000});
+   assert.match(await usagePanel.locator('[role=status]').textContent(),/coste estimado.*reservado.*saldo/);
    await p.locator('#aiProvider').selectOption('gemini');
    await p.locator('#ludoAiInput').fill('Crear un juego de orientación con aros');
    await p.locator('#ludoAiForm button').click();

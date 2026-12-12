@@ -49,9 +49,10 @@ def usage(db):
     # Keep unresolved calls reserved even across UTC month boundaries.
     return db.execute("""SELECT coalesce(sum(coalesce(charged,reserved)),0)::bigint,
         coalesce(sum(input_tokens),0)::bigint,coalesce(sum(output_tokens),0)::bigint,
-        count(*) FILTER(WHERE charged IS NULL)
+        count(*) FILTER(WHERE charged IS NULL),
+        coalesce(sum(reserved) FILTER(WHERE charged IS NULL),0)::bigint
         FROM ai_usage WHERE charged IS NULL OR greatest(started,settled_at) >=
-        date_trunc('month',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'""").fetchone()
+        date_trunc('month',statement_timestamp() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'""").fetchone()
 
 
 def database():
@@ -87,7 +88,7 @@ def log_free(day,result):
 
 def status():
     with database() as db:
-        amount, inputs, outputs, pending = usage(db)
+        amount, inputs, outputs, pending, held = usage(db)
         free=db.execute("""SELECT attempts,input_tokens,output_tokens FROM gemini_quota
             WHERE day=(now() AT TIME ZONE 'America/Los_Angeles')::date""").fetchone() or (0,0,0)
     try:
@@ -95,7 +96,19 @@ def status():
         maximum = estimate(rates, rates[1], OUTPUT)
     except ValueError:
         maximum = None
-    return dict(geminiAttempts=free[0],geminiLimit=gemini_limit(),geminiTokens=sum(free[1:]),microEUR=amount, maximum=maximum, inputTokens=inputs,
+    if pending:
+        reason = "pending"
+    elif os.getenv("OPENAI_ENABLED") != "yes":
+        reason = "disabled"
+    elif maximum is None:
+        reason = "unverified"
+    elif maximum + amount > CAP:
+        reason = "insufficient"
+    else:
+        reason = None
+    return dict(heldMicroEUR=held, accountedMicroEUR=amount-held,
+                remainingMicroEUR=max(0,CAP-amount), blockedReason=reason,
+                geminiAttempts=free[0],geminiLimit=gemini_limit(),geminiTokens=sum(free[1:]),microEUR=amount, maximum=maximum, inputTokens=inputs,
                 outputTokens=outputs, pending=pending, cap=CAP)
 
 
@@ -103,10 +116,12 @@ def reserve(rates):
     maximum = estimate(rates, rates[1], OUTPUT)
     with database() as db:
         db.execute("LOCK TABLE ai_usage IN SHARE ROW EXCLUSIVE MODE")
-        amount, _, _, pending = usage(db)
+        if tariff() != rates:
+            raise ValueError("Tarifa modificada durante la espera.")
+        amount, _, _, pending, _ = usage(db)
         if pending or maximum + amount > CAP:
             raise ValueError("GPT bloqueado por reserva pendiente o presupuesto insuficiente.")
-        return db.execute("INSERT INTO ai_usage(model,reserved) VALUES(%s,%s) RETURNING id",
+        return db.execute("INSERT INTO ai_usage(model,reserved,started) VALUES(%s,%s,clock_timestamp()) RETURNING id",
                           (rates[0], maximum)).fetchone()[0]
 
 
@@ -121,6 +136,8 @@ def gpt(system, content):
         data=json.dumps(body).encode(), headers={"Content-Type":"application/json",
         "Authorization":"Bearer "+os.environ["OPENAI_API_KEY"]})
     reservation = reserve(rates)
+    if tariff() != rates:
+        raise ValueError("Tarifa modificada. Reserva retenida.")
     # No retries. Ambiguous failures retain the whole reservation.
     with urllib.request.urlopen(request, timeout=90) as response:
         result = json.load(response)

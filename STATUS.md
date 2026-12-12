@@ -139,3 +139,6 @@ Los tres flujos de 194ca25 pasaron. Las nuevas planificaciones estructuradas gua
 Los tres flujos de 788fd00 pasaron. Las nuevas planificaciones locales conservan sus restricciones y bloqueos al cambiar el orden y al reabrir la sesión. La excepción de repetición se comprueba en ambas fases. Pasaron 62 pruebas Python y la sintaxis JS. La prueba de navegador usa una unidad sintética de tres sesiones.
 
 En d4aca3f falló la sustitución del calentamiento porque se excluía también una vuelta a la calma fija compartida. Se separan las exclusiones absolutas de las repeticiones válidas por fase y se comprueba que las otras actividades permanezcan intactas.
+
+## Comprobación de tarifas durante la reserva
+Los tres flujos de b2b316c pasaron. Ahora se comprueba la tarifa tras obtener el bloqueo y después de confirmar la reserva. Se separan coste estimado, importe retenido y saldo en la interfaz. Pasaron 64 pruebas Python, sintaxis JS y tests/budget_pg.py con PostgreSQL aislado y proveedor simulado. No se verificaron precios ni límites externos reales. GPT sigue desactivado por defecto.
