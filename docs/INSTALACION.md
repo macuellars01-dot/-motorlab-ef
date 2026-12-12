@@ -160,3 +160,8 @@ sh scripts/combine-media.sh /ruta/privada/alpha /ruta/privada/beta /ruta/privada
 ```
 
 Solo usa la carpeta combinada si aparece «Copia combinada verificada». Se vuelven a comprobar ambos orígenes y el resultado. Una interrupción puede dejar un destino parcial. Elige otra ruta libre al reintentar. No se modifican las fichas ni se inicia el servicio. Verifica además las referencias de cada exportación con --media antes de instalar.
+
+### Referencias ausentes al migrar
+Si el diagnóstico de migrate.py muestra missing_references, el lote queda bloqueado. El informe indica hasta 20 incidencias, sin nombres ni identificadores. record empieza en 1 dentro del lote de registros únicos. games[0] señala el primer juego de una sesión y sessionOrder[0] la primera sesión de una unidad. unitId identifica el vínculo de la sesión a su unidad y gameId el de un gráfico a su juego.
+
+Busca la ficha original o la exportación completa con los registros relacionados. Los registros pueden aparecer en cualquier orden dentro del lote. También se reconocen el catálogo incluido y los datos activos del destino. Una baja no satisface una referencia. No inventes identificadores ni elimines actividades para que el lote pase la comprobación.

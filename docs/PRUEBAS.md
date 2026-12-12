@@ -98,3 +98,6 @@ tests/playback.cjs usa bases ficticias distintas para imagen y vídeo, comprueba
 
 ### Combinación de medios
 tests/combine-media.sh compara copias sintéticas, detecta una colisión de igual tamaño con bytes diferentes, comprueba los originales y verifica el resultado combinado archivo a archivo. También prueba destinos ocupados o dentro del origen, archivos vacíos y enlaces simbólicos. La ejecución de integración usa Docker sobre el ZIP extraído.
+
+### Relaciones entre registros migrados
+tests/migrate.sh ejecuta una transacción con unidad y sesión cuyo juego falta y comprueba que no persiste ninguna de las dos. Después combina una referencia al catálogo y otra al destino, con la unidad delante de la sesión. Al repetir conserva la revisión 1. test_migrate.py comprueba bajas, diagramas, Studio y límites del diagnóstico.

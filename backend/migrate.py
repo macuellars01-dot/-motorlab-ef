@@ -41,8 +41,59 @@ def prepare(snapshot):
     return list(unique.values())
 
 
+def catalog_ids(folder):
+    def read(name):
+        with (folder / name).open(encoding="utf-8") as stream:
+            return json.load(stream)
+    ids = {game["id"] for game in read("games.json")}
+    for name in ("catalog_patch_v60.json", "catalog_patch_v61_additions.json",
+                 "catalog_patch_v62_verified_141.json"):
+        ids.update(p["data"]["id"] for p in read(name) if p["op"] == "add")
+    return ids
+
+
+def check_references(batch, destination, catalog):
+    active = {kind: set() for kind in ("game", "unit", "session")}
+    active["game"].update(catalog)
+    for rows in (destination, batch):
+        for row in rows:
+            keys = active.get(row["type"])
+            if keys is not None:
+                if row["deleted"]:
+                    keys.discard(row["id"])
+                else:
+                    keys.add(row["id"])
+    missing = 0
+    issues = []
+    for position, row in enumerate(batch, 1):
+        if row["deleted"]:
+            continue
+        data = row["data"]
+
+        def require(kind, key, field):
+            nonlocal missing
+            if not isinstance(key, str) or key not in active[kind]:
+                missing += 1
+                if len(issues) < 20:
+                    issues.append(dict(record=position, field=field, missing=kind))
+
+        if row["type"] == "session":
+            if data.get("unitId"):
+                require("unit", data["unitId"], "unitId")
+            for index, game in enumerate(data["games"]):
+                require("game", game if isinstance(game, str) else game["id"], f"games[{index}]")
+        elif row["type"] == "unit":
+            for index, session in enumerate(data.get("sessionOrder", [])):
+                require("session", session, f"sessionOrder[{index}]")
+        elif row["type"] in ("diagram", "studio-representation") and data.get("gameId"):
+            require("game", data["gameId"], "gameId")
+    if missing:
+        print(json.dumps(dict(missing_references=missing, issues=issues)), flush=True)
+        raise ValueError("Referencias incompletas.")
+
+
 def run():
-    from server import sync, validate
+    from server import sync, validate, ROOT
     parser = argparse.ArgumentParser()
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--media", nargs=3, metavar=("URL", "SOURCE", "COPY"))
@@ -58,6 +109,7 @@ def run():
         if not report["checked"] or any(report[k] for k in ("missing_source", "missing_copy", "changed")):
             raise ValueError("Medios sin verificar.")
     remote = {(r["type"],r["id"]):r for r in sync([])["items"]}
+    check_references(batch, remote.values(), catalog_ids(ROOT / "data"))
     fresh = []
     for row in batch:
         old = remote.get((row["type"],row["id"]))

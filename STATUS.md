@@ -116,3 +116,6 @@ Pasaron los tres flujos de 26031fa. Se añade LUDO_LEGACY_MEDIA al montaje opcio
 
 ## Combinación de archivos de Alpha y Beta
 Pasaron los tres flujos de 3d25dca. Se incluye scripts/combine-media.sh para diagnosticar conflictos y generar una copia conjunta en un destino nuevo, con verificación de ambos orígenes. Pasaron localmente tests/combine-media.sh con Python, 58 pruebas Python y la sintaxis JS. Los datos son sintéticos. Falta comparar las carpetas reales.
+
+## Integridad de relaciones al migrar
+Los tres flujos de c75295d pasaron. El importador comprueba las referencias del lote antes de escribir y dentro de la transacción, con 2724 identificadores del catálogo y los registros activos de destino. Pasaron 60 pruebas Python, sintaxis JS y tests/migrate.sh en PostgreSQL aislado. Se confirmó la reversión de un lote incompleto y la repetición sin duplicar registros. El control se aplica a migrate.py y no modifica las reglas de sincronización ordinaria.

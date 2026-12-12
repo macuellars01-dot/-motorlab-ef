@@ -79,3 +79,28 @@ else:
 assert read() == [dict(new, version=2)]
 print("OK rollback and stale migration")
 PY
+
+docker compose exec -T app python -B - "$id" <<'PY'
+import sys
+from server import sync
+key = sys.argv[1]
+stamp = "2026-01-01T00:00:00.000Z"
+def make(kind, suffix, **fields):
+    ident = key + suffix
+    return dict(type=kind, id=ident, version=0, updatedAt=stamp, deleted=False,
+                data=dict(id=ident, name="Test", updatedAt=stamp, **fields))
+unit = make("unit", "-unit", sessionOrder=[key+"-session"])
+session = make("session", "-session", unitId=unit["id"], games=["120j-001", {"id":key}])
+ids = {unit["id"], session["id"]}
+try:
+    sync([unit, dict(session, data=dict(session["data"], games=[key+"-absent"]))], insert_only=True)
+except ValueError:
+    pass
+else:
+    raise AssertionError("Falta bloqueo de referencia ausente")
+assert not any(r["id"] in ids for r in sync([])["items"])
+for _ in range(2):
+    rows = sync([unit, session], insert_only=True)["items"]
+    assert {r["id"]:r["version"] for r in rows if r["id"] in ids} == dict.fromkeys(ids, 1)
+print("OK reference rollback, catalog, destination, forward references and replay")
+PY

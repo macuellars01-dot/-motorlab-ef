@@ -174,6 +174,9 @@ def sync(batch, *, insert_only=False, known=()):
                 ON CONFLICT(kind,id) DO UPDATE SET rev=excluded.rev,body=excluded.body""",
                        (*key, rev+1, Jsonb(record)))
         rows = db.execute("SELECT rev,body FROM records").fetchall()
+        if insert_only:
+            from migrate import check_references, catalog_ids
+            check_references(batch, (body for _, body in rows), catalog_ids(ROOT / "data"))
     return {"protocol": 2, "items": [dict(body, version=v) for v, body in rows]}
 
 
