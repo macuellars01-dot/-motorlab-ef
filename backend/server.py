@@ -1,4 +1,5 @@
 """Private, same-origin installation. Each batch commits before acknowledgement."""
+import gzip
 import hmac
 import json
 import os
@@ -174,6 +175,18 @@ def sync(batch, *, insert_only=False, known=()):
     return {"protocol": 2, "items": [dict(body, version=v) for v, body in rows]}
 
 
+def supports_gzip(header):
+    for entry in header.lower().split(","):
+        coding, *params = entry.strip().split(";")
+        if coding.strip() != "gzip":
+            continue
+        if not params:
+            return True
+        match = re.fullmatch(r"q=(0(?:[.]\d{0,3})?|1(?:[.]0{0,3})?)", params[0].strip())
+        return len(params) == 1 and bool(match) and float(match[1]) > 0
+    return False
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -181,6 +194,13 @@ class Handler(BaseHTTPRequestHandler):
     def send(self, code, payload):
         body = json.dumps(payload, allow_nan=False).encode()
         self.send_response(code)
+        if code == 200 and urlsplit(self.path).path == "/api/sync":
+            self.send_header("Vary", "Accept-Encoding")
+            if len(body) >= 4096 and supports_gzip(self.headers.get("Accept-Encoding", "")):
+                compressed = gzip.compress(body, compresslevel=1)
+                if len(compressed) < len(body):
+                    body = compressed
+                    self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))

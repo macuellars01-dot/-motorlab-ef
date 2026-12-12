@@ -42,5 +42,6 @@ jobs:
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:18765/ >/dev/null
           node tests/nas.cjs
           docker compose exec -T app python -B - <tests/budget_pg.py
+          docker compose exec -T app python -B - <tests/sync_load.py
           tests/migrate.sh
           (cd "$RUNNER_TEMP/ludomundo" && sh "$GITHUB_WORKSPACE/tests/restore.sh")

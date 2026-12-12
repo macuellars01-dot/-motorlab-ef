@@ -29,7 +29,8 @@ module.exports=async function retry(writer,reader,id){
       if(mode==='missing')json.items=json.items.filter(r=>r.id!==key);
       if(mode==='duplicate')json.items.push(row);
       if(mode==='changed')row.data.description='Otra base';
-      await route.fulfill({response,json});
+      // The altered body is already decoded. Do not copy gzip headers.
+      await route.fulfill({status:200,json});
     },{times:1});
     assert.equal(await reader.evaluate(()=>syncNow()),false);
     assert.equal(await reader.evaluate(id=>games.find(g=>g.id===id).description,key),'Original');

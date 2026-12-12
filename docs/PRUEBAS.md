@@ -53,3 +53,13 @@ En otra prueba del mismo flujo se cambia el recorrido del receptor desde el segu
 
 ## Recuentos gráficos
 backend/test_diagram_limits.py prueba combinaciones imposibles sin llamar al proveedor, un resultado correcto, una ruta inmóvil, un balón excluido y una portería ausente. tests/diagram-limits.cjs comprueba en Chromium el rechazo previo de equipos incoherentes, el bloqueo de la pizarra incompleta y la aplicación de una propuesta corregida. Los proveedores están simulados.
+
+## Carga de sincronización
+tests/sync_load.py crea un esquema temporal independiente y ejecuta la API en la interfaz local del contenedor de pruebas. Usa 2724 fichas sintéticas de 65 palabras con vocabulario repetido, cuatro clientes concurrentes y 16 lecturas por variante. Compara los registros de todas las respuestas con el conjunto sembrado. También comprueba la negociación de gzip y el rechazo explícito mediante q=0.
+
+| Respuesta | Bytes por cuerpo | Mediana local | Máximo local |
+|---|---:|---:|---:|
+| Sin comprimir | 1979204 | 158,5 ms | 230 ms |
+| gzip nivel 1 | 318247 | 195 ms | 345 ms |
+
+La reducción del 83,9 % corresponde a esta muestra. El tiempo incluye la transferencia local y la comprobación en el cliente. Se ejecutó primero la variante sin comprimir. No se midió una conexión Tailscale ni un NAS físico. No se extrapola la tasa de compresión a fotografías o vídeos. Las mediciones de cada ejecución de integración se imprimen en el trabajo nas de GitHub Actions.

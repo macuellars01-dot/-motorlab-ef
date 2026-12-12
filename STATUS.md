@@ -77,3 +77,6 @@ Los tres flujos de bee00b9 pasaron. El generador de Studio admite equipos azul y
 - 6–8 y 14. Configuración de cuentas y disponibilidad de modelos no verificadas. No se ha habilitado gasto ni escritura remota desde ChatGPT Plus. El asistente integrado y MCP de lectura tienen alcances distintos.
 - 9–11. Revisar viabilidad pedagógica y seguridad en reglas libres, equivalencia entre parámetros del generador local y el de IA, y referencias curriculares oficiales antes de incorporarlas.
 - 15–18. Medir carga sostenida en hardware comparable al NAS, revisar el despliegue privado y ensayar la vuelta atrás con las copias autorizadas. La entrega final requiere resolver las discrepancias y autorización para producción.
+
+## Carga de sincronización
+Pasaron los tres flujos de 001bcb5. La API ofrece gzip para respuestas correctas de sincronización desde 4096 bytes cuando el cliente lo admite y hay ahorro. La comparación local de tests/sync_load.py validó el contenido completo en 32 lecturas concurrentes con cuatro clientes. La mediana local aumentó de 158,5 a 195 ms y los bytes por respuesta bajaron de 1979204 a 318247. Pasaron 48 pruebas Python y la regresión local de Chromium. Queda medir el tráfico remoto y la carga sostenida en hardware comparable.
