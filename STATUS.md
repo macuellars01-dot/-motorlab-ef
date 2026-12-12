@@ -122,3 +122,6 @@ Los tres flujos de c75295d pasaron. El importador comprueba las referencias del 
 
 ## Recuperación de copias cifradas sin sobrescrituras
 Pasaron los tres flujos de fd5d414. La ruta autenticada /api/recover comprueba registros nuevos y coincidentes dentro de una transacción de inserción exclusiva. Se bloquearon localmente un reemplazo concurrente y un lote con un juego ausente, sin inserciones parciales, en PostgreSQL aislado. Pasaron 60 pruebas Python y sintaxis JS. La prueba cifrada en navegador se ejecuta en GitHub Actions. Faltan copias reales.
+
+## Coincidencia de sincronización y revisión
+En 9041fa4 la recuperación pasó y la espera del aviso de material agotó su plazo. El flujo pasó al repetirlo sin cambios. No quedó registrado el mensaje visible. Se identificó que una sincronización activa ocultaba la validación del formulario. Ahora se valida antes de esperar y después de confirmar, con protección frente a doble envío y cierre del diálogo. Se incorpora una prueba con respuesta retenida. Pasaron 60 pruebas Python y la sintaxis JS.

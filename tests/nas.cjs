@@ -263,6 +263,20 @@ async function send(items,secret=token,known=[]){
    await plan.getByText('Calentamiento debe sumar 10 minutos.').waitFor({timeout:4000});
    await minutes.nth(0).fill('10');
    await minutes.nth(1).fill('30');
+   // Hold a real background response while checking validation and duplicate saves.
+   await p.evaluate(async()=>{
+     if(activeSync)await activeSync;
+     const original=window.fetch;
+     const gate=new Promise(resolve=>{window.releaseSync=resolve});
+     window.fetch=async(url,options)=>{
+       if(!String(url).endsWith('/api/sync'))return original(url,options);
+       window.fetch=original;
+       const response=await original(url,options);
+       await gate;
+       return response;
+     };
+     window.pendingReviewSync=syncNow({silent:true});
+   });
    const restoreMaterial=await p.evaluate(key=>{
      const g=games.find(g=>g.id===key);
      const original=g.material;
@@ -273,7 +287,20 @@ async function send(items,secret=token,known=[]){
    await plan.getByText(/Revisa el material/).waitFor({timeout:4000});
    await p.evaluate(([key,original])=>{games.find(g=>g.id===key).material=original},[request.catalog[0].id,restoreMaterial]);
    await submitPlan.click();
+   await plan.getByText(/Esperando la sincronización/).waitFor({timeout:4000});
+   assert.ok(await submitPlan.isDisabled());
+   assert.equal(await p.evaluate(id=>savedSessions.filter(s=>s.name==='Plan IA '+id).length,id),0);
+   assert.ok(await p.evaluate(key=>{
+     games.find(g=>g.id===key).material='50 pelotas';
+     window.releaseSync();
+     return window.pendingReviewSync;
+   },request.catalog[0].id));
+   await plan.getByText(/Revisa el material/).waitFor({timeout:4000});
+   assert.equal(await p.evaluate(id=>savedSessions.filter(s=>s.name==='Plan IA '+id).length,id),0);
+   await p.evaluate(([key,original])=>{games.find(g=>g.id===key).material=original},[request.catalog[0].id,restoreMaterial]);
+   await submitPlan.click();
    await plan.getByText('Confirmado por el NAS').waitFor({timeout:8000});
+   assert.equal(await p.evaluate(id=>savedSessions.filter(s=>s.name==='Plan IA '+id).length,id),1);
    await plan.getByText('Cerrar',{exact:true}).click();
    assert.ok(await pages[1].evaluate(()=>syncNow()));
    assert.deepEqual(await pages[1].evaluate(id=>{

@@ -303,18 +303,29 @@ function reviewPlan(draft){
    event.preventDefault();
    if(save.disabled)return;
    try{
-     if(syncState==='syncing')throw Error('Espera a que termine la sincronización.');
-     if(plan.units.some(u=>!u.name))throw Error('Escribe un nombre para cada unidad.');
-     for(const s of plan.sessions){
-       if(!s.name)throw Error('Escribe un nombre para cada sesión.');
-       const order=s.games.map(g=>phases.indexOf(g.phase));
-       if(order.some((n,i)=>n<0||(i&&n<order[i-1]))||new Set(order).size!==3)
-         throw Error('Revisa las tres fases y su orden en '+s.name);
-       s.duration=Number(s.duration);
-       if(s.games.reduce((n,g)=>n+Number(g.minutes),0)!==s.duration)
-         throw Error('Los minutos no suman la duración de '+s.name);
-       if(limits)verifySessionLimits(s,limits);
-       if(s.games.some(g=>!games.some(x=>String(x.id)===g.id)))throw Error('Un juego ya no está disponible.');
+     const validatePlan=()=>{
+       if(plan.units.some(u=>!u.name))throw Error('Escribe un nombre para cada unidad.');
+       for(const s of plan.sessions){
+         if(!s.name)throw Error('Escribe un nombre para cada sesión.');
+         const order=s.games.map(g=>phases.indexOf(g.phase));
+         if(order.some((n,i)=>n<0||(i&&n<order[i-1]))||new Set(order).size!==3)
+           throw Error('Revisa las tres fases y su orden en '+s.name);
+         s.duration=Number(s.duration);
+         if(s.games.reduce((n,g)=>n+Number(g.minutes),0)!==s.duration)
+           throw Error('Los minutos no suman la duración de '+s.name);
+         if(limits)verifySessionLimits(s,limits);
+         if(s.games.some(g=>!games.some(x=>String(x.id)===g.id)))throw Error('Un juego ya no está disponible.');
+       }
+     };
+     validatePlan();
+     if(activeSync){
+       save.disabled=true;
+       out.textContent='Esperando la sincronización para revisar el catálogo actualizado…';
+       let confirmed;
+       try{confirmed=await activeSync}finally{save.disabled=false}
+       if(!form.isConnected||!proposalForm.open)return;
+       if(!confirmed||activeSync)throw Error('No se pudo confirmar la sincronización. Revisa el NAS antes de guardar.');
+       validatePlan();
      }
      const nextUnits=units.concat(plan.units),nextSessions=savedSessions.concat(plan.sessions);
      const prior=localStorage.getItem(KEYS.units);

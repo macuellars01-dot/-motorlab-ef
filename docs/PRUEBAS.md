@@ -104,3 +104,6 @@ tests/migrate.sh ejecuta una transacción con unidad y sesión cuyo juego falta 
 
 ### Recuperación transaccional desde el navegador
 tests/recover-api.cjs comprueba autenticación, repetición, intento de reemplazo con la revisión vigente y rechazo de referencias ausentes. Comprueba por API que no persisten inserciones parciales y que se conserva la edición concurrente. tests/recovery.cjs genera una copia cifrada incompleta y consulta el resultado desde un segundo navegador antes de recuperar la copia correcta.
+
+### Revisión durante una sincronización
+tests/nas.cjs retiene una respuesta real de sincronización durante la revisión de una propuesta simulada. Comprueba el aviso inmediato de material, el bloqueo temporal del botón y la segunda validación al cambiar el material durante la espera. Verifica que solo se crea una sesión después de corregir la ficha.

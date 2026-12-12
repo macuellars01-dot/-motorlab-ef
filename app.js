@@ -782,8 +782,13 @@ function showConflict(remote,local){
  dialog.querySelector('[data-accept]').onclick=()=>resolve(false);
  dialog.showModal();
 }
-async function syncNow(opts={}){
-  if(syncState==='syncing')return false;
+let activeSync=null;
+function syncNow(opts={}){
+  if(activeSync)return Promise.resolve(false);
+  activeSync=performSync(opts).finally(()=>{activeSync=null});
+  return activeSync;
+}
+async function performSync(opts){
   const {url,token}=getSettings();
   if(!token){if(!opts.silent)openSyncDialog();return false}
   setSyncState('syncing');
