@@ -37,3 +37,6 @@ En ced8a0b pasaron 48950656390, 48950656440 y 48950656378. En el entorno local, 
 
 ## Planificación y restricciones
 Se conserva el orden de sesiones y los datos pedagógicos de la unidad. Chromium con PostgreSQL aislado verificó el orden entre clientes, el filtrado y el rechazo de una edición desactualizada. La prueba web de IA inspeccionó la petición y el bloqueo previo con proveedor simulado. El servidor comprueba cantidades declaradas, materiales obligatorios y orden de fases. Pasaron 35 pruebas Python, cinco de reparto y la comprobación de sintaxis JS. La interpretación de reglas ambiguas sigue pendiente de revisión docente. Faltan el servidor original, su esquema y las fuentes de RC45 para contrastar la migración. Sin acceso a producción ni consumo de API.
+
+## Comprobación de copias
+Se verificaron los tres flujos de GitHub de 83b3d66. El importador de instantáneas rechaza claves JSON repetidas incluso en objetos anidados y distingue booleanos de números durante la comparación. El orden de campos no causa duplicados. Pasaron 38 pruebas Python con datos de prueba. Sigue pendiente contrastar el formato original con las fuentes del proyecto LUDOMUNDO.

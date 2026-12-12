@@ -4,6 +4,22 @@ import json
 import sys
 
 
+def load_snapshot(stream):
+    def checked_object(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError("Hay claves repetidas en la copia.")
+        return obj
+
+    return json.load(stream, object_pairs_hook=checked_object)
+
+
+def equivalent(left, right):
+    # Python considera True == 1, pero en JSON representan valores distintos.
+    return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(
+        right, sort_keys=True, allow_nan=False)
+
+
 def prepare(snapshot):
     if not isinstance(snapshot, dict) or not isinstance(snapshot.get("items"), list):
         raise ValueError("Se requiere una instantánea con items.")
@@ -17,7 +33,7 @@ def prepare(snapshot):
             raise ValueError("Falta identificador o tipo.")
         key = item["type"], item["id"]
         row = dict(item, version=0)
-        if key in unique and unique[key]!=row:
+        if key in unique and not equivalent(unique[key], row):
             raise ValueError("Versiones distintas para el mismo identificador. Revisión necesaria.")
         unique[key] = row
     if not 0 < len(unique) <= 5000:
@@ -30,7 +46,7 @@ def run():
     parser = argparse.ArgumentParser()
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
-    snapshot = json.load(sys.stdin)
+    snapshot = load_snapshot(sys.stdin)
     batch = prepare(snapshot)
     for row in batch:
         validate(row)
@@ -40,7 +56,7 @@ def run():
         old = remote.get((row["type"],row["id"]))
         if old is None:
             fresh.append(row)
-        elif dict(old,version=0)!=row:
+        elif not equivalent(dict(old,version=0), row):
             raise ValueError("Conflicto con el destino.")
     if args.apply:
         sync(fresh)
