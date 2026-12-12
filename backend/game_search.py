@@ -41,3 +41,46 @@ def read_reference(url):
     if not pages or not pages[0].get("extract"):
         raise ValueError("La fuente no ofrece un extracto utilizable.")
     return {"title":pages[0].get("title",title),"url":url,"text":pages[0]["extract"][:6000],"status":"extract_pending_review"}
+
+
+def search_videos(query):
+    """Only links returned by the Commons API. Never fetch user-supplied URLs."""
+    if not isinstance(query, str) or not 1 <= len(query.strip()) <= 160:
+        raise ValueError("Indica el nombre o palabras de las reglas.")
+    terms = " ".join("".join(c if c.isalnum() else " " for c in query).split())
+    if not terms:
+        raise ValueError("Búsqueda vacía.")
+    params = urllib.parse.urlencode({
+        "action": "query", "format": "json", "formatversion": 2,
+        "generator": "search", "gsrnamespace": 6, "gsrlimit": 8,
+        "gsrsearch": terms + " filetype:video", "prop": "imageinfo",
+        "iiprop": "url|mime", "maxlag": 5,
+    })
+    request = urllib.request.Request(
+        "https://commons.wikimedia.org/w/api.php?" + params,
+        headers={"User-Agent": "LUDOMUNDO/2.0 (educational video discovery; https://github.com/macuellars01-dot/-motorlab-ef)"})
+    with urllib.request.urlopen(request, timeout=10) as response:
+        payload = json.loads(response.read(512000))
+    if "error" in payload:
+        raise RuntimeError("Wikimedia Commons no disponible.")
+    results = []
+    seen = set()
+    for page in payload.get("query", {}).get("pages", []):
+        if not page.get("imageinfo"):
+            continue
+        info = page["imageinfo"][0]
+        link = info.get("url", "")
+        source = info.get("descriptionurl", "")
+        media = urllib.parse.urlsplit(link)
+        details = urllib.parse.urlsplit(source)
+        if (media.scheme != "https" or media.netloc != "upload.wikimedia.org"
+                or not media.path.startswith("/wikipedia/commons/")
+                or details.scheme != "https" or details.netloc != "commons.wikimedia.org"
+                or not details.path.startswith("/wiki/File:")
+                or info.get("mime") not in {"video/webm","video/ogg","video/mp4"}
+                or link in seen):
+            continue
+        seen.add(link)
+        results.append({"title": page["title"].removeprefix("File:"), "url": link,
+                        "source": source, "mime": info["mime"]})
+    return results[:8]

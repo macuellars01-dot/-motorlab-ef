@@ -28,3 +28,8 @@ Añade alumnado y material, selecciona un elemento y arrástralo. Cambia su colo
 Usa el modo de trayectoria y toca la pista para crear puntos. Mueve los puntos y decide si cerrar el recorrido. Para representar un pase, crea el recorrido del balón. Para relevos asigna intervalos de inicio y fin diferentes en porcentaje. Ajusta segundos y velocidad. Reproduce, pausa, reinicia y revisa a pantalla completa. Exportar SVG descarga una vista gráfica.
 
 Selecciona el juego, nombra la escena y guarda en la biblioteca. Puedes crear varias escenas del mismo juego, buscar por nombre, abrir, renombrar y actualizar. Revisa la confirmación de sincronización. Una propuesta gráfica de IA requiere comprobar alumnado, equipos, materiales y movimientos antes de guardar.
+
+## Vídeos públicos y proporciones de material
+En la ficha pulsa **Buscar en Wikimedia Commons** para enviar solo las palabras que escribiste al servicio de búsqueda a través de tu NAS. Se requiere el token de sincronización. No incluyas datos personales. Reproduce el resultado, revisa su página de autoría y licencia y pulsa **Asociar este vídeo**. Guardar la ficha conserva la dirección original y el enlace de atribución. No se descargan ni redistribuyen archivos. El resultado puede ser irrelevante o no reproducirse en Safari. Usa el enlace a la fuente para comprobarlo. Si modificas la URL, se retira la referencia anterior.
+
+El planificador local interpreta algunas cantidades explícitas en español, por ejemplo «dos aros y una pelota por equipo». Calcula un número común de equipos con el inventario disponible y descarta repartos imposibles cuando se indica un número fijo. Las expresiones ambiguas, las reglas especiales y los cambios manuales de agrupamiento exigen revisión docente.

@@ -12,7 +12,7 @@ git archive --format=zip --prefix=ludomundo/ -o "$out" HEAD -- \
  backend/proposal_validation.py backend/catalog_bridge.py backend/migrate.py \
  index.html manifest.webmanifest icon-192.png icon-512.png apple-touch-icon.png \
  ludomundo-icon.jpg styles.css studio-theme.css app.js studio-editor.js \
- studio-local-planner.js video-card.js video-poster.js ludo-ai.js sw.js 'data/*.json' \
+ participation.js studio-local-planner.js video-card.js video-poster.js ludo-ai.js sw.js 'data/*.json' \
  scripts/prepare.sh scripts/backup.sh scripts/verify-restore.sh \
  docs/INSTALACION.md docs/USO.md docs/IA.md docs/PRUEBAS.md STATUS.md
 unzip -tq "$out"

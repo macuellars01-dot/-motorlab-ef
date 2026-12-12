@@ -191,6 +191,9 @@ class Handler(BaseHTTPRequestHandler):
                 result = sync(payload["items"])
             elif path == "/api/usage":
                 result = providers.status()
+            elif path == "/api/videos/search":
+                from game_search import search_videos
+                result = {"videos": search_videos(payload["query"])}
             elif path == "/api/ai/chat":
                 result = chat(payload)
             else:

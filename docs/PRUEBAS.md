@@ -4,7 +4,8 @@ Las ejecuciones de integración usan un proyecto Compose independiente y datos d
 
 | Prueba | Resultado observado |
 |---|---|
-| python -B -m unittest discover -s backend | 27 casos correctos. Búsqueda, adaptadores, validación, diagramas, cuotas y migración |
+| python -B -m unittest discover -s backend | 30 casos correctos. Búsqueda, adaptadores, validación, diagramas, cuotas y migración |
+| node tests/participation.cjs | Cinco casos correctos de cantidades por persona, parejas impares, equipos fijos, material combinado y texto ambiguo |
 | tests/studio-smoke.cjs | Chromium y WebKit. Sesión de 45 minutos, unidad de 12 sesiones con calma repetible y sin materiales obligatorios, editor, animación, SVG y recarga local |
 | Restricciones estrictas | El escenario con aros y pelotas obligatorios, doce sesiones y sin repetición carece de candidatos para la segunda calma. El test acepta una explicación sin guardar datos parciales. No demuestra que exista un plan estricto |
 | tests/nas.cjs | Chromium en 390, 820 y 1440 píxeles. Seis vistas, token erróneo, dato inválido, reintento, conflicto, operación atómica, baja lógica, intercambio entre clientes, favorito y modo sin red |
@@ -22,3 +23,5 @@ Las ejecuciones de integración usan un proyecto Compose independiente y datos d
 ## Pendiente antes de instalación
 
 No se hicieron solicitudes de pago, conexiones al NAS, restauraciones con datos de producción, pruebas físicas en iOS ni verificaciones de cuentas de IA. La simulación del chat se limita a la respuesta generativa. No acredita la calidad pedagógica del proveedor. Los vídeos externos no se verificaron. El catálogo empaquetado no incluye archivos multimedia privados. Falta comparar la exportación original y los datos de cada navegador, comprobar capacidad bajo carga real y validar una recuperación completa con los medios.
+
+La búsqueda en Commons se probó con respuestas simuladas, incluidos tipos de archivo y dominios rechazados, consulta inválida y error del proveedor. Chromium seleccionó un resultado simulado y comprobó el enlace de atribución en otro cliente a través de PostgreSQL real. No se verificaron la disponibilidad de Commons ni la reproducción de un vídeo real.

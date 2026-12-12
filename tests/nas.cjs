@@ -67,7 +67,18 @@ async function send(items,secret=token){
    await p.locator('#gameForm [name=title]').fill('Fútbol con aros '+id);
    await p.locator('#gameForm [name=description]').fill('Actividad de coordinación');
    await p.locator('#gameForm [name=safety]').fill('Mantener distancia');
-   await p.locator('#gameForm [name=videoUrl]').fill('https://example.org/fixture.mp4');
+   await p.evaluate(()=>{
+     const native=window.fetch;
+     window.fetch=(url,options)=>String(url).endsWith('/api/videos/search')?
+       Promise.resolve(Response.json({videos:[{
+         title:'Prueba de vídeo',url:'https://upload.wikimedia.org/wikipedia/commons/fixture.webm',
+         source:'https://commons.wikimedia.org/wiki/File:Fixture.webm'
+       }]})):native(url,options);
+   });
+   await p.locator('#gameForm input[type=search]').fill('aros');
+   await p.getByText('Buscar en Wikimedia Commons').click();
+   await p.getByText('Asociar este vídeo').click();
+   assert.match(await p.locator('#gameForm [name=videoUrl]').inputValue(),/fixture.webm$/);
    await p.getByRole('button',{name:'Guardar ficha'}).click();
    await p.locator('#gameDialog').waitFor({state:'visible'});
    await p.keyboard.press('Escape');
@@ -77,6 +88,7 @@ async function send(items,secret=token){
    await p.evaluate(async()=>{clearTimeout(syncTimer);while(syncState==='syncing')await new Promise(r=>setTimeout(r,50));if(!await syncNow())throw Error('sync game')});
    assert.ok(await pages[1].evaluate(()=>syncNow()));
    assert.equal(await pages[1].evaluate(id=>games.find(g=>g.title==='Fútbol con aros '+id)?.safety,id),'Mantener distancia');
+   assert.equal(await pages[1].evaluate(id=>games.find(g=>g.title==='Fútbol con aros '+id)?.videoSource,id),'https://commons.wikimedia.org/wiki/File:Fixture.webm');
    await p.locator('[data-view=studio]').click();
    await p.locator('[data-add=alumno]').click();
    await p.locator('#studioView [data-game]').selectOption({index:1});
