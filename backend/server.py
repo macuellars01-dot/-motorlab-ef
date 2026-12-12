@@ -22,6 +22,62 @@ class Conflict(Exception):
     pass
 
 
+def bounded(n, lo, hi):
+    return type(n) in (float,int) and lo <= n <= hi
+
+
+def validate_scene(data):
+    objects = data["objects"]
+    if not isinstance(objects,list) or not 1 <= len(objects) <= 500:
+        raise ValueError
+    if not all(isinstance(data[k],str) and data[k] for k in ("name","gameId","title")):
+        raise ValueError
+    if not bounded(data.get("duration",6),1,180):
+        raise ValueError
+    ids = set()
+    for obj in objects:
+        if type(obj["id"]) != int or obj["id"] in ids:
+            raise ValueError
+        ids.add(obj["id"])
+        if obj["kind"] not in ("alumno","aro","balon","cono","pica","cuerda","banco","colchoneta","raqueta","porteria"):
+            raise ValueError
+        if not re.fullmatch("#[0-9a-fA-F]{6}",obj["color"]):
+            raise ValueError
+        if not bounded(obj.get("angle",0),0,360) or not bounded(obj.get("scale",1),.4,3):
+            raise ValueError
+        a,b = obj.get("start",0),obj.get("end",100)
+        if not bounded(a,0,99) or not bounded(b,1,100) or a>=b:
+            raise ValueError
+        if not isinstance(obj["path"],list) or len(obj["path"])>500:
+            raise ValueError
+        for point in [obj,*obj["path"]]:
+            if not bounded(point["x"],20,780) or not bounded(point["y"],20,460):
+                raise ValueError
+
+
+def validate_payload(kind,data,stamp):
+    if data.get("updated" if kind=="studio-representation" else "updatedAt",stamp)!=stamp:
+        raise ValueError
+    if kind=="studio-representation":
+        validate_scene(data)
+    if kind=="session":
+        if not isinstance(data["games"],list) or len(data["games"])>500:
+            raise ValueError
+        for entry in data["games"]:
+            game = entry if isinstance(entry,str) else entry["id"]
+            if not isinstance(game,str) or not game.strip():
+                raise ValueError
+    if kind=="game":
+        if not isinstance(data.get("description",""),str):
+            raise ValueError
+        if not isinstance(data.get("imageUrls",[]),list):
+            raise ValueError
+        for url in [data.get("videoUrl",""),*data.get("imageUrls",[])]:
+            if not isinstance(url,str) or urlsplit(url).scheme not in ("","https","http"):
+                raise ValueError
+    json.dumps(data,allow_nan=False)
+
+
 def validate(item):
     if not isinstance(item, dict):
         raise ValueError
@@ -41,6 +97,7 @@ def validate(item):
     else:
         if not isinstance(data, dict):
             raise ValueError
+        validate_payload(kind,data,stamp)
         if kind == "diagram":
             if key != "diagram:" + data["gameId"] or not isinstance(data["items"], list):
                 raise ValueError
@@ -74,7 +131,9 @@ def sync(batch):
             if old == record and item["version"] in (rev, rev-1):
                 continue
             if rev != item["version"] or (old and old["deleted"] and not record["deleted"]):
-                raise Conflict
+                raise Conflict(dict(old,version=rev) if old else None)
+            if old:
+                db.execute("INSERT INTO record_history VALUES (%s,%s,%s,%s)",(*key,rev,Jsonb(old)))
             db.execute("""INSERT INTO records VALUES (%s,%s,%s,%s)
                 ON CONFLICT(kind,id) DO UPDATE SET rev=excluded.rev,body=excluded.body""",
                        (*key, rev+1, Jsonb(record)))
@@ -136,8 +195,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = chat(payload)
             else:
                 return self.send(404, {})
-        except Conflict:
-            return self.send(409, {"error": "Conflicto de versiones"})
+        except Conflict as exc:
+            return self.send(409, {"error":"Conflicto de versiones","remote":exc.args[0]})
         except (ValueError, KeyError, TypeError, AttributeError):
             return self.send(400, {"error": "Datos inválidos o proveedor no disponible"})
         except Exception:
@@ -148,6 +207,8 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     with psycopg.connect() as db:
         providers.initialize(db)
+        db.execute("""CREATE TABLE IF NOT EXISTS record_history(
+            kind text,id text,rev bigint NOT NULL,body jsonb NOT NULL,PRIMARY KEY(kind,id,rev))""")
         db.execute("""CREATE TABLE IF NOT EXISTS records(
             kind text,id text,rev bigint NOT NULL,body jsonb NOT NULL,PRIMARY KEY(kind,id))""")
     ThreadingHTTPServer(("0.0.0.0", 8090), Handler).serve_forever()

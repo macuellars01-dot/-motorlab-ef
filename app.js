@@ -133,11 +133,11 @@ async function init(){
     $('#sessionCount').textContent=session.length;
     buildFilters(); renderGames(); renderSaved(); renderUnits(); renderSources(); renderSession();
     $('#sessionDate').value=new Date().toISOString().slice(0,10);
-    loadSyncSettingsUI(); setSyncState(read(KEYS.sync,{status:'idle'}).status||'idle');
+    loadSyncSettingsUI(); setSyncState('pending','Sin comprobar');
     updateTotals();
 
     window.catalogReady=true;
-    if(getSettings().token) syncNow({silent:true}); else setSyncState('pending');
+    if(getSettings().token) syncNow({silent:true}); else setSyncState('pending','Solo local');
     window.addEventListener('online',()=>syncNow({silent:true}));
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&getSettings().token)syncNow({silent:true})});
     setInterval(()=>{if(document.visibilityState==='visible'&&getSettings().token&&syncState!=='syncing')syncNow({silent:true})},60000);
@@ -568,6 +568,33 @@ function stable(value){
 }
 const fingerprint=({version,...record})=>JSON.stringify(stable(record));
 let baseline=read(KEYS.sync+'.versions',{});
+function showConflict(remote,local){
+ const dialog=document.querySelector('#recordConflict');
+ if(!remote||!local||dialog.open)return;
+ const describe=r=>r.deleted?'Eliminado':JSON.stringify(r.data,null,2);
+ dialog.querySelector('[data-local]').textContent=describe(local);
+ dialog.querySelector('[data-server]').textContent=describe(remote);
+ const keep=dialog.querySelector('[data-keep]');
+ keep.disabled=remote.deleted;
+ async function resolve(useLocal){
+   dialog.close();
+   if(syncState==='syncing')return;
+   const key=recordKey(remote);
+   const current=buildLocalRecords().find(r=>recordKey(r)===key);
+   if(!current||fingerprint(current)!==fingerprint(local)){setSyncState('pending','Vuelve a sincronizar');return}
+   if(!useLocal){
+     if(!confirm('¿Sustituir la edición de este dispositivo por la versión del NAS?'))return;
+     mergeRemote([remote]);window.studioSync.apply([remote]);
+     renderGames();renderSaved();renderUnits();
+   }
+   baseline[key]={version:remote.version,body:fingerprint(remote)};
+   write(KEYS.sync+'.versions',baseline);
+   await syncNow();
+ }
+ keep.onclick=()=>resolve(true);
+ dialog.querySelector('[data-accept]').onclick=()=>resolve(false);
+ dialog.showModal();
+}
 async function syncNow(opts={}){
   if(syncState==='syncing')return false;
   const {url,token}=getSettings();
@@ -581,6 +608,10 @@ async function syncNow(opts={}){
       method:'POST',headers:{'X-MotorLab-Token':token,'Content-Type':'application/json'},
       body:JSON.stringify({items:changes}),signal:AbortSignal.timeout(30000)
     });
+    if(response.status===409){
+      const {remote}=await response.json();
+      if(remote)showConflict(remote,changes.find(r=>recordKey(r)===recordKey(remote)));
+    }
     if(!response.ok)throw Error(response.status===409?'Conflicto · se conserva tu copia local':
       response.status===401?'Revisa el token del NAS':'NAS sin confirmar');
     const {protocol,items}=await response.json();
@@ -833,6 +864,7 @@ async function importChatImportData(){
     write(KEYS.units,units);write(KEYS.sessions,savedSessions);
     renderUnits();renderSaved();renderUnitSelect();markPending();
     status.textContent='Importación local completada: '+incoming.sessions.length+' sesiones y '+incoming.units.length+' unidades. Si la sincronización está configurada, se enviarán al NAS.';
+    return true;
   }catch(e){status.textContent='No se ha importado nada: '+String(e.message||e)}
 }
 

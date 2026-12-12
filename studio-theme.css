@@ -37,3 +37,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 @media(max-width:700px){.studio-workspace{grid-template-columns:minmax(0,1fr)}.studio-inspector{max-height:none}.studio-stage{padding:8px}.studio-creation button{flex:1 1 105px}}
 }
 .tabs,.top-actions{min-width:0;overflow-x:auto;scrollbar-width:thin}.top-actions>button,.tabs>.tab{flex-shrink:0}.topbar{gap:12px}
+#studioView:fullscreen,.studio-expanded{background:#f5f7fb;overflow:auto;padding:16px}
+.studio-expanded{position:fixed;inset:0;z-index:200}
+.studio-tools input[type=number]{width:5.5em}
+.favorite{background:#fff6d8;color:#825403;border:1px solid #efd98b;border-radius:50%;font-size:21px;padding:4px 8px}
+.favorite[aria-pressed=true]{background:#ffd848;color:#362500}
+#recordConflict pre{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;max-height:24vh;background:#f1f5f9;padding:12px}
