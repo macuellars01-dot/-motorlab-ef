@@ -199,6 +199,12 @@ async function send(items,secret=token,known=[]){
        if(!String(url).endsWith('/api/ai/chat'))return native(url,options);
        const request=JSON.parse(options.body);
        window.lastAiRequest=request;
+       if(request.operation==='generate_session'){
+         const games=Object.entries(request.phases).map(([phase,minutes],i)=>({id:request.catalog[i].id,phase,minutes}));
+         return Promise.resolve(Response.json({reply:'Sesión simulada',validation:{valid:true},proposal:{
+           format:'ludomundo-chat-import-v1',units:[],sessions:[{name:'Plan IA '+id,games}]
+         }}));
+       }
        return Promise.resolve(Response.json({reply:'Simulación',proposal:{format:'ludomundo-games-import-v1',games:[{
           title:'Prueba IA '+id,description:'Ficha simulada',needsReview:true,source:'Creación original mediante IA'
        }]}}));
@@ -219,6 +225,34 @@ async function send(items,secret=token,known=[]){
    assert.equal(request.students,23);
    assert.deepEqual(request.stock,{aro:2,pelota:0});
    assert.ok(request.catalog.length>=3&&request.catalog.every(row=>!row.equipment.pelota&&(row.equipment.aro||0)<=2));
+   await p.locator('#ludoAiImport').click();
+   const plan=p.locator('dialog[open] .ai-plan-review');
+   const minutes=plan.locator('[name=minutes]');
+   const submitPlan=plan.getByText('Guardar planificación');
+   await minutes.nth(0).fill('9');
+   await minutes.nth(1).fill('31');
+   await submitPlan.click();
+   await plan.getByText('Calentamiento debe sumar 10 minutos.').waitFor({timeout:4000});
+   await minutes.nth(0).fill('10');
+   await minutes.nth(1).fill('30');
+   const restoreMaterial=await p.evaluate(key=>{
+     const g=games.find(g=>g.id===key);
+     const original=g.material;
+     g.material='50 pelotas';
+     return original;
+   },request.catalog[0].id);
+   await submitPlan.click();
+   await plan.getByText(/Revisa el material/).waitFor({timeout:4000});
+   await p.evaluate(([key,original])=>{games.find(g=>g.id===key).material=original},[request.catalog[0].id,restoreMaterial]);
+   await submitPlan.click();
+   await plan.getByText('Confirmado por el NAS').waitFor({timeout:8000});
+   await plan.getByText('Cerrar',{exact:true}).click();
+   assert.ok(await pages[1].evaluate(()=>syncNow()));
+   assert.deepEqual(await pages[1].evaluate(id=>{
+     const s=savedSessions.find(s=>s.name==='Plan IA '+id);
+     return [s.students,s.stock,s.phaseMinutes];
+   },id),[23,request.stock,request.phases]);
+   console.log('OK session constraints after editing and catalog change');
    await p.locator('#aiProvider').selectOption('gemini');
    await p.locator('#ludoAiInput').fill('Crear un juego de orientación con aros');
    await p.locator('#ludoAiForm button').click();

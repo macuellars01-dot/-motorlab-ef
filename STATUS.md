@@ -58,3 +58,6 @@ Los tres flujos de 92ba16a pasaron. También se recuperaron en local ambas tabla
 
 ## Revisión de sesiones y unidades de IA
 Los tres flujos de af51212 pasaron. La revisión de planes de IA permite guardar sin copiar JSON. Se conserva el importador manual. Pasaron 43 pruebas Python y la regresión local de Chromium con PostgreSQL. Se corrigió una colisión de nombres entre dos casos de prueba. Se verificaron los minutos, notas, orden y referencias desde otro cliente. No se validó la calidad pedagógica con un proveedor externo.
+
+## Revisión de restricciones en el navegador
+Los tres flujos de ff1d0f3 pasaron. Chromium y PostgreSQL aislados verificaron la revisión de la sesión estructurada tras cambiar minutos y material. El control usa la configuración inicial de la petición, independiente de la respuesta simulada. Pasaron 43 pruebas Python. Este control de disponibilidad se limita a los materiales y cantidades reconocidos en el catálogo local al guardar.

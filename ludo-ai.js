@@ -106,7 +106,30 @@ const cd=stems(candidate.description),cm=mechanics(candidate.description);
 return games.map(g=>{const t=similarity(title,tokens(g.title)),d=similarity(desc,tokens(g.description));const lexical=similarity(cd,stems(g.description)),dynamic=similarity(cm,mechanics(g.description));return {game:g,score:Math.max(d,0.55*t+0.45*d,0.75*lexical+0.25*dynamic)}}).filter(x=>x.score>=0.28).sort((a,b)=>b.score-a.score).slice(0,5);
 }
 
-// Structured session generation uses the NAS catalog, never the browser catalog.
+// Keep original constraints outside the provider response.
+const sessionLimits=new WeakMap();
+function verifySessionLimits(session,limits){
+ const {phases,students,stock,space,required,grade,duration,options}=limits;
+ if(session.duration!==duration)throw Error('La duración solicitada es de '+duration+' minutos.');
+ const covered=new Set(),used=new Set();
+ for(const [phase,target] of Object.entries(phases)){
+   const sum=session.games.filter(g=>g.phase===phase).reduce((n,g)=>n+Number(g.minutes),0);
+   if(sum!==target)throw Error(phase+' debe sumar '+target+' minutos.');
+ }
+ for(const entry of session.games){
+   if(used.has(entry.id))throw Error('Hay un juego repetido en la sesión.');
+   used.add(entry.id);
+   const game=games.find(g=>String(g.id)===entry.id);
+   const candidate=options.find(g=>String(g.id)===entry.id);
+   if(!game||!candidate||game.needsReview||game.age!==candidate.age)
+     throw Error('El catálogo ha cambiado. Vuelve a generar la sesión.');
+   const equipment=window.sessionEquipment(game,students,stock,space);
+   if(!equipment)throw Error('Revisa el material y el espacio de '+game.title);
+   for(const [kind,count] of Object.entries(equipment))if(count>0)covered.add(kind);
+ }
+ if(required.some(kind=>!covered.has(kind)))throw Error('Falta material obligatorio en la sesión.');
+ Object.assign(session,{students,stock,space,grade,requiredMaterials:required,phaseMinutes:phases});
+}
 const sessionForm=document.createElement('form');
 sessionForm.id='ludoStructuredSession';
 sessionForm.innerHTML=`<fieldset><legend>Generador de sesiones</legend>
@@ -173,6 +196,7 @@ sessionForm.onsubmit=async e=>{
  if(data.validation?.valid!==true||!data.proposal)throw Error(data.validation?.errors?.join('; ')||data.reply||'Propuesta no validada');
  const valid=validateChatImport(data.proposal);
  if(valid.sessions.length!==1||valid.sessions[0].games.length!==count||valid.sessions[0].games.reduce((a,g)=>a+Number(g.minutes),0)!==duration)throw Error('La propuesta no coincide con los requisitos.');
+ sessionLimits.set(data.proposal,{...config,phases,duration,options,grade:Number(fd.get('grade'))});
  proposal=data.proposal;line('LUDO IA',data.reply||'Sesión generada');line('Propuesta',valid.sessions.map(s=>s.name+' — '+s.games.map(g=>(games.find(x=>String(x.id)===String(g.id))?.title||g.id)+' ('+g.minutes+' min)').join(', ')).join('\n'));
  importBtn.hidden=false;sessionStatus.textContent='Validación correcta. Revisa la propuesta antes de importar.';
  }catch(err){sessionStatus.textContent=String(err.message||err)}finally{sessionButton.disabled=chatButton.disabled=false}
@@ -188,6 +212,7 @@ for(const id of [...pinned].slice(0,24)){
 catalog.length=Math.min(48,catalog.length);const response=await fetch(settings.url.replace(/\/$/,'')+'/ai/chat',{method:'POST',headers:{'Content-Type':'application/json','X-MotorLab-Token':settings.token},body:JSON.stringify({provider:provider(),prompt,history:history.slice(-6),catalog,sourceUrl:prompt.startsWith('Prepara una ficha a partir de estas reglas aportadas por el usuario.')?panel.querySelector('#ludoSourceUrl').value.trim():null,context:{focus,lastDraft,session:panel.querySelector('#ludoAiContext').checked?{games:session,name:document.querySelector('#sessionName').value}:null}})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Error del servidor');line('LUDO IA',data.reply);history.push({role:'user',content:prompt},{role:'assistant',content:data.reply});if(data.proposal){lastDraft=data.proposal;if(data.proposal.format==="ludomundo-diagram-v1"){window.reviewStudioDiagram(data.proposal);return}if(data.proposal.format==="ludomundo-games-import-v1"){const result=validateGamesImport(data.proposal);proposal=data.proposal;line("Juegos propuestos",result.games.map(g=>g.title+" — "+g.description+"\nFuente: "+g.source).join("\n\n"));for(const g of result.games){const matches=similarGames(g);if(matches.length)line("Posibles coincidencias de "+g.title,matches.map(m=>m.game.title+" — similitud orientativa "+Math.round(m.score*100)+"%").join("\n"))}line("Revisión",result.skipped+" duplicados exactos omitidos. Comprueba las reglas y fuentes antes de importar.");importBtn.hidden=false;return}const valid=validateChatImport(data.proposal);proposal=data.proposal;line('Propuesta',valid.sessions.map(s=>s.name+' — '+s.games.map(g=>games.find(x=>String(x.id)===String(g.id))?.title+' ('+g.minutes+' min)').join(', ')).join('\n'));importBtn.hidden=false}input.value=''}catch(err){line('Sistema',String(err.message||err))}finally{button.disabled=false;usage()}};
 function reviewPlan(draft){
  const plan=validateChatImport(draft);
+ const limits=sessionLimits.get(draft);
  if(!plan.sessions.length)throw Error('Faltan sesiones en la propuesta.');
  const unitMap=new Map(),sessionIds=new Set();
  for(const [i,u] of plan.units.entries()){
@@ -232,6 +257,13 @@ function reviewPlan(draft){
    const legend=document.createElement('legend');
    legend.textContent=plan.units.find(u=>u.id===s.unitId)?.name||'Sesión independiente';
    section.append(legend);
+   if(limits){
+     const summary=document.createElement('p');
+     summary.textContent=limits.grade+'.º · '+limits.students+' participantes · '+limits.space+
+       ' · '+limits.stock.aro+' aros · '+limits.stock.pelota+' pelotas · '+
+       Object.entries(limits.phases).map(([name,min])=>name+' '+min+' min').join(' · ');
+     section.append(summary);
+   }
    field(section,'Sesión',s,'name');
    s.duration=Number(s.duration)||s.games.reduce((n,g)=>n+Number(g.minutes),0);
    field(section,'Duración total en minutos',s,'duration','number');
@@ -268,6 +300,7 @@ function reviewPlan(draft){
        s.duration=Number(s.duration);
        if(s.games.reduce((n,g)=>n+Number(g.minutes),0)!==s.duration)
          throw Error('Los minutos no suman la duración de '+s.name);
+       if(limits)verifySessionLimits(s,limits);
        if(s.games.some(g=>!games.some(x=>String(x.id)===g.id)))throw Error('Un juego ya no está disponible.');
      }
      const nextUnits=units.concat(plan.units),nextSessions=savedSessions.concat(plan.sessions);

@@ -42,3 +42,6 @@ tests/sync-retry.cjs corta la entrega al primer navegador después de recibir un
 
 ## Revisión de planificación de IA
 tests/ai-plan.cjs simula una propuesta de dos sesiones. Chromium comprueba el ancho del diálogo, rechaza una suma incorrecta sin crear registros y guarda una adaptación docente. Otro cliente recupera las sesiones en orden y comprueba su asociación con la unidad y el reemplazo de identificadores temporales. PostgreSQL es real y el proveedor es simulado.
+
+## Restricciones después de editar
+En tests/nas.cjs se usa una respuesta simulada del generador. El diálogo rechaza 9, 31 y 5 minutos cuando se han pedido 10, 30 y 5. También rechaza una ficha que pasa a exigir 50 pelotas sin existencias. Tras recuperar las condiciones válidas se confirma desde otro cliente la persistencia del número de participantes, el inventario y los tiempos por fase.
