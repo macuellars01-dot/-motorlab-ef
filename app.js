@@ -1,8 +1,8 @@
 let games=[], sources=[], session=[], savedSessions=[], units=[];
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
-const KEYS={sessions:'motorlab_sessions',units:'motorlab_units',overrides:'motorlab_game_overrides',deleted:'motorlab_deleted_games',deletedSessions:'motorlab_deleted_sessions',deletedUnits:'motorlab_deleted_units',meta:'motorlab_game_meta',settings:'motorlab_sync_settings',sync:'motorlab_sync_meta'};
-const DEFAULT_API='https://ugreen-tailscale.tailfc6c36.ts.net:8443/motorlab';
+const KEYS={sessions:'ludomundo_alpha_sessions',units:'ludomundo_alpha_units',overrides:'ludomundo_alpha_game_overrides',deleted:'ludomundo_alpha_deleted_games',deletedSessions:'ludomundo_alpha_deleted_sessions',deletedUnits:'ludomundo_alpha_deleted_units',meta:'ludomundo_alpha_game_meta',settings:'ludomundo_alpha_sync_settings',sync:'ludomundo_alpha_sync_meta'};
+const DEFAULT_API='';
 const CATALOG_VERSION='2026-10-06T16:30:00.000Z';
 let syncState='idle', syncTimer=null, sessionAddMode=false, sessionSelection=new Set(), videoThumbCache=new Map();
 
@@ -283,9 +283,9 @@ function clearAllFilters(){
 
 function selected(sel){return $$(sel+' input:checked').map(x=>x.value)}
 function matches(g){
-  const q=normalize($('#search').value);
-  const text=normalize([g.title,g.description,g.material,g.age,g.source,...groupingValues(g),...objectiveValues(g)].join(' '));
-  if(q&&!text.includes(q))return false;
+  const q=normalize($('#search').value).trim().split(/\s+/).filter(Boolean);
+  const text=normalize([g.id,g.title,g.description,g.material,g.age,g.source,g.space,g.intensity,g.type,...groupingValues(g),...objectiveValues(g)].join(' '));
+  if(!q.every(term=>text.includes(term)))return false;
   const ages=selected('#ageFilters'),mats=selected('#materialFilters'),spaces=selected('#spaceFilters'),ints=selected('#intensityFilters'),srcs=selected('#sourceFilters'),groups=selected('#groupingFilters'),objs=selected('#objectiveFilters');
   return(!ages.length||ages.includes(ageBucket(g)))
     &&(!mats.length||mats.some(v=>materialTags(g.material).includes(v)))
@@ -539,9 +539,11 @@ function renameUnit(i){const u=units[i],name=prompt('Nuevo nombre de la unidad d
 function deleteUnit(i){const u=units[i];if(!u||!confirm(`¿Eliminar la unidad "${u.name}"? Las sesiones no se borrarán.`))return;units.splice(i,1);const deleted=read(KEYS.deletedUnits,{});deleted[u.id]={id:u.id,updatedAt:now()};savedSessions=savedSessions.map(s=>s.unitId===u.id?{...s,unitId:'',updatedAt:now()}:s);write(KEYS.deletedUnits,deleted);write(KEYS.units,units);write(KEYS.sessions,savedSessions);renderUnits();renderSaved();markPending()}
 function filterSessionsByUnit(unitId){switchView('builder');const cards=$$('#savedList .saved-card');cards.forEach((c,i)=>{const s=savedSessions[i];c.classList.toggle('dimmed',s?.unitId!==unitId)})}
 function renderSources(){$('#sourcesList').innerHTML=sources.map(s=>`<div class="source-row"><strong>${esc(s.display)}</strong><small>${esc(s.name)} · ${s.pages} páginas · ${s.type}${s.loaded_games?` · ${s.loaded_games} juegos extraídos`:''}</small></div>`).join('')}
-function switchView(v){$$('.tab').forEach(x=>x.classList.toggle('active',x.dataset.view===v));$('#libraryView').classList.toggle('hidden',v!=='library');$('#builderView').classList.toggle('hidden',v!=='builder');$('#unitsView')?.classList.toggle('hidden',v!=='units');if(v==='units')renderUnits()}
+function switchView(v){$('#studioView').classList.toggle('hidden',v!=='studio');$('#homeView').classList.toggle('hidden',v!=='home');if(v==='home')renderHome();$$('.tab').forEach(x=>x.classList.toggle('active',x.dataset.view===v));$('#libraryView').classList.toggle('hidden',v!=='library');$('#builderView').classList.toggle('hidden',v!=='builder');$('#unitsView')?.classList.toggle('hidden',v!=='units');if(v==='units')renderUnits()}
 function loadSyncSettingsUI(){const s=getSettings();$('#apiUrl').value=s.url;$('#apiToken').value=s.token}
 async function syncNow(opts={}){
+  if(!opts.silent)alert('Sincronización general desactivada en Alpha para proteger producción.');return;
+
   const s=getSettings();
   if(!s.url||!s.token){if(!opts.silent)openSyncDialog();return}
   setSyncState('syncing');write(KEYS.sync,{status:'syncing',at:now()});
@@ -832,4 +834,8 @@ $('#dataToolsFile').onchange=async e=>{const f=e.target.files?.[0];if(!f)return;
 
 $('#syncForm').onsubmit=e=>{e.preventDefault();const url=$('#apiUrl').value.trim().replace(/\/$/,'');const token=$('#apiToken').value.trim();write(KEYS.settings,{url,token});syncDialog.close();syncNow()};
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#search').focus()}});document.addEventListener('click',e=>{const link=e.target.closest?.('.image-thumb');if(!link)return;e.preventDefault();e.stopPropagation();const src=link.dataset.imageUrl||link.getAttribute('href');const img=$('#imageViewerImg');if(!src||!img||!$('#imageViewerDialog'))return;img.src=src;img.alt=link.querySelector('img')?.alt||'Imagen del juego';$('#imageViewerDialog').showModal()});$('#imageViewerDialog')?.addEventListener('click',e=>{if(e.target.id==='imageViewerDialog'||e.target.closest('[data-close-image-viewer]'))$('#imageViewerDialog').close()});
+function renderHome(){ $('#homeGames').textContent=games.filter(g=>!['page-review','fragment-review'].includes(g.kind)&&!['review','reference'].includes(g.visibility)).length;$('#homeSessions').textContent=savedSessions.length;$('#homeUnits').textContent=units.length;const list=$('#homeRecent');list.replaceChildren();const recent=savedSessions.map((s,i)=>({s,i})).sort((a,b)=>String(b.s.updatedAt||b.s.date||'').localeCompare(String(a.s.updatedAt||a.s.date||''))).slice(0,5);if(!recent.length)list.textContent='Todavía no hay sesiones guardadas.';recent.forEach(({s,i})=>{const btn=document.createElement('button');btn.className='studio-recent-item';btn.textContent=s.name||'Sin nombre';btn.onclick=()=>loadSession(i);list.appendChild(btn)})}
+$$('[data-home-view]').forEach(btn=>btn.onclick=()=>switchView(btn.dataset.homeView));
+$('#homeSearchForm').onsubmit=e=>{e.preventDefault();$('#search').value=$('#homeSearch').value;switchView('library');renderGames();$('#search').focus()};
+
 init();

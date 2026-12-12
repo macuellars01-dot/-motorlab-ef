@@ -1,0 +1,23 @@
+name: Studio Alpha package
+on:
+  push:
+    branches: [ludomundo-2-studio]
+  workflow_dispatch:
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package complete frontend
+        run: |
+          mkdir -p /tmp/ludomundo-alpha
+          git archive HEAD | tar -x -C /tmp/ludomundo-alpha
+          rm -rf /tmp/ludomundo-alpha/.github /tmp/ludomundo-alpha/backend /tmp/ludomundo-alpha/tests
+          test -f /tmp/ludomundo-alpha/index.html
+          test -f /tmp/ludomundo-alpha/data/games.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LUDOMUNDO-2-Alpha
+          path: /tmp/ludomundo-alpha/
+          include-hidden-files: false
+          retention-days: 30
