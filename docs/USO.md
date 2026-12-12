@@ -76,3 +76,6 @@ Para un pase, selecciona al lanzador, activa «Selección múltiple» y añade a
 En Studio, selecciona el juego y escribe el número de participantes. Despliega «Equipos, movimientos y material». Las cantidades son exactas. Deja en blanco las que no quieras fijar y escribe cero para excluir un elemento. Por ejemplo, para un relevo de ocho participantes indica cuatro azules, cuatro rojos y el número de personas que deben desplazarse durante toda la escena. El movimiento de un balón no cuenta como desplazamiento del alumnado. El límite es de 100 objetos, contando participantes y material.
 
 Revisa las posiciones, la seguridad, el orden y las trayectorias antes de guardar. La comprobación cuenta los elementos y detecta desplazamientos. No interpreta por sí sola todas las reglas del texto libre. Si cambias la solicitud, genera otra propuesta.
+
+## Reimportar fichas de juegos
+La importación conserva identificadores distintos aunque coincidan el título y la descripción. Si una ficha con el mismo identificador cambia en campos reconocidos, la importación se detiene antes de añadir el lote. Revisa las diferencias y edita la ficha existente si quieres actualizarla. Usa otro identificador solo para una variante independiente. La exportación de fichas conserva referencias a los medios, no los archivos de imagen o vídeo.

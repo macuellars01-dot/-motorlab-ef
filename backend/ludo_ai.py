@@ -168,7 +168,7 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
                 verify_counts(proposal["items"], limits)
         elif proposal.get("format")=="ludomundo-games-import-v1":
             for game in proposal["games"]:
-                for field in ("id","videoUrl","video_url","urlVideo","imageUrls","images","image","imageUrl","imagen","imagenes","imágenes","videoFilename","videoFile","nombreVideo"):
+                for field in ("id","video","videoSource","videoUrl","video_url","urlVideo","imageUrls","images","image","imageUrl","imagen","imagenes","imágenes","videoFilename","videoFile","nombreVideo"):
                     game.pop(field,None)
                 game["needsReview"]=True
                 source = source_url

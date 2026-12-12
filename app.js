@@ -924,56 +924,73 @@ function exportChatImportData(){
   a.href=url;a.download='ludomundo-sesiones-unidades.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   $('#dataToolsStatus').textContent='Exportación preparada. El archivo contiene sesiones y unidades, no tokens ni ajustes de conexión.';
 }
-function normalizeGameImportTitle(value){return String(value||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
+function exportGameRecord(g){return {...Object.fromEntries(Object.keys(fichaFields).map(k=>[k,g[k]])),favorite:!!g.favorite,id:g.id,title:g.title,description:g.description,age:g.age,material:g.material,space:g.space,intensity:g.intensity,source:g.source,page:g.page,groupings:g.groupings||[],objectives:g.objectives||[],needsReview:Boolean(g.needsReview),manual:Boolean(g.manual),videoUrl:g.videoUrl||'',videoFilename:g.videoFilename||'',videoSource:g.videoSource||'',imageUrls:g.imageUrls||[]}}
+function normalizeGameImportTitle(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
 function validateGamesImport(payload){
   if(!payload||payload.format!=='ludomundo-games-import-v1')throw new Error('Formato no reconocido. Debe ser ludomundo-games-import-v1.');
   if(!Array.isArray(payload.games))throw new Error('El JSON debe incluir un array "games".');
   if(payload.games.length>5000)throw new Error('El archivo supera el límite de 5000 fichas por importación.');
-  const existingIds=new Set(games.map(g=>String(g.id)));
-  const signature=(title,description)=>normalizeGameImportTitle(title)+'::'+String(description||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/\\s+/g,' ').trim();
+  const byId=new Map(games.map(g=>[String(g.id),g]));
+  const signature=(title,description)=>normalizeGameImportTitle(title)+'::'+String(description||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
   const existingSignatures=new Map(games.map(g=>[signature(g.title,g.description),g]));
   const seenSignatures=new Map();
   const clean=[];let skipped=0;
   payload.games.forEach((raw,i)=>{
     if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('Ficha no válida en la posición '+(i+1)+'.');
     const pick=(...keys)=>{for(const k of keys){const v=raw[k];if(v!==undefined&&v!==null&&v!=='')return v}return ''};
+    const suppliedId=String(pick('id')).trim();
+    const sameId=byId.get(suppliedId);
+    if(sameId&&JSON.stringify(stable(raw))===JSON.stringify(stable(exportGameRecord(sameId)))){
+      skipped++;return;
+    }
     const title=String(pick('title','name','nombre','titulo','título')).trim();
     const description=String(pick('description','descripcion','descripción','development','desarrollo','rules','reglas')).trim();
     if(!title)throw new Error('La ficha '+(i+1)+' no tiene título.');
     if(!description)throw new Error('La ficha "'+title+'" no tiene descripción. Añádela antes de importar.');
-    const normalized=normalizeGameImportTitle(title);
     const signatureKey=signature(title,description);
-    const suppliedId=String(pick('id')).trim();
-    // Omitir solo la misma ficha (título y descripción), no variantes con igual título.
-    const prior=existingSignatures.get(signatureKey)||seenSignatures.get(signatureKey);
-    if(prior){
-      const changed=['material','age','space','source','safety','rules','videoUrl','imageUrls','objectives','variants','adaptations','organization','groupings'].some(k=>raw[k]!==undefined&&JSON.stringify(raw[k])!==JSON.stringify(prior[k]??(Array.isArray(raw[k])?[]:'')));
-      if(!changed&&(!suppliedId||suppliedId===prior.id)){skipped++;return}
-      if(!suppliedId)throw Error('La ficha '+title+' coincide en título y reglas pero tiene otros datos. Revisa las diferencias y asigna un identificador antes de importar.');
-    }
+    const prior=sameId||existingSignatures.get(signatureKey)||seenSignatures.get(signatureKey);
     const listValue=(...keys)=>{const v=pick(...keys);if(Array.isArray(v))return v.map(x=>String(x).trim()).filter(Boolean);if(typeof v==='string'&&v.trim())return v.split(/[;,|]/).map(x=>x.trim()).filter(Boolean);return []};
     const age=pick('age','ages','edad','edades','course','courses','curso','cursos')||'Por determinar';
     const material=pick('material','materials','materiales')||'No especificado';
     const space=pick('space','spaces','espacio','espacios')||'No especificado';
     const intensity=pick('intensity','intensidad')||'No especificada';
     const source=pick('source','sourceName','fuente','autor')||'Creación propia / vídeo aportado';
-    const videoUrl=String(pick('videoUrl','video_url','urlVideo')).trim();
+    const videoUrl=String(pick('videoUrl','video_url','urlVideo','video')).trim();
     const imageUrls=listValue('imageUrls','images','image','imageUrl','imagen','imagenes','imágenes');
-    if(suppliedId&&existingIds.has(suppliedId))throw Error('Identificador en conflicto: '+suppliedId+'. Se conserva la ficha existente.');
     if(suppliedId&&(!/^[a-zA-Z0-9_.:-]{1,180}$/.test(suppliedId)||Object.hasOwn(Object.prototype,suppliedId)))throw Error('Identificador no válido.');
     const extra=Object.fromEntries(Object.keys(fichaFields).filter(k=>raw[k]!=null).map(k=>[k,String(raw[k])]));
+    if(!extra.course&&pick('curso','cursos','courses'))extra.course=String(pick('curso','cursos','courses')).trim();
     const game={...extra,favorite:raw.favorite===true,id:suppliedId||uid('manual'),title,description,age,material,space,intensity,source,page:String(pick('page','pagina','página')||''),needsReview:Boolean(raw.needsReview),manual:true,videoUrl,videoSource:String(raw.videoSource||''),imageUrls,updatedAt:now()};
     const groupings=listValue('groupings','grouping','agrupamiento','kind','type','category','categoria','categoría');
     const objectives=listValue('objectives','objetivos');
     if(groupings.length)game.groupings=groupings;
     if(objectives.length)game.objectives=objectives;
     if(pick('videoFilename','videoFile','nombreVideo'))game.videoFilename=String(pick('videoFilename','videoFile','nombreVideo')).trim();
-    clean.push(game);seenSignatures.set(signatureKey,game);existingIds.add(game.id);
+    if(prior&&(!suppliedId||sameId)){
+      const before=exportGameRecord(prior),after=exportGameRecord(game);
+      // Compare only supplied fields for partial legacy imports, including aliases.
+      const aliases={
+        age:['ages','edad','edades'],course:['curso','cursos','courses'],material:['materials','materiales'],space:['spaces','espacio','espacios'],
+        intensity:['intensidad'],source:['sourceName','fuente','autor'],page:['pagina','página'],
+        videoUrl:['video_url','urlVideo','video'],videoFilename:['videoFile','nombreVideo'],
+        imageUrls:['images','image','imageUrl','imagen','imagenes','imágenes'],
+        objectives:['objetivos'],groupings:['grouping','agrupamiento','kind','category','categoria','categoría']
+      };
+      const changed=Object.keys(after).some(k=>{
+        if(k==='id'||k==='manual')return false;
+        if(!['title','description'].includes(k)&&![k,...(aliases[k]||[])].some(a=>Object.hasOwn(raw,a)))return false;
+        return JSON.stringify(before[k]??'')!==JSON.stringify(after[k]??'');
+      });
+      if(!changed){skipped++;return}
+      if(sameId)throw Error('Identificador en conflicto: '+suppliedId+'. Se conserva la ficha existente.');
+      throw Error('La ficha '+title+' coincide con otra pero tiene diferencias. Revisa los datos y asigna un identificador antes de importar.');
+    }
+    clean.push(game);seenSignatures.set(signatureKey,game);byId.set(game.id,game);
   });
   return {games:clean,skipped};
 }
 function exportGamesJson(){
-  const payload={format:'ludomundo-games-import-v1',exportedAt:now(),games:games.map(g=>({...Object.fromEntries(Object.keys(fichaFields).map(k=>[k,g[k]])),favorite:!!g.favorite,id:g.id,title:g.title,description:g.description,age:g.age,material:g.material,space:g.space,intensity:g.intensity,source:g.source,page:g.page,groupings:g.groupings||[],objectives:g.objectives||[],needsReview:Boolean(g.needsReview),manual:Boolean(g.manual),videoUrl:g.videoUrl||'',videoFilename:g.videoFilename||'',videoSource:g.videoSource||'',imageUrls:g.imageUrls||[]}))};
+  const payload={format:'ludomundo-games-import-v1',exportedAt:now(),games:games.map(exportGameRecord)};
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='ludomundo-juegos.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   $('#dataToolsStatus').textContent='Exportación preparada: '+games.length+' fichas de juegos. El archivo incluye las fichas disponibles en este dispositivo.';
 }
@@ -982,8 +999,8 @@ function importGamesPayload(payload){
   if(!incoming.games.length){$('#dataToolsStatus').textContent='No hay fichas nuevas para añadir. Se omitieron '+incoming.skipped+' fichas duplicadas por identificador o título.';return}
   if(!confirm('Se añadirán '+incoming.games.length+' fichas nuevas al catálogo y se omitirán '+incoming.skipped+' duplicadas. No se borrará ni reemplazará ningún juego existente. ¿Continuar?'))return;
   const overrides=read(KEYS.overrides,{});
-  incoming.games.forEach(g=>{games.push(g);overrides[g.id]=g});
-  write(KEYS.overrides,overrides);renderGames();markPending();
+  incoming.games.forEach(g=>{overrides[g.id]=g});
+  write(KEYS.overrides,overrides);games.push(...incoming.games);renderGames();markPending();
   $('#dataToolsStatus').textContent='Importación completada en este dispositivo: '+incoming.games.length+' fichas nuevas añadidas; '+incoming.skipped+' duplicadas omitidas. Se intentará sincronizarlas con el NAS si la conexión está configurada.';
   return true;
 }

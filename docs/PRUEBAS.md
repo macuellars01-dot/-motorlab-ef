@@ -63,3 +63,6 @@ tests/sync_load.py crea un esquema temporal independiente y ejecuta la API en la
 | gzip nivel 1 | 318247 | 195 ms | 345 ms |
 
 La reducción del 83,9 % corresponde a esta muestra. El tiempo incluye la transferencia local y la comprobación en el cliente. Se ejecutó primero la variante sin comprimir. No se midió una conexión Tailscale ni un NAS físico. No se extrapola la tasa de compresión a fotografías o vídeos. Las mediciones de cada ejecución de integración se imprimen en el trabajo nas de GitHub Actions.
+
+## Exportación y reimportación
+tests/catalog-roundtrip.cjs descarga el JSON desde Chromium y lo vuelve a validar contra el mismo catálogo. Comprueba dos identificadores con texto coincidente, repeticiones exactas y seis variantes conflictivas. Otra prueba importa una ficha sintética, la sincroniza con PostgreSQL y comprueba desde un segundo cliente las referencias a dos imágenes, el vídeo, su nombre y atribución, el favorito, el curso y la intensidad. Prueba las referencias, sin descargar contenido externo.

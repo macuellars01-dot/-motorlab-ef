@@ -48,12 +48,14 @@ async function send(items,secret=token,known=[]){
        await p.locator('[data-view='+view+']').click();
        assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1), 'overflow '+view+' '+width);
      }
+     if(width===390)await require("./catalog-roundtrip.cjs")(p);
      const state=await p.evaluate(async t=>{
        sessionStorage.setItem(KEYS.settings,t);
        await syncNow();return document.querySelector('#syncStatus').textContent;
      },token);
      assert.match(state,/Confirmado/);
    }
+   await require('./catalog-roundtrip.cjs').transfer(pages[0],pages[1],id);
    await require('./sync-retry.cjs')(pages[0],pages[1],id);
    await require('./playback.cjs')(pages[0],pages[1],id);
    await require('./recovery.cjs')(pages[1],id);

@@ -44,8 +44,10 @@ class AdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.run_proposal({"format":"ludomundo-diagram-v1","gameId":"fixture-game","items":[{"kind":"blue","x":60,"y":100,"tx":500}]})
     def test_original_game_review(self):
-        g=self.run_proposal({"format":"ludomundo-games-import-v1","games":[{"id":"invented","title":"fixture"}]})["proposal"]["games"][0]
+        g=self.run_proposal({"format":"ludomundo-games-import-v1","games":[{"id":"invented","title":"fixture","video":"invented","videoSource":"invented"}]})["proposal"]["games"][0]
         self.assertNotIn("id",g)
+        self.assertNotIn("video",g)
+        self.assertNotIn("videoSource",g)
         self.assertTrue(g["needsReview"])
     def test_quota_no_fallback(self):
         with patch("urllib.request.urlopen",side_effect=HTTPError("https://example.invalid",429,"quota",{},None)) as mock:
