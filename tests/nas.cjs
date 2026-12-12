@@ -101,6 +101,7 @@ async function send(items,secret=token,known=[]){
    assert.equal(await pages[1].evaluate(id=>games.find(g=>g.title==='Fútbol con aros '+id)?.videoSource,id),'https://commons.wikimedia.org/wiki/File:Fixture.webm');
    await p.locator('[data-view=studio]').click();
    await p.locator('[data-add=alumno]').click();
+   await require('./relay.cjs')(p);
    await p.locator('#studioView [data-game]').selectOption({index:1});
    await p.locator('#studioView [data-name]').fill('Escena '+id);
    await p.locator('#studioView [data-save]').click();
@@ -113,7 +114,9 @@ async function send(items,secret=token,known=[]){
    },id);
    pages[1].once('dialog',d=>d.accept());
    await pages[1].locator('#gameDialog').getByText('Escena '+id,{exact:false}).click();
-   assert.equal(await pages[1].locator('#studioView [data-object]').count(),1);
+   assert.equal(await pages[1].locator('#studioView [data-object]').count(),3);
+   await require('./relay.cjs').verify(pages[1]);
+   console.log('OK synchronized relay and timed pass');
    await p.locator('[data-view=library]').click();
    await p.locator('[data-view=ai]').click();
    const planner=p.locator('#ludoAiView .studio-recent').filter({has:p.locator('[name=grade]')});

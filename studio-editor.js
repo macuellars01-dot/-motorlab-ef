@@ -33,6 +33,8 @@ options.innerHTML=`
 <label>Inicio (%) <input data-start type="number" value="0" min="0" max="99"></label>
 <label>Fin (%) <input data-end type="number" value="100" min="1" max="100"></label>
 <button data-interval>Asignar turno</button>
+<button type="button" data-relay>Repartir relevos</button>
+<button type="button" data-pass>Crear pase</button>
 <button data-full>Pantalla completa</button><button data-svg>Exportar SVG</button>`;
 svg.before(options);
 const option=k=>options.querySelector('[data-'+k+']');
@@ -53,8 +55,51 @@ option('shrink').onclick=()=>editGroup(o=>o.scale=Math.max(.4,(o.scale||1)/1.2))
 option('close').onclick=()=>editGroup(o=>{if(o.path.length)o.closed=!o.closed});
 option('interval').onclick=()=>{
  const a=option('start').valueAsNumber,b=option('end').valueAsNumber;
- if(!(a>=0&&a<b&&b<=100)){status.textContent="Revisa el intervalo del turno.";return}
+ if(!(a>=0&&a<=99&&b>=1&&a<b&&b<=100)){status.textContent="Revisa el intervalo del turno.";return}
  editGroup(o=>{o.start=a;o.end=b});
+};
+function selectedRunners(){
+ const ids=new Set(group);
+ if(selected!==null)ids.add(selected);
+ const members=Array.from(ids,id=>objects.find(o=>o.id===id));
+ return members.every(o=>o?.kind==='alumno')?members:[];
+}
+option('relay').onclick=()=>{
+ const runners=selectedRunners();
+ if(runners.length<2||runners.length>100){
+   status.textContent='Selecciona entre 2 y 100 participantes en orden de salida.';return;
+ }
+ if(runners.some(o=>!o.path.some(p=>p.x!==o.x||p.y!==o.y))){
+   status.textContent='Dibuja un recorrido para cada participante antes del relevo.';return;
+ }
+ reset();snapshot();
+ runners.forEach((runner,i)=>{
+   runner.start=Math.round(i*100/runners.length);
+   runner.end=Math.round((i+1)*100/runners.length);
+ });
+ render();
+ status.textContent='Relevo · '+runners.map(o=>o.id+' ('+o.start+'–'+o.end+' %)').join(' → ');
+};
+option('pass').onclick=()=>{
+ const pair=selectedRunners();
+ if(pair.length!==2){
+   status.textContent='Selecciona primero a quien pasa y después a quien recibe.';return;
+ }
+ const start=option('start').valueAsNumber,end=option('end').valueAsNumber;
+ if(!(start>=0&&start<=99&&end>=1&&start<end&&end<=100)){
+   status.textContent='Revisa el inicio y el fin del pase.';return;
+ }
+ if(objects.length>=500){status.textContent='La escena ha alcanzado el límite de objetos.';return}
+ const a=positionAt(pair[0],start/100),b=positionAt(pair[1],end/100);
+ if(Math.hypot(a.x-b.x,a.y-b.y)<1){
+   status.textContent='El origen y el destino del pase coinciden. Ajusta el turno.';return;
+ }
+ reset();snapshot();
+ const ball={id:++serial,kind:'balon',color:'#ffffff',x:a.x,y:a.y,
+   start,end,path:[{x:b.x,y:b.y}]};
+ objects.push(ball);group.clear();selected=ball.id;mode='move';
+ option('multiple').checked=false;
+ render();status.textContent='Pase creado · '+pair[0].id+' → '+pair[1].id+'. Puedes editar la trayectoria del balón.';
 };
 option('full').onclick=async()=>{
  try{if(document.fullscreenElement)await document.exitFullscreen();else await root.requestFullscreen()}

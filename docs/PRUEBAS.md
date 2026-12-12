@@ -45,3 +45,6 @@ tests/ai-plan.cjs simula una propuesta de dos sesiones. Chromium comprueba el an
 
 ## Restricciones después de editar
 En tests/nas.cjs se usa una respuesta simulada del generador. El diálogo rechaza 9, 31 y 5 minutos cuando se han pedido 10, 30 y 5. También rechaza una ficha que pasa a exigir 50 pelotas sin existencias. Tras recuperar las condiciones válidas se confirma desde otro cliente la persistencia del número de participantes, el inventario y los tiempos por fase.
+
+## Relevos y pases
+tests/relay.cjs usa Chromium y comprueba la selección insuficiente y el rechazo de un relevo sin recorrido. Mide las posiciones horizontales de dos participantes y un balón en cinco instantes, al deshacer y rehacer el pase y después de abrir la representación sincronizada en otro cliente. El pase ocupa del 25 al 75 % de la escena.

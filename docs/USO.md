@@ -65,3 +65,9 @@ Tras pedir una sesión o unidad, pulsa «Revisar e importar propuesta». Puedes 
 Pulsa «Guardar planificación» una sola vez. Se crean sesiones y unidades nuevas. Los identificadores de los juegos del catálogo se conservan. Si ves «Copia local. Pendiente del NAS», usa Sincronizar en el mismo dispositivo cuando recuperes la conexión. Espera la confirmación antes de usar otro dispositivo.
 
 En las sesiones del generador con IA, la revisión muestra el curso, los participantes, el espacio, las cantidades disponibles y los minutos de cada fase. Puedes redistribuir el tiempo entre juegos de la misma fase. Para cambiar el reparto entre fases o la duración solicitada, modifica los parámetros del generador antes de repetir la solicitud. Al guardar se vuelve a comprobar el material reconocido en las fichas del catálogo local. La revisión docente sigue siendo necesaria para las reglas y adaptaciones escritas en texto libre.
+
+## Relevos y pases en Studio
+
+Dibuja el recorrido de cada participante. Selecciona a quien sale primero, activa «Selección múltiple» y toca a los demás en orden. Pulsa «Repartir relevos» para distribuir la animación entre ellos. Si usas «Equipo del mismo color», se utiliza el orden de creación. El relevo reparte los turnos, pero debes situar tú los puntos de encuentro.
+
+Para un pase, selecciona al lanzador, activa «Selección múltiple» y añade al receptor. Introduce el inicio y el fin como porcentajes de la animación y pulsa «Crear pase». Por ejemplo, del 25 al 75 % en una escena de ocho segundos representa un pase del segundo dos al seis. Studio añade un balón con un recorrido editable entre las posiciones calculadas para esos instantes. El balón espera al inicio y se detiene al llegar. Si cambias luego el movimiento de los participantes, ajusta también el balón. Puedes deshacer y rehacer las dos acciones.
