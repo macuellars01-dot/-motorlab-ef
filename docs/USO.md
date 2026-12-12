@@ -50,3 +50,6 @@ La copia necesita HTTPS o localhost. Solo puede acceder al almacenamiento de ese
 En Unidades, abre «Editar planificación». Revisa los contenidos, objetivos, espacio y progresión. Reordena las sesiones y guarda. Si hay una edición más reciente en otro dispositivo, sincroniza y revisa sus cambios antes de volver a editar.
 
 En el generador de sesiones de LUDO IA, indica el curso, el número de participantes, el espacio y las cantidades disponibles. Distingue el material que puedes usar del que debe aparecer en la sesión. Si faltan juegos compatibles, revisa las restricciones y el inventario real. Comprueba los turnos, las adaptaciones y el espacio en cada ficha. El cálculo de cantidades depende de las proporciones que el programa pueda reconocer en el texto.
+
+## Enlaces multimedia en varios dispositivos
+Utiliza una dirección accesible desde todos los equipos. En un teléfono, localhost apunta al propio teléfono. Para una aplicación HTTPS utiliza también HTTPS en los medios. Los enlaces completos conservan su puerto, sus carpetas y sus parámetros. Evita direcciones con credenciales o permisos temporales. Las miniaturas automáticas y la búsqueda de una variante H264 se limitan a vídeos MP4 sin parámetros en la carpeta videos de la base configurada. La sincronización guarda los enlaces y los archivos deben seguir disponibles en el servicio de medios.

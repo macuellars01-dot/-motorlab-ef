@@ -357,8 +357,22 @@ function videoSearch(form){
  };
  query.oninput();
 }
-function normalizeNasMediaUrl(value){const raw=String(value||'').trim();if(!raw)return'';try{const u=new URL(raw,location.href);if(!["http:","https:"].includes(u.protocol)||u.username||u.password)return "";const base=new URL(NAS_BASE_URL);if(u.hostname!==base.hostname)return raw;const match=u.pathname.match(/\/(videos|images)\/([^/]+)$/i);if(!match)return raw;return NAS_BASE_URL+'/'+match[1].toLowerCase()+'/'+encodeURIComponent(decodeURIComponent(match[2]));}catch(_){return ""}}
-function normalizeImageUrls(value){const list=Array.isArray(value)?value.map(v=>String(v||'').trim()):String(value||'').split(/[\n,]+/).map(v=>v.trim());return list.filter(Boolean).map(normalizeNasMediaUrl)}
+function normalizeNasMediaUrl(value){
+  const raw=String(value||'').trim();
+  if(!raw)return '';
+  try{
+    const u=new URL(raw,location.href);
+    if(!['http:','https:'].includes(u.protocol)||u.username||u.password)return '';
+    return raw;
+  }catch(_){return ''}
+}
+function configuredVideo(url){
+  const base=new URL(NAS_BASE_URL);
+  const prefix=base.pathname.replace(/\/$/,'')+'/videos/';
+  return url.origin===base.origin && url.pathname.startsWith(prefix) &&
+    !url.pathname.slice(prefix.length).includes('/') && !url.search;
+}
+function normalizeImageUrls(value){const list=Array.isArray(value)?value.map(v=>String(v||'').trim()):String(value||'').split(/[\n,]+/).map(v=>v.trim());return list.map(normalizeNasMediaUrl).filter(Boolean)}
 function imageThumbMarkup(urls,extraClass=''){const list=normalizeImageUrls(urls);if(!list.length)return'';return '<div class="image-gallery '+extraClass+'">'+list.map((url,i)=>'<a class="image-thumb" href="'+esc(url)+'" data-image-url="'+esc(url)+'" data-image-index="'+i+'" title="Ampliar imagen"><img src="'+esc(url)+'" alt="Imagen del juego '+(i+1)+'" loading="lazy" decoding="async"></a>').join('')+'</div>'}
 function imageCardMarkup(urls,extraClass=''){const url=firstImageUrl(urls);if(!url)return'';return '<div class="image-gallery '+extraClass+'"><a class="image-thumb image-card-thumb" href="'+esc(url)+'" data-image-url="'+esc(url)+'" title="Ampliar imagen"><img src="'+esc(url)+'" alt="Imagen del juego" loading="lazy" decoding="async"></a></div>'}
 function firstImageUrl(value){return normalizeImageUrls(value)[0]||''}
@@ -366,8 +380,7 @@ function videoPosterUrl(url){
   try{
     url=normalizeNasMediaUrl(url);
     const u=new URL(url,location.href);
-    const nasHost=new URL(NAS_BASE_URL).hostname;
-    if(u.hostname===nasHost && u.pathname.toLowerCase().includes('/videos/') && /\.mp4$/i.test(u.pathname)){
+    if(configuredVideo(u) && /\.mp4$/i.test(u.pathname)){
       const filename=decodeURIComponent(u.pathname.split('/').pop()||'');
       const stem=filename.substring(0,filename.length-4);
       return NAS_BASE_URL+'/images/'+encodeURIComponent(stem+'-poster.jpg');
@@ -382,8 +395,7 @@ function videoThumbMarkup(url,extraClass='',posterUrl=''){
   let nasPoster='';
   try{
     const u=new URL(url,location.href);
-    const nasHost=new URL(NAS_BASE_URL).hostname;
-    if(u.hostname===nasHost && u.pathname.toLowerCase().includes('/videos/') && /\.mp4$/i.test(u.pathname)){
+    if(configuredVideo(u) && /\.mp4$/i.test(u.pathname)){
       const filename=decodeURIComponent(u.pathname.split('/').pop()||'');
       const stem=filename.substring(0,filename.length-4);
       nasPoster=NAS_BASE_URL+'/images/'+encodeURIComponent(stem+'-poster.jpg');
@@ -407,8 +419,7 @@ function videoPreviewUrl(url){
 function nasH264FallbackUrl(value){
   try{
     const u=new URL(value,location.href);
-    const base=new URL(NAS_BASE_URL);
-    if(u.hostname!==base.hostname||!u.pathname.toLowerCase().includes('/videos/'))return'';
+    if(!configuredVideo(u))return'';
     const filename=decodeURIComponent(u.pathname.split('/').pop()||'');
     if(!/\.mp4$/i.test(filename)||/ H264\.mp4$/i.test(filename))return'';
     const replacement=filename.replace(/\.mp4$/i,' H264.mp4');

@@ -1,10 +1,9 @@
 (()=>{
-  const NAS_HOST=new URL(NAS_BASE_URL).hostname;
   const nativeFetch=window.fetch.bind(window);
   const posterPromises=new Map();
 
   function isNasVideoUrl(url){
-    try{return new URL(url,location.href).hostname===NAS_HOST}catch(_){return false}
+    try{return configuredVideo(new URL(url,location.href))}catch(_){return false}
   }
 
   function nasVideoFilename(url){

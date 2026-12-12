@@ -50,6 +50,7 @@ async function send(items,secret=token){
      },token);
      assert.match(state,/Confirmado/);
    }
+   await require('./playback.cjs')(pages[0],pages[1],id);
    await require('./recovery.cjs')(pages[1],id);
    const key='manual-'+id;
    const save=(p,title)=>p.evaluate(async ({title,key})=>{
@@ -237,6 +238,17 @@ async function send(items,secret=token){
    await p.waitForFunction(()=>window.catalogReady);
    assert.ok(await p.evaluate(()=>games.some(g=>g.favorite)));
    assert.equal(await p.evaluate(()=>syncNow()),false);
+   assert.deepEqual(await p.evaluate(async()=>{
+     const manifest=await (await fetch(document.querySelector('link[rel=manifest]').href)).json();
+     const icons=[...manifest.icons,{src:document.querySelector('link[rel=apple-touch-icon]').href,sizes:'180x180'}];
+     return Promise.all(icons.map(async icon=>{
+       const img=new Image();
+       img.src=icon.src;
+       await img.decode();
+       return [icon.sizes,img.naturalWidth,img.naturalHeight];
+     }));
+   }),[['192x192',192,192],['512x512',512,512],['180x180',180,180]]);
+   console.log('OK offline PWA icons');
    console.log('OK offline catalog, favorite, offline sync denied');
    assert.deepEqual(errors,[]);
    console.log('OK 390/820/1440, shared game, stale client');

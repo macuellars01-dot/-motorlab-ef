@@ -43,3 +43,6 @@ Se verificaron los tres flujos de GitHub de 83b3d66. El importador de instantán
 
 ## Migración con medios
 En la rama de integración se añadió --media para comparar por SHA-256 las referencias locales de imágenes y vídeos de fichas activas. La migración vuelve a comparar todos los registros bajo bloqueo y comprueba el resultado tras confirmar la transacción. Pasaron 41 pruebas Python y tests/migrate.sh en PostgreSQL aislado. Se bloqueó una copia alterada, se recuperaron los enlaces por API, se repitió la importación sin duplicar y un conflicto revirtió una inserción anterior del lote. Se usaron bytes sintéticos sin reproducción. Falta validar las copias originales y la disponibilidad real de los medios desde los dispositivos.
+
+## Reproducción en otro cliente y PWA
+En bb678c8 pasaron los tres flujos de GitHub. Corregida la reescritura de direcciones que compartían nombre de servidor. Chromium con dos clientes y PostgreSQL aislado reprodujo WebM y mostró JPEG desde otro puerto sin enviar el token de sincronización al servicio de medios. Se verificaron los tres iconos sin red con sus tamaños declarados y pasaron las 41 pruebas Python. Pendientes MP4 real del NAS, Safari físico y validación con datos originales. La API de integración aún no genera miniaturas en el servidor.
