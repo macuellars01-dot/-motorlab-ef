@@ -58,3 +58,8 @@ Utiliza una dirección accesible desde todos los equipos. En un teléfono, local
 Si la pantalla indica que el NAS no ha confirmado el cambio, conserva los datos del navegador. Recupera la conexión y pulsa Sincronizar. Una respuesta perdida puede corresponder a una operación que ya llegó a PostgreSQL. Reintentar el mismo cambio no crea otra versión.
 
 Si aparece «NAS incompleto o anterior», detén las ediciones en los dispositivos. Comprueba que estás conectado a la instalación correcta y revisa el inventario de la última restauración. Conserva una copia privada del navegador antes de resolver discrepancias. No borres el almacenamiento local para quitar el aviso.
+
+## Guardar una planificación de LUDO IA
+Tras pedir una sesión o unidad, pulsa «Revisar e importar propuesta». Puedes cambiar los nombres, la duración total, los minutos de cada juego, las fases, los agrupamientos y las adaptaciones. Revisa el total de cada sesión. Debe incluir calentamiento, parte principal y vuelta a la calma en ese orden. Si necesitas cambiar los juegos, cierra la revisión y pide otra propuesta en el chat.
+
+Pulsa «Guardar planificación» una sola vez. Se crean sesiones y unidades nuevas. Los identificadores de los juegos del catálogo se conservan. Si ves «Copia local. Pendiente del NAS», usa Sincronizar en el mismo dispositivo cuando recuperes la conexión. Espera la confirmación antes de usar otro dispositivo.

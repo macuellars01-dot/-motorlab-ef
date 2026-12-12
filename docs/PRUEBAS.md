@@ -4,7 +4,7 @@ Las ejecuciones de integración usan un proyecto Compose independiente y datos d
 
 | Prueba | Resultado observado |
 |---|---|
-| python -B -m unittest discover -s backend | 41 casos correctos. Búsqueda, adaptadores, validación, diagramas, restricciones de sesión, cuotas y migración |
+| python -B -m unittest discover -s backend | 43 casos correctos. Búsqueda, adaptadores, validación, diagramas, restricciones de sesión, cuotas y migración |
 | node tests/participation.cjs | Cinco casos correctos de cantidades por persona, parejas impares, equipos fijos, material combinado y texto ambiguo |
 | tests/studio-smoke.cjs | Chromium y WebKit. Sesión de 45 minutos, unidad de 12 sesiones con calma repetible y sin materiales obligatorios, editor, animación, SVG y recarga local |
 | Restricciones estrictas | El escenario con aros y pelotas obligatorios, doce sesiones y sin repetición carece de candidatos para la segunda calma. El test acepta una explicación sin guardar datos parciales. No demuestra que exista un plan estricto |
@@ -39,3 +39,6 @@ tests/restore.sh ejecuta los scripts del ZIP en GitHub Actions. Usa una carpeta 
 
 ## Interrupción después del guardado
 tests/sync-retry.cjs corta la entrega al primer navegador después de recibir una respuesta real del servidor. El segundo navegador lee la ficha y el primero reintenta. Ambos conservan la revisión 1. Se alteran después tres respuestas de lectura en Playwright para simular una ausencia, un duplicado y un contenido distinto con la misma versión. La copia local se conserva. tests/nas.cjs comprueba que las escrituras con revisiones conocidas ausentes o anteriores en el destino reciben 412 sin inserciones.
+
+## Revisión de planificación de IA
+tests/ai-plan.cjs simula una propuesta de dos sesiones. Chromium comprueba el ancho del diálogo, rechaza una suma incorrecta sin crear registros y guarda una adaptación docente. Otro cliente recupera las sesiones en orden y comprueba su asociación con la unidad y el reemplazo de identificadores temporales. PostgreSQL es real y el proveedor es simulado.

@@ -24,7 +24,19 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(self.run_proposal(p)["proposal"],p)
     def test_unknown_game(self):
         with self.assertRaises(ValueError):
-            self.run_proposal({"format":"ludomundo-chat-import-v1","sessions":[{"games":[{"id":"unknown"}]}]})
+            self.run_proposal({"format":"ludomundo-chat-import-v1","units":[],"sessions":[{"name":"EF","games":[{"id":"unknown"}]}]})
+    def test_unit_links(self):
+        plan = dict(format="ludomundo-chat-import-v1", units=[dict(id="u", name="EF")],
+                    sessions=[dict(name="S", unitId="u", games=[dict(id="fixture-game")])])
+        self.assertEqual(self.run_proposal(plan)["proposal"], plan)
+        plan["sessions"][0]["unitId"] = "otra"
+        with self.assertRaises(ValueError):
+            self.run_proposal(plan)
+
+    def test_empty_unit(self):
+        with self.assertRaises(ValueError):
+            self.run_proposal(dict(format="ludomundo-chat-import-v1", units=[dict(id="u",name="EF")], sessions=[]))
+
     def test_invalid_coordinate(self):
         with self.assertRaises(ValueError):
             self.run_proposal({"format":"ludomundo-diagram-v1","gameId":"fixture-game","items":[{"kind":"blue","x":900,"y":100}]})

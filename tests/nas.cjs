@@ -233,6 +233,7 @@ async function send(items,secret=token,known=[]){
    assert.ok(await pages[1].evaluate(()=>syncNow()));
    assert.equal(await pages[1].evaluate(id=>games.find(g=>g.title==='Prueba IA '+id)?.safety,id),'Revisado');
    console.log('OK mocked chat, bounded context, reviewed game persisted');
+   await require('./ai-plan.cjs')(p,pages[1],id);
    await p.locator('[data-view=library]').click();
    await p.locator('#favoritesOnly').check();
    assert.ok(await p.locator('.favorite[aria-pressed=true]').count());

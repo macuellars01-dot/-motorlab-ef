@@ -186,5 +186,116 @@ for(const id of [...pinned].slice(0,24)){
  if(g&&!catalog.some(x=>x.id===id))catalog.unshift({id:g.id,title:g.title,description:String(g.description).slice(0,900),material:g.material,age:g.age});
 }
 catalog.length=Math.min(48,catalog.length);const response=await fetch(settings.url.replace(/\/$/,'')+'/ai/chat',{method:'POST',headers:{'Content-Type':'application/json','X-MotorLab-Token':settings.token},body:JSON.stringify({provider:provider(),prompt,history:history.slice(-6),catalog,sourceUrl:prompt.startsWith('Prepara una ficha a partir de estas reglas aportadas por el usuario.')?panel.querySelector('#ludoSourceUrl').value.trim():null,context:{focus,lastDraft,session:panel.querySelector('#ludoAiContext').checked?{games:session,name:document.querySelector('#sessionName').value}:null}})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Error del servidor');line('LUDO IA',data.reply);history.push({role:'user',content:prompt},{role:'assistant',content:data.reply});if(data.proposal){lastDraft=data.proposal;if(data.proposal.format==="ludomundo-diagram-v1"){window.reviewStudioDiagram(data.proposal);return}if(data.proposal.format==="ludomundo-games-import-v1"){const result=validateGamesImport(data.proposal);proposal=data.proposal;line("Juegos propuestos",result.games.map(g=>g.title+" — "+g.description+"\nFuente: "+g.source).join("\n\n"));for(const g of result.games){const matches=similarGames(g);if(matches.length)line("Posibles coincidencias de "+g.title,matches.map(m=>m.game.title+" — similitud orientativa "+Math.round(m.score*100)+"%").join("\n"))}line("Revisión",result.skipped+" duplicados exactos omitidos. Comprueba las reglas y fuentes antes de importar.");importBtn.hidden=false;return}const valid=validateChatImport(data.proposal);proposal=data.proposal;line('Propuesta',valid.sessions.map(s=>s.name+' — '+s.games.map(g=>games.find(x=>String(x.id)===String(g.id))?.title+' ('+g.minutes+' min)').join(', ')).join('\n'));importBtn.hidden=false}input.value=''}catch(err){line('Sistema',String(err.message||err))}finally{button.disabled=false;usage()}};
-importBtn.onclick=()=>{if(!proposal)return;if(proposal.format==='ludomundo-games-import-v1'){reviewGames(proposal);return}document.querySelector('#dataToolsJson').value=JSON.stringify(proposal,null,2);document.querySelector('#dataToolsDialog').showModal()};
+function reviewPlan(draft){
+ const plan=validateChatImport(draft);
+ if(!plan.sessions.length)throw Error('Faltan sesiones en la propuesta.');
+ const unitMap=new Map(),sessionIds=new Set();
+ for(const [i,u] of plan.units.entries()){
+   const ref=draft.units[i].id;
+   if(typeof ref!=='string'||!ref.trim()||unitMap.has(ref))throw Error('Cada unidad necesita una referencia única.');
+   u.id=uid('unit');
+   unitMap.set(ref,u);
+   u.sessionOrder=[];
+ }
+ for(const [i,s] of plan.sessions.entries()){
+   const source=draft.sessions[i];
+   if(source.id&&sessionIds.has(source.id))throw Error('Hay sesiones con la misma referencia.');
+   sessionIds.add(source.id);
+   const unit=unitMap.get(source.unitId);
+   if(!unit&&(source.unitId||plan.units.length))throw Error('Revisa la unidad de cada sesión.');
+   s.id=uid('session');
+   s.unitId=unit?.id||'';
+   unit?.sessionOrder.push(s.id);
+   if(!s.games.length)throw Error('Una sesión está vacía.');
+ }
+ if(plan.units.some(u=>!u.sessionOrder.length))throw Error('Hay una unidad sin sesiones.');
+ proposalForm.innerHTML='<h2>Revisar planificación</h2><p>Se crearán registros nuevos. Comprueba las fases, los tiempos y las adaptaciones.</p>';
+ const form=document.createElement('form');form.className='ai-plan-review';
+ const phases=['Calentamiento','Parte principal','Vuelta a la calma'];
+ const field=(parent,label,obj,key,type='text')=>{
+   const wrap=document.createElement('label');
+   wrap.textContent=label;
+   const el=document.createElement(type==='phase'?'select':'input');
+   if(type==='phase'){
+     for(const name of ['',...phases])el.add(new Option(name||'Selecciona una fase',name));
+   }else el.type=type;
+   el.name=key;
+   el.required=!['note','grouping'].includes(key);
+   if(type==='number'){el.min=1;el.max=180;el.step=1}
+   el.value=obj[key]??'';
+   el.oninput=()=>{obj[key]=el.value.trim()};
+   wrap.append(el);parent.append(wrap);
+ };
+ for(const unit of plan.units)field(form,'Unidad',unit,'name');
+ for(const s of plan.sessions){
+   const section=document.createElement('fieldset');
+   const legend=document.createElement('legend');
+   legend.textContent=plan.units.find(u=>u.id===s.unitId)?.name||'Sesión independiente';
+   section.append(legend);
+   field(section,'Sesión',s,'name');
+   s.duration=Number(s.duration)||s.games.reduce((n,g)=>n+Number(g.minutes),0);
+   field(section,'Duración total en minutos',s,'duration','number');
+   for(const g of s.games){
+     g.id=String(g.id);
+     const title=document.createElement('h3');
+     title.textContent=games.find(x=>String(x.id)===g.id).title;
+     section.append(title);
+     field(section,'Fase',g,'phase','phase');
+     field(section,'Minutos',g,'minutes','number');
+     field(section,'Agrupamiento',g,'grouping');
+     field(section,'Adaptación o indicación docente',g,'note');
+   }
+   const total=document.createElement('p');
+   const update=()=>{total.textContent='Tiempo asignado · '+s.games.reduce((n,g)=>n+Number(g.minutes),0)+' de '+s.duration+' min'};
+   section.oninput=update;update();
+   section.append(total);form.append(section);
+ }
+ const out=document.createElement('p'),save=document.createElement('button'),close=document.createElement('button');
+ out.setAttribute('role','status');
+ save.className='primary';save.textContent='Guardar planificación';
+ close.type='button';close.textContent='Cerrar';close.onclick=()=>proposalForm.close();
+ form.onsubmit=async event=>{
+   event.preventDefault();
+   if(save.disabled)return;
+   try{
+     if(syncState==='syncing')throw Error('Espera a que termine la sincronización.');
+     if(plan.units.some(u=>!u.name))throw Error('Escribe un nombre para cada unidad.');
+     for(const s of plan.sessions){
+       if(!s.name)throw Error('Escribe un nombre para cada sesión.');
+       const order=s.games.map(g=>phases.indexOf(g.phase));
+       if(order.some((n,i)=>n<0||(i&&n<order[i-1]))||new Set(order).size!==3)
+         throw Error('Revisa las tres fases y su orden en '+s.name);
+       s.duration=Number(s.duration);
+       if(s.games.reduce((n,g)=>n+Number(g.minutes),0)!==s.duration)
+         throw Error('Los minutos no suman la duración de '+s.name);
+       if(s.games.some(g=>!games.some(x=>String(x.id)===g.id)))throw Error('Un juego ya no está disponible.');
+     }
+     const nextUnits=units.concat(plan.units),nextSessions=savedSessions.concat(plan.sessions);
+     const prior=localStorage.getItem(KEYS.units);
+     write(KEYS.units,nextUnits);
+     try{write(KEYS.sessions,nextSessions)}
+     catch(err){
+       if(prior===null)localStorage.removeItem(KEYS.units);
+       else localStorage.setItem(KEYS.units,prior);
+       throw err;
+     }
+     units=nextUnits;savedSessions=nextSessions;
+     save.disabled=true;proposal=null;importBtn.hidden=true;
+     form.querySelectorAll('input,select').forEach(el=>el.disabled=true);
+     renderUnits();renderSaved();renderUnitSelect();renderHome();
+     markPending();clearTimeout(syncTimer);
+     out.textContent='Copia local. Pendiente del NAS.';
+     if(getSettings().token&&await syncNow())out.textContent='Confirmado por el NAS';
+   }catch(err){out.textContent=err.message}
+ };
+ form.append(out,save,close);proposalForm.append(form);proposalForm.showModal();
+}
+importBtn.onclick=()=>{
+ if(!proposal)return;
+ try{
+   if(proposal.format==='ludomundo-games-import-v1')reviewGames(proposal);
+   else reviewPlan(proposal);
+ }catch(err){line('Sistema',err.message)}
+};
+
 })();
