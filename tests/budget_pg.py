@@ -1,0 +1,47 @@
+"""Run via stdin in the isolated Compose app. Dedicated schema only."""
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
+from uuid import uuid4
+import io
+import json
+import psycopg
+import providers as p
+
+schema = "test_" + uuid4().hex
+with psycopg.connect() as db:
+    db.execute("CREATE SCHEMA " + schema)
+
+
+def connect():
+    return psycopg.connect(options="-c search_path="+schema)
+
+
+def attempt(rates):
+    try:
+        return p.reserve(rates)
+    except ValueError:
+        return None
+
+
+with patch.object(p,"database",connect):
+    with connect() as db:
+        p.initialize(db)
+        db.execute("""INSERT INTO ai_usage(started,model,reserved,charged)
+            VALUES(now()-interval '2 months','fixture',5000000,5000000)""")
+    rates = ("gpt-fixture",1000000,200,100,150)
+    assert p.status()["microEUR"]==0
+    with ThreadPoolExecutor(8) as pool:
+        reservations = list(pool.map(attempt,[rates]*8))
+    assert sum(bool(r) for r in reservations)==1
+    assert p.status()["pending"]==1
+    with connect() as db:
+        db.execute("UPDATE ai_usage SET charged=reserved WHERE charged IS NULL")
+    assert attempt(rates) is None
+    response = dict(usage=dict(prompt_tokens=20,completion_tokens=10),
+                    choices=[dict(message=dict(content='{"reply":"ok"}'))])
+    with patch.object(p,"tariff",return_value=("gpt-fixture",32000,10,100,150)), patch.dict(
+         "os.environ",OPENAI_API_KEY="fixture"),patch("urllib.request.urlopen",
+         return_value=io.BytesIO(json.dumps(response).encode())):
+        assert p.gpt("test","test")["reply"]=="ok"
+    assert p.status()["outputTokens"]==10
+    print("OK monthly rollover, concurrent reservations, cap, simulated GPT accounting")

@@ -1,67 +1,30 @@
-const CACHE = 'motorlab-ef-v94.6-ludomundo';
-const ASSETS = [
-  './', './index.html', './styles.css', './app.js?v=16.4-v94.5',
-  './manifest.webmanifest', './apple-touch-icon.png',
-  './icon-192.png', './icon-512.png',
-  './data/games.json', './data/catalog_patch_v60.json', './data/sources.json'
-];
-
-self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE)
-      .then(c => c.addAll(ASSETS))
-      .then(() => self.skipWaiting())
-  );
-});
-
-self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(
-        keys.filter(k => k !== CACHE).map(k => caches.delete(k))
-      ))
-      .then(() => self.clients.claim())
-  );
-});
-
-self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET') return;
-
-  const u = new URL(event.request.url);
-
-  // Do NOT intercept external requests such as the MotorLab API
-  // served through Tailscale. Let Safari send them directly to the network.
-  if (u.origin !== self.location.origin) return;
-
-  if (
-    u.pathname.endsWith('/data/games.json') ||
-    u.pathname.endsWith('/data/catalog_patch_v60.json') ||
-    u.pathname.endsWith('/data/sources.json') ||
-    u.pathname.endsWith('/app.js') ||
-    u.pathname.endsWith('/index.html') ||
-    u.pathname.endsWith('/styles.css')
-  ) {
-    event.respondWith(
-      fetch(event.request, { cache: 'no-store' })
-        .then(r => {
-          const copy = r.clone();
-          caches.open(CACHE).then(c => c.put(event.request, copy));
-          return r;
-        })
-        .catch(() => caches.match(event.request))
-    );
-    return;
-  }
-
-  event.respondWith(
-    caches.match(event.request)
-      .then(cached => cached || fetch(event.request)
-        .then(response => {
-          const copy = response.clone();
-          caches.open(CACHE).then(c => c.put(event.request, copy));
-          return response;
-        })
-        .catch(() => cached)
-      )
-  );
+const CACHE='ludomundo-final-v1';
+const shell=['./','./index.html','./styles.css','./studio-theme.css','./app.js','./studio-editor.js',
+ './studio-local-planner.js','./ludo-ai.js','./video-card.js','./video-poster.js','./manifest.webmanifest',
+ './icon-192.png','./icon-512.png','./ludomundo-icon.jpg'];
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+ const cache=await caches.open(CACHE);
+ const app=await fetch('./app.js',{cache:'reload'});
+ if(!app.ok)throw Error('Aplicación no disponible');
+ const files=new Set((await app.text()).match(/data\/[\w.-]+\.json/g)||[]);
+ await cache.addAll(shell.concat([...files].map(f=>'./'+f)));
+})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+ for(const key of await caches.keys())if(key.startsWith('ludomundo-final-')&&key!==CACHE)await caches.delete(key);
+ await self.clients.claim();
+})()));
+self.addEventListener('fetch',event=>{
+ const req=event.request,u=new URL(req.url);
+ if(req.method!=='GET'||u.origin!==location.origin||req.headers.has('X-MotorLab-Token')||
+   !(/^\/data\/[\w.-]+\.json$/.test(u.pathname)||shell.includes('.'+u.pathname)))return;
+ event.respondWith((async()=>{
+   const cache=await caches.open(CACHE);
+   try{
+     const response=await fetch(req);
+     if(response.ok)await cache.put(u.pathname,response.clone());
+     return response;
+   }catch{
+     return await cache.match(u.pathname)||Response.error();
+   }
+ })());
 });

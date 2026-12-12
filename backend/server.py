@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 import psycopg
 from psycopg.types.json import Jsonb
+import providers
 from ludo_ai import chat
 
 ROOT = Path(__file__).parent / "public"
@@ -96,7 +97,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
-        if path == "/api/sync":
+        if path in ("/api/sync","/api/usage"):
             return self.api(path)
         # Only serve packaged web assets, never the source tree or configuration.
         path = "index.html" if path == "/" else path.lstrip("/")
@@ -129,6 +130,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError
             if path == "/api/sync":
                 result = sync(payload["items"])
+            elif path == "/api/usage":
+                result = providers.status()
             elif path == "/api/ai/chat":
                 result = chat(payload)
             else:
@@ -144,6 +147,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     with psycopg.connect() as db:
+        providers.initialize(db)
         db.execute("""CREATE TABLE IF NOT EXISTS records(
             kind text,id text,rev bigint NOT NULL,body jsonb NOT NULL,PRIMARY KEY(kind,id))""")
     ThreadingHTTPServer(("0.0.0.0", 8090), Handler).serve_forever()

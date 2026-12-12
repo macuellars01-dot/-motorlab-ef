@@ -115,7 +115,7 @@ async function init(){
     games=[...catalogById.values()];
     console.info('[MotorLab] Catálogo v16.4-v93 · auditoría global OCR:',games.length,'registros');
 
-    sanitizeLocalGameState();
+
 
     // sources.json is optional: if it fails, the game catalog still loads.
     try{
@@ -148,37 +148,8 @@ async function init(){
     setSyncState('error');
   }
 }
-function gameContentDiffers(a,b){
-  const fields=['title','description','age','material','space','intensity','source','page','needsReview','manual','videoUrl','imageUrls'];
-  return fields.some(k=>JSON.stringify(a?.[k])!==JSON.stringify(b?.[k]));
-}
-function sanitizeLocalGameState(){
-  const baseIds=new Set(games.map(g=>g.id));
-  const rawOverrides=read(KEYS.overrides,{});
-  const cleanOverrides={};
-  Object.values(rawOverrides).forEach(g=>{
-    if(!g?.id)return;
-    if(g.manual||baseIds.has(g.id))cleanOverrides[g.id]=g;
-  });
-  if(JSON.stringify(Object.keys(cleanOverrides).sort())!==JSON.stringify(Object.keys(rawOverrides).sort()))write(KEYS.overrides,cleanOverrides);
-  const deleted=read(KEYS.deleted,[]);
-  const validDeleted=Array.isArray(deleted)?deleted.filter(id=>baseIds.has(id)):[];
-  if(JSON.stringify(validDeleted)!==JSON.stringify(deleted))write(KEYS.deleted,validDeleted);
-}
-function cleanGameOverrides(){
-  const raw=read(KEYS.overrides,{});
-  const clean={};
-  const baseById=new Map(games.map(g=>[g.id,g]));
-  Object.values(raw).forEach(g=>{
-    if(!g?.id)return;
-    const base=baseById.get(g.id);
-    if(g.manual || (base && gameContentDiffers(g,base)))clean[g.id]=g;
-  });
-  if(Object.keys(clean).length!==Object.keys(raw).length)write(KEYS.overrides,clean);
-  return clean;
-}
 function applyGameLocalState(){
-  const overrides=cleanGameOverrides(), deleted=new Set(read(KEYS.deleted,[]));
+  const overrides=read(KEYS.overrides,{}), deleted=new Set(read(KEYS.deleted,[]));
   games=games.filter(g=>!deleted.has(g.id)).map(g=>({...g,...(overrides[g.id]||{}),updatedAt:(overrides[g.id]?.updatedAt||g.updatedAt||CATALOG_VERSION)}));
   Object.values(overrides).forEach(g=>{if(g.manual&&!games.some(x=>x.id===g.id)&&!deleted.has(g.id))games.push(g)});
 }
@@ -278,11 +249,12 @@ function syncFilterControls(e){
 }
 function clearAllFilters(){
   $$('#filters input[type="checkbox"], #filterDialog input[type="checkbox"]').forEach(x=>x.checked=false);
-  $('#search').value=''; renderGames();
+  $('#favoritesOnly').checked=false;$('#search').value=''; renderGames();
 }
 
 function selected(sel){return $$(sel+' input:checked').map(x=>x.value)}
 function matches(g){
+  if($('#favoritesOnly').checked&&!g.favorite)return false;
   const q=normalize($('#search').value).trim().split(/\s+/).filter(Boolean);
   const text=normalize([g.id,g.title,g.description,g.material,g.age,g.source,g.space,g.intensity,g.type,...groupingValues(g),...objectiveValues(g)].join(' '));
   if(!q.every(term=>text.includes(term)))return false;
@@ -297,8 +269,41 @@ function matches(g){
     &&(!$('#ocrOnly')?.checked||g.needsReview)
 }
 function updateActiveFilterCount(){const el=$('#activeFilterCount');if(!el)return;const count=['#ageFilters','#materialFilters','#spaceFilters','#intensityFilters','#sourceFilters','#groupingFilters','#objectiveFilters'].reduce((n,id)=>n+selected(id).length,0)+($('#ocrOnly')?.checked?1:0);el.textContent=count?(count+' filtro'+(count===1?'':'s')+' activo'+(count===1?'':'s')):'Sin filtros'}
-function youtubeVideoId(url){try{const u=new URL(url);if(u.hostname.includes('youtu.be'))return u.pathname.slice(1).split('/')[0];if(u.hostname.includes('youtube.com'))return u.searchParams.get('v')||u.pathname.split('/').filter(Boolean).pop();}catch(_){ }return null}
-function normalizeNasMediaUrl(value){const raw=String(value||'').trim();if(!raw)return'';try{const u=new URL(raw,location.href);const base=new URL(NAS_BASE_URL);if(u.hostname!==base.hostname)return raw;const match=u.pathname.match(/\/(videos|images)\/([^/]+)$/i);if(!match)return raw;return NAS_BASE_URL+'/'+match[1].toLowerCase()+'/'+encodeURIComponent(decodeURIComponent(match[2]));}catch(_){return raw}}
+function youtubeVideoId(url){
+ try{
+   const u=new URL(url);
+   if(u.protocol!=='https:')return null;
+   const parts=u.pathname.split('/').filter(Boolean);
+   const id=u.hostname==='youtu.be'?parts[0]:
+     ['youtube.com','www.youtube.com','m.youtube.com','www.youtube-nocookie.com'].includes(u.hostname)?
+     (u.searchParams.get('v')||(['shorts','embed','live'].includes(parts[0])?parts[1]:null)):null;
+   return /^[a-zA-Z0-9_-]{11}$/.test(id||'')?id:null;
+ }catch{return null}
+}
+function videoSearch(form){
+ const box=document.createElement('fieldset');
+ box.className='full';
+ box.innerHTML='<legend>Buscar vídeos explicativos</legend><label>Nombre o palabras de las reglas<input type="search" maxlength="160"></label><p>Comprueba las reglas antes de asociar el vídeo.</p><div></div><a target="_blank" rel="noopener noreferrer">Buscar estas palabras en YouTube ↗</a>';
+ form.querySelector('[name=videoUrl]').closest('label').after(box);
+ const query=box.querySelector('input'),out=box.querySelector('div');
+ query.value=form.elements.title.value.slice(0,160);
+ query.oninput=()=>{
+   const words=normalize(query.value).trim().split(/\s+/).filter(Boolean);
+   box.querySelector('a').href='https://www.youtube.com/results?search_query='+encodeURIComponent(query.value+' educación física');
+   out.replaceChildren();
+   const matches=games.filter(g=>g.videoUrl&&normalizeNasMediaUrl(g.videoUrl)&&words.every(w=>normalize([g.title,g.description,g.rules].join(' ')).includes(w)));
+   out.textContent=matches.length?'Vídeos del catálogo · '+matches.length:'Sin vídeos coincidentes en el catálogo.';
+   for(const g of matches.slice(0,12)){
+     const row=document.createElement('p'),a=document.createElement('a'),b=document.createElement('button');
+     a.textContent='Ver · '+g.title;a.href=normalizeNasMediaUrl(g.videoUrl);a.target='_blank';a.rel='noopener noreferrer';
+     b.type='button';b.textContent='Usar este vídeo';
+     b.onclick=()=>{form.elements.videoUrl.value=a.href;form.elements.videoUrl.dispatchEvent(new Event('input'))};
+     row.append(a,' ',b);out.append(row);
+   }
+ };
+ query.oninput();
+}
+function normalizeNasMediaUrl(value){const raw=String(value||'').trim();if(!raw)return'';try{const u=new URL(raw,location.href);if(!["http:","https:"].includes(u.protocol)||u.username||u.password)return "";const base=new URL(NAS_BASE_URL);if(u.hostname!==base.hostname)return raw;const match=u.pathname.match(/\/(videos|images)\/([^/]+)$/i);if(!match)return raw;return NAS_BASE_URL+'/'+match[1].toLowerCase()+'/'+encodeURIComponent(decodeURIComponent(match[2]));}catch(_){return ""}}
 function normalizeImageUrls(value){const list=Array.isArray(value)?value.map(v=>String(v||'').trim()):String(value||'').split(/[\n,]+/).map(v=>v.trim());return list.filter(Boolean).map(normalizeNasMediaUrl)}
 function imageThumbMarkup(urls,extraClass=''){const list=normalizeImageUrls(urls);if(!list.length)return'';return '<div class="image-gallery '+extraClass+'">'+list.map((url,i)=>'<a class="image-thumb" href="'+esc(url)+'" data-image-url="'+esc(url)+'" data-image-index="'+i+'" title="Ampliar imagen"><img src="'+esc(url)+'" alt="Imagen del juego '+(i+1)+'" loading="lazy" decoding="async"></a>').join('')+'</div>'}
 function imageCardMarkup(urls,extraClass=''){const url=firstImageUrl(urls);if(!url)return'';return '<div class="image-gallery '+extraClass+'"><a class="image-thumb image-card-thumb" href="'+esc(url)+'" data-image-url="'+esc(url)+'" title="Ampliar imagen"><img src="'+esc(url)+'" alt="Imagen del juego" loading="lazy" decoding="async"></a></div>'}
@@ -410,10 +415,24 @@ function hydrateVideoThumbnail(container,url){
   });
   video.load();
 }
-function renderGames(){const visibleCatalog=games.filter(g=>g.kind!=='page-review'&&g.kind!=='fragment-review'&&g.visibility!=='review'&&g.visibility!=='reference');let list=visibleCatalog.filter(matches);const sort=$('#sort').value;if(sort==='az')list.sort((a,b)=>a.title.localeCompare(b.title,'es'));if(sort==='za')list.sort((a,b)=>b.title.localeCompare(a.title,'es'));$('#resultSummary').textContent=list.length+' juego'+(list.length===1?'':'s')+' encontrados';const grid=$('#gameGrid');grid.innerHTML='';const tpl=$('#gameCardTemplate');list.forEach(g=>{const n=tpl.content.cloneNode(true),card=n.querySelector('.game-card');card.dataset.id=g.id;card.querySelector('.age').textContent=g.age||'Edad variable';card.querySelector('.ocr-badge').classList.toggle('hidden',!g.needsReview);card.querySelector('.custom-badge').classList.toggle('hidden',!g.manual);card.querySelector('h3').textContent=g.title;card.querySelector('.desc').textContent=g.description;card.querySelector('.material').textContent=materialTag(g.material);card.querySelector('.space').textContent=g.space||'No especificado';card.querySelector('.intensity').textContent=inferIntensity(g);card.querySelector('.source').textContent=sourceLabel(g)+' · pág. '+(g.page||'—');card.querySelector('.chips').insertAdjacentHTML('beforeend',groupingValues(g).slice(0,1).map(v=>'<span class="chip grouping-chip">'+esc(v)+'</span>').join(''));card.querySelector('.chips').insertAdjacentHTML('beforeend',objectiveValues(g).slice(0,2).map(v=>'<span class="chip objective-chip">'+esc(v)+'</span>').join(''));if(g.videoUrl){card.querySelector('h3').insertAdjacentHTML('beforebegin',videoThumbMarkup(g.videoUrl));hydrateVideoThumbnail(card.querySelector('.video-thumb'),g.videoUrl)}else{const imageMarkup=imageCardMarkup(g.imageUrls,'card-images');if(imageMarkup)card.querySelector('h3').insertAdjacentHTML('beforebegin',imageMarkup)}const addBtn=card.querySelector('.add-btn');addBtn.textContent=sessionAddMode?(sessionSelection.has(g.id)?'✓':'＋'):'＋';addBtn.classList.toggle('selected',sessionAddMode&&sessionSelection.has(g.id));addBtn.onclick=e=>{e.stopPropagation();sessionAddMode?toggleSessionSelection(g.id):addToSession(g.id)};card.classList.toggle('session-selected',sessionAddMode&&sessionSelection.has(g.id));card.querySelector('.details').onclick=e=>{e.stopPropagation();openGame(g.id)};card.onclick=()=>openGame(g.id);card.ondragstart=e=>e.dataTransfer.setData('text/plain',g.id);grid.appendChild(n)});$('#empty').classList.toggle('hidden',list.length>0);$('#totalGames').textContent=visibleCatalog.length;updateSessionAddBar()}
+function renderGames(){const visibleCatalog=games.filter(g=>g.kind!=='page-review'&&g.kind!=='fragment-review'&&g.visibility!=='review'&&g.visibility!=='reference');let list=visibleCatalog.filter(matches);const sort=$('#sort').value;if(sort==='az')list.sort((a,b)=>a.title.localeCompare(b.title,'es'));if(sort==='za')list.sort((a,b)=>b.title.localeCompare(a.title,'es'));$('#resultSummary').textContent=list.length+' juego'+(list.length===1?'':'s')+' encontrados';const grid=$('#gameGrid');grid.innerHTML='';const tpl=$('#gameCardTemplate');list.forEach(g=>{const n=tpl.content.cloneNode(true),card=n.querySelector('.game-card');card.dataset.id=g.id;
+const favorite=document.createElement('button');
+favorite.className='favorite';favorite.type='button';
+favorite.textContent=g.favorite?'★':'☆';favorite.setAttribute('aria-label','Favorito · '+g.title);
+favorite.setAttribute('aria-pressed',String(!!g.favorite));
+favorite.onclick=e=>{e.stopPropagation();g.favorite=!g.favorite;g.updatedAt=now();persistGame(g);renderGames()};
+card.querySelector('.card-foot').prepend(favorite);
+card.querySelector('.age').textContent=g.age||'Edad variable';card.querySelector('.ocr-badge').classList.toggle('hidden',!g.needsReview);card.querySelector('.custom-badge').classList.toggle('hidden',!g.manual);card.querySelector('h3').textContent=g.title;card.querySelector('.desc').textContent=g.description;card.querySelector('.material').textContent=materialTag(g.material);card.querySelector('.space').textContent=g.space||'No especificado';card.querySelector('.intensity').textContent=inferIntensity(g);card.querySelector('.source').textContent=sourceLabel(g)+' · pág. '+(g.page||'—');card.querySelector('.chips').insertAdjacentHTML('beforeend',groupingValues(g).slice(0,1).map(v=>'<span class="chip grouping-chip">'+esc(v)+'</span>').join(''));card.querySelector('.chips').insertAdjacentHTML('beforeend',objectiveValues(g).slice(0,2).map(v=>'<span class="chip objective-chip">'+esc(v)+'</span>').join(''));if(g.videoUrl){card.querySelector('h3').insertAdjacentHTML('beforebegin',videoThumbMarkup(g.videoUrl));hydrateVideoThumbnail(card.querySelector('.video-thumb'),g.videoUrl)}else{const imageMarkup=imageCardMarkup(g.imageUrls,'card-images');if(imageMarkup)card.querySelector('h3').insertAdjacentHTML('beforebegin',imageMarkup)}const addBtn=card.querySelector('.add-btn');addBtn.textContent=sessionAddMode?(sessionSelection.has(g.id)?'✓':'＋'):'＋';addBtn.classList.toggle('selected',sessionAddMode&&sessionSelection.has(g.id));addBtn.onclick=e=>{e.stopPropagation();sessionAddMode?toggleSessionSelection(g.id):addToSession(g.id)};card.classList.toggle('session-selected',sessionAddMode&&sessionSelection.has(g.id));card.querySelector('.details').onclick=e=>{e.stopPropagation();openGame(g.id)};card.onclick=()=>openGame(g.id);card.ondragstart=e=>e.dataTransfer.setData('text/plain',g.id);grid.appendChild(n)});$('#empty').classList.toggle('hidden',list.length>0);$('#totalGames').textContent=visibleCatalog.length;updateSessionAddBar()}
 
-function openGame(id){const g=games.find(x=>x.id===id);if(!g)return;const videoUrl=normalizeNasMediaUrl(g.videoUrl);const imageUrls=normalizeImageUrls(g.imageUrls);const imageBlock=imageUrls.length?imageThumbMarkup(imageUrls,'detail-images'):'';const videoBlock=videoUrl?'<div class="game-video-detail"><video class="detail-video-player" controls playsinline webkit-playsinline preload="metadata" poster="'+esc(videoPosterUrl(videoUrl))+'" src="'+esc(videoUrl)+'"></video><a class="video-link" href="'+esc(videoUrl)+'" target="_blank" rel="noopener">Abrir vídeo en una pestaña nueva ↗</a><div class="video-detail-help">Si el reproductor no carga, abre el vídeo en una pestaña nueva para comprobar el acceso al archivo.</div></div>':'';$('#dialogContent').innerHTML='<div class="eyebrow">FICHA DE JUEGO</div><div class="source-box" style="margin:0 0 12px"><strong>FUENTE DE PROCEDENCIA</strong><br>'+esc(g.source||'MotorLab')+' · página '+esc(g.page||'—')+'</div><h2>'+esc(g.title)+'</h2>'+videoBlock+imageBlock+'<div class="detail-meta"><span class="tag">'+esc(g.age||'Edad variable')+'</span><span class="chip">'+esc(materialTag(g.material))+'</span><span class="chip">'+esc(g.space||'')+'</span><span class="chip">'+esc(inferIntensity(g))+'</span>'+groupingValues(g).map(v=>'<span class="chip">👥 '+esc(v)+'</span>').join('')+objectiveValues(g).map(v=>'<span class="chip">🎯 '+esc(v)+'</span>').join('')+'</div><p class="detail-desc">'+esc(g.description||'')+'</p><div class="source-box"><strong>Fuente</strong><br>'+esc(g.source||'MotorLab')+' · página '+esc(g.page||'—')+'<br><small>Material original: '+esc(g.material||'')+'</small></div><div class="dialog-actions"><button class="primary" id="editGameBtn">✏️ Editar ficha</button><button class="primary secondary" id="addGameSessionBtn">＋ Añadir a sesión</button><button class="ghost" onclick="gameDialog.close()">Cerrar</button></div>';const detailPlayer=$('#dialogContent .detail-video-player');if(detailPlayer){detailPlayer.addEventListener('error',()=>{const fallback=nasH264FallbackUrl(videoUrl);if(fallback&&!detailPlayer.dataset.h264FallbackTried){detailPlayer.dataset.h264FallbackTried='1';detailPlayer.src=fallback;detailPlayer.load();}}, {once:true})}$('#editGameBtn').onclick=()=>{gameDialog.close();openGameEditor(g.id)};$('#addGameSessionBtn').onclick=()=>{addToSession(g.id);gameDialog.close()};gameDialog.showModal()}
-const NAS_BASE_URL='https://ugreen-tailscale.tailfc6c36.ts.net:8443/motorlab/media';
+const fichaFields={course:'Curso',type:'Tipo de juego',organization:'Organización inicial',development:'Desarrollo',rules:'Reglas',variants:'Variantes',adaptations:'Adaptaciones',safety:'Seguridad'};
+function fichaExtras(g,edit){
+ return Object.entries(fichaFields).map(([field,label])=>edit?
+ '<label class="full">'+label+'<textarea name="'+field+'">'+esc(g[field]||'')+'</textarea></label>':
+ g[field]?'<h3>'+label+'</h3><p class="detail-desc">'+esc(g[field])+'</p>':'').join('');
+}
+function openGame(id){const g=games.find(x=>x.id===id);if(!g)return;const videoUrl=normalizeNasMediaUrl(g.videoUrl);const imageUrls=normalizeImageUrls(g.imageUrls);const imageBlock=imageUrls.length?imageThumbMarkup(imageUrls,'detail-images'):'';const yt=youtubeVideoId(videoUrl);
+const videoBlock=yt?'<iframe width="100%" height="260" loading="lazy" title="Vídeo asociado" src="https://www.youtube-nocookie.com/embed/'+yt+'" allowfullscreen></iframe><a target="_blank" rel="noopener noreferrer" href="'+esc(videoUrl)+'">Abrir en YouTube</a>':videoUrl?'<div class="game-video-detail"><video class="detail-video-player" controls playsinline webkit-playsinline preload="metadata" poster="'+esc(videoPosterUrl(videoUrl))+'" src="'+esc(videoUrl)+'"></video><a class="video-link" href="'+esc(videoUrl)+'" target="_blank" rel="noopener">Abrir vídeo en una pestaña nueva ↗</a><div class="video-detail-help">Si el reproductor no carga, abre el vídeo en una pestaña nueva para comprobar el acceso al archivo.</div></div>':'';$('#dialogContent').innerHTML='<div class="eyebrow">FICHA DE JUEGO</div><div class="source-box" style="margin:0 0 12px"><strong>FUENTE DE PROCEDENCIA</strong><br>'+esc(g.source||'MotorLab')+' · página '+esc(g.page||'—')+'</div><h2>'+esc(g.title)+'</h2>'+videoBlock+imageBlock+'<div class="detail-meta"><span class="tag">'+esc(g.age||'Edad variable')+'</span><span class="chip">'+esc(materialTag(g.material))+'</span><span class="chip">'+esc(g.space||'')+'</span><span class="chip">'+esc(inferIntensity(g))+'</span>'+groupingValues(g).map(v=>'<span class="chip">👥 '+esc(v)+'</span>').join('')+objectiveValues(g).map(v=>'<span class="chip">🎯 '+esc(v)+'</span>').join('')+'</div><p class="detail-desc">'+esc(g.description||'')+'</p>'+fichaExtras(g,false)+'<div class="source-box"><strong>Fuente</strong><br>'+esc(g.source||'MotorLab')+' · página '+esc(g.page||'—')+'<br><small>Material original: '+esc(g.material||'')+'</small></div><div class="dialog-actions"><button class="primary" id="editGameBtn">✏️ Editar ficha</button><button class="primary secondary" id="addGameSessionBtn">＋ Añadir a sesión</button><button class="ghost" onclick="gameDialog.close()">Cerrar</button></div>';const detailPlayer=$('#dialogContent .detail-video-player');if(detailPlayer){detailPlayer.addEventListener('error',()=>{const fallback=nasH264FallbackUrl(videoUrl);if(fallback&&!detailPlayer.dataset.h264FallbackTried){detailPlayer.dataset.h264FallbackTried='1';detailPlayer.src=fallback;detailPlayer.load();}}, {once:true})}$('#editGameBtn').onclick=()=>{gameDialog.close();openGameEditor(g.id)};$('#addGameSessionBtn').onclick=()=>{addToSession(g.id);gameDialog.close()};gameDialog.showModal()}
+let NAS_BASE_URL=localStorage.getItem('ludomundo_final_media')||location.origin+'/motorlab/media';
 function buildNasUrl(kind,filename){
   let f=String(filename||'').trim().replace(/^['"]|['"]$/g,'').replace(/\\/g,'/');
   f=f.replace(/^.*[\\/]/,'');
@@ -439,7 +458,7 @@ function addNasImageUrl(){
   if(!urls.includes(url))urls.push(url);
   input.value=urls.join('\\n'); input.dispatchEvent(new Event('input',{bubbles:true}));
 }
-function openGameEditor(id=null){const g=id?games.find(x=>x.id===id):{id:uid('manual'),title:'',description:'',age:'Primaria',material:'Sin material',space:'Pista / gimnasio',intensity:'Media',source:'Creación propia',page:'—',manual:true,needsReview:false,videoUrl:'',imageUrls:[],updatedAt:now()};if(!g)return;$('#editGameDialogContent').innerHTML='<div class="dialog-head"><div><div class="eyebrow">'+(id?'EDITAR FICHA':'NUEVO JUEGO')+'</div><h2>'+(id?'Editar juego':'Añadir juego al repositorio')+'</h2></div><button class="icon" onclick="editGameDialog.close()">×</button></div><form id="gameForm" class="form-grid"><label>Nombre*<input name="title" required value="'+esc(g.title)+'"></label><label>Edad<input name="age" value="'+esc(g.age)+'"></label><label>Material<input name="material" value="'+esc(g.material)+'"></label><label>Espacio<input name="space" value="'+esc(g.space)+'"></label><label>Intensidad<select name="intensity"><option '+(g.intensity==='Baja'?'selected':'')+'>Baja</option><option '+(g.intensity==='Media'?'selected':'')+'>Media</option><option '+(g.intensity==='Alta'?'selected':'')+'>Alta</option></select></label><label>Fuente<input name="source" value="'+esc(g.source)+'"></label><label>Página<input name="page" value="'+esc(g.page||'—')+'"></label><label class="full">URL del vídeo<div class="inline-field"><input name="videoUrl" type="url" placeholder="https://.../juego.mp4" value="'+esc(g.videoUrl||'')+'"><button type="button" class="small ghost" onclick="addNasVideoUrl()">🔗 NAS</button></div><small class="form-help">Puedes pegar la URL directamente o pulsar <strong>🔗 NAS</strong> y escribir solo el nombre exacto del archivo que has guardado en <code>videos</code>.</small><div id="editorVideoPreview" class="full video-editor-preview"></div></label><label class="full">Imágenes del juego<div class="inline-field"><textarea name="imageUrls" rows="4" placeholder="Una URL por línea&#10;https://.../imagen1.jpg&#10;https://.../imagen2.jpg">'+esc(normalizeImageUrls(g.imageUrls).join('\n'))+'</textarea><button type="button" class="small ghost" onclick="addNasImageUrl()">🔗 Añadir NAS</button></div><small class="form-help">Una URL por línea. Pulsa <strong>🔗 Añadir NAS</strong> para añadir una imagen indicando solo su nombre de archivo.</small><div id="editorImagePreview" class="full image-editor-preview"></div></label><label class="full">Descripción / reglas<textarea name="description" rows="7" required>'+esc(g.description)+'</textarea></label><div class="form-actions full"><button type="button" class="ghost" onclick="editGameDialog.close()">Cancelar</button><button class="primary">Guardar ficha</button></div></form>';const videoInput=$('#gameForm [name=videoUrl]');const imageInput=$('#gameForm [name=imageUrls]');const refreshVideoPreview=()=>{const box=$('#editorVideoPreview');const url=videoInput.value.trim();box.innerHTML=url?videoThumbMarkup(url,'editor-video-thumb'): '<div class="video-empty">Aquí aparecerá la miniatura del vídeo</div>';if(url)hydrateVideoThumbnail(box.querySelector('.video-thumb'),url)};videoInput.addEventListener('input',refreshVideoPreview);const refreshImagePreview=()=>{const box=$('#editorImagePreview');const urls=normalizeImageUrls(imageInput.value);box.innerHTML=urls.length?imageThumbMarkup(urls,'editor-images'):'<div class="image-empty">Aquí aparecerán las miniaturas de las imágenes</div>';refreshVideoPreview()};imageInput.addEventListener('input',refreshImagePreview);refreshImagePreview();$('#gameForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const updated={...g,title:f.get('title').trim(),age:f.get('age').trim(),material:f.get('material').trim(),space:f.get('space').trim(),intensity:f.get('intensity'),source:(g.manual||!id)?'Creación propia':(f.get('source').trim()||'Fuente no especificada'),page:f.get('page').trim()||'—',description:f.get('description').trim(),videoUrl:f.get('videoUrl').trim(),imageUrls:normalizeImageUrls(f.get('imageUrls')),updatedAt:now(),manual:g.manual||!id};games=games.map(x=>x.id===updated.id?updated:x);if(!id)games.push(updated);persistGame(updated);renderGames();editGameDialog.close();openGame(updated.id)};editGameDialog.showModal()}
+function openGameEditor(id=null){const g=id?games.find(x=>x.id===id):{id:uid('manual'),title:'',description:'',age:'Primaria',material:'Sin material',space:'Pista / gimnasio',intensity:'Media',source:'Creación propia',page:'—',manual:true,needsReview:false,videoUrl:'',imageUrls:[],updatedAt:now()};if(!g)return;$('#editGameDialogContent').innerHTML='<div class="dialog-head"><div><div class="eyebrow">'+(id?'EDITAR FICHA':'NUEVO JUEGO')+'</div><h2>'+(id?'Editar juego':'Añadir juego al repositorio')+'</h2></div><button class="icon" onclick="editGameDialog.close()">×</button></div><form id="gameForm" class="form-grid"><label>Nombre*<input name="title" required value="'+esc(g.title)+'"></label><label>Edad<input name="age" value="'+esc(g.age)+'"></label><label>Material<input name="material" value="'+esc(g.material)+'"></label><label>Espacio<input name="space" value="'+esc(g.space)+'"></label><label>Intensidad<select name="intensity"><option '+(g.intensity==='Baja'?'selected':'')+'>Baja</option><option '+(g.intensity==='Media'?'selected':'')+'>Media</option><option '+(g.intensity==='Alta'?'selected':'')+'>Alta</option></select></label><label>Fuente<input name="source" value="'+esc(g.source)+'"></label><label>Página<input name="page" value="'+esc(g.page||'—')+'"></label><label class="full">URL del vídeo<div class="inline-field"><input name="videoUrl" type="url" placeholder="https://.../juego.mp4" value="'+esc(g.videoUrl||'')+'"><button type="button" class="small ghost" onclick="addNasVideoUrl()">🔗 NAS</button></div><small class="form-help">Puedes pegar la URL directamente o pulsar <strong>🔗 NAS</strong> y escribir solo el nombre exacto del archivo que has guardado en <code>videos</code>.</small><div id="editorVideoPreview" class="full video-editor-preview"></div></label><label class="full">Imágenes del juego<div class="inline-field"><textarea name="imageUrls" rows="4" placeholder="Una URL por línea&#10;https://.../imagen1.jpg&#10;https://.../imagen2.jpg">'+esc(normalizeImageUrls(g.imageUrls).join('\n'))+'</textarea><button type="button" class="small ghost" onclick="addNasImageUrl()">🔗 Añadir NAS</button></div><small class="form-help">Una URL por línea. Pulsa <strong>🔗 Añadir NAS</strong> para añadir una imagen indicando solo su nombre de archivo.</small><div id="editorImagePreview" class="full image-editor-preview"></div></label><label class="full">Descripción / reglas<textarea name="description" rows="7" required>'+esc(g.description)+'</textarea></label>'+fichaExtras(g,true)+'<div class="form-actions full"><button type="button" class="ghost" onclick="editGameDialog.close()">Cancelar</button><button class="primary">Guardar ficha</button></div></form>';videoSearch($('#gameForm'));const videoInput=$('#gameForm [name=videoUrl]');const imageInput=$('#gameForm [name=imageUrls]');const refreshVideoPreview=()=>{const box=$('#editorVideoPreview');const url=videoInput.value.trim();box.innerHTML=url?videoThumbMarkup(url,'editor-video-thumb'): '<div class="video-empty">Aquí aparecerá la miniatura del vídeo</div>';if(url)hydrateVideoThumbnail(box.querySelector('.video-thumb'),url)};videoInput.addEventListener('input',refreshVideoPreview);const refreshImagePreview=()=>{const box=$('#editorImagePreview');const urls=normalizeImageUrls(imageInput.value);box.innerHTML=urls.length?imageThumbMarkup(urls,'editor-images'):'<div class="image-empty">Aquí aparecerán las miniaturas de las imágenes</div>';refreshVideoPreview()};imageInput.addEventListener('input',refreshImagePreview);refreshImagePreview();$('#gameForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);if(f.get('videoUrl').trim()&&!normalizeNasMediaUrl(f.get('videoUrl'))){alert('URL de vídeo no válida');return}const updated={...g,...Object.fromEntries(Object.keys(fichaFields).map(k=>[k,String(f.get(k)??g[k]??'').trim()])),title:f.get('title').trim(),age:f.get('age').trim(),material:f.get('material').trim(),space:f.get('space').trim(),intensity:f.get('intensity'),source:(g.manual||!id)?(g.source||'Creación propia'):(f.get('source').trim()||'Fuente no especificada'),page:f.get('page').trim()||'—',description:f.get('description').trim(),videoUrl:f.get('videoUrl').trim(),imageUrls:normalizeImageUrls(f.get('imageUrls')),updatedAt:now(),manual:g.manual||!id};games=games.map(x=>x.id===updated.id?updated:x);if(!id)games.push(updated);persistGame(updated);renderGames();editGameDialog.close();openGame(updated.id)};editGameDialog.showModal()}
 function sessionMetaFromUI(){return{name:$('#sessionName').value.trim(),date:$('#sessionDate').value,group:$('#sessionGroup').value.trim(),students:$('#studentCount')?.value||'',duration:$('#sessionDuration')?.value||'',grouping:$('#sessionGrouping')?.value||'Gran grupo',unitId:$('#sessionUnit')?.value||'',objectives:$('#sessionObjectives')?.value.trim()||'',competencies:$('#sessionCompetencies')?.value.trim()||'',observations:$('#sessionObservations')?.value.trim()||''}}
 function addToSession(id){if(!session.some(x=>x.id===id)){session.push({id,phase:'Sin asignar',minutes:'',grouping:$('#sessionGrouping')?.value||'Gran grupo',note:''});markPending()}renderSession();$('#sessionCount').textContent=session.length}
 function removeFromSession(i){session.splice(i,1);renderSession();$('#sessionCount').textContent=session.length;markPending()}
@@ -540,7 +559,7 @@ function deleteUnit(i){const u=units[i];if(!u||!confirm(`¿Eliminar la unidad "$
 function filterSessionsByUnit(unitId){switchView('builder');const cards=$$('#savedList .saved-card');cards.forEach((c,i)=>{const s=savedSessions[i];c.classList.toggle('dimmed',s?.unitId!==unitId)})}
 function renderSources(){$('#sourcesList').innerHTML=sources.map(s=>`<div class="source-row"><strong>${esc(s.display)}</strong><small>${esc(s.name)} · ${s.pages} páginas · ${s.type}${s.loaded_games?` · ${s.loaded_games} juegos extraídos`:''}</small></div>`).join('')}
 function switchView(v){$('#studioView').classList.toggle('hidden',v!=='studio');$('#homeView').classList.toggle('hidden',v!=='home');if(v==='home')renderHome();$$('.tab').forEach(x=>x.classList.toggle('active',x.dataset.view===v));$('#libraryView').classList.toggle('hidden',v!=='library');$('#builderView').classList.toggle('hidden',v!=='builder');$('#unitsView')?.classList.toggle('hidden',v!=='units');if(v==='units')renderUnits()}
-function loadSyncSettingsUI(){const s=getSettings();$('#apiUrl').value=s.url;$('#apiToken').value=s.token}
+function loadSyncSettingsUI(){const s=getSettings();$('#apiUrl').value=s.url;$('#mediaUrl').value=NAS_BASE_URL;$('#apiToken').value=s.token}
 const recordKey=r=>JSON.stringify([r.type,r.id]);
 function stable(value){
   if(Array.isArray(value))return value.map(stable);
@@ -591,7 +610,7 @@ function buildLocalRecords(){
   const unitRecords=units.map(u=>({id:u.id,type:'unit',data:u,updatedAt:u.updatedAt||now(),deleted:false}));
   const deletedSessions=Object.values(read(KEYS.deletedSessions,{})).map(x=>({id:x.id,type:'session',data:null,updatedAt:x.updatedAt,deleted:true}));
   const deletedUnits=Object.values(read(KEYS.deletedUnits,{})).map(x=>({id:x.id,type:'unit',data:null,updatedAt:x.updatedAt,deleted:true}));
-  const diagramRecords=Object.values(read('ludo_diagrams_v1',{})).filter(d=>d&&games.some(g=>String(g.id)===d.gameId)).map(d=>({id:'diagram:'+d.gameId,type:'diagram',data:d,updatedAt:d.updatedAt,deleted:false}));
+  const diagramRecords=Object.values(read('ludomundo_final_diagrams',{})).filter(d=>d&&games.some(g=>String(g.id)===d.gameId)).map(d=>({id:'diagram:'+d.gameId,type:'diagram',data:d,updatedAt:d.updatedAt,deleted:false}));
   return [...gameRecords,...sessionRecords,...unitRecords,...deletedSessions,...deletedUnits,...diagramRecords,...window.studioSync.collect()];
 }
 function mergeRemote(remote){
@@ -601,19 +620,19 @@ function mergeRemote(remote){
   remote.forEach(r=>{
     if(r.type==='diagram'){
       const d=r.data;
-      if(r.deleted||!d||r.id!=='diagram:'+d.gameId||!Array.isArray(d.items)||d.items.length>100||!d.items.every(v=>v&&['blue','red','cone'].includes(v.kind)&&['x','y','tx','ty'].every(k=>((k==='tx'||k==='ty')&&!(k in v))||(typeof v[k]==='number'&&v[k]>=15&&v[k]<=(k.endsWith('x')?585:345)))&&(('tx' in v)===('ty' in v))))return;
-      const all=read('ludo_diagrams_v1',{});
-      if(!all[d.gameId]||new Date(r.updatedAt)>new Date(all[d.gameId].updatedAt)){all[d.gameId]={gameId:d.gameId,items:d.items,updatedAt:r.updatedAt};write('ludo_diagrams_v1',all)}
+      if(r.deleted||!d||r.id!=='diagram:'+d.gameId||!Array.isArray(d.items)||d.items.length>100||!d.items.every(v=>v&&['blue','red','cone','hoop','ball','stick','rope','bench','mat','racket'].includes(v.kind)&&['x','y','tx','ty'].every(k=>((k==='tx'||k==='ty')&&!(k in v))||(typeof v[k]==='number'&&v[k]>=15&&v[k]<=(k.endsWith('x')?585:345)))&&(('tx' in v)===('ty' in v))))return;
+      const all=read('ludomundo_final_diagrams',{});
+      if(!all[d.gameId]||new Date(r.updatedAt)>new Date(all[d.gameId].updatedAt)){all[d.gameId]={gameId:d.gameId,items:d.items,updatedAt:r.updatedAt};write('ludomundo_final_diagrams',all)}
       return;
     }
     if(r.type==='game'){
       if(r.deleted)return;
       const base=games.find(g=>g.id===r.id);
-      const localOverride=override[r.id];
+
       const remoteIsManual=Boolean(r.data?.manual);
       if(!base&&!remoteIsManual)return;
-      
-      const localDate=localOverride?.updatedAt||'';
+
+
       {
         const g={...r.data,updatedAt:r.data?.updatedAt||r.updatedAt};
         const idx=games.findIndex(x=>x.id===g.id);
@@ -743,7 +762,10 @@ function validateGamesImport(payload){
     const source=pick('source','sourceName','fuente','autor')||'Creación propia / vídeo aportado';
     const videoUrl=String(pick('videoUrl','video_url','urlVideo')).trim();
     const imageUrls=listValue('imageUrls','images','image','imageUrl','imagen','imagenes','imágenes');
-    const game={id:uid('manual'),title,description,age,material,space,intensity,source,page:String(pick('page','pagina','página')||''),needsReview:Boolean(raw.needsReview),manual:true,videoUrl,imageUrls,updatedAt:now()};
+    if(suppliedId&&existingIds.has(suppliedId))throw Error('Identificador en conflicto: '+suppliedId+'. Se conserva la ficha existente.');
+    if(suppliedId&&(!/^[a-zA-Z0-9_.:-]{1,180}$/.test(suppliedId)||Object.hasOwn(Object.prototype,suppliedId)))throw Error('Identificador no válido.');
+    const extra=Object.fromEntries(Object.keys(fichaFields).filter(k=>raw[k]!=null).map(k=>[k,String(raw[k])]));
+    const game={...extra,id:suppliedId||uid('manual'),title,description,age,material,space,intensity,source,page:String(pick('page','pagina','página')||''),needsReview:Boolean(raw.needsReview),manual:true,videoUrl,imageUrls,updatedAt:now()};
     const groupings=listValue('groupings','grouping','agrupamiento','kind','type','category','categoria','categoría');
     const objectives=listValue('objectives','objetivos');
     if(groupings.length)game.groupings=groupings;
@@ -795,6 +817,12 @@ async function importChatImportData(){
     const payload=JSON.parse($('#dataToolsJson').value);
     if(payload?.format==='ludomundo-games-import-v1'){importGamesPayload(payload);return}
     const incoming=validateChatImport(payload);
+    for(const rows of [incoming.sessions,incoming.units]){
+      if(new Set(rows.map(r=>r.id)).size!==rows.length)throw Error('Identificadores repetidos en el lote.');
+    }
+    const conflicts=[...incoming.sessions.filter(r=>savedSessions.some(s=>s.id===r.id)),...incoming.units.filter(r=>units.some(u=>u.id===r.id))];
+    if(conflicts.length&&!confirm('Se reemplazarían estos registros: '+conflicts.map(r=>r.name).join(', ')+'. ¿Autorizar reemplazo?'))return;
+
     if(!confirm('Se añadirán o actualizarán '+incoming.sessions.length+' sesiones y '+incoming.units.length+' unidades. Los demás datos locales no se borrarán. ¿Continuar?'))return;
     const unitMap=new Map(units.map(u=>[u.id,u]));incoming.units.forEach(u=>unitMap.set(u.id,u));units=[...unitMap.values()];
     const sessionMap=new Map(savedSessions.map(s=>[s.id,s]));incoming.sessions.forEach(s=>sessionMap.set(s.id,s));savedSessions=[...sessionMap.values()];
@@ -808,7 +836,7 @@ async function importChatImportData(){
   }catch(e){status.textContent='No se ha importado nada: '+String(e.message||e)}
 }
 
-$('#search').addEventListener('input',renderGames);$('#sort').addEventListener('change',renderGames);$('#filterToggle').onclick=()=>{if($('#filterDialog')?.showModal)$('#filterDialog').showModal();else $('#filters').classList.toggle('open')};$('#clearFilters').onclick=clearAllFilters;$('#clearFiltersDialog').onclick=clearAllFilters;$('#applyFiltersDialog').onclick=()=>{renderGames();filterDialog.close()};$('#closeFilterDialog').onclick=()=>filterDialog.close();$$('.tab').forEach(x=>x.onclick=()=>switchView(x.dataset.view));
+$('#favoritesOnly').onchange=renderGames;$('#search').addEventListener('input',renderGames);$('#sort').addEventListener('change',renderGames);$('#filterToggle').onclick=()=>{if($('#filterDialog')?.showModal)$('#filterDialog').showModal();else $('#filters').classList.toggle('open')};$('#clearFilters').onclick=clearAllFilters;$('#clearFiltersDialog').onclick=clearAllFilters;$('#applyFiltersDialog').onclick=()=>{renderGames();filterDialog.close()};$('#closeFilterDialog').onclick=()=>filterDialog.close();$$('.tab').forEach(x=>x.onclick=()=>switchView(x.dataset.view));
 $('#newSessionBtn').onclick=()=>{switchView('builder');session=[];$('#editingSessionId').value='';$('#sessionName').value='';$('#sessionGroup').value='';$('#sessionDate').value=new Date().toISOString().slice(0,10);if($('#sessionUnit'))$('#sessionUnit').value='';if($('#studentCount'))$('#studentCount').value='';if($('#sessionDuration'))$('#sessionDuration').value='';if($('#sessionGrouping'))$('#sessionGrouping').value='Gran grupo';if($('#sessionObjectives'))$('#sessionObjectives').value='';if($('#sessionCompetencies'))$('#sessionCompetencies').value='';if($('#sessionObservations'))$('#sessionObservations').value='';renderSession();$('#sessionCount').textContent=0};
 $('#sessionAddConfirm').onclick=finishAddingSelected;$('#sessionAddCancel').onclick=cancelAddingSelected;$('#saveSession').onclick=saveCurrentSession;$('#printSession').onclick=()=>window.print();$('#autoPhaseBtn').onclick=autoPhase;$('#clearSessionBtn')?.addEventListener('click',clearCurrentSession);$('#addGamesBtn')?.addEventListener('click',openLibraryForAdding);$('#newUnitFromSession')?.addEventListener('click',createUnit);$('#sessionDuration')?.addEventListener('input',()=>{updateTotals();updatePhasePctStatus();if(phasePercentages().total===100)redistributePhaseTimes()});$('#phaseWarmPct')?.addEventListener('input',()=>{updatePhasePctStatus();if(phasePercentages().total===100)redistributePhaseTimes()});$('#phaseMainPct')?.addEventListener('input',()=>{updatePhasePctStatus();if(phasePercentages().total===100)redistributePhaseTimes()});$('#phaseCoolPct')?.addEventListener('input',()=>{updatePhasePctStatus();if(phasePercentages().total===100)redistributePhaseTimes()});$('#sourcesBtn').onclick=()=>sourcesDialog.showModal();$('#newGameBtn').onclick=()=>openGameEditor();$('#newUnitBtn').onclick=createUnit;$('#syncBtn').onclick=()=>syncNow();$('#syncSettingsBtn').onclick=openSyncDialog;
 $('#dataToolsBtn').onclick=()=>{$('#dataToolsStatus').textContent='';$('#dataToolsDialog').showModal()};
@@ -820,10 +848,14 @@ $('#exportChatCatalog').onclick=exportChatCatalogCSV;
 $('#importDataTools').onclick=importChatImportData;
 $('#dataToolsFile').onchange=async e=>{const f=e.target.files?.[0];if(!f)return;try{$('#dataToolsJson').value=await f.text();$('#dataToolsStatus').textContent='Archivo cargado. Pulsa "Validar e importar" para comprobarlo.'}catch(_){$('#dataToolsStatus').textContent='No se pudo leer el archivo.'}e.target.value=''};
 
-$('#syncForm').onsubmit=e=>{e.preventDefault();const url=$('#apiUrl').value.trim().replace(/\/$/,'');const token=$('#apiToken').value.trim();sessionStorage.setItem(KEYS.settings,token);syncDialog.close();syncNow()};
+$('#syncForm').onsubmit=e=>{e.preventDefault();const url=$('#apiUrl').value.trim().replace(/\/$/,'');const token=$('#apiToken').value.trim();const media=new URL($('#mediaUrl').value||location.origin+'/motorlab/media',location.href);
+if((media.protocol!=='https:'&&media.origin!==location.origin)||media.username||media.password||media.search||media.hash){alert('Introduce una dirección HTTPS sin credenciales.');return}
+NAS_BASE_URL=media.href.replace(/\/$/,'');localStorage.setItem('ludomundo_final_media',NAS_BASE_URL);
+sessionStorage.setItem(KEYS.settings,token);syncDialog.close();syncNow()};
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#search').focus()}});document.addEventListener('click',e=>{const link=e.target.closest?.('.image-thumb');if(!link)return;e.preventDefault();e.stopPropagation();const src=link.dataset.imageUrl||link.getAttribute('href');const img=$('#imageViewerImg');if(!src||!img||!$('#imageViewerDialog'))return;img.src=src;img.alt=link.querySelector('img')?.alt||'Imagen del juego';$('#imageViewerDialog').showModal()});$('#imageViewerDialog')?.addEventListener('click',e=>{if(e.target.id==='imageViewerDialog'||e.target.closest('[data-close-image-viewer]'))$('#imageViewerDialog').close()});
 function renderHome(){ $('#homeGames').textContent=games.filter(g=>!['page-review','fragment-review'].includes(g.kind)&&!['review','reference'].includes(g.visibility)).length;$('#homeSessions').textContent=savedSessions.length;$('#homeUnits').textContent=units.length;const list=$('#homeRecent');list.replaceChildren();const recent=savedSessions.map((s,i)=>({s,i})).sort((a,b)=>String(b.s.updatedAt||b.s.date||'').localeCompare(String(a.s.updatedAt||a.s.date||''))).slice(0,5);if(!recent.length)list.textContent='Todavía no hay sesiones guardadas.';recent.forEach(({s,i})=>{const btn=document.createElement('button');btn.className='studio-recent-item';btn.textContent=s.name||'Sin nombre';btn.onclick=()=>loadSession(i);list.appendChild(btn)})}
 $$('[data-home-view]').forEach(btn=>btn.onclick=()=>switchView(btn.dataset.homeView));
 $('#homeSearchForm').onsubmit=e=>{e.preventDefault();$('#search').value=$('#homeSearch').value;switchView('library');renderGames();$('#search').focus()};
 
 init();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>console.warn('Modo sin conexión no disponible'));

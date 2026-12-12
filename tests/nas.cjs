@@ -55,6 +55,19 @@ async function send(items,secret=token){
    assert.equal(await pages[1].evaluate(k=>games.find(g=>g.id===k)?.title,key),'Original');
    assert.equal(await save(pages[2],'Conflicto'),false);
    assert.match(await pages[2].locator('#syncStatus').textContent(),/Conflicto/);
+   const p=pages[0];
+   await p.locator('[data-view=library]').click();
+   await p.locator('.favorite').first().click();
+   await p.locator('#favoritesOnly').check();
+   assert.ok(await p.locator('.favorite[aria-pressed=true]').count());
+   await p.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
+   await p.waitForFunction(()=>navigator.serviceWorker.controller!==null);
+   await p.context().setOffline(true);
+   await p.reload();
+   await p.waitForFunction(()=>window.catalogReady);
+   assert.ok(await p.evaluate(()=>games.some(g=>g.favorite)));
+   assert.equal(await p.evaluate(()=>syncNow()),false);
+   console.log('OK offline catalog, favorite, offline sync denied');
    assert.deepEqual(errors,[]);
    console.log('OK 390/820/1440, shared game, stale client');
  }finally{await browser.close()}

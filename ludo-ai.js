@@ -4,6 +4,32 @@ const getAiSettings=getSettings;
 const panel=document.createElement('section');panel.id='ludoAiView';panel.className='view hidden';
 panel.innerHTML='<h2>LUDO IA</h2><p>Asistente de Educación Física</p><fieldset><legend>Descubrir juegos</legend><label>Temática, edad o material <input id="ludoDiscoverQuery" maxlength="200"></label><button type="button" id="ludoDiscoverSearch">Buscar en Internet</button> <button type="button" id="ludoAutoSearch">Buscar referencias automáticamente</button><div id="ludoReferences" aria-live="polite"></div> <button type="button" id="ludoDiscoverCreate">Crear juego original</button><p>La búsqueda abre resultados externos gratuitos. Copia las reglas y la URL de la fuente para preparar una ficha revisable.</p><label>URL de la fuente <input id="ludoSourceUrl" type="url" maxlength="2000"></label><label>Reglas encontradas <textarea id="ludoSourceRules" maxlength="3500" rows="4"></textarea></label><button type="button" id="ludoDiscoverPrepare">Preparar ficha de la fuente</button></fieldset><div id="ludoAiLog" role="log" aria-live="polite"></div><form id="ludoAiForm"><label for="ludoAiInput">¿Qué necesitas?</label><textarea id="ludoAiInput" required maxlength="6000" rows="4" style="width:100%;box-sizing:border-box"></textarea><label><input type="checkbox" id="ludoAiContext"> Incluir sesión actual</label><button class="primary" type="submit">Enviar</button></form><button id="ludoAiImport" hidden>Revisar e importar propuesta</button><button id="ludoAiBack">Volver</button>';
 document.querySelector('#unitsView').after(panel);
+const controls=document.createElement('fieldset');
+controls.innerHTML='<legend>Proveedor de IA</legend><label>Preferencia <select id="aiProvider"><option value="auto">Automático</option><option value="gemini">Gemini</option><option value="gpt">GPT</option></select></label> <button type="button">Consultar consumo</button><p role="status">GPT bloqueado hasta verificar autorización y tarifas en el servidor.</p>';
+panel.prepend(controls);
+const provider=()=>controls.querySelector('select').value;
+async function usage(){
+ const {url,token}=getSettings(),out=controls.querySelector('p');
+ try{
+   if(!token)throw Error();
+   const r=await fetch(url+'/usage',{headers:{'X-MotorLab-Token':token}});
+   if(!r.ok)throw Error();
+   const v=await r.json(),eur=n=>(n/1e6).toFixed(4)+' €';
+   out.textContent='GPT · mes UTC · coste máximo contabilizado '+eur(v.microEUR)+' / 5 € · '+v.inputTokens+' tokens de entrada y '+v.outputTokens+' de salida · '+v.pending+' reservas pendientes · '+(v.maximum===null||v.pending||v.maximum+v.microEUR>v.cap?'Bloqueado':'Próxima reserva máxima '+eur(v.maximum));
+ }catch{out.textContent='No se pudo verificar el consumo. Comprueba el acceso al NAS.'}
+}
+controls.querySelector('button').onclick=usage;
+function candidates(query,grade){
+ const terms=[...new Set(normalize(query).match(/[a-z0-9]{3,}/g)||[])];
+ const rows=games.filter(g=>!['page-review','fragment-review'].includes(g.kind)&&!['review','reference'].includes(g.visibility)&&(!grade||!g.needsReview))
+ .map(g=>{
+   const title=normalize(g.title),text=normalize([g.description,g.material,g.objectives,g.space].join(' '));
+   const score=terms.reduce((s,t)=>s+(title.includes(t)?10:text.includes(t)?1:0),0);
+   return {g,score};
+ }).sort((a,b)=>b.score-a.score);
+ const chosen=grade?['Baja','Media','Alta'].flatMap(level=>rows.filter(({g})=>intensityBucket(g)===level&&['Primaria',grade<=2?'1.º-2.º Primaria':grade<=4?'3.º-4.º Primaria':'5.º-6.º Primaria'].includes(ageBucket(g))).slice(0,12)):rows.slice(0,36);
+ return chosen.map(({g})=>({id:g.id,title:g.title,age:g.age,material:g.material,space:g.space,intensity:g.intensity,type:g.type,description:String(g.description||'').slice(0,900)}));
+}
 const connect=document.createElement('button');connect.textContent='Configurar acceso al NAS';connect.onclick=openSyncDialog;panel.prepend(connect);
 
 const tab=document.createElement('button');tab.className='tab';tab.textContent='✦ LUDO IA';tab.dataset.view='ai';document.querySelector('.tabs').append(tab);
@@ -51,7 +77,7 @@ sessionForm.innerHTML=`<fieldset><legend>Generador de sesiones</legend>
 <label>Duración (min) <input name="duration" type="number" min="5" max="180" value="45" required></label>
 <label>Número de juegos <input name="count" type="number" min="3" max="12" value="3" required></label>
 <label>Objetivos <textarea name="prompt" required maxlength="3000" rows="3"></textarea></label>
-<p>Material disponible (Beta)</p>
+<p>Material disponible</p>
 <label><input type="checkbox" name="materials" value="aro" checked> Aros</label>
 <label><input type="checkbox" name="materials" value="pelota" checked> Pelotas</label>
 <p>Material obligatorio</p>
@@ -72,11 +98,11 @@ sessionForm.onsubmit=async e=>{
  const phases={'Calentamiento':Number(fd.get('warm')),'Parte principal':Number(fd.get('main')),'Vuelta a la calma':Number(fd.get('cool'))};
  if(Object.values(phases).reduce((a,b)=>a+b,0)!==duration){sessionStatus.textContent='Los tiempos de las fases deben sumar la duración total.';return}
  if(count>duration||required.some(m=>!materials.includes(m))){sessionStatus.textContent='Revisa el número de juegos y los materiales obligatorios.';return}
- const cfg=getAiSettings();if(!cfg.url||!cfg.token){sessionStatus.textContent='Configura la conexión con el NAS Beta.';return}
- if(!confirm('¿Generar en el NAS configurado? Esta operación puede consumir hasta dos peticiones a Gemini. Usa únicamente la conexión Beta.'))return;
+ const cfg=getAiSettings();if(!cfg.url||!cfg.token){sessionStatus.textContent='Configura la conexión con el NAS.';return}
+ if(!confirm('¿Generar en el NAS configurado? Se utilizará el proveedor seleccionado según los límites del NAS.'))return;
  sessionButton.disabled=chatButton.disabled=true;proposal=null;importBtn.hidden=true;sessionStatus.textContent='Generando y validando…';
  try{
- const res=await fetch(cfg.url.replace(/\/$/,'')+'/ai/chat',{method:'POST',headers:{'Content-Type':'application/json','X-MotorLab-Token':cfg.token},body:JSON.stringify({operation:'generate_session',grade:Number(fd.get('grade')),duration,count,materials,required_materials:required,phases,prompt:String(fd.get('prompt')).trim()+'\nCompleta agrupamientos y notas pedagógicas fieles al catálogo.'})});
+ const res=await fetch(cfg.url.replace(/\/$/,'')+'/ai/chat',{method:'POST',headers:{'Content-Type':'application/json','X-MotorLab-Token':cfg.token},body:JSON.stringify({operation:'generate_session',provider:provider(),catalog:candidates(String(fd.get('prompt'))+' '+materials.join(' '),Number(fd.get('grade'))),grade:Number(fd.get('grade')),duration,count,materials,required_materials:required,phases,prompt:String(fd.get('prompt')).trim()+'\nCompleta agrupamientos y notas pedagógicas fieles al catálogo.'})});
  const data=await res.json();if(!res.ok)throw Error(data.error||'Error del servidor');
  if(data.validation?.valid!==true||!data.proposal)throw Error(data.validation?.errors?.join('; ')||data.reply||'Propuesta no validada');
  const valid=validateChatImport(data.proposal);
@@ -86,6 +112,6 @@ sessionForm.onsubmit=async e=>{
  }catch(err){sessionStatus.textContent=String(err.message||err)}finally{sessionButton.disabled=chatButton.disabled=false}
 };
 form.onsubmit=async e=>{e.preventDefault();const prompt=input.value.trim();if(!prompt)return;const settings=getAiSettings();if(!settings.url||!settings.token){line('Sistema','Configura primero la sincronización con el NAS.');return}const button=form.querySelector('button');if(button.disabled||sessionButton.disabled)return;button.disabled=true;proposal=null;importBtn.hidden=true;line('Tú',prompt);
-try{const catalog=games.filter(g=>!['page-review','fragment-review'].includes(g.kind)&&!['review','reference'].includes(g.visibility)).map(g=>({id:g.id,title:g.title,age:g.age,material:g.material,space:g.space,intensity:g.intensity,type:g.type,description:String(g.description||'').slice(0,900)}));const response=await fetch(settings.url.replace(/\/$/,'')+'/ai/chat',{method:'POST',headers:{'Content-Type':'application/json','X-MotorLab-Token':settings.token},body:JSON.stringify({prompt,history:history.slice(-6),catalog,sourceUrl:prompt.startsWith('Prepara una ficha a partir de estas reglas aportadas por el usuario.')?panel.querySelector('#ludoSourceUrl').value.trim():null,context:panel.querySelector('#ludoAiContext').checked?{games:session,name:document.querySelector('#sessionName').value}:null})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Error del servidor');line('LUDO IA',data.reply);history.push({role:'user',content:prompt},{role:'assistant',content:data.reply});if(data.proposal){if(data.proposal.format==="ludomundo-games-import-v1"){const result=validateGamesImport(data.proposal);proposal=data.proposal;line("Juegos propuestos",result.games.map(g=>g.title+" — "+g.description+"\nFuente: "+g.source).join("\n\n"));for(const g of result.games){const matches=similarGames(g);if(matches.length)line("Posibles coincidencias de "+g.title,matches.map(m=>m.game.title+" — similitud orientativa "+Math.round(m.score*100)+"%").join("\n"))}line("Revisión",result.skipped+" duplicados exactos omitidos. Comprueba las reglas y fuentes antes de importar.");importBtn.hidden=false;return}const valid=validateChatImport(data.proposal);proposal=data.proposal;line('Propuesta',valid.sessions.map(s=>s.name+' — '+s.games.map(g=>games.find(x=>String(x.id)===String(g.id))?.title+' ('+g.minutes+' min)').join(', ')).join('\n'));importBtn.hidden=false}input.value=''}catch(err){line('Sistema',String(err.message||err))}finally{button.disabled=false}};
+try{const catalog=candidates(prompt);const response=await fetch(settings.url.replace(/\/$/,'')+'/ai/chat',{method:'POST',headers:{'Content-Type':'application/json','X-MotorLab-Token':settings.token},body:JSON.stringify({provider:provider(),prompt,history:history.slice(-6),catalog,sourceUrl:prompt.startsWith('Prepara una ficha a partir de estas reglas aportadas por el usuario.')?panel.querySelector('#ludoSourceUrl').value.trim():null,context:panel.querySelector('#ludoAiContext').checked?{games:session,name:document.querySelector('#sessionName').value}:null})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Error del servidor');line('LUDO IA',data.reply);history.push({role:'user',content:prompt},{role:'assistant',content:data.reply});if(data.proposal){if(data.proposal.format==="ludomundo-diagram-v1"){window.reviewStudioDiagram(data.proposal);return}if(data.proposal.format==="ludomundo-games-import-v1"){const result=validateGamesImport(data.proposal);proposal=data.proposal;line("Juegos propuestos",result.games.map(g=>g.title+" — "+g.description+"\nFuente: "+g.source).join("\n\n"));for(const g of result.games){const matches=similarGames(g);if(matches.length)line("Posibles coincidencias de "+g.title,matches.map(m=>m.game.title+" — similitud orientativa "+Math.round(m.score*100)+"%").join("\n"))}line("Revisión",result.skipped+" duplicados exactos omitidos. Comprueba las reglas y fuentes antes de importar.");importBtn.hidden=false;return}const valid=validateChatImport(data.proposal);proposal=data.proposal;line('Propuesta',valid.sessions.map(s=>s.name+' — '+s.games.map(g=>games.find(x=>String(x.id)===String(g.id))?.title+' ('+g.minutes+' min)').join(', ')).join('\n'));importBtn.hidden=false}input.value=''}catch(err){line('Sistema',String(err.message||err))}finally{button.disabled=false;usage()}};
 importBtn.onclick=()=>{if(!proposal)return;if(proposal.format==='ludomundo-games-import-v1'){importGamesPayload(proposal);return}document.querySelector('#dataToolsJson').value=JSON.stringify(proposal,null,2);document.querySelector('#dataToolsDialog').showModal()};
 })();
