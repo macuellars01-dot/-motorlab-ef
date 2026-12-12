@@ -60,7 +60,7 @@ async function send(items,secret=token,known=[]){
    await require('./catalog-roundtrip.cjs').transfer(pages[0],pages[1],id);
    await require('./sync-retry.cjs')(pages[0],pages[1],id);
    await require('./playback.cjs')(pages[0],pages[1],id);
-   await require('./recovery.cjs')(pages[1],id);
+   await require('./recovery.cjs')(pages[1],id,pages[2]);
    const key='manual-'+id;
    const save=(p,title)=>p.evaluate(async ({title,key})=>{
      const g={id:key,title,description:'Juego de prueba',manual:true,updatedAt:now()};

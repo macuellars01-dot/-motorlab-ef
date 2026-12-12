@@ -95,3 +95,6 @@ Los tres flujos de f10d7d2 pasaron. Se incorpora scripts/preflight.sh al paquete
 
 ## Fechas de MotorLab
 Los tres flujos de b050c87 pasaron. El cliente recupera la fecha externa si falta en los datos internos. Pasaron 52 pruebas Python, sintaxis JS, Chromium con tres clientes y tests/migrate.sh en Docker con PostgreSQL aislado. Los registros sintéticos conservaron su contenido y revisión tras sincronizar de nuevo. Sigue pendiente contrastar las copias reales de Alpha y Beta.
+
+## Integridad de los perfiles antiguos
+Los tres flujos de 7dbc5a0 pasaron. La copia cifrada comprueba la correspondencia de claves de fichas, bajas de sesiones y unidades y diagramas Beta. Pruebas locales superadas con 52 casos Python, sintaxis JS y Chromium en Docker con PostgreSQL. Otro cliente recuperó exactamente la ficha sintética, su fecha y los enlaces a dos imágenes y un vídeo. Falta contrastar los perfiles reales.

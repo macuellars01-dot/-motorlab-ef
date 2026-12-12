@@ -89,3 +89,5 @@ Tras validar la copia, añade --apply después de /copia en la línea de Python 
 
 ### Copias con fecha externa
 Si el registro exportado incluye updatedAt y falta esa fecha dentro de data, conserva el archivo tal cual. Al sincronizar, el navegador usa la fecha externa. Si ambas fechas existen y difieren, detén la migración y comprueba la copia de origen antes de continuar.
+
+Si aparece «La clave y el identificador de un registro no coinciden», conserva el perfil del navegador sin borrar sus datos. La copia se ha detenido para evitar asociar contenido a otro registro. Revisa la procedencia de la ficha, la baja o el diagrama antes de reintentar. No cambies los identificadores para forzar la importación.

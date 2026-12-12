@@ -32,11 +32,16 @@ function check(value,message){if(!value)throw new Notice(message)}
 function legacy(profile){
   const prefix=profile==='alpha'?'ludomundo_alpha_':'motorlab_';
   const items=[];
-  function readList(key,array=false){
+  function readList(key,array=false,field='id'){
     const value=localStorage.getItem(key);
     if(value===null)return [];
     const parsed=JSON.parse(value);
     check(parsed&&typeof parsed==='object'&&Array.isArray(parsed)===array,'Formato anterior incompatible. Conserva el navegador de origen.');
+    if(!array){
+      for(const [id,row] of Object.entries(parsed)){
+        check(id&&row?.[field]===id,'La clave y el identificador de un registro no coinciden. Conserva el navegador de origen para revisar la copia.');
+      }
+    }
     return Object.values(parsed);
   }
   for(const [suffix,type,array] of [['game_overrides','game',false],['sessions','session',true],['units','unit',true]]){
@@ -59,7 +64,7 @@ function legacy(profile){
       items.push({type:'studio-representation',id:'studio:'+id,updatedAt,data:null,deleted:true});
     }
   }else{
-    for(const data of readList('ludo_diagrams_v1')){
+    for(const data of readList('ludo_diagrams_v1',false,'gameId')){
       items.push({type:'diagram',id:'diagram:'+data.gameId,updatedAt:data.updatedAt,data,deleted:false});
     }
   }

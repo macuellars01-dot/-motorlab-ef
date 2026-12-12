@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 
-module.exports=async function recovery(p,id){
+module.exports=async function recovery(p,id,peer){
  const recordId='legacy-'+id;
  const password=crypto.randomUUID();
  const data=await p.evaluate(recordId=>{
@@ -60,11 +60,23 @@ module.exports=async function recovery(p,id){
  await p.locator('#syncSettingsBtn').click();
  await panel.locator('summary').click();
  await panel.locator('[data-profile]').selectOption('original');
+ const media={id:'old-media-'+id,title:'Ficha multimedia antigua',manual:true,
+   imageUrls:['/images/foto%201.jpg','/images/segunda.png'],
+   videoUrl:'/videos/juego.mp4?v=3',updatedAt:'2021-08-03T08:03:00.000Z'};
+ await p.evaluate(row=>localStorage.setItem('motorlab_game_overrides',JSON.stringify({incorrecta:row})),media);
+ await panel.locator('[data-pass]').fill(password);
+ await panel.locator('[data-backup]').click();
+ await panel.locator('[role=status]').filter({hasText:/no coinciden/}).waitFor({timeout:5000});
+ assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('motorlab_game_overrides'))),{incorrecta:media});
+ await p.evaluate(row=>localStorage.setItem('motorlab_game_overrides',JSON.stringify({[row.id]:row})),media);
  const original=await save();
  p.once('dialog',d=>d.accept());
  await restore(original,password,/NAS confirmado/);
  await p.keyboard.press('Escape');
  assert.ok(await p.evaluate(()=>syncNow()));
+ assert.ok(await peer.evaluate(()=>syncNow()));
+ assert.deepEqual(await peer.evaluate(id=>games.find(g=>g.id===id),media.id),media);
+ console.log('OK MotorLab key mismatch blocked, encrypted media references and timestamp recovered on peer');
  await p.evaluate(id=>openGame(id),gameId);
  await p.getByText('Abrir esquema anterior',{exact:true}).click();
  assert.equal(await p.locator('#studioView [data-object]').count(),1);

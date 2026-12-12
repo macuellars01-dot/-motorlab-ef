@@ -78,3 +78,6 @@ tests/preflight.sh prepara una carpeta temporal con claves aleatorias. Verifica 
 
 ### Fechas externas de MotorLab
 tests/migrate.sh importa dos veces una ficha sintética sin fecha interna y comprueba la revisión y el contenido por API. tests/legacy-sync.cjs prueba en Chromium tres clientes con un juego manual, una sesión y una unidad. La segunda sincronización debe conservar la revisión 1 y los datos originales de PostgreSQL. Dos fechas contradictorias deben producir HTTP 400.
+
+### Perfiles antiguos
+tests/recovery.cjs comprueba que una clave incorrecta detiene la copia sin alterar el original. Con la clave correcta verifica en otro cliente la igualdad de la ficha recuperada, incluida la fecha, las rutas de imágenes y la consulta del vídeo. Se utilizan enlaces sintéticos. Los archivos físicos se comprueban por separado en la migración.
