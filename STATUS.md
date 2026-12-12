@@ -64,3 +64,6 @@ Los tres flujos de ff1d0f3 pasaron. Chromium y PostgreSQL aislados verificaron l
 
 ## Relevos y pases editables
 Los tres flujos de ae6d3b3 pasaron. Studio reparte turnos entre los participantes seleccionados y crea un balón entre las posiciones previstas de dos participantes. Se guardan con los campos existentes. Chromium verificó la animación en dos clientes con PostgreSQL, incluidos deshacer y rehacer. Pasaron 43 pruebas Python. Los puntos del pase no se recalculan si se modifican posteriormente los participantes.
+
+## Pases vinculados
+Pasaron los tres flujos de bba3c9e. Los nuevos pases guardan referencias a participantes de la escena para recalcular los extremos al editar. Se conserva el formato de los pases anteriores sin vínculo. Chromium con dos clientes y PostgreSQL aislado verificó el cambio del destino y la desvinculación. Se rechazaron tres destinos inválidos con HTTP 400. Pasaron 43 pruebas Python. La aplicación no reconoce automáticamente qué participantes corresponden a pases anteriores.

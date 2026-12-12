@@ -116,6 +116,13 @@ async function send(items,secret=token,known=[]){
    await pages[1].locator('#gameDialog').getByText('Escena '+id,{exact:false}).click();
    assert.equal(await pages[1].locator('#studioView [data-object]').count(),3);
    await require('./relay.cjs').verify(pages[1]);
+   const scene=(await send([])).payload.items.find(r=>r.type==='studio-representation'&&r.data?.name==='Escena '+id);
+   const pass=scene.data.objects.find(o=>o.kind==='balon');
+   for(const to of [pass.id,pass.passLink.from,-1]){
+     pass.passLink.to=to;
+     assert.equal((await send([scene])).status,400);
+   }
+   await require('./relay.cjs').edit(pages[1]);
    console.log('OK synchronized relay and timed pass');
    await p.locator('[data-view=library]').click();
    await p.locator('[data-view=ai]').click();

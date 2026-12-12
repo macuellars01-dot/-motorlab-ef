@@ -35,6 +35,7 @@ def validate_scene(data):
     if not bounded(data.get("duration",6),1,180):
         raise ValueError
     ids = set()
+    players = {o["id"] for o in objects if o["kind"] == "alumno"}
     for obj in objects:
         if type(obj["id"]) != int or obj["id"] in ids:
             raise ValueError
@@ -50,6 +51,13 @@ def validate_scene(data):
             raise ValueError
         if not isinstance(obj["path"],list) or len(obj["path"])>500:
             raise ValueError
+        if "passLink" in obj:
+            link = obj["passLink"]
+            if (obj["kind"] != "balon" or not obj["path"] or obj.get("closed")
+                    or not isinstance(link, dict) or set(link) != {"from", "to"}
+                    or any(type(i) is not int or i not in players for i in link.values())
+                    or link["from"] == link["to"]):
+                raise ValueError
         for point in [obj,*obj["path"]]:
             if not bounded(point["x"],20,780) or not bounded(point["y"],20,460):
                 raise ValueError

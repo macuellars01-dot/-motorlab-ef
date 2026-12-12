@@ -48,3 +48,5 @@ En tests/nas.cjs se usa una respuesta simulada del generador. El diálogo rechaz
 
 ## Relevos y pases
 tests/relay.cjs usa Chromium y comprueba la selección insuficiente y el rechazo de un relevo sin recorrido. Mide las posiciones horizontales de dos participantes y un balón en cinco instantes, al deshacer y rehacer el pase y después de abrir la representación sincronizada en otro cliente. El pase ocupa del 25 al 75 % de la escena.
+
+En otra prueba del mismo flujo se cambia el recorrido del receptor desde el segundo cliente. El balón llega a la nueva posición al 75 % de la escena. Se añade un punto intermedio, se desvincula el pase y se comprueba que una segunda edición del receptor mantiene el destino anterior del balón. La API rechaza vínculos al propio balón, al mismo participante y a un ID inexistente.
