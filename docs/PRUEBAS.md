@@ -110,3 +110,6 @@ tests/nas.cjs retiene una respuesta real de sincronización durante la revisión
 
 ### Unidades estructuradas
 test_session_constraints.py simula el proveedor para validar disponibilidad, número de sesiones, tiempos, juegos obligatorios y repeticiones. tests/nas.cjs simula una propuesta de dos clases en Chromium, modifica los tiempos de la segunda y comprueba el rechazo, la corrección y la lectura ordenada desde otro cliente con PostgreSQL.
+
+### Sustitución en una unidad
+tests/nas.cjs comprueba en la revisión de una unidad el bloqueo obligatorio y manual, las exclusiones, la ausencia de duplicados en la sesión, la recuperación de notas al alternar y la lectura del cambio, fase y duración desde otro cliente.

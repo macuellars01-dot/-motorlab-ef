@@ -87,3 +87,8 @@ Escribe nombres exactos o identificadores del catálogo en Juegos obligatorios y
 Elige 1 para preparar una sesión independiente o entre 2 y 8 para crear una unidad en una sola petición. Indica los juegos por sesión, los objetivos, la progresión y las adaptaciones. La duración y los tiempos por fase se aplican a cada sesión. El máximo conjunto es de 48 juegos por propuesta para limitar el tamaño de la respuesta.
 
 Los juegos obligatorios se incluyen en la primera sesión. Las exclusiones y el material obligatorio se respetan en todas. Para practicar un juego en varias clases marca «Permitir repetir juegos entre sesiones». Dentro de una sesión no se admiten duplicados. Revisa las notas pedagógicas, las fases y la organización antes de guardar. La coherencia pedagógica requiere revisión docente.
+
+### Sustituir juegos durante la revisión de LUDO IA
+En una planificación generada con el formulario de sesiones y unidades, abre «Juego de la fase». Las alternativas proceden de los candidatos compatibles de la solicitud inicial. Se mantienen los minutos y la fase. Revisa las reglas, el agrupamiento y las adaptaciones del nuevo juego. Si vuelves al anterior durante la misma revisión, recuperas sus notas. No se hace otra consulta a la IA.
+
+Marca «Bloquear juego» para proteger una elección durante la revisión. Los obligatorios de la primera sesión están bloqueados de partida. Si no quedan alternativas compatibles, el selector permanece desactivado. Al guardar se vuelve a comprobar el catálogo y se guarda únicamente la selección final.

@@ -270,8 +270,65 @@ function reviewPlan(draft){
    if(type==='number'){el.min=1;el.max=180;el.step=1}
    el.value=obj[key]??'';
    el.oninput=()=>{obj[key]=el.value.trim()};
-   wrap.append(el);parent.append(wrap);
+   wrap.append(el);parent.append(wrap);return el;
  };
+ const replacements=[];
+ function refreshChoices(){
+   if(!limits)return;
+   const byId=new Map(games.map(game=>[String(game.id),game]));
+   const equipment=new Map();
+   for(const option of limits.options){
+     const id=String(option.id),game=byId.get(id);
+     if(!game||game.needsReview||game.age!==option.age||limits.excluded.has(id))continue;
+     const counts=window.sessionEquipment(game,limits.students,limits.stock,limits.space);
+     if(counts)equipment.set(id,counts);
+   }
+   for(const {session,entry,title,select,lock,details} of replacements){
+     const current=byId.get(entry.id);
+     title.textContent=current?.title||'Juego no disponible';
+     details.textContent=current?[current.material,current.space,current.description].filter(Boolean).join(' · '):'';
+     select.replaceChildren(new Option(title.textContent,entry.id));
+     const others=session.games.filter(g=>g!==entry);
+     const used=new Set((limits.allowRepeat?others:plan.sessions.flatMap(s=>s.games).filter(g=>g!==entry)).map(g=>String(g.id)));
+     const needed=limits.required.filter(kind=>!others.some(g=>equipment.get(String(g.id))?.[kind]));
+     for(const [id,counts] of equipment){
+       if(id===entry.id||used.has(id)||needed.some(kind=>!counts[kind]))continue;
+       select.add(new Option(byId.get(id).title,id));
+     }
+     select.disabled=lock.checked||select.options.length===1;
+   }
+ }
+ function substitution(section,session,entry,title){
+   const mandatory=session===plan.sessions[0]&&limits.requiredIds.includes(entry.id);
+   const label=document.createElement('label'),select=document.createElement('select');
+   select.name='replacement';
+   label.append('Juego de la fase',select);
+   const pin=document.createElement('label'),lock=document.createElement('input');
+   pin.className='plan-lock';lock.type='checkbox';lock.name='locked';
+   lock.checked=lock.disabled=mandatory;
+   pin.append(lock,mandatory?' Obligatorio en esta sesión':' Bloquear juego');
+   const details=document.createElement('p');details.className='plan-game-info';
+   const memo=new Map();
+   lock.onchange=refreshChoices;
+   select.onchange=()=>{
+     const next=select.value;
+     refreshChoices();
+     if(select.disabled||![...select.options].some(o=>o.value===next)||next===entry.id)return;
+     memo.set(entry.id,{grouping:entry.grouping,note:entry.note});
+     entry.id=next;
+     const fields=memo.get(next)||{grouping:'',note:''};
+     for(const key of ['grouping','note']){
+       entry[key]=fields[key]||'';
+       controls[key].value=entry[key];
+     }
+     refreshChoices();
+     out.textContent='Juego sustituido. Revisa el agrupamiento y las adaptaciones.';
+   };
+   const controls={};
+   section.append(label,pin,details);
+   replacements.push({session,entry,title,select,lock,details});
+   return controls;
+ }
  for(const unit of plan.units)field(form,'Unidad',unit,'name');
  for(const s of plan.sessions){
    const section=document.createElement('fieldset');
@@ -293,16 +350,18 @@ function reviewPlan(draft){
      const title=document.createElement('h3');
      title.textContent=games.find(x=>String(x.id)===g.id).title;
      section.append(title);
+     const controls=limits?substitution(section,s,g,title):{};
      field(section,'Fase',g,'phase','phase');
      field(section,'Minutos',g,'minutes','number');
-     field(section,'Agrupamiento',g,'grouping');
-     field(section,'Adaptación o indicación docente',g,'note');
+     controls.grouping=field(section,'Agrupamiento',g,'grouping');
+     controls.note=field(section,'Adaptación o indicación docente',g,'note');
    }
    const total=document.createElement('p');
    const update=()=>{total.textContent='Tiempo asignado · '+s.games.reduce((n,g)=>n+Number(g.minutes),0)+' de '+s.duration+' min'};
    section.oninput=update;update();
    section.append(total);form.append(section);
  }
+ refreshChoices();
  const out=document.createElement('p'),save=document.createElement('button'),close=document.createElement('button');
  out.setAttribute('role','status');
  save.className='primary';save.textContent='Guardar planificación';
