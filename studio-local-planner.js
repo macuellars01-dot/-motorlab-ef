@@ -78,10 +78,17 @@ function editProposal(p,c,unique){
        grouping.oninput=()=>g.grouping=grouping.value.trim();
        const change=action('Sustituir',()=>{
          try{
-           const excluded=new Set([...c.recent,String(g.id)]);
-           if(unique)for(const other of p.sessions)if(other!==s)for(const x of other.games)
-             if(!(g.phase==='Vuelta a la calma'&&x.phase==='Vuelta a la calma'&&c.repeatCool))excluded.add(String(x.id));
-           const next=choose(games,{...c,recent:excluded,mandatory:s.requiredGameIds,fixed:s.games.map((x,j)=>j===slot?null:x.id),repeatCool:false});
+           const initialRecent=new Set([...c.recent,String(g.id)]);
+           const excluded=new Set(initialRecent),coolUsed=new Set();
+           if(unique)for(const other of p.sessions)if(other!==s)for(const x of other.games){
+             const id=String(x.id);
+             excluded.add(id);
+             if(x.phase==='Vuelta a la calma')coolUsed.add(id);
+             else initialRecent.add(id);
+           }
+           const next=choose(games,{...c,recent:excluded,initialRecent,coolUsed,
+             mandatory:s.requiredGameIds,fixed:s.games.map((x,j)=>j===slot?null:x.id),
+             repeatCool:unique&&c.repeatCool});
            Object.assign(g,{id:next[slot].id,note:next[slot].note,grouping:next[slot].grouping});
            grouping.value=g.grouping;describe();status.textContent='Sustitución pendiente de revisión.';
          }catch(err){status.textContent=err.message}

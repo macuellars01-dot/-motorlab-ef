@@ -146,11 +146,13 @@ async function send(items,secret=token,known=[]){
    await block.locator('summary').click();
    const row=block.locator('fieldset').first();
    const title=await row.locator('legend').textContent();
+   const fixedTitles=(await block.locator('legend').allTextContents()).slice(1);
    await row.getByText('Bloquear',{exact:true}).click();
    assert.ok(await row.getByText('Sustituir').isDisabled());
    await row.getByText('Desbloquear',{exact:true}).click();
    await row.getByText('Sustituir').click();
    assert.notEqual(await row.locator('legend').textContent(),title);
+   assert.deepEqual((await block.locator('legend').allTextContents()).slice(1),fixedTitles);
    await row.getByText('Bloquear',{exact:true}).click();
    const secondBlock=planner.locator('[data-result] details').nth(1);
    await secondBlock.locator('summary').click();

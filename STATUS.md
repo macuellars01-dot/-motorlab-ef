@@ -137,3 +137,5 @@ Los tres flujos de 194ca25 pasaron. Las nuevas planificaciones estructuradas gua
 
 ## Restricciones del generador local
 Los tres flujos de 788fd00 pasaron. Las nuevas planificaciones locales conservan sus restricciones y bloqueos al cambiar el orden y al reabrir la sesión. La excepción de repetición se comprueba en ambas fases. Pasaron 62 pruebas Python y la sintaxis JS. La prueba de navegador usa una unidad sintética de tres sesiones.
+
+En d4aca3f falló la sustitución del calentamiento porque se excluía también una vuelta a la calma fija compartida. Se separan las exclusiones absolutas de las repeticiones válidas por fase y se comprueba que las otras actividades permanezcan intactas.
