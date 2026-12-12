@@ -31,6 +31,29 @@ module.exports = async function playback(writer, reader, id) {
     '-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1'
   ]);
   const photo = fs.readFileSync('ludomundo-icon.jpg');
+  if(process.env.LUDO_TEST_MEDIA==='1'){
+    const path='/motorlab/media/videos/prueba.webm';
+    const target=new URL(path,reader.url());
+    assert.equal((await fetch(target)).status,401);
+    fs.writeFileSync(process.env.LUDO_MEDIA_DIR+'/videos/prueba.webm',webm,{flag:'wx',mode:0o644});
+    const result=await reader.evaluate(async path=>{
+      const response=await fetch(path,{headers:{Range:'bytes=0-1'}});
+      const invalid=await fetch(path,{headers:{Range:'bytes=99999999-'}});
+      const photo=new Image();
+      photo.src='/images/pista%20azul.jpg?v=2';
+      await photo.decode();
+      const video=document.createElement('video');
+      await new Promise((resolve,reject)=>{
+        video.onloadedmetadata=resolve;
+        video.onerror=()=>reject(Error('No se pudo leer el vídeo privado'));
+        video.src=path;
+      });
+      return [response.status,response.headers.get('Content-Range'),invalid.status,
+        photo.naturalWidth>0,video.videoWidth,document.cookie.includes('LudoMedia')];
+    },path);
+    assert.deepEqual(result,[206,'bytes 0-1/'+webm.length,416,true,96,false]);
+    console.log('OK authenticated private image and WebM, range and unauthenticated denial');
+  }
   const files = new Map([
     ['/club/images/pista%20azul.jpg?v=2', ['image/jpeg',photo]],
     ['/club/videos/sesi%C3%B3n.webm?v=3', ['video/webm',webm]],

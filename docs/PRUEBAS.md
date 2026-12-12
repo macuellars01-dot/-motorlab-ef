@@ -89,3 +89,6 @@ tests/migrate.sh verifica el bloqueo de la escritura con una segunda imagen rela
 tests/restore.sh guarda PostgreSQL y dos directorios sintéticos, comprueba los inventarios y compara recursivamente la recuperación con el origen. Verifica el rechazo de un destino ocupado, un vídeo alterado, una carpeta ausente y un enlace simbólico. Mantiene los controles de copias anteriores sin medios.
 
 El simulacro de medios fuerza LUDO_MEDIA_ENGINE=docker para comprobar la vía sin Python del anfitrión. Reutiliza la imagen local de app, sin acceso a red, con origen de solo lectura y destino nuevo. La copia local con Python sigue disponible.
+
+### Medios privados
+test_private_media.py cubre firma, caducidad, intervalos y lectura restringida. El flujo de navegador monta una carpeta sintética y tests/playback.cjs comprueba en un segundo cliente la imagen, metadatos de WebM, HTTP 206 y 416, cookie inaccesible a JavaScript y HTTP 401 sin sesión.

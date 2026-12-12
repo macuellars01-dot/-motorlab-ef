@@ -1,0 +1,122 @@
+"""Authenticated, read-only media for the dedicated HTTPS host."""
+import hmac
+from http.cookies import SimpleCookie, CookieError
+import os
+from pathlib import Path
+import re
+import stat
+import time
+from urllib.parse import unquote
+
+ROOT = Path("/srv/media")
+TYPES = {".jpg":"image/jpeg", ".jpeg":"image/jpeg", ".png":"image/png",
+         ".webp":"image/webp", ".gif":"image/gif", ".avif":"image/avif",
+         ".webm":"video/webm", ".mp4":"video/mp4", ".m4v":"video/mp4", ".mov":"video/quicktime"}
+NAME = "__Host-LudoMedia"
+
+
+def signature(key, expires):
+    return hmac.digest(key, f"media:{expires}".encode(), "sha256").hex()
+
+
+def grant(handler, key):
+    if ROOT.is_dir():
+        expires = int(time.time()) + 3600
+        handler.send_header("Set-Cookie", f"{NAME}={expires}.{signature(key, expires)}; "
+                            "Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=3600")
+
+
+def allowed(headers, key):
+    try:
+        cookie = SimpleCookie(headers.get("Cookie", ""))
+        stamp, mac = cookie[NAME].value.split(".")
+        return int(stamp) > time.time() and hmac.compare_digest(mac, signature(key, stamp))
+    except (CookieError, KeyError, ValueError, TypeError):
+        return False
+
+
+def interval(header, size):
+    if header is None:
+        return 0, size - 1
+    match = re.fullmatch(r"bytes=([0-9]{0,18})-([0-9]{0,18})", header)
+    if not match:
+        raise ValueError
+    left, right = match.groups()
+    if not left:
+        start, end = max(0, size - int(right)), size - 1
+    else:
+        start, end = int(left), min(int(right), size-1) if right else size-1
+    if start > end:
+        raise ValueError
+    return start, end
+
+
+def open_media(path):
+    parts = path.removeprefix("/motorlab/media").lstrip("/").split("/")
+    if len(parts) < 2 or parts[0] not in ("images", "videos"):
+        raise ValueError
+    fd = os.open(ROOT, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for i, raw in enumerate(parts):
+            name = unquote(raw, errors="strict")
+            if name in ("", ".", "..") or "/" in name or "\\" in name:
+                raise ValueError
+            flags = os.O_NOFOLLOW | os.O_NONBLOCK
+            if i < len(parts)-1:
+                flags |= os.O_DIRECTORY
+            child = os.open(name, flags, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        info = os.fstat(fd)
+        mime = TYPES.get(Path(name).suffix.lower())
+        if not mime or not stat.S_ISREG(info.st_mode) or not info.st_size:
+            raise ValueError
+        return os.fdopen(os.dup(fd), "rb"), info.st_size, mime
+    finally:
+        os.close(fd)
+
+
+def serve(handler, path, key):
+    def empty(status, size=None):
+        handler.send_response(status)
+        if size is not None:
+            handler.send_header("Content-Range", f"bytes */{size}")
+        handler.send_header("Cache-Control", "private, no-store")
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+
+    if not allowed(handler.headers, key):
+        return empty(401)
+    try:
+        stream, size, mime = open_media(path)
+    except (ValueError, OSError):
+        return empty(404)
+    with stream:
+        requested = handler.headers.get("Range")
+        try:
+            start, end = interval(requested, size)
+        except ValueError:
+            return empty(416, size)
+        remaining = end - start + 1
+        handler.send_response(206 if requested else 200)
+        if requested:
+            handler.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        handler.send_header("Content-Length", str(remaining))
+        handler.send_header("Accept-Ranges", "bytes")
+        handler.send_header("Content-Type", mime)
+        handler.send_header("X-Content-Type-Options", "nosniff")
+        handler.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        handler.send_header("Cache-Control", "private, no-store")
+        handler.end_headers()
+        if handler.command == "HEAD":
+            return
+        stream.seek(start)
+        try:
+            while remaining:
+                block = stream.read(min(remaining, 65536))
+                if not block:
+                    break
+                handler.wfile.write(block)
+                remaining -= len(block)
+        except ConnectionError:
+            pass

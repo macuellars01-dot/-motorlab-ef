@@ -115,3 +115,18 @@ sh scripts/media-backup.sh /ruta/privada/copias/nombre.dump.media /ruta/privada/
 ```
 
 Compara la suma impresa con el inicio de la tercera línea del .dump.sha256. El destino debe estar libre. La herramienta conserva subdirectorios y contenido, sin copiar permisos ni cambiar la aplicación activa. No descarga enlaces externos. El control de referencias de las fichas se realiza aparte con --media.
+
+### Servir la copia privada desde LUDOMUNDO
+
+Opción para una instalación nueva con HTTPS de Tailscale y un nombre de host exclusivo de la aplicación. Mantén el directorio privado fuera del proyecto. Debe contener images y videos. Comprueba que el usuario 65534 del contenedor puede leer los archivos y acceder a las carpetas sin hacerlas públicas. Usa una copia verificada y conserva los originales aparte.
+
+Antes del primer arranque, añade estas dos líneas al .env privado del NAS adaptando la ruta absoluta.
+
+```dotenv
+LUDO_MEDIA_DIR=/ruta/privada/medios-recuperados
+COMPOSE_FILE=compose.yaml:compose.media.yaml
+```
+
+El segundo archivo monta la carpeta en modo de solo lectura. Sin esta opción no se sirven medios privados locales. Abre LUDOMUNDO por HTTPS, configura el token y sincroniza. Las imágenes y vídeos del mismo origen se autorizan durante una hora mediante una cookie privada del navegador compartida entre pestañas. Al caducar, vuelve a sincronizar y abre de nuevo la ficha. En equipos compartidos borra los datos del sitio tras guardar los cambios y comprueba antes que no quedan datos locales pendientes.
+
+Se admiten /images/, /videos/ y sus equivalentes bajo /motorlab/media/. Las direcciones absolutas de otro servidor siguen apuntando a ese servidor. La opción no mueve archivos, no reescribe enlaces antiguos ni publica los medios fuera del servicio. No habilites otros servicios en el mismo nombre de host.

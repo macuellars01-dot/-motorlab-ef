@@ -39,7 +39,14 @@ jobs:
           export COMPOSE_FILE="$RUNNER_TEMP/ludomundo/compose.yaml"
           export COMPOSE_PROJECT_NAME=ludomundo-ci
           (cd "$RUNNER_TEMP/ludomundo" && sh "$GITHUB_WORKSPACE/tests/preflight.sh")
+          export LUDO_MEDIA_DIR=$(mktemp -d)
+          chmod 755 "$LUDO_MEDIA_DIR"
+          mkdir "$LUDO_MEDIA_DIR/images" "$LUDO_MEDIA_DIR/videos"
+          cp ludomundo-icon.jpg "$LUDO_MEDIA_DIR/images/pista azul.jpg"
+          export COMPOSE_FILE="$COMPOSE_FILE:$RUNNER_TEMP/ludomundo/compose.media.yaml"
+          export LUDO_TEST_MEDIA=1
           docker compose up --build --wait
+          if docker compose exec -T app touch /srv/media/writable; then exit 1; fi
           if docker compose exec -T -e MOTORLAB_TOKEN=invalid app python -B healthcheck.py; then exit 1; fi
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:18765/ >/dev/null
           node tests/nas.cjs

@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 import psycopg
 from psycopg.types.json import Jsonb
 import providers
+import private_media
 from ludo_ai import chat, validate_diagram_items
 
 ROOT = Path(__file__).parent / "public"
@@ -195,6 +196,7 @@ class Handler(BaseHTTPRequestHandler):
         body = json.dumps(payload, allow_nan=False).encode()
         self.send_response(code)
         if code == 200 and urlsplit(self.path).path == "/api/sync":
+            private_media.grant(self, TOKEN)
             self.send_header("Vary", "Accept-Encoding")
             if len(body) >= 4096 and supports_gzip(self.headers.get("Accept-Encoding", "")):
                 compressed = gzip.compress(body, compresslevel=1)
@@ -207,8 +209,17 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def do_HEAD(self):
+        path = urlsplit(self.path).path
+        if path.startswith(("/motorlab/media/", "/images/", "/videos/")):
+            return private_media.serve(self, path, TOKEN)
+        self.send_response(404)
+        self.end_headers()
+
     def do_GET(self):
         path = urlsplit(self.path).path
+        if path.startswith(("/motorlab/media/", "/images/", "/videos/")):
+            return private_media.serve(self, path, TOKEN)
         if path in ("/api/sync","/api/usage"):
             return self.api(path)
         # Only serve packaged web assets, never the source tree or configuration.

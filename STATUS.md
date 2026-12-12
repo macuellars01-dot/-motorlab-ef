@@ -107,3 +107,6 @@ Los tres flujos de 8522cd3 pasaron. Se incorpora la opción de copia de images y
 
 ## Copia multimedia sin Python en el NAS
 Los tres flujos de 326a87f pasaron. El paquete elige Python local compatible o la imagen Docker de app. La comparación local de archivos con Python, 54 casos Python y la sintaxis JS pasaron. El segundo contenedor Docker local no llegó a arrancar por falta de espacio en el almacenamiento VFS. Se fuerza esa variante en tests/restore.sh para ejecutarla desde el paquete en GitHub Actions. No se han tocado los volúmenes del NAS.
+
+## Lectura privada de archivos restaurados
+Los tres flujos de 5b237bd pasaron, incluido el simulacro Docker sin Python del anfitrión. Nuevo montaje opcional de solo lectura y acceso mediante cookie segura tras sincronizar. Pasaron 57 pruebas Python y la sintaxis JS. La comprobación de navegador con montaje se ejecuta en GitHub Actions. Faltan el entorno UGREEN, la ruta real de los medios y las pruebas con los dispositivos físicos.
