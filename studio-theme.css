@@ -36,3 +36,4 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 @media(max-width:1100px){.studio-workspace{grid-template-columns:minmax(0,1fr) 240px}.studio-workspace .studio-creation{grid-column:1/-1;flex-direction:row;flex-wrap:wrap}.studio-creation button{width:auto}}
 @media(max-width:700px){.studio-workspace{grid-template-columns:minmax(0,1fr)}.studio-inspector{max-height:none}.studio-stage{padding:8px}.studio-creation button{flex:1 1 105px}}
 }
+.tabs,.top-actions{min-width:0;overflow-x:auto;scrollbar-width:thin}.top-actions>button,.tabs>.tab{flex-shrink:0}.topbar{gap:12px}

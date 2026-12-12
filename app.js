@@ -1,8 +1,8 @@
 let games=[], sources=[], session=[], savedSessions=[], units=[];
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
-const KEYS={sessions:'ludomundo_alpha_sessions',units:'ludomundo_alpha_units',overrides:'ludomundo_alpha_game_overrides',deleted:'ludomundo_alpha_deleted_games',deletedSessions:'ludomundo_alpha_deleted_sessions',deletedUnits:'ludomundo_alpha_deleted_units',meta:'ludomundo_alpha_game_meta',settings:'ludomundo_alpha_sync_settings',sync:'ludomundo_alpha_sync_meta'};
-const DEFAULT_API='';
+const KEYS={sessions:'ludomundo_final_sessions',units:'ludomundo_final_units',overrides:'ludomundo_final_game_overrides',deleted:'ludomundo_final_deleted_games',deletedSessions:'ludomundo_final_deleted_sessions',deletedUnits:'ludomundo_final_deleted_units',meta:'ludomundo_final_game_meta',settings:'ludomundo_final_sync_settings',sync:'ludomundo_final_sync_meta'};
+const DEFAULT_API=location.origin+'/api';
 const CATALOG_VERSION='2026-10-06T16:30:00.000Z';
 let syncState='idle', syncTimer=null, sessionAddMode=false, sessionSelection=new Set(), videoThumbCache=new Map();
 
@@ -10,10 +10,10 @@ function read(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch(_){re
 function write(k,v){localStorage.setItem(k,JSON.stringify(v))}
 function now(){return new Date().toISOString()}
 function uid(prefix){return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2,8)}`}
-function getSettings(){return {...{url:DEFAULT_API,token:''},...read(KEYS.settings,{})}}
+function getSettings(){return {url:DEFAULT_API,token:sessionStorage.getItem(KEYS.settings)||''}}
 function setSyncState(state,msg){syncState=state;const el=$('#syncStatus');if(!el)return;const map={idle:['🟢','Sincronizado'],pending:['🟠','Cambios pendientes'],syncing:['🔄','Sincronizando…'],error:['🔴','Error']};const [icon,label]=map[state]||map.idle;el.textContent=`${icon} ${msg||label}`;el.className=`sync-status ${state}`}
 function scheduleSync(){clearTimeout(syncTimer);const s=getSettings();if(!s.token)return;syncTimer=setTimeout(()=>syncNow({silent:true}),1200)}
-function markPending(){if(syncState!=='syncing')setSyncState('pending');scheduleSync()}
+function markPending(){if(syncState!=='syncing')setSyncState('pending',getSettings().token?'Pendiente del NAS':'Solo local');scheduleSync()}
 
 async function init(){
   try{
@@ -529,7 +529,7 @@ function renderSaved(){
 }
 function loadSession(i){const s=savedSessions[i];$('#editingSessionId').value=s.id||'';session=(s.games||[]).map(x=>typeof x==='string'?{id:x,phase:'Sin asignar',minutes:'',grouping:s.grouping||'Gran grupo',note:''}:x);fillSessionMeta(s);renderSession();$('#sessionCount').textContent=session.length;switchView('builder')}
 function fillSessionMeta(s){$('#sessionName').value=s.name||'';$('#sessionDate').value=s.date||'';$('#sessionGroup').value=s.group||'';if($('#studentCount'))$('#studentCount').value=s.students||'';if($('#sessionDuration'))$('#sessionDuration').value=s.duration||'';if($('#sessionGrouping'))$('#sessionGrouping').value=s.grouping||'Gran grupo';if($('#sessionUnit'))$('#sessionUnit').value=s.unitId||'';if($('#sessionObjectives'))$('#sessionObjectives').value=s.objectives||'';if($('#sessionCompetencies'))$('#sessionCompetencies').value=s.competencies||'';if($('#sessionObservations'))$('#sessionObservations').value=s.observations||''}
-function saveCurrentSession(){const meta=sessionMetaFromUI();if(!meta.name){alert('Pon un nombre a la sesión antes de guardarla.');return}const existingId=$('#editingSessionId').value||uid('session');const s={...meta,id:existingId,games:[...session],updatedAt:now()};const idx=savedSessions.findIndex(x=>x.id===existingId);if(idx>=0)savedSessions[idx]=s;else savedSessions.unshift(s);write(KEYS.sessions,savedSessions);$('#editingSessionId').value=existingId;renderSaved();markPending();alert('Sesión guardada.')}
+function saveCurrentSession(){const meta=sessionMetaFromUI();if(!meta.name){alert('Pon un nombre a la sesión antes de guardarla.');return}const existingId=$('#editingSessionId').value||uid('session');const s={...meta,id:existingId,games:[...session],updatedAt:now()};const idx=savedSessions.findIndex(x=>x.id===existingId);if(idx>=0)savedSessions[idx]=s;else savedSessions.unshift(s);write(KEYS.sessions,savedSessions);$('#editingSessionId').value=existingId;renderSaved();markPending();if(getSettings().token)syncNow();else alert('Sesión solo en este dispositivo. Configura el NAS para sincronizar.')}
 function renameSession(i){const s=savedSessions[i],name=prompt('Nuevo nombre de la sesión:',s.name||'');if(name&&name.trim()){s.name=name.trim();s.updatedAt=now();write(KEYS.sessions,savedSessions);renderSaved();markPending()}}
 function deleteSession(i){const s=savedSessions[i];if(!s||!confirm('¿Eliminar esta sesión del repositorio?'))return;savedSessions.splice(i,1);const deleted=read(KEYS.deletedSessions,{});deleted[s.id]={id:s.id,updatedAt:now()};write(KEYS.deletedSessions,deleted);write(KEYS.sessions,savedSessions);renderSaved();markPending()}
 function renderUnits(){const list=$('#unitsList');if(!list)return;const countEl=$('#unitCount');if(countEl)countEl.textContent=units.length;list.innerHTML=units.length?'':'<p class="muted">Aún no hay unidades didácticas.</p>';units.forEach((u,i)=>{const count=savedSessions.filter(s=>s.unitId===u.id).length;const d=document.createElement('div');d.className='saved-card';d.innerHTML=`<strong>📚 ${esc(u.name)}</strong><small>${count} sesiones · ${esc(u.updatedAt?.slice(0,10)||'')}</small><div class="card-actions"><button data-a="rename">Renombrar</button><button data-a="open">Ver sesiones</button><button data-a="delete">Eliminar</button></div>`;d.querySelector('[data-a=rename]').onclick=()=>renameUnit(i);d.querySelector('[data-a=open]').onclick=()=>filterSessionsByUnit(u.id);d.querySelector('[data-a=delete]').onclick=()=>deleteUnit(i);list.appendChild(d)});renderUnitSelect()}
@@ -541,72 +541,62 @@ function filterSessionsByUnit(unitId){switchView('builder');const cards=$$('#sav
 function renderSources(){$('#sourcesList').innerHTML=sources.map(s=>`<div class="source-row"><strong>${esc(s.display)}</strong><small>${esc(s.name)} · ${s.pages} páginas · ${s.type}${s.loaded_games?` · ${s.loaded_games} juegos extraídos`:''}</small></div>`).join('')}
 function switchView(v){$('#studioView').classList.toggle('hidden',v!=='studio');$('#homeView').classList.toggle('hidden',v!=='home');if(v==='home')renderHome();$$('.tab').forEach(x=>x.classList.toggle('active',x.dataset.view===v));$('#libraryView').classList.toggle('hidden',v!=='library');$('#builderView').classList.toggle('hidden',v!=='builder');$('#unitsView')?.classList.toggle('hidden',v!=='units');if(v==='units')renderUnits()}
 function loadSyncSettingsUI(){const s=getSettings();$('#apiUrl').value=s.url;$('#apiToken').value=s.token}
+const recordKey=r=>JSON.stringify([r.type,r.id]);
+function stable(value){
+  if(Array.isArray(value))return value.map(stable);
+  if(value && typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(k=>[k,stable(value[k])]));
+  return value;
+}
+const fingerprint=({version,...record})=>JSON.stringify(stable(record));
+let baseline=read(KEYS.sync+'.versions',{});
 async function syncNow(opts={}){
-  if(!opts.silent)alert('Sincronización general desactivada en Alpha para proteger producción.');return;
-
-  const s=getSettings();
-  if(!s.url||!s.token){if(!opts.silent)openSyncDialog();return}
-  setSyncState('syncing');write(KEYS.sync,{status:'syncing',at:now()});
+  if(syncState==='syncing')return false;
+  const {url,token}=getSettings();
+  if(!token){if(!opts.silent)openSyncDialog();return false}
+  setSyncState('syncing');
   try{
-    const base=s.url.replace(/\/$/,'');
-    const getHeaders={'X-MotorLab-Token':s.token};
-    const postHeaders={'X-MotorLab-Token':s.token,'Content-Type':'application/json'};
-    const fetchRemote=async()=>{
-      const r=await fetch(base+'/sync',{headers:getHeaders,cache:'no-store'});
-      if(!r.ok)throw new Error(`GET /sync ${r.status}`);
-      const payload=await r.json();
-      const items=Array.isArray(payload.items)?payload.items:[];
-      console.info('[MotorLab] /sync recibido:', items.length, 'registros;', items.filter(x=>x.type==='session'&&!x.deleted).length, 'sesiones');
-      return items;
-    };
-
-    // Primera lectura: incorpora inmediatamente sesiones/unidades creadas en
-    // otros dispositivos antes de decidir qué cambios locales enviar.
-    const remote=await fetchRemote();
-    mergeRemote(remote);
-
     const local=buildLocalRecords();
-    const toUpload=local.filter(x=>{
-      const rm=remote.find(rm=>rm.id===x.id&&rm.type===x.type);
-      return !rm||new Date(rm.updatedAt)<new Date(x.updatedAt);
+    const changes=local.filter(r=>baseline[recordKey(r)]?.body!==fingerprint(r))
+      .map(r=>({...r,version:baseline[recordKey(r)]?.version||0}));
+    const response=await fetch(url+'/sync',{
+      method:'POST',headers:{'X-MotorLab-Token':token,'Content-Type':'application/json'},
+      body:JSON.stringify({items:changes}),signal:AbortSignal.timeout(30000)
     });
-    for(let i=0;i<toUpload.length;i+=50){
-      const batch=toUpload.slice(i,i+50);
-      const wr=await fetch(base+'/sync',{
-        method:'POST',
-        headers:postHeaders,
-        body:JSON.stringify({items:batch})
-      });      if(!wr.ok)throw new Error(`POST /sync ${wr.status}`);
+    if(!response.ok)throw Error(response.status===409?'Conflicto · se conserva tu copia local':
+      response.status===401?'Revisa el token del NAS':'NAS sin confirmar');
+    const {protocol,items}=await response.json();
+    if(protocol!==2||!Array.isArray(items))throw Error('Respuesta del NAS no válida');
+    const next=Object.fromEntries(items.map(r=>[recordKey(r),{version:r.version,body:fingerprint(r)}]));
+    if(changes.some(r=>next[recordKey(r)]?.body!==fingerprint(r)))throw Error('Falta confirmación del NAS');
+    if(JSON.stringify(local)!==JSON.stringify(buildLocalRecords())){
+      for(const r of changes)baseline[recordKey(r)]=next[recordKey(r)];
+      write(KEYS.sync+'.versions',baseline);
+      setSyncState('pending');scheduleSync();return false;
     }
-
-    // Segunda lectura: garantiza que el dispositivo queda alineado con el
-    // estado real del NAS después de los POST, incluso si otro dispositivo
-    // ha creado una sesión justo antes de esta sincronización.
-    const remoteAfter=await fetchRemote();
-    mergeRemote(remoteAfter);
-
-    setSyncState('idle');
-    write(KEYS.sync,{status:'idle',at:now()});
+    const incoming=items.filter(r=>baseline[recordKey(r)]?.version!==r.version);
+    mergeRemote(incoming);
+    window.studioSync.apply(incoming);
+    const confirmed=buildLocalRecords();
+    if(confirmed.some(r=>next[recordKey(r)]?.body!==fingerprint(r))||confirmed.length!==items.length)
+      throw Error('Revisa los registros incompatibles');
+    write(KEYS.sync+'.versions',next);baseline=next;
     renderGames();renderSaved();renderUnits();
-  }catch(e){
-    console.error(e);
-    setSyncState('error');
-    write(KEYS.sync,{status:'error',at:now(),error:String(e)});
-  }
+    setSyncState('idle','Confirmado por el NAS');return true;
+  }catch(e){setSyncState('error',e.name==='Error'?e.message:'NAS sin confirmar');return false}
 }
 function buildLocalRecords(){
-  const overrides=cleanGameOverrides();
+  const overrides=read(KEYS.overrides,{});
   const gameRecords=Object.values(overrides).map(g=>({id:g.id,type:'game',data:g,updatedAt:g.updatedAt||now(),deleted:false}));
   const sessionRecords=savedSessions.map(s=>({id:s.id,type:'session',data:s,updatedAt:s.updatedAt||now(),deleted:false}));
   const unitRecords=units.map(u=>({id:u.id,type:'unit',data:u,updatedAt:u.updatedAt||now(),deleted:false}));
   const deletedSessions=Object.values(read(KEYS.deletedSessions,{})).map(x=>({id:x.id,type:'session',data:null,updatedAt:x.updatedAt,deleted:true}));
   const deletedUnits=Object.values(read(KEYS.deletedUnits,{})).map(x=>({id:x.id,type:'unit',data:null,updatedAt:x.updatedAt,deleted:true}));
   const diagramRecords=Object.values(read('ludo_diagrams_v1',{})).filter(d=>d&&games.some(g=>String(g.id)===d.gameId)).map(d=>({id:'diagram:'+d.gameId,type:'diagram',data:d,updatedAt:d.updatedAt,deleted:false}));
-  return [...gameRecords,...sessionRecords,...unitRecords,...deletedSessions,...deletedUnits,...diagramRecords];
+  return [...gameRecords,...sessionRecords,...unitRecords,...deletedSessions,...deletedUnits,...diagramRecords,...window.studioSync.collect()];
 }
 function mergeRemote(remote){
   let changed=false;
-  const override=cleanGameOverrides();
+  const override=read(KEYS.overrides,{});
   const remoteSessions=[],remoteUnits=[];
   remote.forEach(r=>{
     if(r.type==='diagram'){
@@ -622,9 +612,9 @@ function mergeRemote(remote){
       const localOverride=override[r.id];
       const remoteIsManual=Boolean(r.data?.manual);
       if(!base&&!remoteIsManual)return;
-      if(base&&!remoteIsManual&&!localOverride)return;
+      
       const localDate=localOverride?.updatedAt||'';
-      if(!localDate||new Date(r.updatedAt)>new Date(localDate)){
+      {
         const g={...r.data,updatedAt:r.data?.updatedAt||r.updatedAt};
         const idx=games.findIndex(x=>x.id===g.id);
         if(idx>=0)games[idx]=g;else if(remoteIsManual)games.push(g);
@@ -642,8 +632,7 @@ function mergeRemote(remote){
     const remoteDate=new Date(r.updatedAt);
     const localDate=i>=0?new Date(savedSessions[i].updatedAt||0):new Date(0);
     const tombDate=tomb?new Date(tomb.updatedAt):new Date(0);
-    if(tombDate>=remoteDate)return;
-    if(i<0||remoteDate>localDate){
+    {
       if(r.deleted){if(i>=0)savedSessions.splice(i,1);deletedSessions[r.id]={id:r.id,updatedAt:r.updatedAt}}
       else {if(i>=0)savedSessions[i]=r.data;else savedSessions.push(r.data);delete deletedSessions[r.id]}
       changed=true;
@@ -655,8 +644,7 @@ function mergeRemote(remote){
     const remoteDate=new Date(r.updatedAt);
     const localDate=i>=0?new Date(units[i].updatedAt||0):new Date(0);
     const tombDate=tomb?new Date(tomb.updatedAt):new Date(0);
-    if(tombDate>=remoteDate)return;
-    if(i<0||remoteDate>localDate){
+    {
       if(r.deleted){if(i>=0)units.splice(i,1);deletedUnits[r.id]={id:r.id,updatedAt:r.updatedAt}}
       else {if(i>=0)units[i]=r.data;else units.push(r.data);delete deletedUnits[r.id]}
       changed=true;
@@ -774,7 +762,7 @@ function importGamesPayload(payload){
   const incoming=validateGamesImport(payload);
   if(!incoming.games.length){$('#dataToolsStatus').textContent='No hay fichas nuevas para añadir. Se omitieron '+incoming.skipped+' fichas duplicadas por identificador o título.';return}
   if(!confirm('Se añadirán '+incoming.games.length+' fichas nuevas al catálogo y se omitirán '+incoming.skipped+' duplicadas. No se borrará ni reemplazará ningún juego existente. ¿Continuar?'))return;
-  const overrides=cleanGameOverrides();
+  const overrides=read(KEYS.overrides,{});
   incoming.games.forEach(g=>{games.push(g);overrides[g.id]=g});
   write(KEYS.overrides,overrides);renderGames();markPending();
   $('#dataToolsStatus').textContent='Importación completada en este dispositivo: '+incoming.games.length+' fichas nuevas añadidas; '+incoming.skipped+' duplicadas omitidas. Se intentará sincronizarlas con el NAS si la conexión está configurada.';
@@ -832,7 +820,7 @@ $('#exportChatCatalog').onclick=exportChatCatalogCSV;
 $('#importDataTools').onclick=importChatImportData;
 $('#dataToolsFile').onchange=async e=>{const f=e.target.files?.[0];if(!f)return;try{$('#dataToolsJson').value=await f.text();$('#dataToolsStatus').textContent='Archivo cargado. Pulsa "Validar e importar" para comprobarlo.'}catch(_){$('#dataToolsStatus').textContent='No se pudo leer el archivo.'}e.target.value=''};
 
-$('#syncForm').onsubmit=e=>{e.preventDefault();const url=$('#apiUrl').value.trim().replace(/\/$/,'');const token=$('#apiToken').value.trim();write(KEYS.settings,{url,token});syncDialog.close();syncNow()};
+$('#syncForm').onsubmit=e=>{e.preventDefault();const url=$('#apiUrl').value.trim().replace(/\/$/,'');const token=$('#apiToken').value.trim();sessionStorage.setItem(KEYS.settings,token);syncDialog.close();syncNow()};
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#search').focus()}});document.addEventListener('click',e=>{const link=e.target.closest?.('.image-thumb');if(!link)return;e.preventDefault();e.stopPropagation();const src=link.dataset.imageUrl||link.getAttribute('href');const img=$('#imageViewerImg');if(!src||!img||!$('#imageViewerDialog'))return;img.src=src;img.alt=link.querySelector('img')?.alt||'Imagen del juego';$('#imageViewerDialog').showModal()});$('#imageViewerDialog')?.addEventListener('click',e=>{if(e.target.id==='imageViewerDialog'||e.target.closest('[data-close-image-viewer]'))$('#imageViewerDialog').close()});
 function renderHome(){ $('#homeGames').textContent=games.filter(g=>!['page-review','fragment-review'].includes(g.kind)&&!['review','reference'].includes(g.visibility)).length;$('#homeSessions').textContent=savedSessions.length;$('#homeUnits').textContent=units.length;const list=$('#homeRecent');list.replaceChildren();const recent=savedSessions.map((s,i)=>({s,i})).sort((a,b)=>String(b.s.updatedAt||b.s.date||'').localeCompare(String(a.s.updatedAt||a.s.date||''))).slice(0,5);if(!recent.length)list.textContent='Todavía no hay sesiones guardadas.';recent.forEach(({s,i})=>{const btn=document.createElement('button');btn.className='studio-recent-item';btn.textContent=s.name||'Sin nombre';btn.onclick=()=>loadSession(i);list.appendChild(btn)})}
 $$('[data-home-view]').forEach(btn=>btn.onclick=()=>switchView(btn.dataset.homeView));

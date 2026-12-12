@@ -1,7 +1,7 @@
 name: Studio checks
 on:
   push:
-    branches: [ludomundo-2-studio]
+    branches: [ludomundo-2-studio, ludomundo-2-final]
   workflow_dispatch:
 jobs:
   checks:

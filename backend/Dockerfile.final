@@ -1,0 +1,9 @@
+FROM python:3.12-slim
+WORKDIR /app
+RUN pip install --no-cache-dir 'psycopg[binary]==3.2.13'
+COPY backend/*.py ./
+COPY *.js *.css index.html *.png *.jpg manifest.webmanifest public/
+COPY data/*.json public/data/
+RUN chmod -R a+rX /app
+USER 65534:65534
+CMD ["python","-B","server.py"]
