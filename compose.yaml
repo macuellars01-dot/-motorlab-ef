@@ -1,0 +1,34 @@
+name: ludomundo-final
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD}
+      POSTGRES_DB: ludo
+    volumes:
+      - datos:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "ludo"]
+      interval: 3s
+      retries: 20
+  app:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile.final
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${LUDO_PORT:-8096}:8090"
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGDATABASE: ludo
+      PGPASSWORD: ${DB_PASSWORD:?}
+      MOTORLAB_TOKEN: ${MOTORLAB_TOKEN:?}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+volumes:
+  datos:

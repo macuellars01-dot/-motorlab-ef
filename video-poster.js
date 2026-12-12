@@ -31,7 +31,7 @@
 
     const promise=(async()=>{
       const settings=getSettings();
-      const base=String(settings.url||DEFAULT_API).replace(/\\/+$/,'');
+      const base=String(settings.url||DEFAULT_API).replace(/\/+$/,'');
       if(!settings.token)throw new Error('Falta el token de sincronización');
       const endpoint=base+'/thumbnail?file='+encodeURIComponent(filename);
       const r=await nativeFetch(endpoint,{headers:{'X-MotorLab-Token':settings.token},cache:'no-store'});

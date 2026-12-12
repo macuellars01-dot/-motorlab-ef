@@ -1,0 +1,149 @@
+"""Private, same-origin installation. Each batch commits before acknowledgement."""
+import hmac
+import json
+import os
+import re
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+import psycopg
+from psycopg.types.json import Jsonb
+from ludo_ai import chat
+
+ROOT = Path(__file__).parent / "public"
+TOKEN = os.environ["MOTORLAB_TOKEN"].encode()
+if len(TOKEN) < 32:
+    raise RuntimeError("Usa un token aleatorio de al menos 32 caracteres")
+
+
+class Conflict(Exception):
+    pass
+
+
+def validate(item):
+    if not isinstance(item, dict):
+        raise ValueError
+    kind, key, revision, deleted, data, stamp = (item[k] for k in
+        ("type", "id", "version", "deleted", "data", "updatedAt"))
+    if kind not in ("game", "session", "unit", "studio-representation", "diagram"):
+        raise ValueError
+    if not re.fullmatch(r"[\w:.-]{1,180}", key) or key in ("__proto__", "prototype", "constructor"):
+        raise ValueError
+    if type(revision) != int or revision < 0 or type(deleted) != bool:
+        raise ValueError
+    if datetime.fromisoformat(stamp).tzinfo is None:
+        raise ValueError
+    if deleted:
+        if data is not None or kind not in ("unit", "session", "studio-representation"):
+            raise ValueError
+    else:
+        if not isinstance(data, dict):
+            raise ValueError
+        if kind == "diagram":
+            if key != "diagram:" + data["gameId"] or not isinstance(data["items"], list):
+                raise ValueError
+        elif kind == "studio-representation":
+            if key != "studio:" + data["id"] or not isinstance(data["objects"], list):
+                raise ValueError
+        elif key != data["id"]:
+            raise ValueError
+        if kind in ("session", "unit", "game"):
+            name = data["title" if kind == "game" else "name"]
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError
+    return dict(type=kind, id=key, data=data, deleted=deleted, updatedAt=stamp)
+
+
+def sync(batch):
+    if not isinstance(batch, list) or len(batch) > 5000:
+        raise ValueError
+    with psycopg.connect() as db:
+        if batch:
+            db.execute("LOCK TABLE records IN SHARE ROW EXCLUSIVE MODE")
+        seen = set()
+        for item in batch:
+            record = validate(item)
+            key = record["type"], record["id"]
+            if key in seen:
+                raise ValueError
+            seen.add(key)
+            row = db.execute("SELECT rev, body FROM records WHERE kind=%s AND id=%s", key).fetchone()
+            rev, old = row or (0, None)
+            if old == record and item["version"] in (rev, rev-1):
+                continue
+            if rev != item["version"] or (old and old["deleted"] and not record["deleted"]):
+                raise Conflict
+            db.execute("""INSERT INTO records VALUES (%s,%s,%s,%s)
+                ON CONFLICT(kind,id) DO UPDATE SET rev=excluded.rev,body=excluded.body""",
+                       (*key, rev+1, Jsonb(record)))
+        rows = db.execute("SELECT rev,body FROM records").fetchall()
+    return {"protocol": 2, "items": [dict(body, version=v) for v, body in rows]}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def send(self, code, payload):
+        body = json.dumps(payload, allow_nan=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        path = urlsplit(self.path).path
+        if path == "/api/sync":
+            return self.api(path)
+        # Only serve packaged web assets, never the source tree or configuration.
+        path = "index.html" if path == "/" else path.lstrip("/")
+        if not re.fullmatch(r"(?:data/[\w.-]+\.json|[\w.-]+\.(?:html|css|js|png|jpg|webmanifest))", path) or not (ROOT/path).is_file():
+            return self.send(404, {})
+        import mimetypes
+        body = (ROOT/path).read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", (mimetypes.guess_type(path)[0] or "application/octet-stream"))
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        self.api(self.path)
+
+    def api(self, path):
+        if not hmac.compare_digest(TOKEN, self.headers.get("X-MotorLab-Token", "").encode()):
+            return self.send(401, {})
+        try:
+            payload = {"items": []}
+            if self.command == "POST":
+                n = int(self.headers.get("Content-Length", "0"))
+                if not 0 < n <= 16000000 or self.headers.get_content_type() != "application/json":
+                    return self.send(400, {})
+                payload = json.loads(self.rfile.read(n))
+                if not isinstance(payload, dict):
+                    raise ValueError
+            if path == "/api/sync":
+                result = sync(payload["items"])
+            elif path == "/api/ai/chat":
+                result = chat(payload)
+            else:
+                return self.send(404, {})
+        except Conflict:
+            return self.send(409, {"error": "Conflicto de versiones"})
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return self.send(400, {"error": "Datos inválidos o proveedor no disponible"})
+        except Exception:
+            return self.send(503, {"error": "Servicio no disponible"})
+        self.send(200, result)
+
+
+if __name__ == "__main__":
+    with psycopg.connect() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS records(
+            kind text,id text,rev bigint NOT NULL,body jsonb NOT NULL,PRIMARY KEY(kind,id))""")
+    ThreadingHTTPServer(("0.0.0.0", 8090), Handler).serve_forever()
