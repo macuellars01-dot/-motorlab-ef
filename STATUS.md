@@ -86,3 +86,6 @@ Pasaron los tres flujos de fbec423. La comprobación de duplicados prioriza el I
 
 ## Cierre mensual de GPT
 Los tres flujos de fd95f11 pasaron. Se añadió la fecha de cierre de reserva y se exige correspondencia entre modelo, límites y total de tokens. Pasaron 49 pruebas Python, tests/budget_pg.py con esquema previo simulado y tests/restore.sh en PostgreSQL aislado. Las fechas y las API se simularon. No hubo consumo de pago. La configuración de un límite externo verificable permanece pendiente y GPT continúa desactivado por defecto.
+
+## Juegos obligatorios y excluidos
+Pasaron los tres flujos de 51e5d0e. El generador de sesiones con IA admite nombres exactos o ID y exclusión de recientes según las tres últimas sesiones modificadas. El catálogo enviado excluye los juegos descartados. Se validan los obligatorios antes y después de generar y al guardar. Pasaron 52 pruebas Python y la regresión local con Chromium, PostgreSQL y respuestas simuladas.

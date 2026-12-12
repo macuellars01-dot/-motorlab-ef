@@ -93,6 +93,15 @@ def session_candidates(payload, catalog):
         resources[gid]=set(counts)
     if len(resources)<payload["count"] or not set(required)<=set().union(*resources.values()):
         raise ValueError("Faltan juegos compatibles con el material solicitado.")
+    mandatory = payload.get("requiredIds", [])
+    if (not isinstance(mandatory, list) or len(mandatory)>payload["count"]
+            or any(not isinstance(i,str) or i not in resources for i in mandatory)
+            or len(set(mandatory))!=len(mandatory)):
+        raise ValueError("Juegos obligatorios no válidos.")
+    missing = set(required) - set().union(*(resources[i] for i in mandatory))
+    slots = payload["count"]-len(mandatory)
+    if missing and (not slots or (slots==1 and not any(missing<=kinds for kinds in resources.values()))):
+        raise ValueError("No hay plazas para cubrir el material obligatorio.")
     return resources
 
 
@@ -128,6 +137,8 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
     structured = payload.get("operation") == "generate_session"
     if structured:
         resources=session_candidates(payload,catalog)
+        mandatory = payload.get("requiredIds", [])
+        prompt += "\nIncluye una vez cada identificador obligatorio: " + json.dumps(mandatory)
         prompt += "\nGenera una sesión exacta con las siguientes restricciones: " + json.dumps({
             k:payload[k] for k in ("grade","students","space","stock","duration","count","phases","materials","required_materials")})
     body = {"systemInstruction":{"parts":[{"text":system}]},
@@ -202,6 +213,9 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
             totals[entry["phase"]] += minutes
         if totals != payload["phases"] or sum(totals.values()) != payload["duration"]:
             raise ValueError("Tiempos incorrectos.")
+        if not set(mandatory)<=seen:
+            raise ValueError("Falta un juego obligatorio.")
+        sessions[0]["requiredGameIds"] = mandatory
         if not set(payload["required_materials"])<=covered:
             raise ValueError("La propuesta no incluye el material obligatorio.")
         sessions[0].update(students=payload["students"],duration=payload["duration"],

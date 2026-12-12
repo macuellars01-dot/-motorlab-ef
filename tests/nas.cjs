@@ -234,7 +234,19 @@ async function send(items,secret=token,known=[]){
    await structured.locator('[name=hoops]').fill('2');
    p.once('dialog',d=>d.accept());
    await structured.locator('button').click();
+   const choices=await p.evaluate(()=>window.lastAiRequest.catalog);
+   const pin=String(choices[0].id),omit=String(choices[1].id);
+   await structured.locator('[name=include]').fill(pin);
+   await structured.locator('[name=exclude]').fill(pin);
+   await structured.locator('button').click();
+   assert.match(await structured.locator('[role=status]').textContent(),/está excluido/);
+   await structured.locator('[name=exclude]').fill(omit);
+   p.once('dialog',d=>d.accept());
+   await structured.locator('button').click();
    const request=await p.evaluate(()=>window.lastAiRequest);
+   assert.deepEqual(request.requiredIds,[pin]);
+   assert.ok(request.catalog.some(g=>String(g.id)===pin));
+   assert.ok(!request.catalog.some(g=>String(g.id)===omit));
    assert.equal(request.students,23);
    assert.deepEqual(request.stock,{aro:2,pelota:0});
    assert.ok(request.catalog.length>=3&&request.catalog.every(row=>!row.equipment.pelota&&(row.equipment.aro||0)<=2));
@@ -263,8 +275,11 @@ async function send(items,secret=token,known=[]){
    assert.ok(await pages[1].evaluate(()=>syncNow()));
    assert.deepEqual(await pages[1].evaluate(id=>{
      const s=savedSessions.find(s=>s.name==='Plan IA '+id);
-     return [s.students,s.stock,s.phaseMinutes];
-   },id),[23,request.stock,request.phases]);
+     return [s.students,s.stock,s.phaseMinutes,s.requiredGameIds];
+   },id),[23,request.stock,request.phases,[pin]]);
+   await structured.locator('[name=avoid]').check();
+   await structured.locator('button').click();
+   assert.match(await structured.locator('[role=status]').textContent(),/recientes/);
    console.log('OK session constraints after editing and catalog change');
    await p.locator('#aiProvider').selectOption('gemini');
    await p.locator('#ludoAiInput').fill('Crear un juego de orientación con aros');

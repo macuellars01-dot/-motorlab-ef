@@ -79,3 +79,6 @@ Revisa las posiciones, la seguridad, el orden y las trayectorias antes de guarda
 
 ## Reimportar fichas de juegos
 La importación conserva identificadores distintos aunque coincidan el título y la descripción. Si una ficha con el mismo identificador cambia en campos reconocidos, la importación se detiene antes de añadir el lote. Revisa las diferencias y edita la ficha existente si quieres actualizarla. Usa otro identificador solo para una variante independiente. La exportación de fichas conserva referencias a los medios, no los archivos de imagen o vídeo.
+
+## Elegir juegos en la sesión con IA
+Escribe nombres exactos o identificadores del catálogo en Juegos obligatorios y Juegos excluidos. Separa varias entradas con punto y coma. Si dos fichas tienen el mismo nombre, utiliza su ID. La opción de evitar recientes toma las tres últimas sesiones modificadas, aunque no se hayan impartido. Si un juego obligatorio queda excluido o no cumple las restricciones de la sesión, revisa los parámetros antes de generar. Se conservan los ID obligatorios en la sesión guardada.

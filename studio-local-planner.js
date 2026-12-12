@@ -38,6 +38,16 @@ function identifiers(raw){
    return hits[0].id;
  });
 }
+window.sessionGameSelection=(include,exclude,avoid)=>{
+ const requiredIds=[...new Set(identifiers(include).map(String))];
+ const excluded=new Set(identifiers(exclude).map(String));
+ if(avoid){
+   const recent=savedSessions.slice().sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||''))).slice(0,3);
+   for(const s of recent)for(const g of s.games||[])excluded.add(String(typeof g==='string'?g:g.id));
+ }
+ if(requiredIds.some(id=>excluded.has(id)))throw Error('Un juego obligatorio está excluido o aparece entre los recientes.');
+ return {requiredIds,excluded};
+};
 function editProposal(p,c,unique){
  const action=(title,fn)=>{
    const b=document.createElement('button');b.type='button';b.textContent=title;b.onclick=fn;return b;

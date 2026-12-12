@@ -46,3 +46,19 @@ class SessionConstraints(unittest.TestCase):
         session=result["proposal"]["sessions"][0]
         for field in ("students","stock","duration","space","grade"):
             self.assertEqual(self.payload[field],session[field])
+
+    def test_invalid_mandatory_selection(self):
+        for ids in (["unknown"], ["1","1"], ["0","1","2","3"], ["0","1","2"]):
+            with self.assertRaises(ValueError):
+                chat(dict(self.payload,requiredIds=ids))
+        self.generate.assert_not_called()
+
+    def test_missing_mandatory_game(self):
+        self.entries[1]["id"]="3"
+        with self.assertRaisesRegex(ValueError,"juego obligatorio"):
+            chat(dict(self.payload,requiredIds=["1"]))
+
+    def test_mandatory_game_saved(self):
+        self.entries[1]["id"]="3"
+        result=chat(dict(self.payload,requiredIds=["3"]))
+        self.assertEqual(result["proposal"]["sessions"][0]["requiredGameIds"],["3"])

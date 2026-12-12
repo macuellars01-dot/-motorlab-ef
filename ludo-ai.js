@@ -21,12 +21,12 @@ async function usage(){
 controls.querySelector('button').onclick=usage;
 function candidates(query,grade,config){
  const terms=[...new Set(normalize(query).match(/[a-z0-9]{3,}/g)||[])];
- const rows=games.filter(g=>!['page-review','fragment-review'].includes(g.kind)&&!['review','reference'].includes(g.visibility)&&(!grade||!g.needsReview))
+ const rows=games.filter(g=>!config?.excluded.has(String(g.id))&&!['page-review','fragment-review'].includes(g.kind)&&!['review','reference'].includes(g.visibility)&&(!grade||!g.needsReview))
  .map(g=>{
    const equipment=config?window.sessionEquipment(g,config.students,config.stock,config.space):undefined;
    const title=normalize(g.title),text=normalize([g.description,g.material,g.objectives,g.space].join(' '));
    const score=terms.reduce((s,t)=>s+(title.includes(t)?10:text.includes(t)?1:0),0);
-   return {g,score:score+(config?.required.some(k=>equipment?.[k])?100:0),equipment};
+   return {g,score:score+(config?.requiredIds.includes(String(g.id))?1000000:0)+(config?.required.some(k=>equipment?.[k])?100:0),equipment};
  }).filter(row=>row.equipment!==null).sort((a,b)=>b.score-a.score);
  const chosen=grade?['Baja','Media','Alta'].flatMap(level=>rows.filter(({g})=>intensityBucket(g)===level&&['Primaria',grade<=2?'1.º-2.º Primaria':grade<=4?'3.º-4.º Primaria':'5.º-6.º Primaria'].includes(ageBucket(g))).slice(0,12)):rows.slice(0,36);
  return chosen.map(({g,equipment})=>({id:g.id,equipment,title:g.title,age:g.age,material:g.material,space:g.space,intensity:g.intensity,type:g.type,description:String(g.description||'').slice(0,900)}));
@@ -127,6 +127,9 @@ function verifySessionLimits(session,limits){
    if(!equipment)throw Error('Revisa el material y el espacio de '+game.title);
    for(const [kind,count] of Object.entries(equipment))if(count>0)covered.add(kind);
  }
+ if(limits.requiredIds.some(id=>!used.has(id))||[...used].some(id=>limits.excluded.has(id)))
+   throw Error('Revisa los juegos obligatorios y excluidos.');
+ session.requiredGameIds=limits.requiredIds;
  if(required.some(kind=>!covered.has(kind)))throw Error('Falta material obligatorio en la sesión.');
  Object.assign(session,{students,stock,space,grade,requiredMaterials:required,phaseMinutes:phases});
 }
@@ -139,6 +142,9 @@ sessionForm.innerHTML=`<fieldset><legend>Generador de sesiones</legend>
 <label>Objetivos <textarea name="prompt" required maxlength="3000" rows="3"></textarea></label>
 <label>Participantes <input name="students" type="number" min="1" max="100" required value="25"></label>
 <label>Espacio <select name="space"><option>Exterior</option><option>Interior</option></select></label>
+<label>Juegos obligatorios <input name="include" placeholder="Nombre exacto o ID. Separa con punto y coma"></label>
+<label>Juegos excluidos <input name="exclude" placeholder="Nombre exacto o ID. Separa con punto y coma"></label>
+<label><input type="checkbox" name="avoid"> Evitar juegos de las tres últimas sesiones modificadas</label>
 <p>Material disponible</p>
 <label>Cantidad de aros <input name="hoops" type="number" min="0" max="100" value="12" required></label>
 <label>Cantidad de pelotas <input name="balls" type="number" min="0" max="100" value="6" required></label>
@@ -183,7 +189,14 @@ sessionForm.onsubmit=async e=>{
  }};
  if(materials.some(k=>!config.stock[k])){sessionStatus.textContent='Desmarca el material sin existencias o actualiza su cantidad.';return}
  if(!window.sessionEquipment){sessionStatus.textContent='Espera a que se cargue el planificador.';return}
+ try{
+   Object.assign(config,window.sessionGameSelection(fd.get('include'),fd.get('exclude'),fd.has('avoid')));
+   if(config.requiredIds.length>count)throw Error('Hay más juegos obligatorios que plazas en la sesión.');
+ }catch(err){sessionStatus.textContent=err.message;return}
  const options=candidates(String(fd.get('prompt'))+' '+materials.join(' '),Number(fd.get('grade')),config);
+ if(config.requiredIds.some(id=>!options.some(g=>String(g.id)===id))){
+   sessionStatus.textContent='Un juego obligatorio no es compatible con el curso, el espacio o el material.';return
+ }
  if(options.length<count||required.some(k=>!options.some(g=>g.equipment[k]))){
    sessionStatus.textContent='No hay suficientes candidatos compatibles. Revisa curso, espacio y material.';return
  }
@@ -191,7 +204,7 @@ sessionForm.onsubmit=async e=>{
  if(!confirm('¿Generar en el NAS configurado? Se utilizará el proveedor seleccionado según los límites del NAS.'))return;
  sessionButton.disabled=chatButton.disabled=true;proposal=null;importBtn.hidden=true;sessionStatus.textContent='Generando y validando…';
  try{
- const res=await fetch(cfg.url.replace(/\/$/,'')+'/ai/chat',{method:'POST',headers:{'Content-Type':'application/json','X-MotorLab-Token':cfg.token},body:JSON.stringify({operation:'generate_session',provider:provider(),catalog:options,...config,grade:Number(fd.get('grade')),duration,count,materials,required_materials:required,phases,prompt:String(fd.get('prompt')).trim()+'\nCompleta agrupamientos y notas pedagógicas fieles al catálogo.'})});
+ const res=await fetch(cfg.url.replace(/\/$/,'')+'/ai/chat',{method:'POST',headers:{'Content-Type':'application/json','X-MotorLab-Token':cfg.token},body:JSON.stringify({operation:'generate_session',provider:provider(),catalog:options,students:config.students,space:config.space,stock:config.stock,requiredIds:config.requiredIds,grade:Number(fd.get('grade')),duration,count,materials,required_materials:required,phases,prompt:String(fd.get('prompt')).trim()+'\nCompleta agrupamientos y notas pedagógicas fieles al catálogo.'})});
  const data=await res.json();if(!res.ok)throw Error(data.error||'Error del servidor');
  if(data.validation?.valid!==true||!data.proposal)throw Error(data.validation?.errors?.join('; ')||data.reply||'Propuesta no validada');
  const valid=validateChatImport(data.proposal);
