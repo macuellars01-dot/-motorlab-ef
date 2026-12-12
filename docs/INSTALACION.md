@@ -86,3 +86,6 @@ docker compose run --rm --no-deps -T \
 El diagnóstico no escribe registros. Compara los bytes mediante SHA-256 sin descargar enlaces. Cuenta archivos únicos iguales (checked), ausentes o vacíos (missing_source y missing_copy), distintos (changed) y referencias fuera de esa base (other). Revisa aparte todas las referencias other, incluidas las relativas. El control cubre videoUrl e imageUrls de juegos activos. No cubre archivos sin asociar ni comprueba la reproducción. Si existe un fallo o no hay coincidencias verificadas, se bloquea la importación con esta opción.
 
 Tras validar la copia, añade --apply después de /copia en la línea de Python para repetir la comprobación al importar. Conserva los archivos originales. La operación mantiene las direcciones anteriores y no aloja los medios. La disponibilidad desde cada dispositivo requiere un servicio de medios privado accesible en esas direcciones.
+
+### Copias con fecha externa
+Si el registro exportado incluye updatedAt y falta esa fecha dentro de data, conserva el archivo tal cual. Al sincronizar, el navegador usa la fecha externa. Si ambas fechas existen y difieren, detén la migración y comprueba la copia de origen antes de continuar.

@@ -731,7 +731,14 @@ function stable(value){
   if(value && typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(k=>[k,stable(value[k])]));
   return value;
 }
-const fingerprint=({version,...record})=>JSON.stringify(stable(record));
+// MotorLab sometimes stored the modification date only on the envelope.
+function withSyncDate(row){
+  if(row.deleted||!row.data||!row.updatedAt)return row;
+  const field=row.type==='studio-representation'?'updated':'updatedAt';
+  if(Object.hasOwn(row.data,field))return row;
+  return {...row,data:{...row.data,[field]:row.updatedAt}};
+}
+const fingerprint=({version,...record})=>JSON.stringify(stable(withSyncDate(record)));
 let baseline=read(KEYS.sync+'.versions',{});
 function showConflict(remote,local){
  const dialog=document.querySelector('#recordConflict');
@@ -779,7 +786,7 @@ async function syncNow(opts={}){
     if(response.status===412)throw Error(outdated);
     if(response.status===409){
       const {remote}=await response.json();
-      if(remote)showConflict(remote,changes.find(r=>recordKey(r)===recordKey(remote)));
+      if(remote)showConflict(withSyncDate(remote),changes.find(r=>recordKey(r)===recordKey(remote)));
     }
     if(!response.ok)throw Error(response.status===409?'Conflicto · se conserva tu copia local':
       response.status===401?'Revisa el token del NAS':'NAS sin confirmar');
@@ -799,7 +806,7 @@ async function syncNow(opts={}){
       write(KEYS.sync+'.versions',baseline);
       setSyncState('pending');scheduleSync();return false;
     }
-    const incoming=items.filter(r=>baseline[recordKey(r)]?.version!==r.version||baseline[recordKey(r)]?.body!==fingerprint(r));
+    const incoming=items.map(withSyncDate).filter(r=>baseline[recordKey(r)]?.version!==r.version||baseline[recordKey(r)]?.body!==fingerprint(r));
     mergeRemote(incoming);
     window.studioSync.apply(incoming);
     const confirmed=buildLocalRecords();

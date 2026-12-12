@@ -92,3 +92,6 @@ Pasaron los tres flujos de 51e5d0e. El generador de sesiones con IA admite nombr
 
 ## Preparación y disponibilidad
 Los tres flujos de f10d7d2 pasaron. Se incorpora scripts/preflight.sh al paquete para detectar colisiones antes de la primera instalación en Linux. Docker Compose comprueba la API autenticada después del arranque. En el entorno aislado pasaron el diagnóstico, la comprobación de salud positiva y negativa y 52 pruebas Python. El volumen anterior fue simulado. Falta validar en el entorno UGREEN autorizado.
+
+## Fechas de MotorLab
+Los tres flujos de b050c87 pasaron. El cliente recupera la fecha externa si falta en los datos internos. Pasaron 52 pruebas Python, sintaxis JS, Chromium con tres clientes y tests/migrate.sh en Docker con PostgreSQL aislado. Los registros sintéticos conservaron su contenido y revisión tras sincronizar de nuevo. Sigue pendiente contrastar las copias reales de Alpha y Beta.

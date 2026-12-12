@@ -75,3 +75,6 @@ El navegador comprueba el rechazo de una selección contradictoria, la ausencia 
 
 ## Comprobaciones antes de instalar
 tests/preflight.sh prepara una carpeta temporal con claves aleatorias. Verifica la conservación de .env, el rechazo de permisos abiertos, activación de GPT, variables externas y un puerto ocupado con un socket local. La existencia de un volumen anterior se simula en la salida de Docker. El resto de las consultas usa Docker local. La comprobación de salud usa el token del contenedor y consulta el estado de consumo en PostgreSQL sin contactar proveedores. Se comprueba también el fallo con un token inválido.
+
+### Fechas externas de MotorLab
+tests/migrate.sh importa dos veces una ficha sintética sin fecha interna y comprueba la revisión y el contenido por API. tests/legacy-sync.cjs prueba en Chromium tres clientes con un juego manual, una sesión y una unidad. La segunda sincronización debe conservar la revisión 1 y los datos originales de PostgreSQL. Dos fechas contradictorias deben producir HTTP 400.

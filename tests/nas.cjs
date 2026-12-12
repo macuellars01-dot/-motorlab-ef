@@ -33,6 +33,7 @@ async function send(items,secret=token,known=[]){
    assert.ok(!(await send([])).payload.items.some(r=>r.id===other.id));
  }
  console.log('OK auth, validation, replay, concurrency, rollback, tombstone');
+ const checkLegacy=await require('./legacy-sync.cjs')(send,id);
  const browser=await chromium.launch();
  try{
    const pages=[];
@@ -55,6 +56,7 @@ async function send(items,secret=token,known=[]){
      },token);
      assert.match(state,/Confirmado/);
    }
+   await checkLegacy(pages);
    await require('./catalog-roundtrip.cjs').transfer(pages[0],pages[1],id);
    await require('./sync-retry.cjs')(pages[0],pages[1],id);
    await require('./playback.cjs')(pages[0],pages[1],id);

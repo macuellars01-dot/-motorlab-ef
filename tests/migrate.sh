@@ -13,6 +13,20 @@ snapshot EF | migrate --apply | grep '"new": 0'
 if snapshot VARIANTE | migrate --apply; then exit 1; fi
 snapshot EF | migrate | grep '"new": 0'
 
+# A MotorLab export may carry the timestamp only outside data.
+id="outer-$id"
+legacy_snapshot(){
+ snapshot EF | sed 's/,"updatedAt":"2026-01-01T00:00:00.000Z"}/}/'
+}
+legacy_snapshot | migrate | grep '"new": 1'
+legacy_snapshot | migrate --apply | grep '"new": 1'
+legacy_snapshot | migrate --apply | grep '"new": 0'
+curl -fsS -H "X-MotorLab-Token: $MOTORLAB_TOKEN" "http://127.0.0.1:$LUDO_PORT/api/sync" |
+ python -c 'import json,sys
+row,=[r for r in json.load(sys.stdin)["items"] if r["id"]==sys.argv[1]]
+assert row["version"]==1 and row["updatedAt"]=="2026-01-01T00:00:00.000Z"
+assert "updatedAt" not in row["data"]' "$id"
+
 # Synthetic media only. Use private temporary directories inside the CI app.
 id="media-$id"
 root=$(docker compose exec -T app mktemp -d)
