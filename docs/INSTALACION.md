@@ -57,7 +57,11 @@ sh scripts/backup.sh /ruta/privada/copias
 sh scripts/verify-restore.sh /ruta/privada/copias/nombre.dump
 ```
 
-Usa el nombre exacto de la primera orden. El segundo script valida la suma, crea otra base con nombre único y restaura en una transacción. Devuelve el número de registros y una huella para comparar durante una pausa de escrituras. No redirige el servicio. Cada simulacro conserva su base y ocupa espacio. Los medios, .env, los paquetes y los borradores locales necesitan copias independientes.
+Conserva juntos los tres archivos privados .dump, .dump.inventory y .dump.sha256. Puedes trasladarlos a otra carpeta. La primera orden imprime el nombre del archivo .dump que debes usar en la segunda. La copia no está cifrada. Guárdala en almacenamiento protegido y conserva otra copia independiente. Las sumas detectan daños accidentales y no acreditan el origen de una copia desconocida.
+
+La segunda orden valida las sumas y restaura en una base nueva dentro de una transacción. Busca «Inventario verificado». La comparación incluye contenido, identificadores, revisiones, historial, cuotas de Gemini y reservas de GPT. Se usa la misma instantánea de PostgreSQL que al generar el archivo. Las copias anteriores de esta rama con una sola suma requieren comparación manual. Si falta un archivo, el inventario difiere o hay un error, conserva el origen y no actives la restauración.
+
+El simulacro deja una base independiente para revisión. No redirige el servicio. Cada simulacro conserva su base y ocupa espacio. Los medios, .env, los paquetes y los borradores locales necesitan copias independientes.
 
 ## Vuelta atrás
 

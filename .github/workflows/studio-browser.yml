@@ -43,4 +43,4 @@ jobs:
           node tests/nas.cjs
           docker compose exec -T app python -B - <tests/budget_pg.py
           tests/migrate.sh
-          scripts/verify-restore.sh "$(scripts/backup.sh "$RUNNER_TEMP")"
+          (cd "$RUNNER_TEMP/ludomundo" && sh "$GITHUB_WORKSPACE/tests/restore.sh")

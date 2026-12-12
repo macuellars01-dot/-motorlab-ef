@@ -3,4 +3,8 @@
 .env.*
 !.env.example
 *.dump
+*.dump.inventory
+*.dump.sha256
 __pycache__/
+
+ludo-*.partial

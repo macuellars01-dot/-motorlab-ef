@@ -49,3 +49,6 @@ En bb678c8 pasaron los tres flujos de GitHub. Corregida la reescritura de direcc
 
 ## Miniaturas y MP4 automatizado
 Los tres flujos de b0eedb1 pasaron. En Chromium aislado con PostgreSQL pasaron los dos formatos de vídeo en tests/playback.cjs y la carga del vídeo de previsualización sin póster disponible. Se eliminó la petición automática a la ruta de miniaturas ausente. El navegador utiliza el póster de la carpeta de imágenes o carga un fotograma cerca de la pantalla. No escribe miniaturas en el NAS. Se mantienen pendientes los dispositivos físicos y la comprobación con el contenido original.
+
+## Integridad de restauración
+Los tres flujos de a239eec pasaron. En PostgreSQL 16 aislado se restauraron 174 registros, 64 revisiones históricas y dos tablas de IA vacías. El inventario y pg_dump comparten instantánea. tests/restore.sh comprobó traslado, falta de inventario, cambio de huella histórica con recuento intacto, corrupción del archivo y lectura de la copia anterior con aviso. El simulacro no incluyó datos de producción, medios ni configuración.
