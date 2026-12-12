@@ -34,5 +34,10 @@ docker compose exec -T db cat "$tmp/rows" > "$out.dump.inventory"
 test "$(wc -l < "$out.dump.inventory")" -eq 4
 mv "$out.partial" "$out.dump"
 rmdir "$out"
-(cd "$dir" && sha256sum "$(basename "$out").dump" "$(basename "$out").dump.inventory") > "$out.dump.sha256"
+(cd "$dir" && sha256sum "$(basename "$out").dump" "$(basename "$out").dump.inventory") > "$out.dump.sha256.partial"
+if [ "$#" -gt 1 ]; then
+  media=$(python3 "$(dirname "$0")/media-backup.py" "${2:?Falta el origen multimedia}" "$out.dump.media")
+  printf '%s  media\n' "$media" >> "$out.dump.sha256.partial"
+fi
+mv "$out.dump.sha256.partial" "$out.dump.sha256"
 echo "$out.dump"

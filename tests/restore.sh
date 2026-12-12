@@ -35,3 +35,21 @@ mv "$file.inventory" "$file.changed"
 sha256sum "$original" > "$file.sha256"
 scripts/verify-restore.sh "$file" > "$dir/report" 2>&1
 grep -F 'Copia antigua sin inventario' "$dir/report"
+
+mkdir -p "$dir/source/images/álbum" "$dir/source/videos"
+printf sample > "$dir/source/images/álbum/foto 1.jpg"
+printf movie > "$dir/source/videos/test.mp4"
+file=$(scripts/backup.sh "$dir" "$dir/source")
+scripts/verify-restore.sh "$file" > "$dir/report"
+grep -Fx 'Medios verificados' "$dir/report"
+grep -Fx 'Inventario verificado' "$dir/report"
+python3 scripts/media-backup.py "$file.media" "$dir/restored" >/dev/null
+diff -r "$dir/source" "$dir/restored"
+if python3 scripts/media-backup.py "$file.media" "$dir/restored"; then exit 1; fi
+printf changed > "$file.media/videos/test.mp4"
+reject 'Inventario multimedia distinto'
+mv "$file.media" "$dir/missing"
+reject 'Medios sin verificar'
+ln -s "$dir/source" "$dir/missing/images/link"
+mv "$dir/missing" "$file.media"
+reject 'Medios sin verificar'

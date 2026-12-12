@@ -84,3 +84,6 @@ tests/recovery.cjs comprueba que una clave incorrecta detiene la copia sin alter
 
 ### Enlaces multimedia relativos
 tests/migrate.sh verifica el bloqueo de la escritura con una segunda imagen relativa ausente en destino, incluso si el vídeo y la primera imagen coinciden. Al completar la copia comprueba la importación, la repetición sin duplicados y los enlaces intactos por API. Las pruebas unitarias cubren rutas equivalentes, referencias externas, privacidad y límite de incidencias.
+
+### Copia conjunta
+tests/restore.sh guarda PostgreSQL y dos directorios sintéticos, comprueba los inventarios y compara recursivamente la recuperación con el origen. Verifica el rechazo de un destino ocupado, un vídeo alterado, una carpeta ausente y un enlace simbólico. Mantiene los controles de copias anteriores sin medios.

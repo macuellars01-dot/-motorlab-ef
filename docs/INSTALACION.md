@@ -66,7 +66,7 @@ Conserva juntos los tres archivos privados .dump, .dump.inventory y .dump.sha256
 
 La segunda orden valida las sumas y restaura en una base nueva dentro de una transacción. Busca «Inventario verificado». La comparación incluye contenido, identificadores, revisiones, historial, cuotas de Gemini y reservas de GPT. Se usa la misma instantánea de PostgreSQL que al generar el archivo. Las copias anteriores de esta rama con una sola suma requieren comparación manual. Si falta un archivo, el inventario difiere o hay un error, conserva el origen y no actives la restauración.
 
-El simulacro deja una base independiente para revisión. No redirige el servicio. Cada simulacro conserva su base y ocupa espacio. Los medios, .env, los paquetes y los borradores locales necesitan copias independientes.
+El simulacro deja una base independiente para revisión. No redirige el servicio. Cada simulacro conserva su base y ocupa espacio. La orden con un solo argumento cubre PostgreSQL. Guarda aparte .env, los paquetes y los borradores locales.
 
 ## Vuelta atrás
 
@@ -94,3 +94,24 @@ Si aparece «La clave y el identificador de un registro no coinciden», conserva
 
 ### Localizar incidencias multimedia
 El informe de --media muestra hasta 20 incidencias en issues sin imprimir nombres, direcciones ni identificadores. record empieza en 1 y corresponde al orden de los registros únicos del lote. imageUrls[0] indica la primera imagen, imageUrls[1] la segunda y videoUrl el vídeo. Los totales incluyen las incidencias que no caben en la lista. Comprueba los archivos en privado y repite el diagnóstico antes de aplicar la migración.
+
+### Copia conjunta con imágenes y vídeos
+
+Esta opción requiere Python 3.8 o posterior en el equipo que ejecuta los comandos. Comprueba que la carpeta de medios contiene los dos directorios images y videos, sin enlaces simbólicos. Elige un destino privado fuera del proyecto y de los medios. Evita ediciones durante toda la operación. PostgreSQL y el sistema de archivos se leen por separado.
+
+Desde la carpeta del proyecto, adapta las rutas y ejecuta la primera orden. Usa el nombre completo del .dump que imprime para la segunda.
+
+```sh
+sh scripts/backup.sh /ruta/privada/copias /ruta/privada/medios
+sh scripts/verify-restore.sh /ruta/privada/copias/nombre.dump
+```
+
+Conserva juntos el .dump, .dump.inventory, .dump.sha256 y la carpeta .dump.media. No uses copias parciales. Los archivos se guardan sin cifrar. Protege el destino y conserva otra copia en almacenamiento privado independiente. El simulacro comprueba nombres y contenido antes de crear la base de revisión. Busca «Medios verificados» e «Inventario verificado». Si falta alguno, detente.
+
+Para recuperar los medios verificados en una carpeta nueva, ejecuta esta orden con tus rutas.
+
+```sh
+python3 scripts/media-backup.py /ruta/privada/copias/nombre.dump.media /ruta/privada/medios-recuperados
+```
+
+Compara la suma impresa con el inicio de la tercera línea del .dump.sha256. El destino debe estar libre. La herramienta conserva subdirectorios y contenido, sin copiar permisos ni cambiar la aplicación activa. No descarga enlaces externos. El control de referencias de las fichas se realiza aparte con --media.

@@ -101,3 +101,6 @@ Los tres flujos de 7dbc5a0 pasaron. La copia cifrada comprueba la correspondenci
 
 ## Auditoría de enlaces relativos
 Los tres flujos de c01a610 pasaron. El control --media incluye rutas relativas de imágenes y vídeos y muestra posiciones sin imprimir rutas. Pasaron 54 pruebas Python y la migración en Docker aislado. Una segunda imagen ausente bloqueó el lote sintético. Tras completar la copia se importó una sola vez. Quedan por revisar los archivos reales y las referencias externas.
+
+## Copia conjunta de base y medios
+Los tres flujos de 8522cd3 pasaron. Se incorpora la opción de copia de images y videos con inventario SHA-256 y recuperación en destino nuevo. Pasaron 54 pruebas Python y el simulacro local tests/restore.sh con Docker aislado y medios sintéticos. Se requiere Python 3.8 o posterior en el anfitrión para esta opción y evitar ediciones durante la copia. Falta validar en UGREEN y hacer la copia real autorizada.

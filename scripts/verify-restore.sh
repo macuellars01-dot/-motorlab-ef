@@ -11,7 +11,19 @@ verify(){
   test "${actual%% *}" = "$expected" || { echo 'Suma SHA-256 incorrecta.' >&2; exit 1; }
 }
 verify "$file" 1
-if [ "$(wc -l < "$file.sha256")" -eq 2 ]; then
+lines=$(wc -l < "$file.sha256")
+if [ "$lines" -eq 3 ]; then
+  expected=$(awk 'NR==3 {print $1}' "$file.sha256")
+  actual=$(python3 "$(dirname "$0")/media-backup.py" "$file.media")
+  test "$actual" = "$expected" || { echo 'Inventario multimedia distinto.' >&2; exit 1; }
+  echo 'Medios verificados'
+elif [ -e "$file.media" ] || [ -L "$file.media" ]; then
+  echo 'Falta la suma multimedia.' >&2
+  exit 1
+else
+  echo 'Copia sin medios. Comprueba los archivos por separado.' >&2
+fi
+if [ "$lines" -eq 2 ] || [ "$lines" -eq 3 ]; then
   verify "$file.inventory" 2
   compare=yes
 else
