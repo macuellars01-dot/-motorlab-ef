@@ -119,7 +119,7 @@ def validate(item):
     return dict(type=kind, id=key, data=data, deleted=deleted, updatedAt=stamp)
 
 
-def sync(batch):
+def sync(batch, *, insert_only=False):
     if not isinstance(batch, list) or len(batch) > 5000:
         raise ValueError
     with psycopg.connect() as db:
@@ -134,6 +134,11 @@ def sync(batch):
             seen.add(key)
             row = db.execute("SELECT rev, body FROM records WHERE kind=%s AND id=%s", key).fetchone()
             rev, old = row or (0, None)
+            if insert_only and old is not None:
+                from migrate import equivalent
+                if equivalent(old, record):
+                    continue
+                raise Conflict(dict(old, version=rev))
             if old == record and item["version"] in (rev, rev-1):
                 continue
             if rev != item["version"] or (old and old["deleted"] and not record["deleted"]):

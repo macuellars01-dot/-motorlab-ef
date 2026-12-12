@@ -45,11 +45,18 @@ def run():
     from server import sync, validate
     parser = argparse.ArgumentParser()
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--media", nargs=3, metavar=("URL", "SOURCE", "COPY"))
     args = parser.parse_args()
     snapshot = load_snapshot(sys.stdin)
     batch = prepare(snapshot)
     for row in batch:
         validate(row)
+    if args.media:
+        from media_audit import audit
+        report = audit(batch, *args.media)
+        print(json.dumps(report), flush=True)
+        if not report["checked"] or any(report[k] for k in ("missing_source", "missing_copy", "changed")):
+            raise ValueError("Medios sin verificar.")
     remote = {(r["type"],r["id"]):r for r in sync([])["items"]}
     fresh = []
     for row in batch:
@@ -59,7 +66,11 @@ def run():
         elif not equivalent(dict(old,version=0), row):
             raise ValueError("Conflicto con el destino.")
     if args.apply:
-        sync(fresh)
+        sync(batch, insert_only=True)
+        saved = {(r["type"], r["id"]): r for r in sync([])["items"]}
+        for row in batch:
+            if not equivalent(dict(saved[row["type"], row["id"]], version=0), row):
+                raise ValueError("No se pudo confirmar la copia.")
     print(json.dumps({"input":len(snapshot["items"]), "unique":len(batch),
                       "new":len(fresh), "applied":args.apply}))
 

@@ -12,3 +12,52 @@ snapshot EF | migrate --apply | grep '"new": 1'
 snapshot EF | migrate --apply | grep '"new": 0'
 if snapshot VARIANTE | migrate --apply; then exit 1; fi
 snapshot EF | migrate | grep '"new": 0'
+
+# Synthetic media only. Use private temporary directories inside the CI app.
+id="media-$id"
+root=$(docker compose exec -T app mktemp -d)
+docker compose exec -T app sh -ec '
+ for dir in source copy; do
+   mkdir -p "$1/$dir/videos" "$1/$dir/images"
+   printf video > "$1/$dir/videos/a.mp4"
+   printf image > "$1/$dir/images/a b.jpg"
+ done
+ printf other > "$1/copy/videos/a.mp4"
+' sh "$root"
+media_snapshot(){
+ snapshot EF | sed 's@"https://example.org/video"@"https://example.org/media/videos/a.mp4","imageUrls":["https://example.org/media/images/a%20b.jpg"]@'
+}
+audit_copy(){
+ media_snapshot | migrate --media https://example.org/media "$root/source" "$root/copy" --apply
+}
+if audit_copy; then exit 1; fi
+media_snapshot | migrate | grep '"new": 1'
+docker compose exec -T app sh -ec 'printf video > "$1/copy/videos/a.mp4"' sh "$root"
+audit_copy | grep '"new": 1'
+audit_copy | grep '"new": 0'
+curl -fsS -H "X-MotorLab-Token: $MOTORLAB_TOKEN" "http://127.0.0.1:$LUDO_PORT/api/sync" |
+ python -c 'import json,sys
+rows=[r for r in json.load(sys.stdin)["items"] if r["id"]==sys.argv[1]]
+assert len(rows)==1 and rows[0]["version"]==1
+game=rows[0]["data"]
+assert game["videoUrl"]=="https://example.org/media/videos/a.mp4"
+assert game["imageUrls"]==["https://example.org/media/images/a%20b.jpg"]' "$id"
+docker compose exec -T app python -B - "$id" <<'PY'
+import sys
+from server import sync, Conflict
+key = sys.argv[1]
+def read():
+    return [r for r in sync([])["items"] if r["id"] in (key, key+"-extra")]
+old, = read()
+new = dict(old, data=dict(old["data"], title="Edición posterior"))
+sync([new])
+extra = dict(old, id=key+"-extra", version=0, data=dict(old["data"], id=key+"-extra"))
+try:
+    sync([extra, dict(old, version=0)], insert_only=True)
+except Conflict:
+    pass
+else:
+    raise AssertionError("Falta conflicto")
+assert read() == [dict(new, version=2)]
+print("OK rollback and stale migration")
+PY

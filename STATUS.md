@@ -40,3 +40,6 @@ Se conserva el orden de sesiones y los datos pedagógicos de la unidad. Chromium
 
 ## Comprobación de copias
 Se verificaron los tres flujos de GitHub de 83b3d66. El importador de instantáneas rechaza claves JSON repetidas incluso en objetos anidados y distingue booleanos de números durante la comparación. El orden de campos no causa duplicados. Pasaron 38 pruebas Python con datos de prueba. Sigue pendiente contrastar el formato original con las fuentes del proyecto LUDOMUNDO.
+
+## Migración con medios
+En la rama de integración se añadió --media para comparar por SHA-256 las referencias locales de imágenes y vídeos de fichas activas. La migración vuelve a comparar todos los registros bajo bloqueo y comprueba el resultado tras confirmar la transacción. Pasaron 41 pruebas Python y tests/migrate.sh en PostgreSQL aislado. Se bloqueó una copia alterada, se recuperaron los enlaces por API, se repitió la importación sin duplicar y un conflicto revirtió una inserción anterior del lote. Se usaron bytes sintéticos sin reproducción. Falta validar las copias originales y la disponibilidad real de los medios desde los dispositivos.

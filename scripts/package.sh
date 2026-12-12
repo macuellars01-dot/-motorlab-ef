@@ -9,7 +9,7 @@ test ! -e "$out"
 git archive --format=zip --prefix=ludomundo/ -o "$out" HEAD -- \
  .dockerignore .env.example compose.yaml backend/Dockerfile.final \
  backend/server.py backend/providers.py backend/ludo_ai.py backend/game_search.py \
- backend/proposal_validation.py backend/catalog_bridge.py backend/migrate.py \
+ backend/proposal_validation.py backend/catalog_bridge.py backend/migrate.py backend/media_audit.py \
  index.html manifest.webmanifest icon-192.png icon-512.png apple-touch-icon.png \
  ludomundo-icon.jpg styles.css studio-theme.css app.js studio-editor.js \
  recovery.js participation.js studio-local-planner.js video-card.js video-poster.js ludo-ai.js sw.js 'data/*.json' \

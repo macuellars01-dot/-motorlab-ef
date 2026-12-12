@@ -1,0 +1,34 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from media_audit import audit
+
+
+class MediaAudit(TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.roots = [Path(tmp.name)/s for s in ("original", "copy")]
+        for root in self.roots:
+            (root/"images").mkdir(parents=True)
+            (root/"images/á b.jpg").write_bytes(b"abc")
+        self.base = "https://example.org/media"
+        self.ref = self.base + "/images/%C3%A1%20b.jpg"
+
+    def check_media(self, *urls):
+        return audit([dict(type="game", data=dict(imageUrls=urls))], self.base, *self.roots)
+
+    def test_duplicates_and_other_hosts(self):
+        result = self.check_media(self.ref, self.ref+"?v=1", "https://example.net/image.jpg")
+        self.assertEqual((result["checked"],result["other"]), (1,1))
+
+    def test_missing_and_changed(self):
+        (self.roots[1]/"images/á b.jpg").write_bytes(b"xyz")
+        result = self.check_media(self.ref, self.base+"/videos/absent.mp4")
+        self.assertEqual((result["changed"],result["missing_source"],result["missing_copy"]), (1,1,1))
+
+    def test_invalid_paths(self):
+        (self.roots[1]/"images/link").symlink_to(self.roots[0])
+        for tail in ("%2e%2e/name", "a%2fb", "link/name"):
+            with self.assertRaises(ValueError):
+                self.check_media(self.base+"/images/"+tail)
