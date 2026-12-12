@@ -121,3 +121,5 @@ button[aria-label="Abrir LUDO IA"]{box-shadow:0 5px 16px #13274842;border:2px so
 .ai-plan-review :is(input,select){min-width:0;width:100%;font-size:16px;padding:10px;border:1px solid #b9c9de;border-radius:10px;background:white;color:#152743}
 .ai-plan-review [role=status]{font-weight:700;color:#193b70;margin:0}
 @media(min-width:700px){.ai-plan-review fieldset{grid-template-columns:repeat(2,minmax(0,1fr))}.ai-plan-review :is(h3,p){grid-column:1/-1}}
+.studio-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:8px}
+.studio-counts input{width:100%}

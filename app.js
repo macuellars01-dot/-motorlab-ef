@@ -827,7 +827,7 @@ function mergeRemote(remote){
   remote.forEach(r=>{
     if(r.type==='diagram'){
       const d=r.data;
-      if(r.deleted||!d||r.id!=='diagram:'+d.gameId||!Array.isArray(d.items)||d.items.length>100||!d.items.every(v=>v&&['blue','red','cone','hoop','ball','stick','rope','bench','mat','racket'].includes(v.kind)&&['x','y','tx','ty'].every(k=>((k==='tx'||k==='ty')&&!(k in v))||(typeof v[k]==='number'&&v[k]>=15&&v[k]<=(k.endsWith('x')?585:345)))&&(('tx' in v)===('ty' in v))))return;
+      if(r.deleted||!d||r.id!=='diagram:'+d.gameId||!Array.isArray(d.items)||d.items.length>100||!d.items.every(v=>v&&['blue','red','cone','hoop','ball','stick','rope','bench','mat','racket','goal'].includes(v.kind)&&['x','y','tx','ty'].every(k=>((k==='tx'||k==='ty')&&!(k in v))||(typeof v[k]==='number'&&v[k]>=15&&v[k]<=(k.endsWith('x')?585:345)))&&(('tx' in v)===('ty' in v))))return;
       const all=read('ludomundo_final_diagrams',{});
       all[d.gameId]={...d,updatedAt:r.updatedAt};write('ludomundo_final_diagrams',all);
       return;

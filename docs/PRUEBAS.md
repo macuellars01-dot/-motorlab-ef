@@ -4,7 +4,7 @@ Las ejecuciones de integración usan un proyecto Compose independiente y datos d
 
 | Prueba | Resultado observado |
 |---|---|
-| python -B -m unittest discover -s backend | 43 casos correctos. Búsqueda, adaptadores, validación, diagramas, restricciones de sesión, cuotas y migración |
+| python -B -m unittest discover -s backend | 48 casos correctos. Búsqueda, adaptadores, validación, diagramas, restricciones de sesión, cuotas y migración |
 | node tests/participation.cjs | Cinco casos correctos de cantidades por persona, parejas impares, equipos fijos, material combinado y texto ambiguo |
 | tests/studio-smoke.cjs | Chromium y WebKit. Sesión de 45 minutos, unidad de 12 sesiones con calma repetible y sin materiales obligatorios, editor, animación, SVG y recarga local |
 | Restricciones estrictas | El escenario con aros y pelotas obligatorios, doce sesiones y sin repetición carece de candidatos para la segunda calma. El test acepta una explicación sin guardar datos parciales. No demuestra que exista un plan estricto |
@@ -50,3 +50,6 @@ En tests/nas.cjs se usa una respuesta simulada del generador. El diálogo rechaz
 tests/relay.cjs usa Chromium y comprueba la selección insuficiente y el rechazo de un relevo sin recorrido. Mide las posiciones horizontales de dos participantes y un balón en cinco instantes, al deshacer y rehacer el pase y después de abrir la representación sincronizada en otro cliente. El pase ocupa del 25 al 75 % de la escena.
 
 En otra prueba del mismo flujo se cambia el recorrido del receptor desde el segundo cliente. El balón llega a la nueva posición al 75 % de la escena. Se añade un punto intermedio, se desvincula el pase y se comprueba que una segunda edición del receptor mantiene el destino anterior del balón. La API rechaza vínculos al propio balón, al mismo participante y a un ID inexistente.
+
+## Recuentos gráficos
+backend/test_diagram_limits.py prueba combinaciones imposibles sin llamar al proveedor, un resultado correcto, una ruta inmóvil, un balón excluido y una portería ausente. tests/diagram-limits.cjs comprueba en Chromium el rechazo previo de equipos incoherentes, el bloqueo de la pizarra incompleta y la aplicación de una propuesta corregida. Los proveedores están simulados.

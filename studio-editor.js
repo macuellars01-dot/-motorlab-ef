@@ -247,7 +247,43 @@ new MutationObserver(()=>{if(!root.classList.contains("hidden")){gameOptions();l
 
 const aiBox=document.createElement("fieldset");aiBox.innerHTML='<legend>Generar representación con IA</legend><label>Alumnos <input type="number" min="1" max="60" value="25" data-ai-students></label><label>Material y organización <textarea maxlength="1000" data-ai-notes placeholder="Ej.: 5 grupos, 5 aros"></textarea></label><button type="button" class="primary" data-ai-generate>Generar propuesta</button><button type="button" data-ai-apply disabled>Aplicar a una nueva pizarra</button><p role="status" data-ai-status></p>';library.insertBefore(aiBox,q("[data-save]"));
 const aq=s=>aiBox.querySelector(s),aiStatus=s=>aq("[data-ai-status]").textContent=s;let draft=null;
-function decodeDiagram(p,id){if(!p||p.format!=="ludomundo-diagram-v1"||String(p.gameId)!==id||!Array.isArray(p.items)||p.items.length<1||p.items.length>100)throw Error("Propuesta gráfica no válida.");const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=15&&x<=585&&y>=15&&y<=345;const map=(x,y)=>({x:20+(x-15)*760/570,y:20+(y-15)*440/330});const kinds={blue:["alumno","#38bdf8"],red:["alumno","#fb7185"],cone:["cono","#fb923c"],hoop:["aro","#fbbf24"],ball:["balon","#ffffff"],stick:["pica","#fef08a"],rope:["cuerda","#fda4af"],bench:["banco","#fed7aa"],mat:["colchoneta","#93c5fd"],racket:["raqueta","#86efac"]};return p.items.map(item=>{if(!item||!Object.hasOwn(kinds,item.kind)||!valid(item.x,item.y))throw Error("Objeto o posición no válida.");const has=item.tx!==undefined||item.ty!==undefined;if(item.path!==undefined&&(has||!Array.isArray(item.path)||item.path.length>12||item.path.some(p=>!p||!valid(p.x,p.y))))throw Error("Trayectoria inválida");if(has&&!valid(item.tx,item.ty))throw Error("Destino no válido.");const [kind,color]=kinds[item.kind];return {kind,color,...map(item.x,item.y),path:has?[map(item.tx,item.ty)]:(item.path||[]).map(p=>map(p.x,p.y))}})}
+const diagramLabels={blue:'Equipo azul',red:'Equipo rojo',moving:'Alumnado en movimiento',
+ ball:'Balones',hoop:'Aros',cone:'Conos',stick:'Picas',rope:'Cuerdas',bench:'Bancos',
+ mat:'Colchonetas',racket:'Raquetas',goal:'Porterías'};
+const quantities=document.createElement('details');
+quantities.innerHTML='<summary>Equipos, movimientos y material</summary><p>Deja en blanco las cantidades libres. Escribe 0 para excluir un elemento. Máximo de 100 elementos en total.</p><div class="studio-counts"></div>';
+for(const [kind,label] of Object.entries(diagramLabels)){
+ const field=document.createElement('label');
+ field.textContent=label;
+ const input=document.createElement('input');
+ input.type='number';input.min=0;input.max=100;input.placeholder='Libre';input.dataset.quantity=kind;
+ field.append(input);quantities.lastElementChild.append(field);
+}
+aq('[data-ai-generate]').before(quantities);
+function requestedCounts(students){
+ const counts={};
+ for(const input of quantities.querySelectorAll('input')){
+   if(!input.checkValidity())throw Error('Revisa las cantidades de la representación.');
+   if(input.value!=='')counts[input.dataset.quantity]=input.valueAsNumber;
+ }
+ if(['blue','red','moving'].some(k=>counts[k]>students)||
+    (counts.blue!==undefined&&counts.red!==undefined&&counts.blue+counts.red!==students))
+   throw Error('Revisa los equipos y los participantes en movimiento.');
+ if(students+Object.entries(counts).reduce((n,[k,v])=>n+(['blue','red','moving'].includes(k)?0:v),0)>100)
+   throw Error('La representación supera los 100 elementos.');
+ return counts;
+}
+function checkDiagramCounts(items,counts){
+ for(const [kind,expected] of Object.entries(counts)){
+   const actual=items.filter(o=>{
+     if(kind!=='moving')return o.kind===kind;
+     const path=o.path||('tx' in o?[{x:o.tx,y:o.ty}]:[]);
+     return ['blue','red'].includes(o.kind)&&path.some(p=>p.x!==o.x||p.y!==o.y);
+   }).length;
+   if(actual!==expected)throw Error(diagramLabels[kind]+' · se pidieron '+expected+' y se recibieron '+actual+'.');
+ }
+}
+function decodeDiagram(p,id){if(!p||p.format!=="ludomundo-diagram-v1"||String(p.gameId)!==id||!Array.isArray(p.items)||p.items.length<1||p.items.length>100)throw Error("Propuesta gráfica no válida.");const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=15&&x<=585&&y>=15&&y<=345;const map=(x,y)=>({x:20+(x-15)*760/570,y:20+(y-15)*440/330});const kinds={blue:["alumno","#38bdf8"],red:["alumno","#fb7185"],cone:["cono","#fb923c"],hoop:["aro","#fbbf24"],ball:["balon","#ffffff"],stick:["pica","#fef08a"],rope:["cuerda","#fda4af"],bench:["banco","#fed7aa"],mat:["colchoneta","#93c5fd"],racket:["raqueta","#86efac"],goal:["porteria","#ffffff"]};return p.items.map(item=>{if(!item||!Object.hasOwn(kinds,item.kind)||!valid(item.x,item.y))throw Error("Objeto o posición no válida.");const has=item.tx!==undefined||item.ty!==undefined;if(item.path!==undefined&&(has||!Array.isArray(item.path)||item.path.length>12||item.path.some(p=>!p||!valid(p.x,p.y))))throw Error("Trayectoria inválida");if(has&&!valid(item.tx,item.ty))throw Error("Destino no válido.");const [kind,color]=kinds[item.kind];return {kind,color,...map(item.x,item.y),path:has?[map(item.tx,item.ty)]:(item.path||[]).map(p=>map(p.x,p.y))}})}
 window.reviewStudioDiagram=p=>{
  const id=String(p.gameId);
  if(!catalog().some(g=>String(g.id)===id))throw Error("Juego no encontrado");
@@ -257,7 +293,19 @@ window.reviewStudioDiagram=p=>{
  document.querySelector("[data-view=studio]").click();
  aiBox.scrollIntoView();
 };
-aq("[data-ai-generate]").onclick=async()=>{const id=q("[data-game]").value,g=catalog().find(g=>String(g.id)===id),students=Number(aq("[data-ai-students]").value);if(!g||!Number.isInteger(students)||students<1||students>60){aiStatus("Selecciona un juego y un número válido de alumnos.");return}let cfg;try{cfg=getSettings();const u=new URL(cfg.url);if(u.origin!==location.origin||!cfg.token)throw Error()}catch{aiStatus("Configura primero el acceso al NAS en LUDO IA.");return}if(!confirm("¿Solicitar una representación al proveedor seleccionado? Se aplican los límites del NAS."))return;const button=aq("[data-ai-generate]");button.disabled=true;aq("[data-ai-apply]").disabled=true;draft=null;aiStatus("Generando propuesta…");try{const response=await fetch(cfg.url.replace(/\/$/,"")+"/ai/chat",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({provider:document.querySelector("#aiProvider")?.value||"auto",prompt:"Genera exclusivamente una propuesta ludomundo-diagram-v1 para el juego "+id+". Representa "+students+" alumnos, respetando las reglas. Material y organización: "+aq("[data-ai-notes]").value.trim(),catalog:[{id:g.id,title:g.title,description:g.description,material:g.material,space:g.space,age:g.age}]})});const data=await response.json();if(!response.ok)throw Error(data.error||"Error del servidor");const decoded=decodeDiagram(data.proposal,id);const count=decoded.filter(o=>o.kind==="alumno").length;if(count!==students)throw Error("El número de participantes no coincide. Revisa la solicitud.");draft={id,objects:decoded};aq("[data-ai-apply]").disabled=false;aiStatus("Propuesta: "+count+" alumnos de "+students+" solicitados, "+decoded.length+" objetos. "+(count!==students?"Revisa la diferencia de alumnado. ":"")+"Comprueba materiales y trayectorias antes de guardar.")}catch(e){aiStatus(e.message)}finally{button.disabled=false}};
+let diagramRevision=0;
+function changedDiagramRequest(){
+ diagramRevision++;
+ if(draft?.generated){
+   draft=null;
+   aq("[data-ai-apply]").disabled=true;
+   aiStatus("Ha cambiado la solicitud. Genera otra propuesta para revisarla.");
+ }
+}
+aiBox.addEventListener("input",changedDiagramRequest);
+q("[data-game]").addEventListener("change",changedDiagramRequest);
+q("[data-game-search]").addEventListener("input",changedDiagramRequest);
+aq("[data-ai-generate]").onclick=async()=>{const revision=diagramRevision;const id=q("[data-game]").value,g=catalog().find(g=>String(g.id)===id),students=Number(aq("[data-ai-students]").value);if(!g||!Number.isInteger(students)||students<1||students>60){aiStatus("Selecciona un juego y un número válido de alumnos.");return}let counts;try{counts=requestedCounts(students)}catch(err){aiStatus(err.message);return}let cfg;try{cfg=getSettings();const u=new URL(cfg.url);if(u.origin!==location.origin||!cfg.token)throw Error()}catch{aiStatus("Configura primero el acceso al NAS en LUDO IA.");return}if(!confirm("¿Solicitar una representación al proveedor seleccionado? Se aplican los límites del NAS."))return;const button=aq("[data-ai-generate]");button.disabled=true;aq("[data-ai-apply]").disabled=true;draft=null;aiStatus("Generando propuesta…");try{const response=await fetch(cfg.url.replace(/\/$/,"")+"/ai/chat",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({operation:"generate_diagram",students,counts,provider:document.querySelector("#aiProvider")?.value||"auto",prompt:"Genera exclusivamente una propuesta ludomundo-diagram-v1 para el juego "+id+". Representa "+students+" alumnos, respetando las reglas. Material y organización: "+aq("[data-ai-notes]").value.trim(),catalog:[{id:g.id,title:g.title,description:g.description,rules:g.rules,organization:g.organization,development:g.development,material:g.material,space:g.space,age:g.age}]})});const data=await response.json();if(!response.ok)throw Error(data.error||"Error del servidor");if(revision!==diagramRevision||q("[data-game]").value!==id)throw Error("La solicitud cambió durante la generación.");const decoded=decodeDiagram(data.proposal,id);checkDiagramCounts(data.proposal.items,counts);const count=decoded.filter(o=>o.kind==="alumno").length;if(count!==students)throw Error("El número de participantes no coincide. Revisa la solicitud.");draft={id,objects:decoded,generated:true};aq("[data-ai-apply]").disabled=false;aiStatus("Propuesta: "+count+" alumnos de "+students+" solicitados, "+decoded.length+" objetos. "+(count!==students?"Revisa la diferencia de alumnado. ":"")+"Comprueba materiales y trayectorias antes de guardar.")}catch(e){aiStatus(e.message)}finally{button.disabled=false}};
 function loadDraft(id,items,name){
  reset();objects=items.map(o=>({...o,id:++serial}));selected=null;group.clear();
  history=[];redo=[];opened=null;openedStamp=null;q("[data-update]").disabled=true;

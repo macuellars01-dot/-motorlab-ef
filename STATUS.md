@@ -67,3 +67,13 @@ Los tres flujos de ae6d3b3 pasaron. Studio reparte turnos entre los participante
 
 ## Pases vinculados
 Pasaron los tres flujos de bba3c9e. Los nuevos pases guardan referencias a participantes de la escena para recalcular los extremos al editar. Se conserva el formato de los pases anteriores sin vínculo. Chromium con dos clientes y PostgreSQL aislado verificó el cambio del destino y la desvinculación. Se rechazaron tres destinos inválidos con HTTP 400. Pasaron 43 pruebas Python. La aplicación no reconoce automáticamente qué participantes corresponden a pases anteriores.
+
+## Cantidades de Studio y revisión de pendientes
+Los tres flujos de bee00b9 pasaron. El generador de Studio admite equipos azul y rojo, número de participantes con desplazamiento y cantidades por material, incluidas porterías. El servidor y el navegador validan las restricciones explícitas. Pasaron 48 pruebas Python y la regresión local con Chromium y PostgreSQL. Queda la revisión humana de coherencia de las trayectorias y reglas.
+
+### Alcance pendiente por apartado de SPEC.md
+- 1–3 y 13. Contrastar Alpha, Beta y RC45 con los archivos originales, comparar esquema, copias, personalizaciones, medios y restauración en un destino privado independiente. Los datos sintéticos no prueban paridad.
+- 4–5 y 12. Probar Safari físico, instalación PWA, acceso por Tailscale, catálogo privado, enlaces multimedia y fuentes externas autorizadas. Sólo se ha verificado reproducción con archivos de prueba.
+- 6–8 y 14. Configuración de cuentas y disponibilidad de modelos no verificadas. No se ha habilitado gasto ni escritura remota desde ChatGPT Plus. El asistente integrado y MCP de lectura tienen alcances distintos.
+- 9–11. Revisar viabilidad pedagógica y seguridad en reglas libres, equivalencia entre parámetros del generador local y el de IA, y referencias curriculares oficiales antes de incorporarlas.
+- 15–18. Medir carga sostenida en hardware comparable al NAS, revisar el despliegue privado y ensayar la vuelta atrás con las copias autorizadas. La entrega final requiere resolver las discrepancias y autorización para producción.

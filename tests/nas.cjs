@@ -124,6 +124,7 @@ async function send(items,secret=token,known=[]){
    }
    await require('./relay.cjs').edit(pages[1]);
    console.log('OK synchronized relay and timed pass');
+   await require('./diagram-limits.cjs')(p);
    await p.locator('[data-view=library]').click();
    await p.locator('[data-view=ai]').click();
    const planner=p.locator('#ludoAiView .studio-recent').filter({has:p.locator('[name=grade]')});
