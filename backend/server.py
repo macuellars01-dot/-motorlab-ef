@@ -271,6 +271,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = chat(payload)
             else:
                 return self.send(404, {})
+        except providers.ProviderNotice as exc:
+            return self.send(400, {"error":str(exc)})
         except MissingReferences:
             return self.send(422, {"error":"Faltan registros vinculados."})
         except OlderSnapshot:

@@ -142,3 +142,6 @@ En d4aca3f falló la sustitución del calentamiento porque se excluía también 
 
 ## Comprobación de tarifas durante la reserva
 Los tres flujos de b2b316c pasaron. Ahora se comprueba la tarifa tras obtener el bloqueo y después de confirmar la reserva. Se separan coste estimado, importe retenido y saldo en la interfaz. Pasaron 64 pruebas Python, sintaxis JS y tests/budget_pg.py con PostgreSQL aislado y proveedor simulado. No se verificaron precios ni límites externos reales. GPT sigue desactivado por defecto.
+
+## Información de proveedores
+Pasaron los tres flujos de 8d7b19d. Los errores previstos de proveedores tienen mensajes específicos y el servidor identifica qué proveedor respondió y el motivo de un cambio automático. Se ajustó la prueba de HTTP 429 para distinguir el límite de solicitudes de una cuota diaria agotada. Pasaron 66 pruebas Python y la sintaxis JS. No hubo llamadas a proveedores reales.

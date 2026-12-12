@@ -51,7 +51,7 @@ class AdapterTests(unittest.TestCase):
         self.assertTrue(g["needsReview"])
     def test_quota_no_fallback(self):
         with patch("urllib.request.urlopen",side_effect=HTTPError("https://example.invalid",429,"quota",{},None)) as mock:
-            with self.assertRaisesRegex(ValueError,"Cuota agotada"):
+            with self.assertRaisesRegex(ValueError,"límite de solicitudes.*desactivado"):
                 chat(self.payload)
             self.assertEqual(mock.call_count,1)
 if __name__=="__main__":

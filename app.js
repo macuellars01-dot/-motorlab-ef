@@ -22,6 +22,11 @@ function write(k,v){
 }
 function now(){return new Date().toISOString()}
 function uid(prefix){return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2,8)}`}
+function aiProviderLabel(data){
+  if(data.providerUsed==='gemini')return 'LUDO IA · Gemini';
+  if(data.providerUsed==='gpt')return data.fallbackReason?'LUDO IA · GPT tras cambio automático':'LUDO IA · GPT';
+  return 'LUDO IA';
+}
 function getSettings(){return {url:DEFAULT_API,token:sessionStorage.getItem(KEYS.settings)||''}}
 function setSyncState(state,msg){syncState=state;const el=$('#syncStatus');if(!el)return;const map={idle:['🟢','Sincronizado'],pending:['🟠','Cambios pendientes'],syncing:['🔄','Sincronizando…'],error:['🔴','Error']};const [icon,label]=map[state]||map.idle;el.textContent=`${icon} ${msg||label}`;el.className=`sync-status ${state}`}
 function scheduleSync(){clearTimeout(syncTimer);const s=getSettings();if(!s.token)return;syncTimer=setTimeout(()=>syncNow({silent:true}),1200)}

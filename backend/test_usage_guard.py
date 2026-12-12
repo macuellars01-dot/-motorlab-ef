@@ -45,3 +45,24 @@ class UsageGuard(unittest.TestCase):
             self.assertEqual(status["blockedReason"],"unverified")
             self.assertIsNone(status["maximum"])
             self.assertNotIn("fixture-secret",json.dumps(status))
+
+    def test_attribution_ignores_model_claims(self):
+        from ludo_ai import chat
+        content=json.dumps(dict(reply="ok",providerUsed="gpt",fallbackReason="false"))
+        data=dict(candidates=[dict(content=dict(parts=[dict(text=content)]))])
+        with patch.dict("os.environ",{"GEMINI_MODEL":"fixture","GEMINI_API_KEY":"fixture"},clear=True), \
+             patch.object(providers,"reserve_free",return_value=("day",)),patch.object(providers,"log_free"), \
+             patch("urllib.request.urlopen",return_value=io.BytesIO(json.dumps(data).encode())):
+            result=chat({"provider":"auto"})
+            self.assertEqual(result["providerUsed"],"gemini")
+            self.assertIsNone(result["fallbackReason"])
+
+    def test_free_limit_and_disabled_payment(self):
+        from ludo_ai import chat
+        settings=dict(GEMINI_MODEL="fixture",GEMINI_API_KEY="private-test",ALLOW_GPT_FALLBACK="yes")
+        with patch.dict("os.environ",settings,clear=True),patch.object(providers,"reserve_free",return_value=None), \
+             patch("urllib.request.urlopen") as remote:
+            with self.assertRaisesRegex(providers.ProviderNotice,"Cuota de Gemini.*GPT bloqueado") as err:
+                chat({"provider":"auto"})
+            self.assertNotIn("private-test",str(err.exception))
+            remote.assert_not_called()

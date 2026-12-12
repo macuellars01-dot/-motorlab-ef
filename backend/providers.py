@@ -11,6 +11,16 @@ OUTPUT = 4096
 MAX_BYTES = 100_000
 
 
+class ProviderNotice(ValueError):
+    """Only predetermined messages suitable for display in the application."""
+
+
+def attributed(result, provider, reason=None):
+    if not isinstance(result, dict):
+        raise ProviderNotice("Respuesta de IA no válida.")
+    return dict(result, providerUsed=provider, fallbackReason=reason)
+
+
 def tariff():
     env = os.environ
     model = env.get("OPENAI_MODEL", "")
@@ -19,13 +29,13 @@ def tariff():
             or env.get("VERIFIED_PRICE_MODEL") != model
             or env.get("VERIFIED_PRICE_UTC") != datetime.now(timezone.utc).date().isoformat()
             or env.get("DEDICATED_HARD_CAP_CONFIRMED") != "yes"):
-        raise ValueError("GPT bloqueado. Faltan autorización o límites de coste verificables.")
+        raise ProviderNotice("GPT bloqueado. Faltan autorización o límites de coste verificables.")
     # Upper bounds for this pinned model, including uncached input and reasoning.
     context, incoming, outgoing, factor = (int(env.get(k, "0")) for k in (
         "MODEL_CONTEXT_LIMIT", "MAX_USD_CENTS_PER_M_INPUT",
         "MAX_USD_CENTS_PER_M_OUTPUT", "EUR_PER_USD_TAX_MARGIN_PERCENT"))
     if not 8192 <= context <= 2_000_000 or min(incoming, outgoing) <= 0 or factor < 150:
-        raise ValueError("Tarifa o margen no verificables.")
+        raise ProviderNotice("Tarifa o margen no verificables.")
     return model, context, incoming, outgoing, factor
 
 
@@ -117,10 +127,10 @@ def reserve(rates):
     with database() as db:
         db.execute("LOCK TABLE ai_usage IN SHARE ROW EXCLUSIVE MODE")
         if tariff() != rates:
-            raise ValueError("Tarifa modificada durante la espera.")
+            raise ProviderNotice("Tarifa modificada durante la espera.")
         amount, _, _, pending, _ = usage(db)
         if pending or maximum + amount > CAP:
-            raise ValueError("GPT bloqueado por reserva pendiente o presupuesto insuficiente.")
+            raise ProviderNotice("GPT bloqueado por reserva pendiente o presupuesto insuficiente.")
         return db.execute("INSERT INTO ai_usage(model,reserved,started) VALUES(%s,%s,clock_timestamp()) RETURNING id",
                           (rates[0], maximum)).fetchone()[0]
 
@@ -128,7 +138,7 @@ def reserve(rates):
 def gpt(system, content):
     rates = tariff()
     if len((system+content).encode()) > min(MAX_BYTES, rates[1]-OUTPUT-512):
-        raise ValueError("Entrada demasiado larga.")
+        raise ProviderNotice("Entrada demasiado larga.")
     body = dict(model=rates[0], store=False, max_completion_tokens=OUTPUT,
                 response_format={"type":"json_object"},
                 messages=[dict(role="system", content=system), dict(role="user", content=content)])
@@ -137,45 +147,59 @@ def gpt(system, content):
         "Authorization":"Bearer "+os.environ["OPENAI_API_KEY"]})
     reservation = reserve(rates)
     if tariff() != rates:
-        raise ValueError("Tarifa modificada. Reserva retenida.")
+        raise ProviderNotice("Tarifa modificada. Reserva retenida.")
     # No retries. Ambiguous failures retain the whole reservation.
     with urllib.request.urlopen(request, timeout=90) as response:
         result = json.load(response)
     tokens = result.get("usage") if isinstance(result,dict) else None
     if not isinstance(tokens,dict) or result.get("model") != rates[0]:
-        raise ValueError("Modelo o consumo incierto. Reserva retenida.")
+        raise ProviderNotice("Modelo o consumo incierto. Reserva retenida.")
     i, o, total = (tokens.get(k) for k in ("prompt_tokens","completion_tokens","total_tokens"))
     if (any(type(n) is not int for n in (i,o,total)) or not 0 < i <= rates[1]
             or not 0 <= o <= OUTPUT or total != i+o or total > rates[1]):
-        raise ValueError("Consumo incierto. Reserva retenida.")
+        raise ProviderNotice("Consumo incierto. Reserva retenida.")
     with database() as db:
         updated = db.execute("""UPDATE ai_usage SET input_tokens=%s,output_tokens=%s,charged=%s,settled_at=clock_timestamp()
             WHERE id=%s AND charged IS NULL AND model=%s AND reserved>=%s""",
             (i,o,estimate(rates,i,o),reservation,rates[0],estimate(rates,i,o)))
         if updated.rowcount != 1:
-            raise ValueError("No se pudo confirmar el consumo.")
+            raise ProviderNotice("No se pudo confirmar el consumo.")
     return json.loads(result["choices"][0]["message"]["content"])
 
 
 def generate(provider, body, model, key):
     if provider not in ("auto","gemini","gpt"):
-        raise ValueError("Proveedor no válido")
+        raise ProviderNotice("Proveedor no válido")
     system = body["systemInstruction"]["parts"][0]["text"]
     content = body["contents"][0]["parts"][0]["text"]
     if len((system+content).encode()) > MAX_BYTES:
-        raise ValueError("Reduce la entrada.")
+        raise ProviderNotice("Reduce la entrada.")
+    def paid(reason=None):
+        try:
+            return attributed(gpt(system, content), "gpt", reason)
+        except ProviderNotice as exc:
+            if reason:
+                raise ProviderNotice(reason + " " + str(exc)) from None
+            raise
+        except (urllib.error.URLError, TimeoutError):
+            raise ProviderNotice("GPT no respondió. Consulta las reservas antes de volver a intentarlo.") from None
+
     if provider == "gpt":
-        return gpt(system, content)
+        return paid()
     automatic = provider == "auto" and os.getenv("ALLOW_GPT_FALLBACK") == "yes"
-    if not key or not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
+
+    def unavailable(reason):
         if automatic:
-            return gpt(system, content)
-        raise ValueError("Gemini sin configurar.")
+            return paid(reason)
+        if provider == "auto":
+            reason += " El cambio automático a GPT está desactivado."
+        raise ProviderNotice(reason)
+
+    if not key or not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
+        return unavailable("Gemini sin configurar.")
     day=reserve_free()
     if not day:
-        if automatic:
-            return gpt(system,content)
-        raise ValueError("Cuota agotada o proyecto gratuito sin confirmar.")
+        return unavailable("Cuota de Gemini agotada o proyecto gratuito sin confirmar.")
     request = urllib.request.Request(
         "https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",
         data=json.dumps(body).encode(),headers={"Content-Type":"application/json","x-goog-api-key":key})
@@ -183,13 +207,13 @@ def generate(provider, body, model, key):
         with urllib.request.urlopen(request,timeout=90) as response:
             result=json.load(response)
     except urllib.error.HTTPError as exc:
-        if automatic and (exc.code==429 or exc.code>=500):
-            return gpt(system,content)
-        raise ValueError("Cuota agotada." if exc.code==429 else "Gemini no disponible.") from None
+        if exc.code == 429:
+            return unavailable("Gemini ha alcanzado su límite de solicitudes.")
+        if exc.code >= 500:
+            return unavailable("Gemini no está disponible.")
+        raise ProviderNotice("Gemini rechazó la petición. Revisa la configuración y el contenido.") from None
     except (urllib.error.URLError, TimeoutError):
-        if automatic:
-            return gpt(system,content)
-        raise ValueError("Gemini no disponible.") from None
+        return unavailable("Gemini no respondió.")
     log_free(day[0],result)
     parts=result["candidates"][0]["content"]["parts"]
-    return json.loads("".join(p.get("text","") for p in parts if not p.get("thought")))
+    return attributed(json.loads("".join(p.get("text","") for p in parts if not p.get("thought"))), "gemini")

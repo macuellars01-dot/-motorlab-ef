@@ -244,7 +244,7 @@ async function send(items,secret=token,known=[]){
              sessions:['Exploración','Aplicación'].map(name=>({name,unitId:'ref',games}))
            }
          }));
-         return Promise.resolve(Response.json({reply:'Sesión simulada',validation:{valid:true},proposal:{
+         return Promise.resolve(Response.json({reply:'Sesión simulada',providerUsed:'gpt',fallbackReason:'Gemini no respondió.',validation:{valid:true},proposal:{
            format:'ludomundo-chat-import-v1',units:[],sessions:[{name:'Plan IA '+id,games}]
          }}));
        }
@@ -275,6 +275,7 @@ async function send(items,secret=token,known=[]){
    await structured.locator('button').click();
    const request=await p.evaluate(()=>window.lastAiRequest);
    assert.deepEqual(request.requiredIds,[pin]);
+   assert.ok(await p.getByText(/GPT tras cambio automático/).count()>0);
    assert.ok(request.catalog.some(g=>String(g.id)===pin));
    assert.ok(!request.catalog.some(g=>String(g.id)===omit));
    assert.equal(request.students,23);

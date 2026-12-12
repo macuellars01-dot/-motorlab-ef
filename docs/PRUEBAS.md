@@ -122,3 +122,6 @@ La prueba de navegador bloquea un juego, intercambia dos veces las sesiones y co
 
 ### Vigencia de tarifas y saldo
 tests/budget_pg.py simula una tarifa caducada mientras se obtiene el bloqueo. Comprueba los importes contabilizados, pendientes y disponibles y el bloqueo por saldo insuficiente. test_usage_guard.py cubre caducidad después de reservar y ocultación de credenciales. tests/nas.cjs comprueba la presentación del saldo con el proveedor de pago desactivado.
+
+### Identificación de proveedores
+Con respuestas simuladas se comprueban HTTP 429 con y sin cambio automático, límite local con GPT bloqueado y una respuesta que atribuye falsamente su origen a GPT. El servidor sustituye los campos de identificación por los de la llamada que realizó. La prueba de navegador comprueba el mensaje de cambio automático con una respuesta simulada.

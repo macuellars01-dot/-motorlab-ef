@@ -38,7 +38,10 @@ class Budget(unittest.TestCase):
                         ALLOW_GPT_FALLBACK="yes"), patch("urllib.request.urlopen",
                         side_effect=HTTPError("https://example.invalid",429,"",{},None)), patch(
                         "providers.gpt",return_value={"reply":"ok"}) as gpt:
-            self.assertEqual(chat({"provider":"auto"})["reply"],"ok")
+            result=chat({"provider":"auto"})
+            self.assertEqual(result["reply"],"ok")
+            self.assertEqual(result["providerUsed"],"gpt")
+            self.assertIn("límite de solicitudes",result["fallbackReason"])
             with self.assertRaises(ValueError):
                 chat({"provider":"gemini"})
             self.assertEqual(gpt.call_count,1)

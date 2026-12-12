@@ -33,3 +33,8 @@ El servidor registra la hora de cierre en PostgreSQL. Cuando una petición termi
 En LUDO IA, pulsa «Consultar consumo». El coste estimado corresponde a las solicitudes con tokens confirmados y aplica las tarifas máximas con margen. El importe reservado cubre llamadas sin liquidar, incluso de meses anteriores. El saldo es el límite mensual de 5 € menos ambos importes. El cálculo local no representa una factura ni el saldo de la cuenta del proveedor.
 
 La tarifa se vuelve a verificar al obtener el bloqueo en PostgreSQL y después de confirmar la reserva, antes de enviar la petición. Si deja de ser válida se cancela el envío. Una reserva ya confirmada permanece retenida por precaución. Si hay una reserva pendiente, no repitas solicitudes de pago ni borres registros de consumo. Contrasta los datos con el proveedor antes de reconciliar el gasto. Sin autorización, tarifas actualizadas y límite externo verificable, mantén GPT desactivado.
+
+### Saber qué proveedor respondió
+El chat, la planificación guiada y LUDO Studio indican el proveedor que devolvió la respuesta. Si aparece «GPT tras cambio automático», el servidor indica también el motivo por el que Gemini no atendió la solicitud. Elegir Gemini explícitamente evita el cambio a GPT. El modo automático solo puede recurrir a GPT con el cambio autorizado en el servidor y los controles de gasto satisfechos.
+
+Un límite de solicitudes de Gemini puede ser temporal. Si GPT está bloqueado, consulta el consumo o utiliza el planificador local. Si GPT no responde, comprueba primero las reservas. El sistema no reintenta automáticamente una operación de pago incierta.
