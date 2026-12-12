@@ -18,14 +18,19 @@
 docker compose ls
 docker ps
 sh scripts/prepare.sh
-docker compose config -q
+sh scripts/preflight.sh
+```
+
+Continúa únicamente si aparece «Comprobación inicial correcta» y tienes autorización para instalar en el destino. Se revisan los permisos y las variables iniciales, la disponibilidad del puerto y la existencia del proyecto, su red y su volumen. Este diagnóstico se ejecuta en Linux con Docker local antes del primer arranque. No comprueba la capacidad del disco ni garantiza que el puerto siga libre después. Si detecta una instalación anterior, conserva sus datos. No borres los recursos para eliminar el aviso.
+
+```sh
 docker compose up -d --build --wait
 docker compose ps
 ```
 
-Antes de iniciar, comprueba que el nombre ludomundo-final y el puerto 8096 están libres. El archivo .env se genera una sola vez. Protege su copia como una contraseña. No envíes capturas ni lo compartas. Si ya hay un .env, el asistente se detiene. No cambies DB_PASSWORD después de crear el volumen.
+El proyecto usa el nombre ludomundo-final y el puerto 8096 por defecto. Si el puerto está ocupado, cambia solo LUDO_PORT en .env, repite el diagnóstico y utiliza ese número en los pasos siguientes. El archivo .env se genera una sola vez. Protege su copia como una contraseña. No envíes capturas ni lo compartas. Si ya hay un .env, el asistente se detiene. No cambies DB_PASSWORD después de crear el volumen.
 
-3. Comprueba desde el propio servidor que http://127.0.0.1:8096 abre Inicio. La primera compilación descarga PostgreSQL 16, Python y psycopg. La base no publica puertos. Los servicios vuelven a arrancar con Docker salvo parada manual.
+3. Comprueba desde el propio servidor que http://127.0.0.1:8096 abre Inicio. La primera compilación descarga PostgreSQL 16, Python y psycopg. La base no publica puertos. La aplicación comprueba cada 30 segundos que la API acepta el token y puede consultar PostgreSQL. Si aparece unhealthy, detén la migración y revisa el estado de ambos servicios. Los servicios vuelven a arrancar con Docker salvo parada manual.
 4. Para iPhone, iPad y ordenador se necesita una dirección HTTPS privada y exclusiva de Tailscale que apunte al puerto local de la aplicación. Mantén todos los accesos bajo el mismo origen, incluida la ruta /api. No reemplaces una regla existente. Verifica el modo de red de Tailscale antes de configurar la ruta, pues el bucle local de otro contenedor es distinto. Restringe el acceso al usuario y dispositivos autorizados. No habilites Funnel ni reenvíes puertos del router. La interfaz y el catálogo estático están disponibles para quien alcance esa ruta. La API requiere además el token.
 5. En cada dispositivo entra en Sincronización. Copia únicamente el valor de MOTORLAB_TOKEN desde el archivo privado a la casilla de token. El navegador lo conserva durante la sesión de la pestaña. Configura la dirección HTTPS de la carpeta de medios existente si procede. Comprueba el mensaje Confirmado por el NAS y la recepción desde otro dispositivo.
 

@@ -38,7 +38,9 @@ jobs:
           unzip -q "$RUNNER_TEMP"/ludomundo-integracion-*.zip -d "$RUNNER_TEMP"
           export COMPOSE_FILE="$RUNNER_TEMP/ludomundo/compose.yaml"
           export COMPOSE_PROJECT_NAME=ludomundo-ci
+          (cd "$RUNNER_TEMP/ludomundo" && sh "$GITHUB_WORKSPACE/tests/preflight.sh")
           docker compose up --build --wait
+          if docker compose exec -T -e MOTORLAB_TOKEN=invalid app python -B healthcheck.py; then exit 1; fi
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:18765/ >/dev/null
           node tests/nas.cjs
           docker compose exec -T app python -B - <tests/budget_pg.py

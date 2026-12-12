@@ -89,3 +89,6 @@ Los tres flujos de fd95f11 pasaron. Se añadió la fecha de cierre de reserva y 
 
 ## Juegos obligatorios y excluidos
 Pasaron los tres flujos de 51e5d0e. El generador de sesiones con IA admite nombres exactos o ID y exclusión de recientes según las tres últimas sesiones modificadas. El catálogo enviado excluye los juegos descartados. Se validan los obligatorios antes y después de generar y al guardar. Pasaron 52 pruebas Python y la regresión local con Chromium, PostgreSQL y respuestas simuladas.
+
+## Preparación y disponibilidad
+Los tres flujos de f10d7d2 pasaron. Se incorpora scripts/preflight.sh al paquete para detectar colisiones antes de la primera instalación en Linux. Docker Compose comprueba la API autenticada después del arranque. En el entorno aislado pasaron el diagnóstico, la comprobación de salud positiva y negativa y 52 pruebas Python. El volumen anterior fue simulado. Falta validar en el entorno UGREEN autorizado.

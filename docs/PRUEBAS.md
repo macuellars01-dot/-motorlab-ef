@@ -72,3 +72,6 @@ tests/budget_pg.py parte de la tabla anterior en un esquema de prueba, aplica la
 
 ## Selección de juegos con IA
 El navegador comprueba el rechazo de una selección contradictoria, la ausencia del excluido en el catálogo enviado a la IA simulada, la persistencia del ID obligatorio desde otro cliente y la detección de recientes. En Python se prueban referencias desconocidas, repetidas, sin espacio suficiente para el material obligatorio y la omisión de un juego obligatorio en la respuesta.
+
+## Comprobaciones antes de instalar
+tests/preflight.sh prepara una carpeta temporal con claves aleatorias. Verifica la conservación de .env, el rechazo de permisos abiertos, activación de GPT, variables externas y un puerto ocupado con un socket local. La existencia de un volumen anterior se simula en la salida de Docker. El resto de las consultas usa Docker local. La comprobación de salud usa el token del contenedor y consulta el estado de consumo en PostgreSQL sin contactar proveedores. Se comprueba también el fallo con un token inválido.

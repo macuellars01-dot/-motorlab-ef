@@ -8,12 +8,12 @@ out="$folder/ludomundo-integracion-$(git rev-parse --short HEAD).zip"
 test ! -e "$out"
 git archive --format=zip --prefix=ludomundo/ -o "$out" HEAD -- \
  .dockerignore .env.example compose.yaml backend/Dockerfile.final \
- backend/server.py backend/providers.py backend/ludo_ai.py backend/game_search.py \
+ backend/server.py backend/healthcheck.py backend/providers.py backend/ludo_ai.py backend/game_search.py \
  backend/proposal_validation.py backend/catalog_bridge.py backend/migrate.py backend/media_audit.py \
  index.html manifest.webmanifest icon-192.png icon-512.png apple-touch-icon.png \
  ludomundo-icon.jpg styles.css studio-theme.css app.js studio-editor.js \
  recovery.js participation.js studio-local-planner.js video-card.js video-poster.js ludo-ai.js sw.js 'data/*.json' \
- scripts/prepare.sh scripts/inventory.sql scripts/backup.sh scripts/verify-restore.sh \
+ scripts/prepare.sh scripts/preflight.sh scripts/inventory.sql scripts/backup.sh scripts/verify-restore.sh \
  docs/INSTALACION.md docs/USO.md docs/IA.md docs/PRUEBAS.md STATUS.md
 unzip -tq "$out"
 sha256sum "$out" > "$out.sha256"
