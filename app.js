@@ -349,9 +349,9 @@ function videoSearch(form){
    out.textContent=matches.length?'Vídeos del catálogo · '+matches.length:'Sin vídeos coincidentes en el catálogo.';
    for(const g of matches.slice(0,12)){
      const row=document.createElement('p'),a=document.createElement('a'),b=document.createElement('button');
-     a.textContent='Ver · '+g.title;a.href=normalizeNasMediaUrl(g.videoUrl);a.target='_blank';a.rel='noopener noreferrer';
+     a.textContent='Ver · '+g.title;a.href=displayMedia(g.videoUrl);a.target='_blank';a.rel='noopener noreferrer';
      b.type='button';b.textContent='Usar este vídeo';
-     b.onclick=()=>{form.elements.videoUrl.value=a.href;form.elements.videoUrl.dispatchEvent(new Event('input'))};
+     b.onclick=()=>{form.elements.videoUrl.value=g.videoUrl;form.elements.videoUrl.dispatchEvent(new Event('input'))};
      row.append(a,' ',b);out.append(row);
    }
  };
@@ -366,6 +366,21 @@ function normalizeNasMediaUrl(value){
     return raw;
   }catch(_){return ''}
 }
+let legacyMedia=[];
+function displayMedia(value){
+  const raw=normalizeNasMediaUrl(value);
+  if(!raw||!legacyMedia.length||!/^https?:\/\//i.test(raw))return raw;
+  const source=new URL(raw);
+  for(const base of legacyMedia){
+    if(source.origin!==base.origin||!source.pathname.startsWith(base.pathname))continue;
+    const tail=source.pathname.slice(base.pathname.length);
+    if(/^(images|videos)\/.+/.test(tail)){
+      // Signed queries belong only to the old host. Keep them on the original record.
+      return location.origin+'/motorlab/media/'+tail+source.hash;
+    }
+  }
+  return raw;
+}
 function configuredVideo(url){
   const base=new URL(NAS_BASE_URL);
   const prefix=base.pathname.replace(/\/$/,'')+'/videos/';
@@ -373,12 +388,12 @@ function configuredVideo(url){
     !url.pathname.slice(prefix.length).includes('/') && !url.search;
 }
 function normalizeImageUrls(value){const list=Array.isArray(value)?value.map(v=>String(v||'').trim()):String(value||'').split(/[\n,]+/).map(v=>v.trim());return list.map(normalizeNasMediaUrl).filter(Boolean)}
-function imageThumbMarkup(urls,extraClass=''){const list=normalizeImageUrls(urls);if(!list.length)return'';return '<div class="image-gallery '+extraClass+'">'+list.map((url,i)=>'<a class="image-thumb" href="'+esc(url)+'" data-image-url="'+esc(url)+'" data-image-index="'+i+'" title="Ampliar imagen"><img src="'+esc(url)+'" alt="Imagen del juego '+(i+1)+'" loading="lazy" decoding="async"></a>').join('')+'</div>'}
-function imageCardMarkup(urls,extraClass=''){const url=firstImageUrl(urls);if(!url)return'';return '<div class="image-gallery '+extraClass+'"><a class="image-thumb image-card-thumb" href="'+esc(url)+'" data-image-url="'+esc(url)+'" title="Ampliar imagen"><img src="'+esc(url)+'" alt="Imagen del juego" loading="lazy" decoding="async"></a></div>'}
+function imageThumbMarkup(urls,extraClass=''){const list=normalizeImageUrls(urls).map(displayMedia);if(!list.length)return'';return '<div class="image-gallery '+extraClass+'">'+list.map((url,i)=>'<a class="image-thumb" href="'+esc(url)+'" data-image-url="'+esc(url)+'" data-image-index="'+i+'" title="Ampliar imagen"><img src="'+esc(url)+'" alt="Imagen del juego '+(i+1)+'" loading="lazy" decoding="async"></a>').join('')+'</div>'}
+function imageCardMarkup(urls,extraClass=''){const url=displayMedia(firstImageUrl(urls));if(!url)return'';return '<div class="image-gallery '+extraClass+'"><a class="image-thumb image-card-thumb" href="'+esc(url)+'" data-image-url="'+esc(url)+'" title="Ampliar imagen"><img src="'+esc(url)+'" alt="Imagen del juego" loading="lazy" decoding="async"></a></div>'}
 function firstImageUrl(value){return normalizeImageUrls(value)[0]||''}
 function videoPosterUrl(url){
   try{
-    url=normalizeNasMediaUrl(url);
+    url=displayMedia(url);
     const u=new URL(url,location.href);
     if(configuredVideo(u) && /\.mp4$/i.test(u.pathname)){
       const filename=decodeURIComponent(u.pathname.split('/').pop()||'');
@@ -389,7 +404,7 @@ function videoPosterUrl(url){
   return '';
 }
 function videoThumbMarkup(url,extraClass='',posterUrl=''){
-  url=normalizeNasMediaUrl(url);
+  url=displayMedia(url);
   if(!url)return'';
   const id=youtubeVideoId(url);
   const nasPoster=videoPosterUrl(url);
@@ -398,7 +413,7 @@ function videoThumbMarkup(url,extraClass='',posterUrl=''){
   return '<div class="video-thumb '+extraClass+'" data-video-url="'+esc(url)+'"><div class="video-thumb-loading">Cargando vídeo…</div><span class="video-play">▶</span></div>';
 }
 function videoPreviewUrl(url){
-  url=normalizeNasMediaUrl(url);
+  url=displayMedia(url);
   try{
     const u=new URL(url,location.href);
     if(/^https?:$/i.test(u.protocol)){
@@ -489,7 +504,7 @@ function fichaExtras(g,edit){
  '<label class="full">'+label+'<textarea name="'+field+'">'+esc(g[field]||'')+'</textarea></label>':
  g[field]?'<h3>'+label+'</h3><p class="detail-desc">'+esc(g[field])+'</p>':'').join('');
 }
-function openGame(id){const g=games.find(x=>x.id===id);if(!g)return;const videoUrl=normalizeNasMediaUrl(g.videoUrl);const imageUrls=normalizeImageUrls(g.imageUrls);const imageBlock=imageUrls.length?imageThumbMarkup(imageUrls,'detail-images'):'';const yt=youtubeVideoId(videoUrl);
+function openGame(id){const g=games.find(x=>x.id===id);if(!g)return;const videoUrl=displayMedia(g.videoUrl);const imageUrls=normalizeImageUrls(g.imageUrls);const imageBlock=imageUrls.length?imageThumbMarkup(imageUrls,'detail-images'):'';const yt=youtubeVideoId(videoUrl);
 const videoBlock=yt?'<iframe width="100%" height="260" loading="lazy" title="Vídeo asociado" src="https://www.youtube-nocookie.com/embed/'+yt+'" allowfullscreen></iframe><a target="_blank" rel="noopener noreferrer" href="'+esc(videoUrl)+'">Abrir en YouTube</a>':videoUrl?'<div class="game-video-detail"><video class="detail-video-player" controls playsinline webkit-playsinline preload="metadata" poster="'+esc(videoPosterUrl(videoUrl))+'" src="'+esc(videoUrl)+'"></video><a class="video-link" href="'+esc(videoUrl)+'" target="_blank" rel="noopener">Abrir vídeo en una pestaña nueva ↗</a><div class="video-detail-help">Si el reproductor no carga, abre el vídeo en una pestaña nueva para comprobar el acceso al archivo.</div></div>':'';$('#dialogContent').innerHTML='<div class="eyebrow">FICHA DE JUEGO</div><div class="source-box" style="margin:0 0 12px"><strong>FUENTE DE PROCEDENCIA</strong><br>'+esc(g.source||'MotorLab')+' · página '+esc(g.page||'—')+'</div><h2>'+esc(g.title)+'</h2>'+videoBlock+imageBlock+'<div class="detail-meta"><span class="tag">'+esc(g.age||'Edad variable')+'</span><span class="chip">'+esc(materialTag(g.material))+'</span><span class="chip">'+esc(g.space||'')+'</span><span class="chip">'+esc(inferIntensity(g))+'</span>'+groupingValues(g).map(v=>'<span class="chip">👥 '+esc(v)+'</span>').join('')+objectiveValues(g).map(v=>'<span class="chip">🎯 '+esc(v)+'</span>').join('')+'</div><p class="detail-desc">'+esc(g.description||'')+'</p>'+fichaExtras(g,false)+'<div class="source-box"><strong>Fuente</strong><br>'+esc(g.source||'MotorLab')+' · página '+esc(g.page||'—')+'<br><small>Material original: '+esc(g.material||'')+'</small></div><div class="dialog-actions"><button class="primary" id="editGameBtn">✏️ Editar ficha</button><button class="primary secondary" id="addGameSessionBtn">＋ Añadir a sesión</button><button class="ghost" onclick="gameDialog.close()">Cerrar</button></div>';const detailPlayer=$('#dialogContent .detail-video-player');if(detailPlayer){detailPlayer.addEventListener('error',()=>{const fallback=nasH264FallbackUrl(videoUrl);if(fallback&&!detailPlayer.dataset.h264FallbackTried){detailPlayer.dataset.h264FallbackTried='1';detailPlayer.src=fallback;detailPlayer.load();}}, {once:true})}$('#editGameBtn').onclick=()=>{gameDialog.close();openGameEditor(g.id)};$('#addGameSessionBtn').onclick=()=>{addToSession(g.id);gameDialog.close()};const consult=document.createElement('button');
 consult.textContent='Consultar en LUDO IA';consult.onclick=()=>{gameDialog.close();window.askAbout({gameId:g.id,title:g.title})};
 if(videoUrl&&/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/.test(g.videoSource||'')){
@@ -523,7 +538,7 @@ function addNasImageUrl(){
   if(!urls.includes(url))urls.push(url);
   input.value=urls.join('\\n'); input.dispatchEvent(new Event('input',{bubbles:true}));
 }
-function openGameEditor(id=null){const g=id?games.find(x=>x.id===id):{id:uid('manual'),title:'',description:'',age:'Primaria',material:'Sin material',space:'Pista / gimnasio',intensity:'Media',source:'Creación propia',page:'—',manual:true,needsReview:false,videoUrl:'',imageUrls:[],updatedAt:now()};if(!g)return;const gameSnapshot=JSON.stringify(stable(g));$('#editGameDialogContent').innerHTML='<div class="dialog-head"><div><div class="eyebrow">'+(id?'EDITAR FICHA':'NUEVO JUEGO')+'</div><h2>'+(id?'Editar juego':'Añadir juego al repositorio')+'</h2></div><button class="icon" onclick="editGameDialog.close()">×</button></div><form id="gameForm" class="form-grid"><label>Nombre*<input name="title" required value="'+esc(g.title)+'"></label><label>Edad<input name="age" value="'+esc(g.age)+'"></label><label>Material<input name="material" value="'+esc(g.material)+'"></label><label>Espacio<input name="space" value="'+esc(g.space)+'"></label><label>Intensidad<select name="intensity"><option '+(g.intensity==='Baja'?'selected':'')+'>Baja</option><option '+(g.intensity==='Media'?'selected':'')+'>Media</option><option '+(g.intensity==='Alta'?'selected':'')+'>Alta</option></select></label><label>Fuente<input name="source" value="'+esc(g.source)+'"></label><label>Página<input name="page" value="'+esc(g.page||'—')+'"></label><label class="full">URL del vídeo<div class="inline-field"><input name="videoUrl" type="url" placeholder="https://.../juego.mp4" value="'+esc(g.videoUrl||'')+'"><button type="button" class="small ghost" onclick="addNasVideoUrl()">🔗 NAS</button></div><small class="form-help">Puedes pegar la URL directamente o pulsar <strong>🔗 NAS</strong> y escribir solo el nombre exacto del archivo que has guardado en <code>videos</code>.</small><div id="editorVideoPreview" class="full video-editor-preview"></div></label><label class="full">Imágenes del juego<div class="inline-field"><textarea name="imageUrls" rows="4" placeholder="Una URL por línea&#10;https://.../imagen1.jpg&#10;https://.../imagen2.jpg">'+esc(normalizeImageUrls(g.imageUrls).join('\n'))+'</textarea><button type="button" class="small ghost" onclick="addNasImageUrl()">🔗 Añadir NAS</button></div><small class="form-help">Una URL por línea. Pulsa <strong>🔗 Añadir NAS</strong> para añadir una imagen indicando solo su nombre de archivo.</small><div id="editorImagePreview" class="full image-editor-preview"></div></label><label class="full">Descripción / reglas<textarea name="description" rows="7" required>'+esc(g.description)+'</textarea></label>'+fichaExtras(g,true)+'<div class="form-actions full"><button type="button" class="ghost" onclick="editGameDialog.close()">Cancelar</button><button class="primary">Guardar ficha</button></div></form>';videoSearch($('#gameForm'));
+function openGameEditor(id=null){const g=id?games.find(x=>x.id===id):{id:uid('manual'),title:'',description:'',age:'Primaria',material:'Sin material',space:'Pista / gimnasio',intensity:'Media',source:'Creación propia',page:'—',manual:true,needsReview:false,videoUrl:'',imageUrls:[],updatedAt:now()};if(!g)return;const gameSnapshot=JSON.stringify(stable(g));$('#editGameDialogContent').innerHTML='<div class="dialog-head"><div><div class="eyebrow">'+(id?'EDITAR FICHA':'NUEVO JUEGO')+'</div><h2>'+(id?'Editar juego':'Añadir juego al repositorio')+'</h2></div><button class="icon" onclick="editGameDialog.close()">×</button></div><form id="gameForm" class="form-grid"><label>Nombre*<input name="title" required value="'+esc(g.title)+'"></label><label>Edad<input name="age" value="'+esc(g.age)+'"></label><label>Material<input name="material" value="'+esc(g.material)+'"></label><label>Espacio<input name="space" value="'+esc(g.space)+'"></label><label>Intensidad<select name="intensity"><option '+(g.intensity==='Baja'?'selected':'')+'>Baja</option><option '+(g.intensity==='Media'?'selected':'')+'>Media</option><option '+(g.intensity==='Alta'?'selected':'')+'>Alta</option></select></label><label>Fuente<input name="source" value="'+esc(g.source)+'"></label><label>Página<input name="page" value="'+esc(g.page||'—')+'"></label><label class="full">URL del vídeo<div class="inline-field"><input name="videoUrl" type="text" inputmode="url" placeholder="https://.../juego.mp4" value="'+esc(g.videoUrl||'')+'"><button type="button" class="small ghost" onclick="addNasVideoUrl()">🔗 NAS</button></div><small class="form-help">Puedes pegar la URL directamente o pulsar <strong>🔗 NAS</strong> y escribir solo el nombre exacto del archivo que has guardado en <code>videos</code>.</small><div id="editorVideoPreview" class="full video-editor-preview"></div></label><label class="full">Imágenes del juego<div class="inline-field"><textarea name="imageUrls" rows="4" placeholder="Una URL por línea&#10;https://.../imagen1.jpg&#10;https://.../imagen2.jpg">'+esc(normalizeImageUrls(g.imageUrls).join('\n'))+'</textarea><button type="button" class="small ghost" onclick="addNasImageUrl()">🔗 Añadir NAS</button></div><small class="form-help">Una URL por línea. Pulsa <strong>🔗 Añadir NAS</strong> para añadir una imagen indicando solo su nombre de archivo.</small><div id="editorImagePreview" class="full image-editor-preview"></div></label><label class="full">Descripción / reglas<textarea name="description" rows="7" required>'+esc(g.description)+'</textarea></label>'+fichaExtras(g,true)+'<div class="form-actions full"><button type="button" class="ghost" onclick="editGameDialog.close()">Cancelar</button><button class="primary">Guardar ficha</button></div></form>';videoSearch($('#gameForm'));
 $('#gameForm').dataset.videoSource=g.videoSource||'';
 $('#gameForm [name=videoUrl]').addEventListener('input',()=>{delete $('#gameForm').dataset.videoSource});
 const videoInput=$('#gameForm [name=videoUrl]');const imageInput=$('#gameForm [name=imageUrls]');const refreshVideoPreview=()=>{const box=$('#editorVideoPreview');const url=videoInput.value.trim();box.innerHTML=url?videoThumbMarkup(url,'editor-video-thumb'): '<div class="video-empty">Aquí aparecerá la miniatura del vídeo</div>';if(url)hydrateVideoThumbnail(box.querySelector('.video-thumb'),url)};videoInput.addEventListener('input',refreshVideoPreview);const refreshImagePreview=()=>{const box=$('#editorImagePreview');const urls=normalizeImageUrls(imageInput.value);box.innerHTML=urls.length?imageThumbMarkup(urls,'editor-images'):'<div class="image-empty">Aquí aparecerán las miniaturas de las imágenes</div>';refreshVideoPreview()};imageInput.addEventListener('input',refreshImagePreview);refreshImagePreview();$('#gameForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);if(f.get('videoUrl').trim()&&!normalizeNasMediaUrl(f.get('videoUrl'))){alert('URL de vídeo no válida');return}if(id&&JSON.stringify(stable(games.find(x=>x.id===id)))!==gameSnapshot){
@@ -790,7 +805,7 @@ async function syncNow(opts={}){
     }
     if(!response.ok)throw Error(response.status===409?'Conflicto · se conserva tu copia local':
       response.status===401?'Revisa el token del NAS':'NAS sin confirmar');
-    const {protocol,items}=await response.json();
+    const {protocol,items,legacyMedia:bases=[]}=await response.json();
     if(protocol!==2||!Array.isArray(items))throw Error('Respuesta del NAS no válida');
     const next=Object.fromEntries(items.map(r=>[recordKey(r),{version:r.version,body:fingerprint(r)}]));
     if(Object.keys(next).length!==items.length||items.some(r=>!Number.isSafeInteger(r.version)||r.version<1))
@@ -813,7 +828,9 @@ async function syncNow(opts={}){
     if(confirmed.some(r=>next[recordKey(r)]?.body!==fingerprint(r))||confirmed.length!==items.length)
       throw Error('Revisa los registros incompatibles');
     write(KEYS.sync+'.versions',next);baseline=next;
-    if(incoming.length){renderGames();renderSaved();renderUnits();renderHome()}
+    const mediaChanged=JSON.stringify(legacyMedia)!==JSON.stringify(bases);
+    legacyMedia=bases.map(base=>new URL(base));
+    if(incoming.length||mediaChanged){renderGames();renderSaved();renderUnits();renderHome()}
     setSyncState('idle','Confirmado por el NAS');return true;
   }catch(e){setSyncState('error',e.name==='Error'?e.message:'NAS sin confirmar');return false}
 }

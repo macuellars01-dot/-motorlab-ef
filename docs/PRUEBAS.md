@@ -92,3 +92,6 @@ El simulacro de medios fuerza LUDO_MEDIA_ENGINE=docker para comprobar la vía si
 
 ### Medios privados
 test_private_media.py cubre firma, caducidad, intervalos y lectura restringida. El flujo de navegador monta una carpeta sintética y tests/playback.cjs comprueba en un segundo cliente la imagen, metadatos de WebM, HTTP 206 y 416, cookie inaccesible a JavaScript y HTTP 401 sin sesión.
+
+### Direcciones de instalaciones anteriores
+tests/playback.cjs usa bases ficticias distintas para imagen y vídeo, comprueba los enlaces generados para la interfaz y reproduce desde la copia privada. Contrasta los datos exportados con las direcciones originales y excluye coincidencias de puerto, carpeta o tipo incorrectos.

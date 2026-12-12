@@ -45,6 +45,7 @@ jobs:
           cp ludomundo-icon.jpg "$LUDO_MEDIA_DIR/images/pista azul.jpg"
           export COMPOSE_FILE="$COMPOSE_FILE:$RUNNER_TEMP/ludomundo/compose.media.yaml"
           export LUDO_TEST_MEDIA=1
+          export LUDO_LEGACY_MEDIA="https://alpha.invalid:8443/club https://beta.invalid/media/"
           docker compose up --build --wait
           if docker compose exec -T app touch /srv/media/writable; then exit 1; fi
           if docker compose exec -T -e MOTORLAB_TOKEN=invalid app python -B healthcheck.py; then exit 1; fi

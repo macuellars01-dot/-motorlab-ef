@@ -130,3 +130,15 @@ COMPOSE_FILE=compose.yaml:compose.media.yaml
 El segundo archivo monta la carpeta en modo de solo lectura. Sin esta opción no se sirven medios privados locales. Abre LUDOMUNDO por HTTPS, configura el token y sincroniza. Las imágenes y vídeos del mismo origen se autorizan durante una hora mediante una cookie privada del navegador compartida entre pestañas. Al caducar, vuelve a sincronizar y abre de nuevo la ficha. En equipos compartidos borra los datos del sitio tras guardar los cambios y comprueba antes que no quedan datos locales pendientes.
 
 Se admiten /images/, /videos/ y sus equivalentes bajo /motorlab/media/. Las direcciones absolutas de otro servidor siguen apuntando a ese servidor. La opción no mueve archivos, no reescribe enlaces antiguos ni publica los medios fuera del servicio. No habilites otros servicios en el mismo nombre de host.
+
+### Usar archivos recuperados con enlaces absolutos de Alpha y Beta
+
+Si las fichas apuntan a servidores anteriores, activa el montaje privado descrito arriba y añade al .env privado las bases antiguas separadas por espacios. Por ejemplo, sustituye estos dominios ficticios por las direcciones que precedían a /images/ y /videos/ en tus fichas.
+
+```dotenv
+LUDO_LEGACY_MEDIA="https://alpha.invalid:8443/club https://beta.invalid/media"
+```
+
+Usa solo bases sin credenciales, consultas ni fragmentos. Comprueba primero que los archivos de los dos orígenes están en la copia y coinciden cuando comparten ruta. Si dos archivos diferentes usan la misma ruta, deja sin configurar ese origen hasta resolver la diferencia.
+
+Después de sincronizar, el reproductor y las imágenes usan la copia local para los enlaces coincidentes. La comparación incluye protocolo, servidor, puerto y carpeta. Los parámetros de consulta antiguos se conservan en la ficha y en la exportación, sin enviarse al nuevo servidor. La opción presupone archivos identificados por su ruta. Si el servidor antiguo seleccionaba el archivo mediante parámetros, conserva el acceso original. Sin configurar esta opción se siguen usando los enlaces anteriores.

@@ -1,6 +1,6 @@
 // A supplied poster takes priority. Decode a silent preview only near the viewport.
 function hydrateVideoThumbnail(container, value){
-  const url=normalizeNasMediaUrl(value);
+  const url=displayMedia(value);
   if(!container || !url || youtubeVideoId(url))return;
   const preview=()=>{
     if(container.dataset.playing==='1')return;

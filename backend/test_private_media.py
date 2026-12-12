@@ -47,3 +47,11 @@ class PrivateMedia(TestCase):
         for path in ("link.mp4","doc.html","%2e%2e/file.mp4","a%2fb.mp4"):
             with self.assertRaises((ValueError,OSError)):
                 media.open_media("/videos/"+path)
+
+    def test_explicit_aliases_only(self):
+        with patch.dict("os.environ", LUDO_LEGACY_MEDIA="https://alpha.invalid:8443/club https://beta.invalid/media/"):
+            self.assertEqual(media.legacy_bases(), ["https://alpha.invalid:8443/club/", "https://beta.invalid/media/"])
+        for value in ("https://user:pass@alpha.invalid", "https://alpha.invalid/?key=123",
+                      "ftp://alpha.invalid", "https://alpha.invalid:70000"):
+            with patch.dict("os.environ", LUDO_LEGACY_MEDIA=value), self.assertRaises(ValueError):
+                media.legacy_bases()

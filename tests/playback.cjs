@@ -36,21 +36,34 @@ module.exports = async function playback(writer, reader, id) {
     const target=new URL(path,reader.url());
     assert.equal((await fetch(target)).status,401);
     fs.writeFileSync(process.env.LUDO_MEDIA_DIR+'/videos/prueba.webm',webm,{flag:'wx',mode:0o644});
-    const result=await reader.evaluate(async path=>{
-      const response=await fetch(path,{headers:{Range:'bytes=0-1'}});
-      const invalid=await fetch(path,{headers:{Range:'bytes=99999999-'}});
+    const aliases=await reader.evaluate(()=>{
+      const videoUrl='https://alpha.invalid:8443/club/videos/prueba.webm?private=1';
+      const imageUrls=['https://beta.invalid/media/images/pista%20azul.jpg?private=2'];
+      const box=document.createElement('div');
+      box.innerHTML=videoThumbMarkup(videoUrl)+imageThumbMarkup(imageUrls);
+      const exported=exportGameRecord({videoUrl,imageUrls});
+      const controls=['https://alpha.invalid/club/videos/a.mp4',
+        'https://beta.invalid/media2/images/a.jpg','https://beta.invalid/media/docs/a.jpg'];
+      return [box.querySelector('.video-thumb').dataset.videoUrl,box.querySelector('img').src,
+        exported.videoUrl===videoUrl,exported.imageUrls[0]===imageUrls[0],
+        controls.every(url=>url===displayMedia(url))];
+    });
+    assert.deepEqual(aliases,[target.href,target.origin+'/motorlab/media/images/pista%20azul.jpg',true,true,true]);
+    const result=await reader.evaluate(async ([videoSrc,imageSrc])=>{
+      const response=await fetch(videoSrc,{headers:{Range:'bytes=0-1'}});
+      const invalid=await fetch(videoSrc,{headers:{Range:'bytes=99999999-'}});
       const photo=new Image();
-      photo.src='/images/pista%20azul.jpg?v=2';
+      photo.src=imageSrc;
       await photo.decode();
       const video=document.createElement('video');
       await new Promise((resolve,reject)=>{
         video.onloadedmetadata=resolve;
         video.onerror=()=>reject(Error('No se pudo leer el vídeo privado'));
-        video.src=path;
+        video.src=videoSrc;
       });
       return [response.status,response.headers.get('Content-Range'),invalid.status,
         photo.naturalWidth>0,video.videoWidth,document.cookie.includes('LudoMedia')];
-    },path);
+    },aliases);
     assert.deepEqual(result,[206,'bytes 0-1/'+webm.length,416,true,96,false]);
     console.log('OK authenticated private image and WebM, range and unauthenticated denial');
   }

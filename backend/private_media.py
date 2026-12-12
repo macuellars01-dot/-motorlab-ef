@@ -120,3 +120,16 @@ def serve(handler, path, key):
                 remaining -= len(block)
         except ConnectionError:
             pass
+
+
+def legacy_bases():
+    """Only share explicitly configured, credential-free bases after authentication."""
+    from urllib.parse import urlsplit
+    bases = []
+    for value in os.getenv("LUDO_LEGACY_MEDIA", "").split():
+        url = urlsplit(value)
+        if (url.scheme not in ("http", "https") or not url.hostname or url.username is not None
+                or url.query or url.fragment or "\\" in value or url.port == 0):
+            raise ValueError("Revisa LUDO_LEGACY_MEDIA")
+        bases.append(value.rstrip("/") + "/")
+    return bases

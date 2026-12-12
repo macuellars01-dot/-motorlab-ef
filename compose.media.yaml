@@ -7,3 +7,5 @@ services:
         read_only: true
         bind:
           create_host_path: false
+    environment:
+      LUDO_LEGACY_MEDIA: ${LUDO_LEGACY_MEDIA:-}

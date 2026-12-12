@@ -110,3 +110,6 @@ Los tres flujos de 326a87f pasaron. El paquete elige Python local compatible o l
 
 ## Lectura privada de archivos restaurados
 Los tres flujos de 5b237bd pasaron, incluido el simulacro Docker sin Python del anfitrión. Nuevo montaje opcional de solo lectura y acceso mediante cookie segura tras sincronizar. Pasaron 57 pruebas Python y la sintaxis JS. La comprobación de navegador con montaje se ejecuta en GitHub Actions. Faltan el entorno UGREEN, la ruta real de los medios y las pruebas con los dispositivos físicos.
+
+## Direcciones antiguas y copia local
+Pasaron los tres flujos de 26031fa. Se añade LUDO_LEGACY_MEDIA al montaje opcional para resolver direcciones de Alpha y Beta en la presentación después de sincronizar. Se mantienen los enlaces originales en las fichas. Pasaron 58 casos Python y la sintaxis JS. Las rutas que coincidan entre ambos orígenes deben contener archivos iguales. No se han comparado las copias privadas reales.

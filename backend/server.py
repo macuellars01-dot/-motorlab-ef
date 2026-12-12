@@ -16,6 +16,7 @@ from ludo_ai import chat, validate_diagram_items
 
 ROOT = Path(__file__).parent / "public"
 TOKEN = os.environ["MOTORLAB_TOKEN"].encode()
+MEDIA_BASES = private_media.legacy_bases()
 if len(TOKEN) < 32:
     raise RuntimeError("Usa un token aleatorio de al menos 32 caracteres")
 
@@ -253,6 +254,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError
             if path == "/api/sync":
                 result = sync(payload["items"], known=payload.get("known", []))
+                if MEDIA_BASES and private_media.ROOT.is_dir():
+                    result["legacyMedia"] = MEDIA_BASES
             elif path == "/api/usage":
                 result = providers.status()
             elif path == "/api/videos/search":
