@@ -46,3 +46,6 @@ En la rama de integración se añadió --media para comparar por SHA-256 las ref
 
 ## Reproducción en otro cliente y PWA
 En bb678c8 pasaron los tres flujos de GitHub. Corregida la reescritura de direcciones que compartían nombre de servidor. Chromium con dos clientes y PostgreSQL aislado reprodujo WebM y mostró JPEG desde otro puerto sin enviar el token de sincronización al servicio de medios. Se verificaron los tres iconos sin red con sus tamaños declarados y pasaron las 41 pruebas Python. Pendientes MP4 real del NAS, Safari físico y validación con datos originales. La API de integración aún no genera miniaturas en el servidor.
+
+## Miniaturas y MP4 automatizado
+Los tres flujos de b0eedb1 pasaron. En Chromium aislado con PostgreSQL pasaron los dos formatos de vídeo en tests/playback.cjs y la carga del vídeo de previsualización sin póster disponible. Se eliminó la petición automática a la ruta de miniaturas ausente. El navegador utiliza el póster de la carpeta de imágenes o carga un fotograma cerca de la pantalla. No escribe miniaturas en el NAS. Se mantienen pendientes los dispositivos físicos y la comprobación con el contenido original.

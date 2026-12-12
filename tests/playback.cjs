@@ -4,7 +4,7 @@ const fs = require('node:fs');
 
 module.exports = async function playback(writer, reader, id) {
   // Generate a decodable, silent video without external downloads or codecs.
-  const movie = Buffer.from(await writer.evaluate(async () => {
+  const webm = Buffer.from(await writer.evaluate(async () => {
     const canvas = document.createElement('canvas');
     canvas.width = 96;
     canvas.height = 64;
@@ -25,10 +25,17 @@ module.exports = async function playback(writer, reader, id) {
     stream.getTracks().forEach(track => track.stop());
     return [...new Uint8Array(await new Blob(chunks).arrayBuffer())];
   }));
+  const mp4 = require('node:child_process').execFileSync('ffmpeg',[
+    '-loglevel','error','-f','lavfi','-i','testsrc2=size=96x64:rate=15',
+    '-t','2','-c:v','libx264','-profile:v','baseline','-pix_fmt','yuv420p',
+    '-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1'
+  ]);
   const photo = fs.readFileSync('ludomundo-icon.jpg');
   const files = new Map([
     ['/club/images/pista%20azul.jpg?v=2', ['image/jpeg',photo]],
-    ['/club/videos/sesi%C3%B3n.webm?v=3', ['video/webm',movie]]
+    ['/club/videos/sesi%C3%B3n.webm?v=3', ['video/webm',webm]],
+    ['/club/videos/clip.mp4?v=3',['video/mp4',mp4]],
+    ['/club/videos/clip.mp4',['video/mp4',mp4]]
   ]);
   let leaked = false;
   const server = http.createServer((req,res)=>{
@@ -41,37 +48,54 @@ module.exports = async function playback(writer, reader, id) {
   await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
   const origin = 'http://127.0.0.1:'+server.address().port;
   const route = origin+'/**';
-  const [image,video] = [...files.keys()].map(path=>origin+path);
+  const [image,webmUrl,mp4Url] = [...files.keys()].map(path=>origin+path);
   try {
     await reader.route(route,r=>r.continue());
-    const key='manual-media-'+id;
-    assert.ok(await writer.evaluate(({key,image,video})=>{
-      const g={id:key,title:'Prueba audiovisual',description:'Pista',manual:true,
-        updatedAt:now(),videoUrl:video,imageUrls:[image]};
-      games.push(g);
-      persistGame(g);
-      return syncNow();
-    },{key,image,video}));
-    assert.ok(await reader.evaluate(()=>syncNow()));
-    const result = await reader.evaluate(key=>{
-      openGame(key);
-      const player=document.querySelector('#dialogContent .detail-video-player');
-      const img=document.querySelector('#dialogContent .detail-images img');
-      img.loading='eager';
-      player.muted=true;
-      player.play().catch(()=>{});
-      return [img.src,player.src,nasH264FallbackUrl(player.src.replace('.webm?v=3','.mp4')),
-        normalizeImageUrls(['javascript:void(0)']).length];
-    },key);
-    assert.deepEqual(result,[image,video,'',0]);
-    await reader.waitForFunction(()=>{
-      const v=document.querySelector('#dialogContent .detail-video-player');
-      return v.videoWidth===96 && v.currentTime>0.15 &&
-        document.querySelector('#dialogContent .detail-images img').naturalWidth===96;
-    },null,{timeout:10000});
+    for(const video of [webmUrl,mp4Url]){
+      const key='manual-media-'+id+(video===mp4Url?'-mp4':'-webm');
+      assert.ok(await writer.evaluate(({key,image,video})=>{
+        const g={id:key,title:'Prueba audiovisual',description:'Pista',manual:true,
+          updatedAt:now(),videoUrl:video,imageUrls:[image]};
+        games.push(g);
+        persistGame(g);
+        return syncNow();
+      },{key,image,video}));
+      assert.ok(await reader.evaluate(()=>syncNow()));
+      const result = await reader.evaluate(key=>{
+        openGame(key);
+        const player=document.querySelector('#dialogContent .detail-video-player');
+        const img=document.querySelector('#dialogContent .detail-images img');
+        img.loading='eager';
+        player.muted=true;
+        player.play().catch(()=>{});
+        return [img.src,player.src,nasH264FallbackUrl(player.src.replace('.webm?v=3','.mp4')),
+          normalizeImageUrls(['javascript:void(0)']).length];
+      },key);
+      assert.deepEqual(result,[image,video,'',0]);
+      await reader.waitForFunction(()=>{
+        const v=document.querySelector('#dialogContent .detail-video-player');
+        return v.videoWidth===96 && v.currentTime>0.15 &&
+          document.querySelector('#dialogContent .detail-images img').naturalWidth===96;
+      },null,{timeout:10000});
+      assert.equal(leaked,false);
+      await reader.evaluate(()=>gameDialog.close());
+    }
+    await reader.evaluate(origin=>{
+      const saved=NAS_BASE_URL;
+      NAS_BASE_URL=origin+'/club';
+      const url=NAS_BASE_URL+'/videos/clip.mp4';
+      const box=document.createElement('div');
+      box.id='preview-test';
+      box.style='position:fixed;top:0;left:0;width:180px;height:120px';
+      box.innerHTML=videoThumbMarkup(url);
+      document.body.appendChild(box);
+      hydrateVideoThumbnail(box.firstElementChild,url);
+      NAS_BASE_URL=saved;
+    },origin);
+    await reader.waitForFunction(()=>document.querySelector('#preview-test video')?.videoWidth===96,null,{timeout:10000});
+    await reader.evaluate(()=>document.querySelector('#preview-test').remove());
     assert.equal(leaked,false);
-    await reader.evaluate(()=>gameDialog.close());
-    console.log('OK synchronized image, WebM playback, preserved port and query, no API token');
+    console.log('OK JPEG, WebM, MP4 H264, missing poster fallback, preserved port and query, no API token');
   } finally {
     await reader.unroute(route);
     server.close();

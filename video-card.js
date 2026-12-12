@@ -1,26 +1,5 @@
 /* MotorLab v16.4-v94.7 · reproducción directa desde miniaturas */
 (function(){
-  function youtubeId(url){
-    try{
-      const u=new URL(url);
-      if(u.hostname.includes('youtu.be')) return u.pathname.slice(1).split('/')[0];
-      if(u.hostname.includes('youtube.com')) return u.searchParams.get('v')||u.pathname.split('/').filter(Boolean).pop();
-    }catch(_){}
-    return null;
-  }
-
-  function nasH264FallbackUrlForCard(value){
-    try{
-      const u=new URL(value,location.href);
-      if(!u.pathname.toLowerCase().includes('/videos/'))return'';
-      const filename=decodeURIComponent(u.pathname.split('/').pop()||'');
-      if(!/\.mp4$/i.test(filename)||/ H264\.mp4$/i.test(filename))return'';
-      u.pathname=u.pathname.slice(0,u.pathname.lastIndexOf('/')+1)+encodeURIComponent(filename.replace(/\.mp4$/i,' H264.mp4'));
-      u.hash='';
-      return u.toString();
-    }catch(_){return''}
-  }
-
   function startCardVideo(thumb){
     if(!thumb || thumb.dataset.playing==='1') return;
     const url=thumb.dataset.videoUrl;
@@ -30,7 +9,7 @@
     thumb.classList.add('is-playing');
     thumb.innerHTML='';
 
-    const yt=youtubeId(url);
+    const yt=youtubeVideoId(url);
     if(yt){
       const frame=document.createElement('iframe');
       frame.src='https://www.youtube.com/embed/'+encodeURIComponent(yt)+'?autoplay=1&rel=0';
@@ -64,7 +43,7 @@
 
     video.addEventListener('error',function(){
       if(video.dataset.h264FallbackTried==='1')return;
-      const fallback=nasH264FallbackUrlForCard(url);
+      const fallback=nasH264FallbackUrl(url);
       if(!fallback)return;
       video.dataset.h264FallbackTried='1';
       video.src=fallback;

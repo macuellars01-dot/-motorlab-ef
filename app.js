@@ -392,15 +392,7 @@ function videoThumbMarkup(url,extraClass='',posterUrl=''){
   url=normalizeNasMediaUrl(url);
   if(!url)return'';
   const id=youtubeVideoId(url);
-  let nasPoster='';
-  try{
-    const u=new URL(url,location.href);
-    if(configuredVideo(u) && /\.mp4$/i.test(u.pathname)){
-      const filename=decodeURIComponent(u.pathname.split('/').pop()||'');
-      const stem=filename.substring(0,filename.length-4);
-      nasPoster=NAS_BASE_URL+'/images/'+encodeURIComponent(stem+'-poster.jpg');
-    }
-  }catch(_){}
+  const nasPoster=videoPosterUrl(url);
   const poster=posterUrl||nasPoster||(id?'https://img.youtube.com/vi/'+encodeURIComponent(id)+'/hqdefault.jpg':'');
   if(poster)return '<div class="video-thumb '+extraClass+'" data-video-url="'+esc(url)+'" data-poster-url="'+esc(poster)+'" style="background-image:url(\''+esc(poster)+'\');background-size:cover;background-position:center"><img src="'+esc(poster)+'" alt="Miniatura del vídeo" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block"><span class="video-play">▶</span></div>';
   return '<div class="video-thumb '+extraClass+'" data-video-url="'+esc(url)+'"><div class="video-thumb-loading">Cargando vídeo…</div><span class="video-play">▶</span></div>';
@@ -428,7 +420,7 @@ function nasH264FallbackUrl(value){
     return u.toString();
   }catch(_){return''}
 }
-function hydrateVideoThumbnail(container,url){
+function renderVideoFrame(container,url){
   if(!container||!url||youtubeVideoId(url))return;
   const video=document.createElement('video');
   // En iPhone/iPad WebKit puede mostrar un <video> negro hasta que empieza
@@ -452,6 +444,7 @@ function hydrateVideoThumbnail(container,url){
   const play=document.createElement('span');
   play.className='video-play';
   play.textContent='▶';
+  container.appendChild(play);
   let stopped=false;
   const stopAtPreview=()=>{
     if(stopped)return;
@@ -467,6 +460,7 @@ function hydrateVideoThumbnail(container,url){
     if(p&&typeof p.catch==='function')p.catch(()=>{});
   },{once:true});
   video.addEventListener('error',()=>{
+    if(!container.contains(video))return;
     const fallback=nasH264FallbackUrl(url);
     if(fallback&&!video.dataset.h264FallbackTried){
       video.dataset.h264FallbackTried='1';
