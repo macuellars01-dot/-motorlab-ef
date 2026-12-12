@@ -15,3 +15,6 @@ Actions de f28df49 superó 48948462080, 48948462089 y 48948462103. Total local a
 
 ## Comprobaciones de planificación e IA
 Actions de 9794430 superó 48948990821, 48948990822 y 48948990823. En la prueba local adicional de chat se simuló la respuesta en navegador y se guardó una ficha revisada mediante la API y PostgreSQL reales. En una segunda ejecución con datos previos se agotaron los candidatos de calma por el filtro de recientes. El escenario repetible de tres sesiones desmarca explícitamente ese filtro. El caso estricto sigue separado en studio-smoke.cjs.
+
+## Paquete de integración
+scripts/package.sh empaqueta solo los archivos versionados necesarios. El ZIP de 888b501 pasó unzip -t, extracción, comprobación de JSON referenciados, scripts/prepare.sh y docker compose config en directorio limpio. La CI pasa a construir desde el ZIP. No distribuir como versión final hasta las verificaciones pendientes.

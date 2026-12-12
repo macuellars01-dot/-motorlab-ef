@@ -33,6 +33,10 @@ jobs:
           export DB_PASSWORD=$(openssl rand -hex 32)
           export MOTORLAB_TOKEN=$(openssl rand -hex 32)
           export LUDO_PORT=18765
+          scripts/package.sh "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP"/ludomundo-integracion-*.zip -d "$RUNNER_TEMP"
+          export COMPOSE_FILE="$RUNNER_TEMP/ludomundo/compose.yaml"
+          export COMPOSE_PROJECT_NAME=ludomundo-ci
           docker compose up --build --wait
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:18765/ >/dev/null
           node tests/nas.cjs
