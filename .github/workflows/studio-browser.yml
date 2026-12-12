@@ -6,6 +6,7 @@ on:
 jobs:
   browser:
     runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.58.2-noble
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -13,7 +14,26 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-save playwright@1.58.2
-      - run: npx playwright install --with-deps chromium webkit
       - run: |
-          python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/studio-server.log 2>&1 &
+          npx --yes http-server@14.1.1 -p 8765 -a 127.0.0.1 > /tmp/studio-server.log 2>&1 &
+          for i in $(seq 1 45); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
           node tests/studio-smoke.cjs
+  nas:
+    if: github.ref_name == 'ludomundo-2-final'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright@1.58.2
+      - run: npx playwright install chromium
+      - run: |
+          export DB_PASSWORD=$(openssl rand -hex 32)
+          export MOTORLAB_TOKEN=$(openssl rand -hex 32)
+          export LUDO_PORT=18765
+          docker compose up --build --wait
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:18765/ >/dev/null
+          node tests/nas.cjs
+          scripts/verify-restore.sh "$(scripts/backup.sh "$RUNNER_TEMP")"

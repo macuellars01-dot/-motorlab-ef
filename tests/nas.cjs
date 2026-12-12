@@ -36,7 +36,7 @@ async function send(items,secret=token){
      p.on('pageerror',e=>errors.push(e.message));
      await p.route('**/*',r=>new URL(r.request().url()).origin===url?r.continue():r.abort());
      await p.goto(url);
-     await p.waitForFunction(()=>window.studioSync&&typeof games!=='undefined'&&games.length&&document.querySelector('.studio-recent'));
+     await p.waitForFunction(()=>window.studioSync&&window.catalogReady&&document.querySelector('.studio-recent'));
      await p.locator('[data-view=home]').click();
      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1), 'overflow '+width);
      const state=await p.evaluate(async t=>{

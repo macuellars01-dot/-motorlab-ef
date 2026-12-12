@@ -136,7 +136,7 @@ async function init(){
     loadSyncSettingsUI(); setSyncState(read(KEYS.sync,{status:'idle'}).status||'idle');
     updateTotals();
 
-    // Catalog is rendered before synchronization starts.
+    window.catalogReady=true;
     if(getSettings().token) syncNow({silent:true}); else setSyncState('pending');
     window.addEventListener('online',()=>syncNow({silent:true}));
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&getSettings().token)syncNow({silent:true})});
