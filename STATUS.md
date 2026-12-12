@@ -125,3 +125,6 @@ Pasaron los tres flujos de fd5d414. La ruta autenticada /api/recover comprueba r
 
 ## Coincidencia de sincronización y revisión
 En 9041fa4 la recuperación pasó y la espera del aviso de material agotó su plazo. El flujo pasó al repetirlo sin cambios. No quedó registrado el mensaje visible. Se identificó que una sincronización activa ocultaba la validación del formulario. Ahora se valida antes de esperar y después de confirmar, con protección frente a doble envío y cierre del diálogo. Se incorpora una prueba con respuesta retenida. Pasaron 60 pruebas Python y la sintaxis JS.
+
+## Generación estructurada de unidades
+Pasaron los tres flujos de 8ea4c0f. Se amplía la solicitud estructurada de LUDO IA a unidades de 2 a 8 sesiones y hasta 48 juegos en total. Los juegos obligatorios se aplican a la primera sesión y los tiempos, existencias y exclusiones a todas. Pasaron 62 pruebas Python con proveedores simulados y la sintaxis JS. Falta validar la calidad pedagógica con proveedores reales autorizados.

@@ -82,3 +82,8 @@ La importación conserva identificadores distintos aunque coincidan el título y
 
 ## Elegir juegos en la sesión con IA
 Escribe nombres exactos o identificadores del catálogo en Juegos obligatorios y Juegos excluidos. Separa varias entradas con punto y coma. Si dos fichas tienen el mismo nombre, utiliza su ID. La opción de evitar recientes toma las tres últimas sesiones modificadas, aunque no se hayan impartido. Si un juego obligatorio queda excluido o no cumple las restricciones de la sesión, revisa los parámetros antes de generar. Se conservan los ID obligatorios en la sesión guardada.
+
+### Crear una unidad desde Sesiones y unidades en LUDO IA
+Elige 1 para preparar una sesión independiente o entre 2 y 8 para crear una unidad en una sola petición. Indica los juegos por sesión, los objetivos, la progresión y las adaptaciones. La duración y los tiempos por fase se aplican a cada sesión. El máximo conjunto es de 48 juegos por propuesta para limitar el tamaño de la respuesta.
+
+Los juegos obligatorios se incluyen en la primera sesión. Las exclusiones y el material obligatorio se respetan en todas. Para practicar un juego en varias clases marca «Permitir repetir juegos entre sesiones». Dentro de una sesión no se admiten duplicados. Revisa las notas pedagógicas, las fases y la organización antes de guardar. La coherencia pedagógica requiere revisión docente.

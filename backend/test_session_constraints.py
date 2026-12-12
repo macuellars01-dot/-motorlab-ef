@@ -62,3 +62,36 @@ class SessionConstraints(unittest.TestCase):
         self.entries[1]["id"]="3"
         result=chat(dict(self.payload,requiredIds=["3"]))
         self.assertEqual(result["proposal"]["sessions"][0]["requiredGameIds"],["3"])
+
+    def test_unit_constraints(self):
+        from copy import deepcopy
+        self.entries[1]["id"]="3"
+        self.proposal["units"]=[dict(id="u",name="Progresión")]
+        first=self.proposal["sessions"][0]
+        first["unitId"]="u"
+        second=deepcopy(first)
+        second["name"]="Aplicación"
+        self.proposal["sessions"].append(second)
+        payload=dict(self.payload,sessionCount=2,requiredIds=["0"])
+        with self.assertRaises(ValueError):
+            chat(payload)
+        self.generate.assert_not_called()
+        payload["allowRepeat"]=True
+        self.assertTrue(chat(payload)["validation"]["valid"])
+        payload["allowRepeat"]=False
+        payload["catalog"].extend(dict(id=str(i),equipment={"aro":1}) for i in (4,5,6))
+        with self.assertRaisesRegex(ValueError,"repetido"):
+            chat(payload)
+        for i,entry in enumerate(second["games"],4):
+            entry["id"]=str(i)
+        self.assertTrue(chat(payload)["validation"]["valid"])
+        self.assertEqual(second["requiredGameIds"],[])
+        second["games"][0]["minutes"]=9
+        with self.assertRaises(ValueError):
+            chat(payload)
+
+    def test_invalid_unit_parameters(self):
+        for inputs in (dict(sessionCount=True),dict(sessionCount=9),dict(allowRepeat=1)):
+            with self.assertRaises(ValueError):
+                chat(dict(self.payload,**inputs))
+        self.generate.assert_not_called()

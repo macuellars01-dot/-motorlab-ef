@@ -137,9 +137,18 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
     structured = payload.get("operation") == "generate_session"
     if structured:
         resources=session_candidates(payload,catalog)
+        number = payload.get("sessionCount", 1)
+        repeat = payload.get("allowRepeat", False)
+        if (type(number) != int or not 1 <= number <= 8 or type(repeat) != bool
+                or number * payload["count"] > 48
+                or (not repeat and number * payload["count"] > len(resources))):
+            raise ValueError("Número de sesiones o juegos no viable.")
         mandatory = payload.get("requiredIds", [])
+        if number > 1:
+            prompt += f"\nGenera una unidad con id y name y exactamente {number} sesiones con unitId. Describe la progresión en las notas, de exploración a aplicación. Los juegos obligatorios deben aparecer en la primera sesión."
+            prompt += " Permite repetir entre sesiones." if repeat else " No repitas juegos en toda la unidad."
         prompt += "\nIncluye una vez cada identificador obligatorio: " + json.dumps(mandatory)
-        prompt += "\nGenera una sesión exacta con las siguientes restricciones: " + json.dumps({
+        prompt += "\nRespeta en cada sesión estas restricciones: " + json.dumps({
             k:payload[k] for k in ("grade","students","space","stock","duration","count","phases","materials","required_materials")})
     body = {"systemInstruction":{"parts":[{"text":system}]},
             "contents":[{"role":"user","parts":[{"text":json.dumps({"prompt":prompt,"catalog":catalog,"history":payload.get("history", [])[-6:],"context":payload.get("context")},ensure_ascii=False)}]}],
@@ -193,32 +202,39 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
         if not proposal or proposal.get("format") != "ludomundo-chat-import-v1":
             raise ValueError("Se esperaba una sesión.")
         sessions = proposal["sessions"]
-        if proposal["units"] or len(sessions)!=1 or len(sessions[0]["games"])!=payload["count"]:
-            raise ValueError("Número de juegos incorrecto.")
-        totals = dict.fromkeys(("Calentamiento","Parte principal","Vuelta a la calma"),0)
-        seen = set()
-        covered = set()
-        previous = -1
-        for entry in sessions[0]["games"]:
-            minutes = entry["minutes"]
-            if type(minutes)!=int or minutes<1 or str(entry["id"]) in seen or entry["phase"] not in totals:
-                raise ValueError("Fase, tiempo o repetición incorrectos.")
-            position = list(totals).index(entry["phase"])
-            if position<previous:
-                raise ValueError("Fases desordenadas.")
-            previous=position
-            gid=str(entry["id"])
-            seen.add(gid)
-            covered.update(resources[gid])
-            totals[entry["phase"]] += minutes
-        if totals != payload["phases"] or sum(totals.values()) != payload["duration"]:
-            raise ValueError("Tiempos incorrectos.")
-        if not set(mandatory)<=seen:
-            raise ValueError("Falta un juego obligatorio.")
-        sessions[0]["requiredGameIds"] = mandatory
-        if not set(payload["required_materials"])<=covered:
-            raise ValueError("La propuesta no incluye el material obligatorio.")
-        sessions[0].update(students=payload["students"],duration=payload["duration"],
-                           space=payload["space"],stock=payload["stock"],grade=payload["grade"])
+        if len(proposal["units"]) != int(number > 1) or len(sessions) != number:
+            raise ValueError("Número de sesiones incorrecto.")
+        previous_games = set()
+        for index, session in enumerate(sessions):
+            if len(session["games"]) != payload["count"]:
+                raise ValueError("Número de juegos incorrecto.")
+            totals = dict.fromkeys(("Calentamiento","Parte principal","Vuelta a la calma"),0)
+            seen = set()
+            covered = set()
+            previous = -1
+            for entry in session["games"]:
+                minutes = entry["minutes"]
+                if type(minutes)!=int or minutes<1 or str(entry["id"]) in seen or entry["phase"] not in totals:
+                    raise ValueError("Fase, tiempo o repetición incorrectos.")
+                position = list(totals).index(entry["phase"])
+                if position<previous:
+                    raise ValueError("Fases desordenadas.")
+                previous=position
+                gid=str(entry["id"])
+                seen.add(gid)
+                covered.update(resources[gid])
+                totals[entry["phase"]] += minutes
+            if totals != payload["phases"] or sum(totals.values()) != payload["duration"]:
+                raise ValueError("Tiempos incorrectos.")
+            if not repeat and previous_games & seen:
+                raise ValueError("Juego repetido entre sesiones.")
+            previous_games.update(seen)
+            if index == 0 and not set(mandatory)<=seen:
+                raise ValueError("Falta un juego obligatorio.")
+            session["requiredGameIds"] = mandatory if index == 0 else []
+            if not set(payload["required_materials"])<=covered:
+                raise ValueError("La propuesta no incluye el material obligatorio.")
+            session.update(students=payload["students"],duration=payload["duration"],
+                               space=payload["space"],stock=payload["stock"],grade=payload["grade"])
         output["validation"]={"valid":True,"warnings":validation["warnings"]}
     return output

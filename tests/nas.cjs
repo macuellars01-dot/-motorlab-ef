@@ -217,6 +217,12 @@ async function send(items,secret=token,known=[]){
        window.lastAiRequest=request;
        if(request.operation==='generate_session'){
          const games=Object.entries(request.phases).map(([phase,minutes],i)=>({id:request.catalog[i].id,phase,minutes}));
+         if(request.sessionCount===2)return Promise.resolve(Response.json({
+           reply:'Unidad simulada',validation:{valid:true},proposal:{
+             format:'ludomundo-chat-import-v1',units:[{id:'ref',name:'Unidad guiada '+id}],
+             sessions:['Exploración','Aplicación'].map(name=>({name,unitId:'ref',games}))
+           }
+         }));
          return Promise.resolve(Response.json({reply:'Sesión simulada',validation:{valid:true},proposal:{
            format:'ludomundo-chat-import-v1',units:[],sessions:[{name:'Plan IA '+id,games}]
          }}));
@@ -311,6 +317,32 @@ async function send(items,secret=token,known=[]){
    await structured.locator('button').click();
    assert.match(await structured.locator('[role=status]').textContent(),/recientes/);
    console.log('OK session constraints after editing and catalog change');
+   await structured.locator('[name=avoid]').uncheck();
+   await structured.locator('[name=sessionCount]').fill('2');
+   await structured.locator('[name=allowRepeat]').check();
+   await structured.locator('[name=progression]').fill('De explorar a aplicar');
+   p.once('dialog',d=>d.accept());
+   await structured.locator('button').click();
+   await p.locator('#ludoAiImport').click();
+   assert.equal(await minutes.count(),6);
+   await minutes.nth(3).fill('9');
+   await minutes.nth(4).fill('31');
+   await submitPlan.click();
+   await plan.getByText('Calentamiento debe sumar 10 minutos.').waitFor({timeout:4000});
+   await minutes.nth(3).fill('10');
+   await minutes.nth(4).fill('30');
+   await submitPlan.click();
+   await plan.getByText('Confirmado por el NAS').waitFor({timeout:8000});
+   await plan.getByText('Cerrar',{exact:true}).click();
+   assert.ok(await pages[1].evaluate(()=>syncNow()));
+   assert.deepEqual(await pages[1].evaluate(id=>{
+     const u=units.find(u=>u.name==='Unidad guiada '+id);
+     return [u.allowRepeat,u.progression,u.sessionOrder.map(key=>{
+       const s=savedSessions.find(s=>s.id===key&&s.unitId===u.id);
+       return [s.name,s.duration,s.requiredGameIds];
+     })];
+   },id),[true,'De explorar a aplicar',[['Exploración',45,[pin]],['Aplicación',45,[]]]]);
+   console.log('OK structured unit, second session validation, repeated games, progression and peer');
    await p.locator('#aiProvider').selectOption('gemini');
    await p.locator('#ludoAiInput').fill('Crear un juego de orientación con aros');
    await p.locator('#ludoAiForm button').click();

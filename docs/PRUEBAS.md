@@ -107,3 +107,6 @@ tests/recover-api.cjs comprueba autenticación, repetición, intento de reemplaz
 
 ### Revisión durante una sincronización
 tests/nas.cjs retiene una respuesta real de sincronización durante la revisión de una propuesta simulada. Comprueba el aviso inmediato de material, el bloqueo temporal del botón y la segunda validación al cambiar el material durante la espera. Verifica que solo se crea una sesión después de corregir la ficha.
+
+### Unidades estructuradas
+test_session_constraints.py simula el proveedor para validar disponibilidad, número de sesiones, tiempos, juegos obligatorios y repeticiones. tests/nas.cjs simula una propuesta de dos clases en Chromium, modifica los tiempos de la segunda y comprueba el rechazo, la corrección y la lectura ordenada desde otro cliente con PostgreSQL.

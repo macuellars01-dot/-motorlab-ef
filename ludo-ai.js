@@ -135,14 +135,17 @@ function verifySessionLimits(session,limits){
 }
 const sessionForm=document.createElement('form');
 sessionForm.id='ludoStructuredSession';
-sessionForm.innerHTML=`<fieldset><legend>Generador de sesiones</legend>
+sessionForm.innerHTML=`<fieldset><legend>Sesiones y unidades con IA</legend>
+<label>Sesiones (1 para sesión suelta, 2 a 8 para unidad) <input name="sessionCount" type="number" min="1" max="8" value="1" required></label>
+<label><input name="allowRepeat" type="checkbox"> Permitir repetir juegos entre sesiones</label>
+<label>Progresión, contenidos y adaptaciones <textarea name="progression" rows="2" maxlength="600"></textarea></label>
 <label>Curso <select name="grade">${[1,2,3,4,5,6].map(n=>'<option value="'+n+'"'+(n===5?' selected':'')+'>'+n+'.º Primaria</option>').join('')}</select></label>
 <label>Duración (min) <input name="duration" type="number" min="5" max="180" value="45" required></label>
-<label>Número de juegos <input name="count" type="number" min="3" max="12" value="3" required></label>
+<label>Juegos por sesión <input name="count" type="number" min="3" max="12" value="3" required></label>
 <label>Objetivos <textarea name="prompt" required maxlength="3000" rows="3"></textarea></label>
 <label>Participantes <input name="students" type="number" min="1" max="100" required value="25"></label>
 <label>Espacio <select name="space"><option>Exterior</option><option>Interior</option></select></label>
-<label>Juegos obligatorios <input name="include" placeholder="Nombre exacto o ID. Separa con punto y coma"></label>
+<label>Juegos obligatorios en la primera sesión <input name="include" placeholder="Nombre exacto o ID. Separa con punto y coma"></label>
 <label>Juegos excluidos <input name="exclude" placeholder="Nombre exacto o ID. Separa con punto y coma"></label>
 <label><input type="checkbox" name="avoid"> Evitar juegos de las tres últimas sesiones modificadas</label>
 <p>Material disponible</p>
@@ -157,7 +160,7 @@ sessionForm.innerHTML=`<fieldset><legend>Generador de sesiones</legend>
 <label>Calentamiento <input name="warm" type="number" min="1" value="10" required></label>
 <label>Parte principal <input name="main" type="number" min="1" value="30" required></label>
 <label>Vuelta a la calma <input name="cool" type="number" min="1" value="5" required></label>
-<button class="primary" type="submit">Generar sesión con IA</button>
+<button class="primary" type="submit">Generar planificación con IA</button>
 <p role="status" aria-live="polite"></p></fieldset>`;
 const navigation=document.createElement('nav');
 navigation.className='ai-shortcuts';
@@ -165,7 +168,7 @@ navigation.setAttribute('aria-label','Herramientas de IA');
 const discovery=discover.closest('fieldset');
 for(const [title,find] of [
  ['Chat',()=>form],['Planificador local',()=>panel.querySelector('.studio-recent')],
- ['Sesión con IA',()=>sessionForm],['Fuentes',()=>discovery]
+ ['Sesiones y unidades',()=>sessionForm],['Fuentes',()=>discovery]
 ]){
  const b=document.createElement('button');b.textContent=title;
  b.onclick=()=>find()?.scrollIntoView({block:'start'});
@@ -180,6 +183,9 @@ sessionForm.onsubmit=async e=>{
  e.preventDefault();
  if(sessionButton.disabled||chatButton.disabled)return;
  const fd=new FormData(sessionForm),duration=Number(fd.get('duration')),count=Number(fd.get('count')),materials=fd.getAll('materials'),required=fd.getAll('required');
+ const sessionCount=Number(fd.get('sessionCount')),allowRepeat=fd.has('allowRepeat');
+ const progression=String(fd.get('progression')).trim();
+ if(sessionCount*count>48){sessionStatus.textContent='Reduce la unidad a un máximo de 48 juegos en total.';return}
  const phases={'Calentamiento':Number(fd.get('warm')),'Parte principal':Number(fd.get('main')),'Vuelta a la calma':Number(fd.get('cool'))};
  if(Object.values(phases).reduce((a,b)=>a+b,0)!==duration){sessionStatus.textContent='Los tiempos de las fases deben sumar la duración total.';return}
  if(count>duration||required.some(m=>!materials.includes(m))){sessionStatus.textContent='Revisa el número de juegos y los materiales obligatorios.';return}
@@ -197,19 +203,20 @@ sessionForm.onsubmit=async e=>{
  if(config.requiredIds.some(id=>!options.some(g=>String(g.id)===id))){
    sessionStatus.textContent='Un juego obligatorio no es compatible con el curso, el espacio o el material.';return
  }
- if(options.length<count||required.some(k=>!options.some(g=>g.equipment[k]))){
+ if(options.length<count*(allowRepeat?1:sessionCount)||required.some(k=>options.filter(g=>g.equipment[k]).length<(allowRepeat?1:sessionCount))){
    sessionStatus.textContent='No hay suficientes candidatos compatibles. Revisa curso, espacio y material.';return
  }
  const cfg=getAiSettings();if(!cfg.url||!cfg.token){sessionStatus.textContent='Configura la conexión con el NAS.';return}
  if(!confirm('¿Generar en el NAS configurado? Se utilizará el proveedor seleccionado según los límites del NAS.'))return;
  sessionButton.disabled=chatButton.disabled=true;proposal=null;importBtn.hidden=true;sessionStatus.textContent='Generando y validando…';
  try{
- const res=await fetch(cfg.url.replace(/\/$/,'')+'/ai/chat',{method:'POST',headers:{'Content-Type':'application/json','X-MotorLab-Token':cfg.token},body:JSON.stringify({operation:'generate_session',provider:provider(),catalog:options,students:config.students,space:config.space,stock:config.stock,requiredIds:config.requiredIds,grade:Number(fd.get('grade')),duration,count,materials,required_materials:required,phases,prompt:String(fd.get('prompt')).trim()+'\nCompleta agrupamientos y notas pedagógicas fieles al catálogo.'})});
+ const res=await fetch(cfg.url.replace(/\/$/,'')+'/ai/chat',{method:'POST',headers:{'Content-Type':'application/json','X-MotorLab-Token':cfg.token},body:JSON.stringify({operation:'generate_session',sessionCount,allowRepeat,provider:provider(),catalog:options,students:config.students,space:config.space,stock:config.stock,requiredIds:config.requiredIds,grade:Number(fd.get('grade')),duration,count,materials,required_materials:required,phases,prompt:String(fd.get('prompt')).trim()+'\n'+progression+'\nCompleta agrupamientos y notas pedagógicas fieles al catálogo.'})});
  const data=await res.json();if(!res.ok)throw Error(data.error||'Error del servidor');
  if(data.validation?.valid!==true||!data.proposal)throw Error(data.validation?.errors?.join('; ')||data.reply||'Propuesta no validada');
  const valid=validateChatImport(data.proposal);
- if(valid.sessions.length!==1||valid.sessions[0].games.length!==count||valid.sessions[0].games.reduce((a,g)=>a+Number(g.minutes),0)!==duration)throw Error('La propuesta no coincide con los requisitos.');
- sessionLimits.set(data.proposal,{...config,phases,duration,options,grade:Number(fd.get('grade'))});
+ if(valid.units.length!==Number(sessionCount>1)||valid.sessions.length!==sessionCount||
+    valid.sessions.some(s=>s.games.length!==count||s.games.reduce((a,g)=>a+Number(g.minutes),0)!==duration))throw Error('La propuesta no coincide con los requisitos.');
+ sessionLimits.set(data.proposal,{...config,sessionCount,allowRepeat,progression,objectives:String(fd.get("prompt")).trim(),count,phases,duration,options,grade:Number(fd.get('grade'))});
  proposal=data.proposal;line('LUDO IA',data.reply||'Sesión generada');line('Propuesta',valid.sessions.map(s=>s.name+' — '+s.games.map(g=>(games.find(x=>String(x.id)===String(g.id))?.title||g.id)+' ('+g.minutes+' min)').join(', ')).join('\n'));
  importBtn.hidden=false;sessionStatus.textContent='Validación correcta. Revisa la propuesta antes de importar.';
  }catch(err){sessionStatus.textContent=String(err.message||err)}finally{sessionButton.disabled=chatButton.disabled=false}
@@ -234,6 +241,7 @@ function reviewPlan(draft){
    u.id=uid('unit');
    unitMap.set(ref,u);
    u.sessionOrder=[];
+   if(limits)Object.assign(u,{allowRepeat:limits.allowRepeat,objectives:limits.objectives,progression:limits.progression,grade:limits.grade,sessionDuration:limits.duration});
  }
  for(const [i,s] of plan.sessions.entries()){
    const source=draft.sessions[i];
@@ -305,7 +313,9 @@ function reviewPlan(draft){
    try{
      const validatePlan=()=>{
        if(plan.units.some(u=>!u.name))throw Error('Escribe un nombre para cada unidad.');
-       for(const s of plan.sessions){
+       const usedInUnit=new Set();
+       if(limits&&plan.sessions.length!==limits.sessionCount)throw Error('Revisa el número de sesiones.');
+       for(const [index,s] of plan.sessions.entries()){
          if(!s.name)throw Error('Escribe un nombre para cada sesión.');
          const order=s.games.map(g=>phases.indexOf(g.phase));
          if(order.some((n,i)=>n<0||(i&&n<order[i-1]))||new Set(order).size!==3)
@@ -313,7 +323,14 @@ function reviewPlan(draft){
          s.duration=Number(s.duration);
          if(s.games.reduce((n,g)=>n+Number(g.minutes),0)!==s.duration)
            throw Error('Los minutos no suman la duración de '+s.name);
-         if(limits)verifySessionLimits(s,limits);
+         if(limits){
+           if(s.games.length!==limits.count)throw Error('Revisa el número de juegos por sesión.');
+           verifySessionLimits(s,index?{...limits,requiredIds:[]}:limits);
+           for(const game of s.games){
+             if(!limits.allowRepeat&&usedInUnit.has(game.id))throw Error('Hay juegos repetidos entre sesiones.');
+             usedInUnit.add(game.id);
+           }
+         }
          if(s.games.some(g=>!games.some(x=>String(x.id)===g.id)))throw Error('Un juego ya no está disponible.');
        }
      };
