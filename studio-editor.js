@@ -162,7 +162,7 @@ function renderHandles(){handles.replaceChildren();const o=current();if(!o||mode
 const workspace=document.createElement("div");workspace.className="studio-workspace";
 const toolbar=root.querySelector(".studio-tools");toolbar.classList.add("studio-creation");
 const stage=document.createElement("div");stage.className="studio-stage";
-toolbar.before(workspace);workspace.append(toolbar,stage,inspector);stage.append(svg,controls,status);
+toolbar.before(workspace);workspace.append(toolbar,stage,inspector);stage.append(svg,controls,status,options);
 inspector.classList.add("studio-inspector");library.classList.add("studio-library");
 const help=Array.from(root.children).find(n=>n.tagName==="P"&&n.textContent.startsWith("Modo trayectoria:"));if(help)help.textContent="Selecciona Trayectoria para dibujar y arrastrar puntos. Guarda la representación para conservar los cambios.";
 

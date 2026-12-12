@@ -15,7 +15,7 @@ async function usage(){
    const r=await fetch(url+'/usage',{headers:{'X-MotorLab-Token':token}});
    if(!r.ok)throw Error();
    const v=await r.json(),eur=n=>(n/1e6).toFixed(4)+' €';
-   out.textContent='GPT · mes UTC · coste máximo contabilizado '+eur(v.microEUR)+' / 5 € · '+v.inputTokens+' tokens de entrada y '+v.outputTokens+' de salida · '+v.pending+' reservas pendientes · '+(v.maximum===null||v.pending||v.maximum+v.microEUR>v.cap?'Bloqueado':'Próxima reserva máxima '+eur(v.maximum));
+   out.textContent='Gemini · '+v.geminiAttempts+' / '+v.geminiLimit+' solicitudes y '+v.geminiTokens+' tokens hoy (hora del Pacífico). GPT · mes UTC · coste máximo contabilizado '+eur(v.microEUR)+' / 5 € · '+v.inputTokens+' tokens de entrada y '+v.outputTokens+' de salida · '+v.pending+' reservas pendientes · '+(v.maximum===null||v.pending||v.maximum+v.microEUR>v.cap?'Bloqueado':'Próxima reserva máxima '+eur(v.maximum));
  }catch{out.textContent='No se pudo verificar el consumo. Comprueba el acceso al NAS.'}
 }
 controls.querySelector('button').onclick=usage;
@@ -91,7 +91,7 @@ panel.querySelector('#ludoAutoSearch').onclick=async()=>{
 panel.querySelector('#ludoDiscoverSearch').onclick=()=>{const q=discover.value.trim();if(!q){discover.focus();return}window.open('https://www.google.com/search?q='+encodeURIComponent('juegos educación física '+q),'_blank','noopener,noreferrer')};
 panel.querySelector('#ludoDiscoverCreate').onclick=()=>{input.value='Crea un juego original de Educación Física, con ficha completa y revisión obligatoria. Requisitos: '+discover.value.trim();input.focus()};
 panel.querySelector('#ludoDiscoverPrepare').onclick=()=>{const url=panel.querySelector('#ludoSourceUrl').value.trim(),rules=panel.querySelector('#ludoSourceRules').value.trim();try{const u=new URL(url);if(!['http:','https:'].includes(u.protocol)||!rules)throw Error();input.value='Prepara una ficha a partir de estas reglas aportadas por el usuario. No afirmes haber verificado la fuente. URL aportada: '+url+'\nReglas: '+rules;input.focus()}catch{line('Sistema','Introduce una URL web válida y las reglas de la fuente.')}};
-function line(who,message){const p=document.createElement('p');p.style.whiteSpace='pre-wrap';p.textContent=who+': '+message;log.append(p)}
+function line(who,message){const p=document.createElement('p');p.style.whiteSpace='pre-wrap';p.textContent=who+': '+message;log.append(p);log.scrollTop=log.scrollHeight}
 function similarGames(candidate){
 const normalize=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,' ');
 const stop=new Set('el la los las un una unos unas de del en con por para que se y o al a su sus es son como cada juego jugadores alumnos participantes'.split(' '));
@@ -125,7 +125,22 @@ sessionForm.innerHTML=`<fieldset><legend>Generador de sesiones</legend>
 <label>Vuelta a la calma <input name="cool" type="number" min="1" value="5" required></label>
 <button class="primary" type="submit">Generar sesión con IA</button>
 <p role="status" aria-live="polite"></p></fieldset>`;
-panel.querySelector('fieldset').before(sessionForm);
+const navigation=document.createElement('nav');
+navigation.className='ai-shortcuts';
+navigation.setAttribute('aria-label','Herramientas de IA');
+const discovery=discover.closest('fieldset');
+for(const [title,find] of [
+ ['Chat',()=>form],['Planificador local',()=>panel.querySelector('.studio-recent')],
+ ['Sesión con IA',()=>sessionForm],['Fuentes',()=>discovery]
+]){
+ const b=document.createElement('button');b.textContent=title;
+ b.onclick=()=>find()?.scrollIntoView({block:'start'});
+ navigation.append(b);
+}
+panel.prepend(panel.querySelector('h2'),navigation,controls,focusBox,focusClear,log,form,importBtn,connect);
+panel.append(sessionForm);
+input.placeholder='Ej. Adapta un juego de cooperación a 24 participantes con cuatro aros.';
+floating.onclick=()=>{switchView('ai');input.focus()};
 const sessionButton=sessionForm.querySelector('button'),chatButton=form.querySelector('button'),sessionStatus=sessionForm.querySelector('[role=status]');
 sessionForm.onsubmit=async e=>{
  e.preventDefault();

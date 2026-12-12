@@ -28,6 +28,13 @@ with patch.object(p,"database",connect):
         p.initialize(db)
         db.execute("""INSERT INTO ai_usage(started,model,reserved,charged)
             VALUES(now()-interval '2 months','fixture',5000000,5000000)""")
+    with patch.dict("os.environ",GEMINI_UNBILLED_PROJECT="yes",GEMINI_DAILY_REQUESTS="2"):
+        with ThreadPoolExecutor(5) as pool:
+            days=list(pool.map(lambda _:p.reserve_free(),range(5)))
+        assert sum(bool(d) for d in days)==2
+        day=next(d[0] for d in days if d)
+        p.log_free(day,{"usageMetadata":{"promptTokenCount":50,"candidatesTokenCount":10}})
+        assert p.status()["geminiTokens"]==60
     rates = ("gpt-fixture",1000000,200,100,150)
     assert p.status()["microEUR"]==0
     with ThreadPoolExecutor(8) as pool:

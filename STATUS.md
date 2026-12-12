@@ -18,3 +18,6 @@ Actions de 9794430 superó 48948990821, 48948990822 y 48948990823. En la prueba 
 
 ## Paquete de integración
 scripts/package.sh empaqueta solo los archivos versionados necesarios. El ZIP de 888b501 pasó unzip -t, extracción, comprobación de JSON referenciados, scripts/prepare.sh y docker compose config en directorio limpio. La CI pasa a construir desde el ZIP. No distribuir como versión final hasta las verificaciones pendientes.
+
+## Comprobación de empaquetado y diseño
+En 840a4d2 pasaron 48949456660, 48949456711 y 48949456626. El último ejecutó la API y PostgreSQL desde el ZIP recién descomprimido en Actions. Tras corregir el desbordamiento de Biblioteca y Studio, Chromium midió Inicio, Biblioteca, Studio, IA, Constructor y Unidades a 390, 820 y 1440 píxeles en tests/nas.cjs. Se añadió cuota diaria de Gemini con reserva previa. PostgreSQL admitió dos de cinco solicitudes concurrentes con límite sintético de dos y contabilizó los tokens simulados.

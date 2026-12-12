@@ -35,6 +35,9 @@ def estimate(rates, inputs, outputs):
 
 
 def initialize(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS gemini_quota(
+        day date PRIMARY KEY, attempts integer NOT NULL,
+        input_tokens bigint NOT NULL DEFAULT 0, output_tokens bigint NOT NULL DEFAULT 0)""")
     db.execute("""CREATE TABLE IF NOT EXISTS ai_usage(
         id bigserial PRIMARY KEY, started timestamptz NOT NULL DEFAULT now(),
         model text NOT NULL, reserved bigint NOT NULL, charged bigint,
@@ -55,15 +58,43 @@ def database():
     return psycopg.connect()
 
 
+def gemini_limit():
+    if os.getenv("GEMINI_UNBILLED_PROJECT") != "yes":
+        return 0
+    return max(0, int(os.getenv("GEMINI_DAILY_REQUESTS") or 0))
+
+
+def reserve_free():
+    limit = gemini_limit()
+    if not limit:
+        return None
+    with database() as db:
+        return db.execute("""INSERT INTO gemini_quota(day,attempts)
+            VALUES((now() AT TIME ZONE 'America/Los_Angeles')::date,1)
+            ON CONFLICT(day) DO UPDATE SET attempts=gemini_quota.attempts+1
+            WHERE gemini_quota.attempts < %s RETURNING day""",(limit,)).fetchone()
+
+
+def log_free(day,result):
+    meta=result.get("usageMetadata",{})
+    inputs=meta.get("promptTokenCount",0)
+    outputs=meta.get("candidatesTokenCount",0)+meta.get("thoughtsTokenCount",0)
+    with database() as db:
+        db.execute("""UPDATE gemini_quota SET input_tokens=input_tokens+%s,
+                   output_tokens=output_tokens+%s WHERE day=%s""",(inputs,outputs,day))
+
+
 def status():
     with database() as db:
         amount, inputs, outputs, pending = usage(db)
+        free=db.execute("""SELECT attempts,input_tokens,output_tokens FROM gemini_quota
+            WHERE day=(now() AT TIME ZONE 'America/Los_Angeles')::date""").fetchone() or (0,0,0)
     try:
         rates = tariff()
         maximum = estimate(rates, rates[1], OUTPUT)
     except ValueError:
         maximum = None
-    return dict(microEUR=amount, maximum=maximum, inputTokens=inputs,
+    return dict(geminiAttempts=free[0],geminiLimit=gemini_limit(),geminiTokens=sum(free[1:]),microEUR=amount, maximum=maximum, inputTokens=inputs,
                 outputTokens=outputs, pending=pending, cap=CAP)
 
 
@@ -116,6 +147,11 @@ def generate(provider, body, model, key):
         if automatic:
             return gpt(system, content)
         raise ValueError("Gemini sin configurar.")
+    day=reserve_free()
+    if not day:
+        if automatic:
+            return gpt(system,content)
+        raise ValueError("Cuota agotada o proyecto gratuito sin confirmar.")
     request = urllib.request.Request(
         "https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",
         data=json.dumps(body).encode(),headers={"Content-Type":"application/json","x-goog-api-key":key})
@@ -130,5 +166,6 @@ def generate(provider, body, model, key):
         if automatic:
             return gpt(system,content)
         raise ValueError("Gemini no disponible.") from None
+    log_free(day[0],result)
     parts=result["candidates"][0]["content"]["parts"]
     return json.loads("".join(p.get("text","") for p in parts if not p.get("thought")))

@@ -37,8 +37,10 @@ async function send(items,secret=token){
      await p.route('**/*',r=>new URL(r.request().url()).origin===url?r.continue():r.abort());
      await p.goto(url);
      await p.waitForFunction(()=>window.studioSync&&window.catalogReady&&document.querySelector('.studio-recent'));
-     await p.locator('[data-view=home]').click();
-     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1), 'overflow '+width);
+     for(const view of ['library','studio','ai','builder','units','home']){
+       await p.locator('[data-view='+view+']').click();
+       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1), 'overflow '+view+' '+width);
+     }
      const state=await p.evaluate(async t=>{
        sessionStorage.setItem(KEYS.settings,t);
        await syncNow();return document.querySelector('#syncStatus').textContent;

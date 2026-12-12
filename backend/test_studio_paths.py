@@ -5,6 +5,10 @@ from unittest.mock import patch
 from ludo_ai import chat
 
 class StudioPaths(unittest.TestCase):
+    def setUp(self):
+        for mock in (patch("providers.reserve_free",return_value=("fixture",)),patch("providers.log_free")):
+            mock.start()
+            self.addCleanup(mock.stop)
     def run_item(self, item):
         proposal = {"format":"ludomundo-diagram-v1","gameId":"g1","items":[item]}
         response = {"candidates":[{"content":{"parts":[{"text":json.dumps({"reply":"ok","proposal":proposal})}]}}]}

@@ -10,6 +10,9 @@ from ludo_ai import chat
 
 class Budget(unittest.TestCase):
     def setUp(self):
+        for mock in (patch("providers.reserve_free",return_value=("fixture",)),patch("providers.log_free")):
+            mock.start()
+            self.addCleanup(mock.stop)
         env = patch.dict("os.environ", {}, clear=True)
         env.start()
         self.addCleanup(env.stop)

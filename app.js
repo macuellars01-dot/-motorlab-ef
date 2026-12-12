@@ -136,7 +136,7 @@ async function init(){
     loadSyncSettingsUI(); setSyncState('pending','Sin comprobar');
     updateTotals();
 
-    window.catalogReady=true;
+    renderHome();window.catalogReady=true;
     if(getSettings().token) syncNow({silent:true}); else setSyncState('pending','Solo local');
     window.addEventListener('online',()=>syncNow({silent:true}));
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&getSettings().token)syncNow({silent:true})});
@@ -589,7 +589,7 @@ function showConflict(remote,local){
    if(!useLocal){
      if(!confirm('¿Sustituir la edición de este dispositivo por la versión del NAS?'))return;
      mergeRemote([remote]);window.studioSync.apply([remote]);
-     renderGames();renderSaved();renderUnits();
+     renderGames();renderSaved();renderUnits();renderHome();
    }
    baseline[key]={version:remote.version,body:fingerprint(remote)};
    write(KEYS.sync+'.versions',baseline);
@@ -634,7 +634,7 @@ async function syncNow(opts={}){
     if(confirmed.some(r=>next[recordKey(r)]?.body!==fingerprint(r))||confirmed.length!==items.length)
       throw Error('Revisa los registros incompatibles');
     write(KEYS.sync+'.versions',next);baseline=next;
-    renderGames();renderSaved();renderUnits();
+    renderGames();renderSaved();renderUnits();renderHome();
     setSyncState('idle','Confirmado por el NAS');return true;
   }catch(e){setSyncState('error',e.name==='Error'?e.message:'NAS sin confirmar');return false}
 }

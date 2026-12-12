@@ -8,6 +8,9 @@ from ludo_ai import chat
 
 class AdapterTests(unittest.TestCase):
     def setUp(self):
+        for mock in (patch("providers.reserve_free",return_value=("fixture",)),patch("providers.log_free")):
+            mock.start()
+            self.addCleanup(mock.stop)
         self.env = patch.dict(os.environ, {"GEMINI_API_KEY":"test-only","GEMINI_MODEL":"test-model"})
         self.env.start()
         self.addCleanup(self.env.stop)

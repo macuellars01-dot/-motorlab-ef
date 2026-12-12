@@ -43,3 +43,60 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .favorite{background:#fff6d8;color:#825403;border:1px solid #efd98b;border-radius:50%;font-size:21px;padding:4px 8px}
 .favorite[aria-pressed=true]{background:#ffd848;color:#362500}
 #recordConflict pre{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;max-height:24vh;background:#f1f5f9;padding:12px}
+@media screen{
+body:not(:has(#homeView:not(.hidden))) .hero{display:none}
+body{padding-bottom:80px}
+.view,.results,.workspace,.search-row,.searchbox,.searchbox input,.results-head,.game-grid,.game-card,.card-foot,.card-foot .source{min-width:0}
+.game-card,.studio-recent-item,.saved-card{overflow-wrap:anywhere}
+.results-head,.card-foot,.studio-tools,.studio-recent-item{flex-wrap:wrap;gap:8px}
+.results-head select{max-width:100%}
+#studioView :is(input,select,textarea,fieldset),#ludoAiView :is(input,select,textarea,fieldset){max-width:100%;min-width:0}
+#studioView :is(input,select,textarea),#ludoAiView :is(input,select,textarea),dialog textarea{background:#fff;color:#152743;border:1px solid #b9c9de;border-radius:10px;font:inherit;padding:9px}
+#studioView fieldset,#ludoAiView fieldset,#ludoAiForm,#ludoAiLog:not(:empty),#studioView>.studio-recent{background:white;border:1px solid #d5dfec;border-radius:16px;margin:12px 0;padding:16px;box-shadow:0 6px 18px #172b4d08}
+#ludoAiView legend,#studioView legend{font-weight:750;color:#253b70;padding:0 6px}
+#ludoAiView label,#studioView fieldset label{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0;color:#273d5f;font-weight:600}
+#ludoAiView button:not(.primary),#studioView :is(fieldset,.studio-library) button:not(.primary){padding:10px 14px;background:#e8e7ff;color:#3730a3;border-radius:10px;font-weight:650;margin:4px 0}
+#ludoAiView :is(textarea,input:not([type=checkbox],[type=number])),#studioView fieldset textarea{width:100%}
+#ludoAiView [role=status]{color:#284b69;line-height:1.55}
+#ludoAiView [role=log]{max-height:380px;overflow:auto;overflow-wrap:anywhere}
+#ludoAiView details{margin:12px 0}
+#ludoAiView summary{cursor:pointer;font-weight:700;color:#284b69}
+#ludoStructuredSession fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:10px;align-items:center}
+#ludoStructuredSession [role=status]{grid-column:1/-1}
+.studio-tools{border-radius:14px}
+#studioView .studio-tools label{flex-wrap:wrap;min-width:0}
+#studioView .studio-tools button{overflow-wrap:anywhere}
+#studioView .studio-library select{width:100%}
+button[aria-label="Abrir LUDO IA"]{box-shadow:0 5px 16px #13274842;border:2px solid #fff}
+@media(max-width:900px){
+.workspace{grid-template-columns:minmax(0,1fr)}
+.topbar{height:auto;min-height:64px;flex-wrap:wrap;gap:8px;padding:10px 16px}
+.top-actions{width:100%;gap:8px}
+.top-actions .ghost{display:inline-flex;font-size:13px;white-space:nowrap;align-items:center}
+.topbar .brand{width:100%}
+.top-actions .primary{order:-1}
+.top-actions .sync-pill{order:-2}
+.studio-library .form-grid,.studio-recent .form-grid{grid-template-columns:minmax(0,1fr)}
+.studio-tools button{font-size:14px}
+#studioView .studio-creation button{flex:1 1 98px;min-width:0}
+.view input,.view textarea,.view select{font-size:16px}
+}
+@media(max-width:550px){
+.game-grid{grid-template-columns:minmax(0,1fr)}
+.hero{padding:18px;margin-top:12px}
+.hero h1{font-size:26px;margin:6px 0}
+.hero p{display:none}
+.hero-stat{padding:0;display:flex;align-items:center;gap:8px;background:transparent;color:#fff;margin-top:10px}
+.hero-stat strong,.hero-stat span{font-size:16px;color:#d4fcf1}
+.hero-stat strong{font-size:21px}
+.tabs{margin-top:12px}
+.results-head select{width:100%}
+.filter-toggle{flex:0 0 96px;padding:8px}
+.studio-dashboard{grid-template-columns:minmax(0,1fr);gap:10px}
+.studio-tile{padding:16px;gap:6px}
+}
+}
+.ai-shortcuts{display:flex;flex-wrap:wrap;gap:6px}
+#ludoAiView :is(fieldset,form,.studio-recent){scroll-margin-top:125px}
+#ludoAiView .ai-shortcuts button:not(.primary){background:#17315a;color:white}
+@media(max-width:900px){button[aria-label="Abrir LUDO IA"]{top:8px;bottom:auto!important;right:16px!important;padding:7px 14px!important}}
