@@ -137,6 +137,21 @@ window.studioForGame=(id,container)=>{
    b.textContent=r.name+(r.objects.some(o=>o.path.length)?" · Animación":" · Esquema");
    b.onclick=()=>{gameDialog.close();openRecord(r)};section.append(b);
  }
+ const previous=read('ludomundo_final_diagrams',{})[id];
+ if(previous){
+   const b=document.createElement("button");b.className="ghost";
+   b.textContent="Abrir esquema anterior";
+   b.onclick=()=>{
+     try{
+       const converted=decodeDiagram({...previous,format:'ludomundo-diagram-v1'},String(id));
+       if(objects.length&&!confirm("¿Abrir el esquema anterior? Se perderán los cambios de pizarra sin guardar."))return;
+       gameDialog.close();switchView("studio");
+       loadDraft(String(id),converted,"Esquema recuperado");
+       stage.scrollIntoView({block:"start"});
+     }catch{b.textContent="Esquema incompatible. Se conserva el original."}
+   };
+   section.append(b);
+ }
  const add=document.createElement("button");
  add.textContent="Nueva representación";add.className="primary";
  add.onclick=()=>{
@@ -172,7 +187,17 @@ window.reviewStudioDiagram=p=>{
  aiBox.scrollIntoView();
 };
 aq("[data-ai-generate]").onclick=async()=>{const id=q("[data-game]").value,g=catalog().find(g=>String(g.id)===id),students=Number(aq("[data-ai-students]").value);if(!g||!Number.isInteger(students)||students<1||students>60){aiStatus("Selecciona un juego y un número válido de alumnos.");return}let cfg;try{cfg=getSettings();const u=new URL(cfg.url);if(u.origin!==location.origin||!cfg.token)throw Error()}catch{aiStatus("Configura primero el acceso al NAS en LUDO IA.");return}if(!confirm("¿Solicitar una representación al proveedor seleccionado? Se aplican los límites del NAS."))return;const button=aq("[data-ai-generate]");button.disabled=true;aq("[data-ai-apply]").disabled=true;draft=null;aiStatus("Generando propuesta…");try{const response=await fetch(cfg.url.replace(/\/$/,"")+"/ai/chat",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({provider:document.querySelector("#aiProvider")?.value||"auto",prompt:"Genera exclusivamente una propuesta ludomundo-diagram-v1 para el juego "+id+". Representa "+students+" alumnos, respetando las reglas. Material y organización: "+aq("[data-ai-notes]").value.trim(),catalog:[{id:g.id,title:g.title,description:g.description,material:g.material,space:g.space,age:g.age}]})});const data=await response.json();if(!response.ok)throw Error(data.error||"Error del servidor");const decoded=decodeDiagram(data.proposal,id);const count=decoded.filter(o=>o.kind==="alumno").length;if(count!==students)throw Error("El número de participantes no coincide. Revisa la solicitud.");draft={id,objects:decoded};aq("[data-ai-apply]").disabled=false;aiStatus("Propuesta: "+count+" alumnos de "+students+" solicitados, "+decoded.length+" objetos. "+(count!==students?"Revisa la diferencia de alumnado. ":"")+"Comprueba materiales y trayectorias antes de guardar.")}catch(e){aiStatus(e.message)}finally{button.disabled=false}};
-aq("[data-ai-apply]").onclick=()=>{if(!draft||!catalog().some(g=>String(g.id)===draft.id))return;if(!confirm("¿Cargar la propuesta en una nueva pizarra? Los cambios actuales sin guardar se perderán."))return;reset();objects=draft.objects.map(o=>({...o,id:++serial}));selected=null;group.clear();history=[];redo=[];opened=null;q("[data-update]").disabled=true;q("[data-name]").value="Propuesta IA";q("[data-game-search]").value="";gameOptions(draft.id);mode="move";render();draft=null;aq("[data-ai-apply]").disabled=true;aiStatus("Propuesta cargada, editable y aún no guardada.")};
+function loadDraft(id,items,name){
+ reset();objects=items.map(o=>({...o,id:++serial}));selected=null;group.clear();
+ history=[];redo=[];opened=null;openedStamp=null;q("[data-update]").disabled=true;
+ q("[data-name]").value=name;q("[data-game-search]").value="";gameOptions(id);
+ mode="move";render();draft=null;aq("[data-ai-apply]").disabled=true;
+ aiStatus("Propuesta cargada, editable y aún no guardada.");
+}
+aq("[data-ai-apply]").onclick=()=>{
+ if(!draft||!catalog().some(g=>String(g.id)===draft.id))return;
+ if(confirm("¿Cargar la propuesta en una nueva pizarra? Los cambios actuales sin guardar se perderán."))loadDraft(draft.id,draft.objects,"Propuesta IA");
+};
 
 const syncBox=document.createElement("section");syncBox.innerHTML='<button type="button" class="primary" data-studio-sync>Sincronizar representaciones con el NAS</button><p role="status"></p>';library.append(syncBox);
 const syncButton=syncBox.querySelector("button"),syncStatus=syncBox.querySelector("p"),tombKey=key+"_deleted";let tombs={};try{tombs=JSON.parse(localStorage.getItem(tombKey)||"{}");if(!tombs||Array.isArray(tombs)||typeof tombs!=="object")throw Error()}catch{storageOK=false}

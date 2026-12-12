@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 import psycopg
 from psycopg.types.json import Jsonb
 import providers
-from ludo_ai import chat
+from ludo_ai import chat, validate_diagram_items
 
 ROOT = Path(__file__).parent / "public"
 TOKEN = os.environ["MOTORLAB_TOKEN"].encode()
@@ -99,7 +99,8 @@ def validate(item):
             raise ValueError
         validate_payload(kind,data,stamp)
         if kind == "diagram":
-            if key != "diagram:" + data["gameId"] or not isinstance(data["items"], list):
+            validate_diagram_items(data["items"])
+            if key != "diagram:" + data["gameId"]:
                 raise ValueError
         elif kind == "studio-representation":
             if key != "studio:" + data["id"] or not isinstance(data["objects"], list):

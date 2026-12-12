@@ -16,6 +16,7 @@ jobs:
           python-version: '3.12'
       - run: |
           node --check app.js
+          node --check recovery.js
           node --check video-poster.js
           node --check video-card.js
           node --check studio-editor.js

@@ -6,6 +6,28 @@ import urllib.request
 import urllib.error
 from urllib.parse import urlsplit
 
+def validate_diagram_items(items):
+    if not isinstance(items,list) or not 1<=len(items)<=100:
+        raise ValueError("Número de elementos no válido.")
+    for item in items:
+        if not isinstance(item,dict) or item.get("kind") not in ("blue","red","cone","hoop","ball","stick","rope","bench","mat","racket"):
+            raise ValueError("Elemento gráfico no válido.")
+        for k,upper in (("x",585),("y",345),("tx",585),("ty",345)):
+            if k in ("tx","ty") and k not in item:
+                continue
+            v=item.get(k)
+            if type(v) not in (int,float) or not 15<=v<=upper:
+                raise ValueError("Coordenada no válida.")
+        if ("tx" in item)!=("ty" in item):
+            raise ValueError("Destino incompleto.")
+        if "path" in item:
+            path = item["path"]
+            if "tx" in item or "ty" in item or not isinstance(path, list) or len(path) > 12:
+                raise ValueError("Trayectoria no válida.")
+            for point in path:
+                if not isinstance(point, dict) or any(type(point.get(k)) not in (int,float) or not 15 <= point[k] <= upper for k,upper in (("x",585),("y",345))):
+                    raise ValueError("Punto de trayectoria no válido.")
+
 def chat(payload):
     if payload.get("operation") == "read_reference":
         from game_search import read_reference
@@ -52,27 +74,7 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
         elif proposal.get("format")=="ludomundo-diagram-v1":
             if str(proposal.get("gameId")) not in ids:
                 raise ValueError("Juego del esquema inexistente.")
-            items=proposal.get("items")
-            if not isinstance(items,list) or not 1<=len(items)<=100:
-                raise ValueError("Número de elementos no válido.")
-            for item in items:
-                if not isinstance(item,dict) or item.get("kind") not in ("blue","red","cone","hoop","ball","stick","rope","bench","mat","racket"):
-                    raise ValueError("Elemento gráfico no válido.")
-                for k,upper in (("x",585),("y",345),("tx",585),("ty",345)):
-                    if k in ("tx","ty") and k not in item:
-                        continue
-                    v=item.get(k)
-                    if type(v) not in (int,float) or not 15<=v<=upper:
-                        raise ValueError("Coordenada no válida.")
-                if ("tx" in item)!=("ty" in item):
-                    raise ValueError("Destino incompleto.")
-                if "path" in item:
-                    path = item["path"]
-                    if "tx" in item or "ty" in item or not isinstance(path, list) or len(path) > 12:
-                        raise ValueError("Trayectoria no válida.")
-                    for point in path:
-                        if not isinstance(point, dict) or any(type(point.get(k)) not in (int,float) or not 15 <= point[k] <= upper for k,upper in (("x",585),("y",345))):
-                            raise ValueError("Punto de trayectoria no válido.")
+            validate_diagram_items(proposal.get("items"))
         elif proposal.get("format")=="ludomundo-games-import-v1":
             for game in proposal["games"]:
                 for field in ("id","videoUrl","video_url","urlVideo","imageUrls","images","image","imageUrl","imagen","imagenes","imágenes","videoFilename","videoFile","nombreVideo"):

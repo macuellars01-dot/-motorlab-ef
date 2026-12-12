@@ -100,3 +100,7 @@ button[aria-label="Abrir LUDO IA"]{box-shadow:0 5px 16px #13274842;border:2px so
 #ludoAiView :is(fieldset,form,.studio-recent){scroll-margin-top:125px}
 #ludoAiView .ai-shortcuts button:not(.primary){background:#17315a;color:white}
 @media(max-width:900px){button[aria-label="Abrir LUDO IA"]{top:8px;bottom:auto!important;right:16px!important;padding:7px 14px!important}}
+.recovery{margin:18px 0 0;padding:16px;background:#eff5ff;color:#17315a;border-radius:14px;overflow-wrap:anywhere}
+.recovery summary{cursor:pointer;font-weight:700}
+.recovery label{display:grid;gap:6px;margin-block:12px}
+.recovery :is(select,input){width:100%;min-width:0;border:1px solid #b9c9de;background:white;padding:10px;border-radius:10px;font:inherit}

@@ -31,3 +31,6 @@ Pendiente de validación pedagógica del reparto de alumnado, materiales y traye
 
 ## Búsqueda integrada y material
 La comparación en Chromium de main 1f9cd3b y edbf5e2 confirmó las mismas 2724 filas e ID únicos, incluidos registros de revisión. Pasaron los flujos 48950154119, 48950153915 y 48950153958. La ficha ahora incluye búsqueda voluntaria en Commons, selección, vista previa y enlace a la fuente. Las pruebas del proveedor se simulan. Se mantienen los vídeos locales y la búsqueda externa en YouTube. Se añadieron cinco pruebas de reparto, con cantidades por participante, pareja y equipo. El motor local interpreta proporciones explícitas de balones y aros. La semántica libre sigue requiriendo comprobación.
+
+## Recuperación en navegador
+En ced8a0b pasaron 48950656390, 48950656440 y 48950656378. En el entorno local, 30 pruebas Python y cinco de reparto siguen pasando. Chromium y PostgreSQL probaron la recuperación cifrada con datos sintéticos, la exclusión de ajustes, el rechazo de contraseña errónea y archivo alterado, la cancelación, la idempotencia y el conflicto. Un diagrama Beta de dos puntos se recuperó y editó hasta tres en Studio, manteniendo dos en el original. La lectura de datos antiguos requiere el mismo origen y navegador. Siguen pendientes las fuentes reales y las pruebas con una copia autorizada del NAS. No se ha desplegado.

@@ -47,6 +47,7 @@ async function send(items,secret=token){
      },token);
      assert.match(state,/Confirmado/);
    }
+   await require('./recovery.cjs')(pages[1],id);
    const key='manual-'+id;
    const save=(p,title)=>p.evaluate(async ({title,key})=>{
      const g={id:key,title,description:'Juego de prueba',manual:true,updatedAt:now()};

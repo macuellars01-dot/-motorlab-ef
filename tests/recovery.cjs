@@ -1,0 +1,80 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+
+module.exports=async function recovery(p,id){
+ const recordId='legacy-'+id;
+ const password=crypto.randomUUID();
+ const data=await p.evaluate(recordId=>{
+   const data={id:recordId,name:'Unidad recuperada '+recordId,updatedAt:new Date().toISOString()};
+   localStorage.setItem('ludomundo_alpha_units',JSON.stringify([data]));
+   localStorage.setItem('ludomundo_alpha_sync_settings','{"token":"never-include-settings"}');
+   return data;
+ },recordId);
+ await p.locator('#syncSettingsBtn').click();
+ const panel=p.locator('#syncDialog .recovery');
+ await panel.locator('summary').click();
+ await panel.locator('[data-profile]').selectOption('alpha');
+ const save=async()=>{
+   await panel.locator('[data-pass]').fill(password);
+   const waiting=p.waitForEvent('download');
+   await panel.locator('[data-backup]').click();
+   const download=await waiting;
+   return fs.readFile(await download.path());
+ };
+ const file=await save();
+ assert.equal(file.includes(Buffer.from(recordId)),false);
+ const salt=file.subarray(8,24);
+ const base=await crypto.subtle.importKey('raw',Buffer.from(password),'PBKDF2',false,['deriveKey']);
+ const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt},base,
+  {name:'AES-GCM',length:256},false,['decrypt']);
+ const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:file.subarray(24,36),additionalData:file.subarray(0,8)},key,file.subarray(36));
+ const decoded=JSON.parse(Buffer.from(clear).toString());
+ assert.deepEqual(decoded.items,[{id:recordId,type:'unit',data,updatedAt:data.updatedAt,deleted:false}]);
+ const restore=async(buffer,phrase,expected)=>{
+   await panel.locator('[data-file]').setInputFiles({name:'backup.ludo',mimeType:'application/octet-stream',buffer});
+   await panel.locator('[data-pass]').fill(phrase);
+   await panel.locator('[data-restore]').click();
+   await panel.locator('[role=status]').filter({hasText:expected}).waitFor({timeout:8000});
+ };
+ const damaged=Buffer.from(file);
+ damaged[damaged.length-1]^=1;
+ await restore(damaged,password,/archivo dañado/);
+ await restore(file,'Wrong passphrase',/incorrecta/);
+ p.once('dialog',d=>d.dismiss());
+ await restore(file,password,/cancelada/);
+ p.once('dialog',d=>d.accept());
+ await restore(file,password,/NAS confirmado/);
+ await restore(file,password,/idénticos/);
+ await p.evaluate(data=>localStorage.setItem('ludomundo_alpha_units',JSON.stringify([{...data,name:'Otra versión'}])),data);
+ await restore(await save(),password,/versiones distintas/);
+ await p.keyboard.press('Escape');
+ assert.ok(await p.evaluate(()=>syncNow()));
+ assert.equal(await p.evaluate(id=>units.find(u=>u.id===id)?.name,recordId),data.name);
+ assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('ludomundo_alpha_units'))[0].name),'Otra versión');
+ const gameId=await p.evaluate(()=>{
+   const gameId=games.find(g=>!g.manual&&!['page-review','fragment-review'].includes(g.kind)&&!['review','reference'].includes(g.visibility)&&!read('ludomundo_final_diagrams',{})[g.id]).id;
+   const items=[{kind:'ball',x:200,y:120,path:[{x:300,y:120},{x:350,y:180}]}];
+   localStorage.setItem('ludo_diagrams_v1',JSON.stringify({[gameId]:{gameId,items,updatedAt:now()}}));
+   return gameId;
+ });
+ await p.locator('#syncSettingsBtn').click();
+ await panel.locator('summary').click();
+ await panel.locator('[data-profile]').selectOption('original');
+ const original=await save();
+ p.once('dialog',d=>d.accept());
+ await restore(original,password,/NAS confirmado/);
+ await p.keyboard.press('Escape');
+ assert.ok(await p.evaluate(()=>syncNow()));
+ await p.evaluate(id=>openGame(id),gameId);
+ await p.getByText('Abrir esquema anterior',{exact:true}).click();
+ assert.equal(await p.locator('#studioView [data-object]').count(),1);
+ assert.equal(await p.locator('#studioView .paths polyline').count(),1);
+ assert.equal(await p.locator('#studioView [data-name]').inputValue(),'Esquema recuperado');
+ await p.locator('#studioView [data-object-picker]').selectOption({index:1});
+ const points=p.locator('#studioView [data-waypoints] .studio-recent-item');
+ assert.equal(await points.count(),2);
+ await p.locator('#studioView [data-waypoint-add]').click();
+ assert.equal(await points.count(),3);
+ assert.equal(await p.evaluate(id=>JSON.parse(localStorage.getItem('ludo_diagrams_v1'))[id].items[0].path.length,gameId),2);
+ console.log('OK encrypted backup, credential exclusion, wrong passphrase, tamper, cancel, replay and conflict');
+};
