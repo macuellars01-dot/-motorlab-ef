@@ -110,7 +110,7 @@ def run():
         from media_audit import audit
         report = audit(batch, *args.media)
         print(json.dumps(report), flush=True)
-        if not report["checked"] or any(report[k] for k in ("missing_source", "missing_copy", "changed")):
+        if not report["checked"] or any(report[k] for k in ("missing_source", "missing_copy", "changed", "unsupported")):
             raise ValueError("Medios sin verificar.")
     remote = {(r["type"],r["id"]):r for r in sync([])["items"]}
     check_references(batch, remote.values(), catalog_ids(ROOT / "data"))

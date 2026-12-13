@@ -161,3 +161,7 @@ Los tres flujos de 076f4c7 pasaron. El paquete omitía el servidor MCP y sus req
 ## Lectura del catálogo sincronizado
 
 Integración MCP opcional con credencial independiente y transacción PostgreSQL de solo lectura. 67 pruebas Python superadas en local, incluido el orden de correcciones y 2724 identificadores. Prueba de extremo a extremo en el flujo de navegador. Sin conexión a ChatGPT Plus ni al NAS personal.
+
+## Formato de medios durante la migración
+
+El control --media mantiene el cotejo de bytes y bloquea extensiones no admitidas por el servidor o incompatibles con el campo, incluso con SHA-256 idéntico. 69 pruebas Python locales superadas y sintaxis JS comprobada. Caso de integración con ficheros sintéticos para verificar que un rechazo deja el registro sin insertar. No se ha comprobado la decodificación de vídeos del NAS.

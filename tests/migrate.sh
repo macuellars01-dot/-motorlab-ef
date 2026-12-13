@@ -35,6 +35,7 @@ docker compose exec -T app sh -ec '
    mkdir -p "$1/$dir/videos" "$1/$dir/images"
    printf video > "$1/$dir/videos/a.mp4"
    printf image > "$1/$dir/images/a b.jpg"
+   printf photo > "$1/$dir/images/foto.heic"
  done
  printf other > "$1/copy/videos/a.mp4"
 ' sh "$root"
@@ -51,6 +52,9 @@ docker compose exec -T app sh -ec 'printf segunda > "$1/source/images/segunda.jp
 if audit_copy; then exit 1; fi
 media_snapshot | migrate | grep '"new": 1'
 docker compose exec -T app sh -ec 'printf segunda > "$1/copy/images/segunda.jpg"' sh "$root"
+if result=$(media_snapshot | sed 's/segunda.jpg/foto.heic/' | migrate --media https://example.org/media "$root/source" "$root/copy" --apply); then exit 1; fi
+printf '%s\n' "$result" | grep '"unsupported": 1'
+media_snapshot | migrate | grep '"new": 1'
 audit_copy | grep '"new": 1'
 audit_copy | grep '"new": 0'
 curl -fsS -H "X-MotorLab-Token: $MOTORLAB_TOKEN" "http://127.0.0.1:$LUDO_PORT/api/sync" |

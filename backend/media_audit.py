@@ -2,6 +2,7 @@
 import hashlib
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
+from private_media import TYPES
 
 
 def digest(root, parts):
@@ -24,7 +25,7 @@ def audit(rows, origin, source, copy):
     if Path(source).samefile(copy):
         raise ValueError("Se requieren dos directorios distintos.")
     prefix = base.path.rstrip("/") + "/"
-    counts = dict(checked=0, missing_source=0, missing_copy=0, changed=0, other=0)
+    counts = dict(checked=0, missing_source=0, missing_copy=0, changed=0, unsupported=0, other=0)
     seen = set()
     counts["issues"] = []
     for position, row in enumerate(rows, 1):
@@ -59,6 +60,9 @@ def audit(rows, origin, source, copy):
             if (len(parts) < 2 or parts[0] not in ("images", "videos")
                     or any(s in ("", ".", "..") or "/" in s or chr(92) in s or chr(0) in s for s in parts)):
                 raise ValueError("Ruta multimedia no admitida.")
+            mime = TYPES.get(Path(parts[-1]).suffix.lower(), "")
+            if not mime.startswith("image/" if index else "video/"):
+                issue("unsupported")
             if parts in seen:
                 continue
             seen.add(parts)

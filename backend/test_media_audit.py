@@ -50,3 +50,21 @@ class MediaAudit(TestCase):
         result = self.check_media(*(f"images/{i}.jpg" for i in range(25)))
         self.assertEqual(result["missing_source"], 25)
         self.assertEqual(len(result["issues"]), 20)
+
+    def test_equal_but_unsupported_and_wrong_field(self):
+        for root in self.roots:
+            (root/"images/privado.heic").write_bytes(b"identical")
+        row = dict(type="game", data=dict(imageUrls=[self.ref, "images/privado.heic"],
+                                          videoUrl=self.ref))
+        result = audit([row], self.base, *self.roots)
+        self.assertEqual((result["checked"], result["unsupported"]), (2, 2))
+        self.assertEqual([i["field"] for i in result["issues"]], ["videoUrl", "imageUrls[1]"])
+        self.assertNotIn("privado", str(result))
+
+    def test_uppercase_video_extension_and_encoded_dot(self):
+        for root in self.roots:
+            (root/"videos").mkdir()
+            (root/"videos/demo.MOV").write_bytes(b"identical")
+        row = dict(type="game", data=dict(videoUrl="videos/demo%2EMOV"))
+        result = audit([row], self.base, *self.roots)
+        self.assertEqual((result["checked"], result["unsupported"]), (1, 0))
