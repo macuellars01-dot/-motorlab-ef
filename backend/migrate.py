@@ -44,6 +44,36 @@ def prepare(snapshot):
     return list(unique.values())
 
 
+def rc45(source, folder):
+    """Adapt the three collections read by the Alpha frontend, without publishing them."""
+    from catalog_bridge import full_catalog
+    if not isinstance(source, dict) or not all(isinstance(source.get(k), list) for k in ("games","sessions","units")):
+        raise ValueError("Instantánea Alpha no válida.")
+    base = full_catalog(folder)
+    seen, changes, items = set(), [], []
+    counts = dict(same=0, additional=0, changed=0)
+    for section, kind in (("games","game"),("sessions","session"),("units","unit")):
+        for i, data in enumerate(source[section], 1):
+            key = data["id"]
+            if not isinstance(key, str) or not key or (kind,key) in seen:
+                raise ValueError("Identificador duplicado o ausente")
+            seen.add((kind,key))
+            if kind == "game":
+                if key not in base:
+                    counts["additional"] += 1
+                elif equivalent(base[key], data):
+                    counts["same"] += 1
+                    continue
+                else:
+                    counts["changed"] += 1
+                    if len(changes)<20:
+                        changes.append(i)
+            items.append(dict(type=kind,id=key,data=data,deleted=False))
+    counts.update(base_only=sum(("game", k) not in seen for k in base),
+                  sessions=len(source["sessions"]),units=len(source["units"]),review_positions=changes)
+    return counts, {"items":items}
+
+
 def motorlab(snapshot):
     """Adapt only the explicit original /sync contract. Keep both timestamps."""
     from datetime import datetime
@@ -153,12 +183,25 @@ def check_references(batch, destination, catalog):
 def run():
     from server import sync, validate, ROOT
     parser = argparse.ArgumentParser()
+    parser.add_argument("--rc45", action="store_true")
+    parser.add_argument("--reviewed-variants", action="store_true")
     parser.add_argument("--motorlab", action="store_true")
     parser.add_argument("--pair", action="store_true")
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--media", nargs=3, metavar=("URL", "SOURCE", "COPY"))
     args = parser.parse_args()
     snapshot = load_snapshot(sys.stdin)
+    if args.rc45:
+        if args.motorlab or args.pair:
+            raise ValueError("Un solo formato por operación")
+        original_games = snapshot["games"]
+        stats, snapshot = rc45(snapshot, ROOT / "data")
+        print(json.dumps(stats), flush=True)
+        if args.apply and stats["changed"] and not args.reviewed_variants:
+            raise ValueError("Revisa las variantes de Alpha.")
+        if not snapshot["items"] and not args.media:
+            print(json.dumps(dict(new=0,applied=False)))
+            return
     if args.motorlab:
         snapshot = [motorlab(s) for s in snapshot] if args.pair else motorlab(snapshot)
     if args.pair:
@@ -166,12 +209,13 @@ def run():
         print(json.dumps(report), flush=True)
         if report["conflicts"]:
             raise ValueError("Conflicto entre perfiles.")
-    batch = prepare(snapshot)
+    batch = prepare(snapshot) if snapshot["items"] or not args.rc45 else []
     for row in batch:
         validate(row)
     if args.media:
         from media_audit import audit
-        report = audit(batch, *args.media)
+        media_rows = [dict(type="game",data=g) for g in original_games] if args.rc45 else batch
+        report = audit(media_rows, *args.media)
         print(json.dumps(report), flush=True)
         if not report["checked"] or any(report[k] for k in ("missing_source", "missing_copy", "changed", "unsupported")):
             raise ValueError("Medios sin verificar.")

@@ -193,3 +193,7 @@ Recibidos el código RC45 sin site/data, el servidor original, su esquema items 
 ## Integración Studio de RC45
 
 Los tres flujos de bcc3aaf pasaron con lectura de /sync, copia del esquema original en una base sintética, MP4, miniaturas y consultas parciales. Se recuperan del fuente RC45 la distribución con material y grupos desde el planificador, las pistas de reglas, plantillas colectivas, pases, relevos, aproximación por parejas y retorno. Se adapta la recuperación de animaciones de Alpha y la persistencia de velocidad y bucle. Las pruebas nuevas de navegador cubren escenas sintéticas.
+
+## Instantánea RC45 y controles locales
+
+Los tres flujos de 922662d pasaron, incluidos Chromium, WebKit y recuperación de escena Alpha en PostgreSQL. El archivo consumido por RC45 es site/data/migration-snapshot.json. Se añade --rc45 para comparar sus tres colecciones sin sobrescribir variantes y --motorlab para el servidor con items. Se añaden herramientas de extracción e inventario de solo lectura y docs/ORIGINALES.md. Se refuerza el validador de planes MCP estructurados y la búsqueda por ID, objetivo y agrupación. 75 pruebas Python locales correctas. Pendientes los recuentos y ensayos privados sobre los orígenes reales.

@@ -37,3 +37,24 @@ class LiveCatalog(unittest.TestCase):
         self.assertNotEqual(read_operation(query,folder,[])["title"],item["title"])
         with self.assertRaises(ValueError):
             read_operation(dict(operation="save"),folder,[])
+
+
+class Planning45(unittest.TestCase):
+    def test_strict_plans(self):
+        from catalog_bridge import validate_mcp
+        games = [dict(id="ef-1", title="Pista", objectives="Equilibrio",groupings="Parejas")]
+        self.assertTrue(search_catalog(games, "ef-1 equilibrio parejas"))
+        item = dict(id="ef-1",minutes=10,phase="Calentamiento")
+        session = dict(id="s",name="A",duration=10,games=[item])
+        def check(*rows):
+            return validate_mcp(dict(format="ludomundo-chat-import-v1",units=[],sessions=list(rows)), games)
+        self.assertFalse(check(session)["saved"])
+        for rows in [(session,session),(dict(session,duration=11),),(dict(session,unitId="x"),),
+                     (dict(session,games=[]),),(dict(session,games=[dict(item,minutes=True)]),),
+                     (dict(session,games=[dict(item,phase="Otra")]),),
+                     (dict(session,duration=20,games=[dict(item,phase="Parte principal"),item]),)]:
+            with self.assertRaises(ValueError):
+                check(*rows)
+        games[0]["visibility"]="reference"
+        with self.assertRaises(ValueError):
+            check(session)

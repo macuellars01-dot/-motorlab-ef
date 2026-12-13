@@ -1,5 +1,7 @@
 # LUDOMUNDO 2.0 en UGREEN
 
+Para la base items de MotorLab y la instantánea RC45, empieza por [la guía de originales](ORIGINALES.md).
+
 **Estado de integración. No instalar en producción.** Falta comparar la base y los medios de Alpha y Beta con los originales. Estas instrucciones describen la instalación aislada y los controles necesarios para aprobar el paso definitivo. No hace falta mantener encendido el Mac.
 
 ## Antes de cambiar nada
@@ -7,7 +9,7 @@
 1. Guarda en una carpeta privada el paquete y su archivo de suma SHA-256. Comprueba en la máquina que lo generó que la suma coincide. Conserva el paquete anterior.
 2. En la aplicación Docker de UGREEN identifica por separado producción, Alpha y Beta, sus carpetas, puertos y volúmenes. Registra las versiones de las imágenes. No reutilices conexiones, nombres de proyecto ni volúmenes existentes.
 3. Antes de migrar, deja de editar en todos los dispositivos y confirma qué cambios solo están en cada navegador. No borres datos de Safari ni la aplicación anterior. Conserva los archivos de importación y exportación locales. Una copia de PostgreSQL no captura lo que nunca se sincronizó.
-4. Para cada servidor original se necesita una copia lógica de PostgreSQL, una copia independiente de los medios y otra privada del Compose y la configuración. Las rutas, usuarios y esquema originales deben verificarse primero. No copies el directorio de una base en ejecución como sustituto de una copia lógica. Verifica una restauración en una base aislada antes de continuar. No subas estas copias al repositorio.
+4. Para cada servidor original se necesita una copia lógica de PostgreSQL, una copia independiente de los medios y otra privada del Compose y la configuración. El código recibido usa public.items. Verifica las rutas y el esquema de cada instalación antes de continuar. No copies el directorio de una base en ejecución como sustituto de una copia lógica. Verifica una restauración en una base aislada antes de continuar. No subas estas copias al repositorio.
 
 ## Instalación limpia en entorno vacío
 

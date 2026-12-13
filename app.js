@@ -168,7 +168,7 @@ async function init(){
 function applyGameLocalState(){
   const overrides=read(KEYS.overrides,{}), deleted=new Set(read(KEYS.deleted,[]));
   games=games.filter(g=>!deleted.has(g.id)).map(g=>({...g,...(overrides[g.id]||{}),updatedAt:(overrides[g.id]?.updatedAt||g.updatedAt||CATALOG_VERSION)}));
-  Object.values(overrides).forEach(g=>{if(g.manual&&!games.some(x=>x.id===g.id)&&!deleted.has(g.id))games.push(g)});
+  Object.values(overrides).forEach(g=>{if(g?.id&&g.title&&!games.some(x=>x.id===g.id)&&!deleted.has(g.id))games.push(g)});
 }
 function persistGame(g){const o=read(KEYS.overrides,{});o[g.id]={...g,updatedAt:g.updatedAt||now()};write(KEYS.overrides,o);markPending()}
 function normalize(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}

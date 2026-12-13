@@ -3,7 +3,7 @@ import json
 import os
 from pathlib import Path
 from mcp.server.fastmcp import FastMCP
-from catalog_bridge import search_catalog, public_card
+from catalog_bridge import search_catalog, public_card, visible, validate_mcp
 
 mcp = FastMCP("LUDOMUNDO")
 
@@ -32,7 +32,7 @@ def load_catalog():
                 raise ValueError
             seen.add(str(identifier))
             records.append(dict(public_card(game),id=identifier))
-        return records
+        return [r for r in records if visible(r)]
     except (OSError, KeyError, ValueError, RecursionError):
         raise ValueError("Revisa el archivo de catálogo y sus identificadores.") from None
 
@@ -67,16 +67,22 @@ def live(operation, **fields):
 
 
 @mcp.tool()
-def buscar_juegos(consulta: str = "", edad: str = "", material: str = "", espacio: str = "", intensidad: str = "", tipo: str = "", fuente: str = "", limite: int = 20) -> list[dict]:
+def buscar_juegos(consulta: str = "", edad: str = "", material: str = "", espacio: str = "", intensidad: str = "", tipo: str = "", fuente: str = "", limite: int = 20, query: str = "") -> list[dict]:
     """Busca juegos existentes y devuelve sus identificadores originales. No modifica datos."""
+    if consulta and query and consulta!=query:
+        raise ValueError("Consultas distintas")
+    consulta=consulta or query
     filters = {k:v for k,v in {"age":edad,"material":material,"space":espacio,"intensity":intensidad,"type":tipo,"source":fuente}.items() if v}
     if os.getenv("LUDOMUNDO_READ_URL"):
         return live("search",query=consulta,filters=filters,limit=limite)
     return search_catalog(load_catalog(), consulta, filters, limite)
 
 @mcp.tool()
-def consultar_juego(identificador: str) -> dict:
+def consultar_juego(identificador: str = "", id: str = "") -> dict:
     """Consulta un juego existente por su identificador exacto, sin modificarlo."""
+    if identificador and id and identificador!=id:
+        raise ValueError("Identificadores distintos")
+    identificador=identificador or id
     if os.getenv("LUDOMUNDO_READ_URL"):
         return live("get",id=identificador)
     for game in load_catalog():
@@ -89,8 +95,7 @@ def validar_planificacion(propuesta: dict) -> dict:
     """Valida sesiones y unidades para importación manual. No guarda datos."""
     if os.getenv("LUDOMUNDO_READ_URL"):
         return live("validate",proposal=propuesta)
-    from proposal_validation import validate_proposal
-    return validate_proposal(propuesta, load_catalog())
+    return validate_mcp(propuesta, load_catalog())
 
 if __name__ == "__main__":
     mcp.run(transport="stdio")

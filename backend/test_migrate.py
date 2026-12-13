@@ -114,3 +114,19 @@ class OriginalServer(TestCase):
         self.assertIsNone(tomb["data"])
         with self.assertRaises(ValueError):
             motorlab(dict(items=[dict(row,data=converted["data"])]))
+
+    def test_alpha_snapshot_comparison(self):
+        from pathlib import Path
+        from catalog_bridge import full_catalog
+        from migrate import rc45
+        folder = Path(__file__).resolve().parents[1]/"data"
+        a,b = list(full_catalog(folder).values())[:2]
+        new = dict(id="original-private",title="Nueva")
+        source = dict(games=[a,dict(b,title="Variante"),new],sessions=[],units=[])
+        report,batch = rc45(source,folder)
+        self.assertEqual((report["same"],report["changed"],report["additional"]),(1,1,1))
+        self.assertEqual(report["review_positions"],[2])
+        self.assertNotIn("private",str(report))
+        self.assertEqual([r["id"] for r in prepare(batch)], [b["id"],new["id"]])
+        with self.assertRaises(ValueError):
+            rc45(dict(source,games=[a,a]),folder)

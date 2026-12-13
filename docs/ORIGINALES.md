@@ -1,0 +1,55 @@
+# Cómo comprobar los originales sin enviar credenciales
+
+**No envíes bases de datos, JSON de juegos, vídeos, rutas privadas, archivos .env, cookies ni contraseñas.** Todo lo indicado a continuación se realiza localmente. No se necesita contratar servicios ni abrir puertos. No copies originales a la carpeta del proyecto ni a un directorio servido por la web.
+
+## 1. Identificar lo que usa cada instalación
+
+En UGOS abre Docker → Contenedores. Para cada instalación anota en privado el nombre del contenedor PostgreSQL, el de la API Python y las carpetas montadas. El servidor facilitado usa /motorlab-images y /motorlab-videos. La web estática de Alpha puede carecer de API o base propias. En ese caso revisa su carpeta de datos y el navegador que utilizabas. Si Alpha y Beta comparten la misma base, haz una sola copia de esa base.
+
+En el administrador de archivos busca la carpeta original de RC45. La aplicación carga site/data/migration-snapshot.json, o data/migration-snapshot.json si la raíz publicada ya corresponde a site. El puente usa además data/games.json. Copia ambos si existen a una carpeta privada distinta. No los sustituyas por los del paquete nuevo. Los cambios posteriores pueden estar solo en el navegador. Conserva sus datos y usa la recuperación de perfiles descrita en INSTALACION.md.
+
+## 2. Obtener una copia privada de la tabla items
+
+Para una instalación con servidor original, pausa la edición en todos los dispositivos. En una terminal ya autorizada del NAS, entra en la carpeta ludomundo del ZIP extraído, donde está scripts. Usa una carpeta privada existente del NAS como destino padre. Estas órdenes se ejecutan en el NAS, fuera de los contenedores. Cambia los nombres de ejemplo. La primera orden solo lista nombres e imágenes.
+
+```sh
+docker ps --format '{{.Names}}  {{.Image}}'
+umask 077
+DB='nombre-contenedor-postgres'
+API='nombre-contenedor-python'
+DEST='/ruta/privada/existente/original-alpha'
+sh scripts/original-db.sh "$DB" "$DEST"
+```
+
+La carpeta final debe ser nueva. Deben aparecer dos comprobaciones OK. El script utiliza la cuenta local configurada en el contenedor. No imprime claves ni solicita contraseñas. Ejecuta una lectura de public.items en transacción de solo lectura y crea un volcado lógico de la base completa. Las lecturas son independientes, por eso es importante evitar escrituras durante ambas. No modifica la base. Si el nombre de la base difiere de POSTGRES_DB, añade como tercer argumento su nombre simple, nunca una URL de conexión. Si falla el acceso o la tabla no existe, detente, conserva los originales y no cambies la autenticación. La verificación del índice de pg_dump no sustituye un ensayo de restauración en PostgreSQL separado.
+
+## 3. Obtener el inventario privado de medios
+
+Usa el contenedor de la API original con los dos montajes del apartado 1. Comprueba que la orden anterior terminó bien y ejecuta en la misma terminal. El inventario puede tardar porque lee cada archivo. Hazlo fuera del horario de uso.
+
+```sh
+(
+  set -euC
+  umask 077
+  docker exec -i "$API" python -IB - < scripts/original-media.py > "$DEST/medios.json"
+)
+```
+
+Si el ejecutable se llama python3, sustituye python por python3. Para otros montajes, añade las dos rutas internas entre comillas después del guion, primero imágenes y después vídeos. El fichero privado contiene rutas relativas, tamaños y SHA-256. Solo se muestran los recuentos en pantalla. Si falla, no uses el fichero incompleto. El inventario no contiene los medios. Conserva además una copia independiente de ambas carpetas mediante el administrador de archivos, sin mover ni sobrescribir originales. Repite con otro DEST para cada origen independiente.
+
+## 4. Diagnosticar en el proyecto nuevo aislado
+
+Solo después de preparar el entorno de pruebas de INSTALACION.md y comprobar que su base es independiente. Desde la carpeta nueva sustituye las rutas. Estos diagnósticos sin --apply no insertan registros.
+
+```sh
+docker compose exec -T app python -B migrate.py --motorlab < "$DEST/items.json"
+docker compose exec -T app python -B migrate.py --rc45 < /ruta/privada/migration-snapshot.json
+```
+
+Para dos exportaciones de la tabla items utiliza la función de INSTALACION.md. Basta con ejecutar `comparar_ludomundo --motorlab`. No mezcles el JSON de RC45 con los de items en ese comando.
+
+El modo --motorlab conserva la fecha de edición y, cuando difiere, guarda la del servidor en motorlabUpdatedAt. El modo --rc45 cuenta coincidencias exactas (same), fichas ausentes en el catálogo integrado (additional), variantes (changed), identificadores exclusivos del integrado (base_only), sesiones y unidades. Las posiciones de revisión empiezan en uno. No se borra lo que falta en Alpha. Las variantes bloquean la aplicación mientras no se revisen. La opción --reviewed-variants solo debe utilizarse tras revisar todas las diferencias en privado. Nunca desbloquea conflictos con registros ya guardados en PostgreSQL.
+
+Para el ensayo de escritura únicamente en la base desechable, repite el diagnóstico correspondiente añadiendo --apply antes del signo de redirección. Repite después sin --apply y comprueba que new sea cero. Ante cualquier conflicto detente y conserva las dos copias. Verifica los archivos asociados con --media según INSTALACION.md. No se ha autorizado un cambio en producción.
+
+**Para comunicar el resultado basta con los recuentos** de los diagnósticos y el total de imágenes, vídeos y vacíos. Conserva los archivos localmente. Si hay errores, comparte solo el texto después de retirar nombres, identificadores, direcciones y rutas.

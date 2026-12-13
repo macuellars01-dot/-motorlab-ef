@@ -193,3 +193,21 @@ g=rows["old-01"]
 assert g["data"]["favorite"] and g["version"]==1
 assert g["data"]["motorlabUpdatedAt"].startswith("2025-02-01") and g["updatedAt"].startswith("2025-01-01")
 assert rows["old-02"]["data"]["games"]==["old-01"] and rows["old-03"]["deleted"]'
+
+alpha45(){
+ printf '%s' '{"games":[{"id":"rc45-test","title":"Ficha de Alpha","favorite":true}],"sessions":[{"id":"rc45-test-s","name":"Prueba","games":["rc45-test"]}],"units":[]}'
+}
+alpha45 | migrate --rc45 | grep '"additional": 1'
+alpha45 | migrate --rc45 --apply | grep '"new": 2'
+alpha45 | migrate --rc45 --apply | grep '"new": 0'
+private=$(mktemp -d)
+sh scripts/original-db.sh "$(docker compose ps -q db)" "$private/export" "$legacy_db"
+migrate --motorlab < "$private/export/items.json" | grep '"new": 0'
+if sh scripts/original-db.sh "$(docker compose ps -q db)" "$private/export" "$legacy_db"; then exit 1; fi
+docker compose exec -T app python -IB - /srv/media/images /srv/media/videos < scripts/original-media.py > "$private/media.json"
+python - "$private/media.json" <<'PY'
+import json,sys
+data=json.load(open(sys.argv[1]))
+assert any(f["path"]=="avance.mp4" and len(f["sha256"])==64 for f in data["videos"])
+assert any(f["path"]=="pista azul.jpg" for f in data["images"])
+PY
