@@ -17,3 +17,23 @@ class CatalogTests(unittest.TestCase):
         result=validate_proposal(p,self.games)
         self.assertTrue(result["warnings"])
         self.assertFalse(result["saved"])
+
+
+class LiveCatalog(unittest.TestCase):
+    def test_patch_order_and_overlay(self):
+        import json
+        import re
+        from pathlib import Path
+        from catalog_bridge import packaged_catalog, read_operation
+        root=Path(__file__).resolve().parents[1]
+        folder=root/"data"
+        self.assertEqual(json.loads((folder/"catalog-read-order.json").read_text()),
+                         re.findall(r"data/(catalog_patch_[\w.-]+\.json)",(root/"app.js").read_text()))
+        self.assertEqual(len(packaged_catalog(folder)),2724)
+        item=dict(id="120j-001",title="Otra ficha",token="private",imageUrls=["private"])
+        query=dict(operation="get",id=item["id"])
+        result=read_operation(query,folder,[dict(id=item["id"],deleted=False,data=item)])
+        self.assertEqual(result,dict(id=item["id"],title=item["title"]))
+        self.assertNotEqual(read_operation(query,folder,[])["title"],item["title"])
+        with self.assertRaises(ValueError):
+            read_operation(dict(operation="save"),folder,[])

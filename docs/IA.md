@@ -2,7 +2,7 @@
 
 ChatGPT Plus y el uso de la API de OpenAI se facturan por separado. La aplicación no recibe las conversaciones ni la memoria de ChatGPT. En la [guía de conexiones MCP](https://help.openai.com/en/articles/12584461), OpenAI atribuye el soporte completo y las conexiones MCP personalizadas a Business y Enterprise/Edu en la web. No se ha verificado esa capacidad en la cuenta Plus del usuario. La [documentación técnica](https://developers.openai.com/api/docs/guides/developer-mode) describe servidores remotos y túneles compatibles, sujetos a permisos. Una dirección privada de Tailscale por sí sola no conecta ChatGPT al NAS.
 
-backend/mcp_catalog.py ofrece búsqueda, ficha y validación por stdio a clientes compatibles. Lee un fichero de catálogo y carece de escritura remota. No se ha publicado ni conectado a ChatGPT. Para el trabajo diario usa el asistente integrado. El importador anterior sigue disponible para intercambios puntuales. Nunca pegues el token del NAS en ChatGPT.
+backend/mcp_catalog.py ofrece búsqueda, ficha y validación por stdio a clientes compatibles. Puede leer un fichero de catálogo o consultar los juegos sincronizados sin permiso de escritura. No se ha publicado ni conectado a ChatGPT. Para el trabajo diario usa el asistente integrado. El importador anterior sigue disponible para intercambios puntuales. Nunca pegues el token del NAS en ChatGPT.
 
 ## Configuración privada
 
@@ -54,3 +54,9 @@ En la configuración del cliente local, indica la ruta absoluta de .mcp-local/bi
 El cliente debe ofrecer buscar_juegos, consultar_juego y validar_planificacion. La validación comprueba el formato y las referencias y devuelve saved=false. No presupone la viabilidad pedagógica. Revisa antes qué información compartes con el cliente. Se omiten ajustes, campos no reconocidos y enlaces multimedia, pero el texto de las fichas y la fuente pueden contener información privada. No publiques el servidor ni compartas el archivo con servicios externos sin revisar su contenido.
 
 Se ha probado la comunicación entre cliente y servidor MCP locales con datos sintéticos. No se ha comprobado una conexión directa con la cuenta ChatGPT Plus.
+
+### Consulta opcional de juegos sincronizados
+
+El acceso está desactivado por defecto. Para habilitarlo, genera un secreto aleatorio independiente de 32 bytes en hexadecimal y guárdalo como LUDOMUNDO_READ_TOKEN en el .env privado del servicio y en el almacén seguro del cliente MCP local. Nunca reutilices MOTORLAB_TOKEN. El servicio debe recrearse para aplicar o revocar la clave.
+
+Configura el cliente stdio anterior con LUDOMUNDO_READ_URL apuntando al origen HTTPS privado del servidor accesible por Tailscale, sin rutas ni parámetros. Esta opción tiene prioridad sobre el fichero. HTTP solo se admite en la máquina local. Cada consulta lee los juegos sincronizados en PostgreSQL y el catálogo incluido. El cliente puede ver texto privado, incluidas las fuentes. Usa únicamente clientes de confianza. La interfaz excluye archivos multimedia, sesiones y unidades guardadas. Validar una propuesta no la guarda.

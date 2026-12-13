@@ -31,3 +31,50 @@ def search_catalog(records, query="", filters=None, limit=20):
         results.append((score,{k:g[k] for k in ("id","title","description","needsReview",*fields) if k in g}))
     results.sort(key=lambda pair:(-pair[0],normalize(pair[1]["title"])))
     return [g for _,g in results[:limit]]
+
+
+FIELDS = frozenset(("id", "title", "description", "age", "course", "material", "space",
+                    "intensity", "type", "objectives", "groupings", "organization", "development",
+                    "rules", "variants", "adaptations", "safety", "needsReview", "source",
+                    "kind", "visibility"))
+
+
+def public_card(game):
+    return {k:v for k,v in game.items() if k in FIELDS and
+            (type(v) in (str,bool,int,float) or
+             isinstance(v,list) and all(isinstance(item,str) for item in v))}
+
+
+from functools import lru_cache
+import json
+
+
+@lru_cache(maxsize=1)
+def packaged_catalog(folder):
+    def read(name):
+        return json.loads((folder/name).read_text(encoding="utf-8"))
+    index={g["id"]:g for g in read("games.json")}
+    for name in read("catalog-read-order.json"):
+        for patch in read(name):
+            key=patch["id"]
+            if patch["op"]=="add":
+                index[key]=patch["data"]
+            elif patch["op"]=="update" and key in index:
+                index[key].update(patch["data"])
+    return {str(k):public_card(g) for k,g in index.items()}
+
+
+def read_operation(payload, folder, overrides):
+    from proposal_validation import validate_proposal
+    index=packaged_catalog(folder).copy()
+    for row in overrides:
+        if not row["deleted"]:
+            index[row["id"]]=public_card(row["data"])
+    action=payload["operation"]
+    if action=="get":
+        return index.get(payload["id"],{"error":"Juego no encontrado"})
+    if action=="search":
+        return search_catalog(index.values(),payload["query"],payload["filters"],payload["limit"])
+    if action=="validate":
+        return validate_proposal(payload["proposal"],index.values())
+    raise ValueError

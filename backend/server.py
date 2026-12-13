@@ -297,18 +297,29 @@ class Handler(BaseHTTPRequestHandler):
         self.api(self.path)
 
     def api(self, path):
-        if not hmac.compare_digest(TOKEN, self.headers.get("X-MotorLab-Token", "").encode()):
+        reading = path == "/api/catalog/read" and self.command == "POST"
+        if reading:
+            secret = os.getenv("LUDOMUNDO_READ_TOKEN","").encode()
+            if len(secret)<32 or hmac.compare_digest(secret,TOKEN) or not hmac.compare_digest(secret,self.headers.get("X-Ludo-Read","").encode()):
+                return self.send(401, {})
+        elif not hmac.compare_digest(TOKEN, self.headers.get("X-MotorLab-Token", "").encode()):
             return self.send(401, {})
         try:
             payload = {"items": []}
             if self.command == "POST":
                 n = int(self.headers.get("Content-Length", "0"))
-                if not 0 < n <= 16000000 or self.headers.get_content_type() != "application/json":
+                if not 0 < n <= (1000000 if reading else 16000000) or self.headers.get_content_type() != "application/json":
                     return self.send(400, {})
                 payload = json.loads(self.rfile.read(n))
                 if not isinstance(payload, dict):
                     raise ValueError
-            if path == "/api/sync":
+            if reading:
+                from catalog_bridge import read_operation
+                with psycopg.connect() as db:
+                    db.execute("SET TRANSACTION READ ONLY")
+                    overrides=db.execute("SELECT body FROM records WHERE kind='game'").fetchall()
+                result=read_operation(payload,ROOT/"data",(r[0] for r in overrides))
+            elif path == "/api/sync":
                 result = sync(payload["items"], known=payload.get("known", []))
                 if MEDIA_BASES and private_media.ROOT.is_dir():
                     result["legacyMedia"] = MEDIA_BASES

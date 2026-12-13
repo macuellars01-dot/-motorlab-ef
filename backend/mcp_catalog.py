@@ -1,17 +1,11 @@
-"""Read-only MCP over stdio for an explicitly selected catalog export."""
+"""Read-only MCP over stdio for a selected export or the authenticated catalog service."""
 import json
 import os
 from pathlib import Path
 from mcp.server.fastmcp import FastMCP
-from catalog_bridge import search_catalog
+from catalog_bridge import search_catalog, public_card
 
 mcp = FastMCP("LUDOMUNDO")
-
-FIELDS = frozenset(("id", "title", "description", "age", "course", "material", "space",
-                    "intensity", "type", "objectives", "groupings", "organization", "development",
-                    "rules", "variants", "adaptations", "safety", "needsReview", "source",
-                    "kind", "visibility"))
-
 
 def load_catalog():
     try:
@@ -37,24 +31,54 @@ def load_catalog():
                     or not isinstance(game.get("title"), str) or not game["title"].strip()):
                 raise ValueError
             seen.add(str(identifier))
-            record = {k:v for k,v in game.items() if k in FIELDS and
-                      (type(v) in (str,bool,int,float) or
-                       isinstance(v,list) and all(isinstance(item,str) for item in v))}
-            records.append(dict(record,id=identifier))
+            records.append(dict(public_card(game),id=identifier))
         return records
     except (OSError, KeyError, ValueError, RecursionError):
         raise ValueError("Revisa el archivo de catálogo y sus identificadores.") from None
+
+
+def live(operation, **fields):
+    from http.client import HTTPConnection, HTTPSConnection
+    from urllib.parse import urlsplit
+    try:
+        base=urlsplit(os.environ["LUDOMUNDO_READ_URL"])
+        secret=os.environ["LUDOMUNDO_READ_TOKEN"]
+        if (not base.hostname or base.username is not None or base.path not in ("","/")
+                or base.fragment or base.query or len(secret)<32):
+            raise ValueError
+        if base.scheme=="https":
+            transport=HTTPSConnection
+        elif base.scheme=="http" and base.hostname in ("localhost","127.0.0.1","::1"):
+            transport=HTTPConnection
+        else:
+            raise ValueError
+        conn=transport(base.hostname,base.port,timeout=15)
+        try:
+            conn.request("POST","/api/catalog/read",json.dumps(dict(operation=operation,**fields)),
+                         {"Content-Type":"application/json","X-Ludo-Read":secret})
+            response=conn.getresponse()
+            if response.status!=200:
+                raise ValueError
+            return json.loads(response.read())
+        finally:
+            conn.close()
+    except Exception:
+        raise ValueError("Consulta sin confirmar. Revisa la conexión, el permiso de lectura y la solicitud.") from None
 
 
 @mcp.tool()
 def buscar_juegos(consulta: str = "", edad: str = "", material: str = "", espacio: str = "", intensidad: str = "", tipo: str = "", fuente: str = "", limite: int = 20) -> list[dict]:
     """Busca juegos existentes y devuelve sus identificadores originales. No modifica datos."""
     filters = {k:v for k,v in {"age":edad,"material":material,"space":espacio,"intensity":intensidad,"type":tipo,"source":fuente}.items() if v}
+    if os.getenv("LUDOMUNDO_READ_URL"):
+        return live("search",query=consulta,filters=filters,limit=limite)
     return search_catalog(load_catalog(), consulta, filters, limite)
 
 @mcp.tool()
 def consultar_juego(identificador: str) -> dict:
     """Consulta un juego existente por su identificador exacto, sin modificarlo."""
+    if os.getenv("LUDOMUNDO_READ_URL"):
+        return live("get",id=identificador)
     for game in load_catalog():
         if str(game.get("id")) == identificador:
             return game
@@ -63,6 +87,8 @@ def consultar_juego(identificador: str) -> dict:
 @mcp.tool()
 def validar_planificacion(propuesta: dict) -> dict:
     """Valida sesiones y unidades para importación manual. No guarda datos."""
+    if os.getenv("LUDOMUNDO_READ_URL"):
+        return live("validate",proposal=propuesta)
     from proposal_validation import validate_proposal
     return validate_proposal(propuesta, load_catalog())
 
