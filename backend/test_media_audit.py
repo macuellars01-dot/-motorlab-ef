@@ -68,3 +68,25 @@ class MediaAudit(TestCase):
         row = dict(type="game", data=dict(videoUrl="videos/demo%2EMOV"))
         result = audit([row], self.base, *self.roots)
         self.assertEqual((result["checked"], result["unsupported"]), (1, 0))
+
+    def test_hard_link_is_not_an_independent_copy(self):
+        src, dst = [r/"images/á b.jpg" for r in self.roots]
+        dst.unlink()
+        dst.hardlink_to(src)
+        with self.assertRaisesRegex(ValueError, "copia independiente"):
+            self.check_media(self.ref)
+
+    def test_replacement_during_read(self):
+        import hashlib
+        from unittest.mock import patch
+        original = hashlib.file_digest
+        def replace(stream, algorithm):
+            result = original(stream, algorithm)
+            path = Path(stream.name)
+            other = path.with_suffix(".tmp")
+            other.write_bytes(b"abc")
+            other.replace(path)
+            return result
+        with patch("media_audit.hashlib.file_digest", replace):
+            with self.assertRaisesRegex(ValueError, "modificado"):
+                self.check_media(self.ref)

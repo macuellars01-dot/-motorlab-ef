@@ -84,3 +84,5 @@ docker compose exec -T app python -IB -c "$(cat scripts/original-media.py)" --ve
 ```
 
 La comprobación lee cada archivo, incluso si ninguna ficha lo menciona. Compara ruta relativa, tamaño y SHA-256 sin mostrar nombres. En cada grupo expected es la cantidad prevista. missing cuenta ausencias, extra cuenta archivos adicionales, changed cuenta diferencias de contenido y empty cuenta archivos de cero bytes. Ante cualquier diferencia, error o inventario totalmente vacío detén la migración y comprueba los montajes. No borres archivos adicionales. Conserva el inventario original por separado. Esta comparación no valida los códecs ni sustituye la comprobación de enlaces con --media.
+
+El inventario por sí solo acredita coincidencia de contenido. No acredita que se hayan leído dos ubicaciones distintas. Para las fichas enlazadas, --media también rechaza los archivos que comparten dispositivo e inodo entre ambas carpetas y los cambios detectados durante la lectura. Usa una copia independiente y conserva otra fuera del volumen original. Dos archivos distintos en el mismo disco siguen expuestos a un fallo de ese disco.

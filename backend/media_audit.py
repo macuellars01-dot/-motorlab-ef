@@ -1,5 +1,6 @@
 """Read-only comparison of referenced media in two private directories."""
 import hashlib
+import os
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from private_media import TYPES
@@ -14,7 +15,13 @@ def digest(root, parts):
     if not path.is_file() or not path.stat().st_size:
         return None
     with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").digest()
+        before = os.fstat(stream.fileno())
+        checksum = hashlib.file_digest(stream, "sha256").digest()
+        for after in (os.fstat(stream.fileno()), path.stat()):
+            if (not os.path.samestat(before, after) or before.st_size != after.st_size
+                    or before.st_mtime_ns != after.st_mtime_ns):
+                raise ValueError("Archivo modificado durante la comprobación.")
+        return checksum, before
 
 
 def audit(rows, origin, source, copy):
@@ -73,7 +80,9 @@ def audit(rows, origin, source, copy):
             if b is None:
                 issue("missing_copy")
             if a and b:
-                if a == b:
+                if os.path.samestat(a[1], b[1]):
+                    raise ValueError("Origen y copia comparten un archivo. Usa una copia independiente.")
+                if a[0] == b[0]:
                     counts["checked"] += 1
                 else:
                     issue("changed")

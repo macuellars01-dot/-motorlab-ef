@@ -205,6 +205,23 @@ sh scripts/original-db.sh "$(docker compose ps -q db)" "$private/export" "$legac
 migrate --motorlab < "$private/export/items.json" | grep '"new": 0'
 if sh scripts/original-db.sh "$(docker compose ps -q db)" "$private/export" "$legacy_db"; then exit 1; fi
 docker compose exec -T app python -IB - /srv/media/images /srv/media/videos < scripts/original-media.py > "$private/media.json"
+docker compose exec -T app python -IB - "$root/independent" <<'PYTHON'
+import shutil,sys
+from pathlib import Path
+src, dst = Path("/srv/media"), Path(sys.argv[1])
+for kind in ("images","videos"):
+    shutil.copytree(src/kind, dst/kind, copy_function=shutil.copyfile)
+    for path in (src/kind).rglob("*"):
+        if path.is_file():
+            assert not path.samefile(dst/path.relative_to(src))
+PYTHON
+verify_inventory(){
+ docker compose exec -T app python -IB -c "$(cat scripts/original-media.py)" --verify "$root/independent/images" "$root/independent/videos" < "$private/media.json"
+}
+verify_inventory
+docker compose exec -T app sh -ec 'printf x >> "$1/independent/videos/avance.mp4"' sh "$root"
+if result=$(verify_inventory); then exit 1; fi
+printf '%s\n' "$result" | grep '"changed": 1'
 docker compose exec -T app python -IB -c "$(cat scripts/original-media.py)" --verify /srv/media/images /srv/media/videos < "$private/media.json"
 python - "$private/media.json" <<'PY'
 import json,sys

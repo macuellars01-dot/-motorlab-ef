@@ -218,3 +218,6 @@ El test_count original abre games.json directamente, sin parches. En el historia
 
 ## Inventario multimedia completo
 scripts/original-media.py --verify coteja la copia con medios.json antes de combinar instalaciones. Incluye medios sin asociación, rechaza inventarios duplicados y devuelve solo recuentos. Se ejecutaron 80 pruebas Python, incluidas alteración del mismo tamaño, archivos movidos, vacíos, enlaces y manifiestos inválidos. tests/migrate.sh ejercita el comando en Compose. Pendiente el cotejo privado.
+
+## Comprobación de independencia
+El ensayo previo de inventario Docker leía dos veces el mismo montaje. tests/migrate.sh ahora copia los medios sintéticos en un directorio temporal independiente, verifica la identidad distinta de los archivos, altera solo la copia y vuelve a comprobar el montaje de origen. --media bloquea archivos enlazados al original y sustituciones durante la lectura. Ejecutadas 82 pruebas Python. No se ha accedido al NAS real.
