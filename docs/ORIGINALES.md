@@ -114,3 +114,7 @@ La herramienta cuenta rutas distintas y distingue el nombre indicado en videoFil
 
 ## Tildes y nombres de archivos
 El servidor y --media buscan primero el nombre exacto. Si falta, aceptan un único nombre equivalente según Unicode NFC en esa misma carpeta. Esto permite leer una vocal acentuada que el Mac haya separado en letra y acento. No se renombran archivos ni se alteran las URL. Se rechazan coincidencias ambiguas, enlaces simbólicos y archivos vacíos. Conserva los archivos originales y comprueba la reproducción en la copia de prueba. El inventario completo --verify sigue exigiendo rutas idénticas para certificar la copia.
+
+## Conservar la planificación de Alpha
+
+Si migration-snapshot.json incluye sesiones o unidades, usa --rc45 para importar la instantánea completa. --games solo incorpora juegos. Comprueba en el diagnóstico los contadores sessions y units. Si ya importaste los juegos con --games, el importador compara su contenido y solo añade lo que falte. Una edición incompatible bloquea el lote. Conserva los perfiles de navegador y revisa PostgreSQL antes de concluir que una colección vacía en la instantánea significa que no hay más datos.

@@ -231,3 +231,6 @@ El primer ensayo --games en CI se detuvo por crear tarde el directorio temporal 
 
 ## Nombres Unicode en medios privados
 Servidor y auditoría de migración admiten equivalencia canónica única si no existe el nombre exacto. Sin corrección automática por similitud ni sustitución de ficheros vacíos. 87 pruebas Python superadas en local. tests/playback.cjs ensaya con un vídeo sintético nombre descompuesto, URL compuesta, acceso autenticado y lectura parcial. Sigue pendiente comprobar los archivos reales.
+
+## Migración conjunta de planificación
+Ampliado tests/migrate.sh para comprobar la planificación de Alpha con referencias de texto y objeto, rechazo de lote incompleto, incorporación de sesiones tras --games y repetición sin duplicados. Datos sintéticos. Ninguna escritura en los originales.

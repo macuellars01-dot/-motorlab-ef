@@ -213,9 +213,31 @@ for i in range(152):
                      needsReview=i<136,videoUrl="videos/avance.mp4" if i<148 else ""))
 json.dump(rows,sys.stdout)
 PYTHON
+# A full Alpha snapshot also carries planning. Cover both supported game references.
+python - "$private" <<'PYTHON'
+import json,sys
+from pathlib import Path
+folder=Path(sys.argv[1])
+rows=json.loads((folder/"games.json").read_text())
+sessions=[]
+for i in range(4):
+    games=[rows[i]["id"],{"id":rows[-1-i]["id"],"minutes":10},rows[i+10]["id"]]
+    if i==0:
+        games.append(rows[-5]["id"])
+    sessions.append(dict(id=f"alpha-plan-{i}",name=f"Plan {i}",games=games))
+snapshot=dict(games=rows,sessions=sessions,units=[])
+(folder/"alpha.json").write_text(json.dumps(snapshot))
+sessions[-1]["games"].append("missing-alpha-fixture")
+(folder/"broken-alpha.json").write_text(json.dumps(snapshot))
+PYTHON
+migrate --rc45 < "$private/alpha.json" | grep '"new": 156,'
+if migrate --rc45 --apply < "$private/broken-alpha.json"; then exit 1; fi
+migrate --rc45 < "$private/alpha.json" | grep '"new": 156,'
 migrate --games < "$private/games.json" | grep '"new": 152'
 migrate --games --apply < "$private/games.json" | grep '"new": 152'
 migrate --games --apply < "$private/games.json" | grep '"new": 0'
+migrate --rc45 --apply < "$private/alpha.json" | grep '"input": 156, "unique": 156, "new": 4,'
+migrate --rc45 --apply < "$private/alpha.json" | grep '"input": 156, "unique": 156, "new": 0,'
 if printf '%s' '[{"id":"incomplete","title":"Test","manual":true}]' | migrate --games --apply; then exit 1; fi
 sh scripts/original-db.sh "$(docker compose ps -q db)" "$private/export" "$legacy_db"
 migrate --motorlab < "$private/export/items.json" | grep '"new": 0'
