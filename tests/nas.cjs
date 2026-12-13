@@ -37,6 +37,7 @@ async function send(items,secret=token,known=[]){
  const checkLegacy=await require('./legacy-sync.cjs')(send,id);
  const browser=await chromium.launch();
  try{
+   await require("./sync-catalog.cjs")(browser,url);
    const pages=[];
    const errors=[];
    for(const width of [390,820,1440]){

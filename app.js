@@ -821,6 +821,27 @@ function withSyncDate(row){
 }
 const fingerprint=({version,...record})=>JSON.stringify(stable(withSyncDate(record)));
 let baseline=read(KEYS.sync+'.versions',{});
+// Keep canonical bodies in memory. Persist only digests when Web Crypto is available.
+async function digestBody(body){
+  if(!globalThis.crypto?.subtle)throw Error('Abre LUDOMUNDO por HTTPS para comprobar las revisiones.');
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body));
+  return btoa(String.fromCharCode(...new Uint8Array(bytes)));
+}
+async function batches(rows,fn){
+  for(let i=0;i<rows.length;i+=64)await Promise.all(rows.slice(i,i+64).map(fn));
+}
+async function hydrateVersions(local,versions){
+  const missing=local.filter(r=>versions[recordKey(r)]?.sha256&&!versions[recordKey(r)].body);
+  await batches(missing,async r=>{
+    const ref=versions[recordKey(r)],body=fingerprint(r);
+    if(await digestBody(body)===ref.sha256)ref.body=body;
+  });
+}
+function persistVersions(versions){
+  write(KEYS.sync+'.versions',Object.fromEntries(Object.entries(versions).map(([key,row])=>
+    [key,row.sha256?{version:row.version,sha256:row.sha256}:row])));
+  baseline=versions;
+}
 function showConflict(remote,local){
  const dialog=document.querySelector('#recordConflict');
  if(!remote||!local||dialog.open)return;
@@ -840,8 +861,7 @@ function showConflict(remote,local){
      mergeRemote([remote]);window.studioSync.apply([remote]);
      renderGames();renderSaved();renderUnits();renderHome();
    }
-   baseline[key]={version:remote.version,body:fingerprint(remote)};
-   write(KEYS.sync+'.versions',baseline);
+   persistVersions({...baseline,[key]:{version:remote.version,body:fingerprint(remote)}});
    await syncNow();
  }
  keep.onclick=()=>resolve(true);
@@ -861,6 +881,7 @@ async function performSync(opts){
   try{
     if(unreadable.size)throw Error('Datos locales ilegibles. Sincronización detenida.');
     const local=buildLocalRecords();
+    await hydrateVersions(local,baseline);
     const changes=local.filter(r=>baseline[recordKey(r)]?.body!==fingerprint(r))
       .map(r=>({...r,version:baseline[recordKey(r)]?.version||0}));
     const known=changes.length?Object.entries(baseline).map(([key,row])=>[...JSON.parse(key),row.version]):[];
@@ -881,15 +902,20 @@ async function performSync(opts){
     const next=Object.fromEntries(items.map(r=>[recordKey(r),{version:r.version,body:fingerprint(r)}]));
     if(Object.keys(next).length!==items.length||items.some(r=>!Number.isSafeInteger(r.version)||r.version<1))
       throw Error('Revisiones del NAS no válidas');
+    if(globalThis.crypto?.subtle)await batches(Object.entries(next),async ([key,row])=>{
+      const prev=baseline[key];
+      row.sha256=prev?.body===row.body&&prev.sha256?prev.sha256:await digestBody(row.body);
+    });
     for(const [key,previous] of Object.entries(baseline)){
       const row=next[key];
       if(!row||row.version<previous.version||
-         (row.version===previous.version&&row.body!==previous.body))throw Error(outdated);
+         (row.version===previous.version&&(previous.sha256?row.sha256!==previous.sha256:row.body!==previous.body)))throw Error(outdated);
     }
     if(changes.some(r=>next[recordKey(r)]?.body!==fingerprint(r)))throw Error('Falta confirmación del NAS');
     if(JSON.stringify(local)!==JSON.stringify(buildLocalRecords())){
-      for(const r of changes)baseline[recordKey(r)]=next[recordKey(r)];
-      write(KEYS.sync+'.versions',baseline);
+      const partial={...baseline};
+      for(const r of changes)partial[recordKey(r)]=next[recordKey(r)];
+      persistVersions(partial);
       setSyncState('pending');scheduleSync();return false;
     }
     const incoming=items.map(withSyncDate).filter(r=>baseline[recordKey(r)]?.version!==r.version||baseline[recordKey(r)]?.body!==fingerprint(r));
@@ -898,7 +924,7 @@ async function performSync(opts){
     const confirmed=buildLocalRecords();
     if(confirmed.some(r=>next[recordKey(r)]?.body!==fingerprint(r))||confirmed.length!==items.length)
       throw Error('Revisa los registros incompatibles');
-    write(KEYS.sync+'.versions',next);baseline=next;
+    persistVersions(next);
     try{localStorage.setItem(KEYS.sync+'.confirmed',String(Date.now()))}catch{}
     if($('#syncDialog')?.open)renderPendingChanges();
     const mediaChanged=JSON.stringify(legacyMedia)!==JSON.stringify(bases);
@@ -968,7 +994,9 @@ function mergeRemote(remote){
     write(KEYS.deletedUnits,deletedUnits);
   }
 }
-function renderPendingChanges(){
+let pendingGeneration=0;
+async function renderPendingChanges(){
+  const generation=++pendingGeneration;
   const panel=$('#pendingChanges');
   if(!panel)return;
   panel.replaceChildren();
@@ -982,6 +1010,8 @@ function renderPendingChanges(){
     return;
   }
   try{
+    await hydrateVersions(buildLocalRecords(),baseline);
+    if(generation!==pendingGeneration)return;
     const labels={game:'Juegos',session:'Sesiones',unit:'Unidades',diagram:'Esquemas',
       'studio-representation':'LUDO Studio'};
     const counts=new Map(),keys=new Set();

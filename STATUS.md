@@ -209,3 +209,6 @@ Los tres flujos de cb70677 superados, incluido MCP HTTP en interfaz local y recu
 ## Ensayo de restauración del servidor MotorLab
 
 Los tres flujos de ba42be9 pasaron. Se añade scripts/verify-original.sh para probar el volcado MotorLab fuera de los contenedores originales y comparar la tabla items restaurada con la exportación privada. La prueba de integración verifica también la detección de una ficha modificada con igual recuento y manifiesto recalculado. Sin acceso a bases reales.
+
+## Espacio de las revisiones en el dispositivo
+En HTTPS y localhost, el índice de sincronización persiste versión y SHA-256 en vez de duplicar fichas. Se siguen leyendo índices anteriores y se conserva la comparación completa en memoria. En HTTP sin Web Crypto se mantiene el formato anterior. La cuota del navegador sigue limitando los datos locales. Ejecutadas 77 pruebas Python y comprobación sintáctica JS. El caso tests/sync-catalog.cjs comprueba en CI 2876 altas sintéticas, recarga, edición sin conexión y cambio sin revisión con API simulada. No acredita el tamaño del catálogo privado.
