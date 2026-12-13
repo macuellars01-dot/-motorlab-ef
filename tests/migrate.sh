@@ -205,6 +205,7 @@ sh scripts/original-db.sh "$(docker compose ps -q db)" "$private/export" "$legac
 migrate --motorlab < "$private/export/items.json" | grep '"new": 0'
 if sh scripts/original-db.sh "$(docker compose ps -q db)" "$private/export" "$legacy_db"; then exit 1; fi
 docker compose exec -T app python -IB - /srv/media/images /srv/media/videos < scripts/original-media.py > "$private/media.json"
+docker compose exec -T app python -IB -c "$(cat scripts/original-media.py)" --verify /srv/media/images /srv/media/videos < "$private/media.json"
 python - "$private/media.json" <<'PY'
 import json,sys
 data=json.load(open(sys.argv[1]))

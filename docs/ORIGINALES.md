@@ -74,3 +74,13 @@ El mismo identificador con alguna diferencia cuenta como variante. El orden de l
 
 ### Cómo interpretar fichas exclusivas
 En Comparar-RC45.html despliega las posiciones de cada comparación. Entre las fichas que solo aparecen en el origen se distinguen coincidencias de título exacto, de fuente y página y marcas de revisión originales. Los grupos pueden solaparse. Antes de recuperar una ficha comprueba las reglas y las variantes. No sumes los tres grupos ni elimines fichas por compartir página. El recuento 2876 del test del puente se refiere al archivo games.json sin parches.
+
+## Comprobar todos los archivos de una copia independiente
+
+Antes de combinar Alpha y Beta, comprueba cada copia por separado contra su propio medios.json. En el entorno de pruebas monta solo la copia en los directorios multimedia de la aplicación como se explica en INSTALACION.md. Con el contenedor app en ejecución y DEST apuntando a la carpeta privada del inventario original, ejecuta desde la carpeta ludomundo del paquete nuevo
+
+```sh
+docker compose exec -T app python -IB -c "$(cat scripts/original-media.py)" --verify /srv/media/images /srv/media/videos < "$DEST/medios.json"
+```
+
+La comprobación lee cada archivo, incluso si ninguna ficha lo menciona. Compara ruta relativa, tamaño y SHA-256 sin mostrar nombres. En cada grupo expected es la cantidad prevista. missing cuenta ausencias, extra cuenta archivos adicionales, changed cuenta diferencias de contenido y empty cuenta archivos de cero bytes. Ante cualquier diferencia, error o inventario totalmente vacío detén la migración y comprueba los montajes. No borres archivos adicionales. Conserva el inventario original por separado. Esta comparación no valida los códecs ni sustituye la comprobación de enlaces con --media.

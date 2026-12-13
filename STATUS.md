@@ -215,3 +215,6 @@ En HTTPS y localhost, el índice de sincronización persiste versión y SHA-256 
 
 ## Conteo histórico del puente RC45
 El test_count original abre games.json directamente, sin parches. En el historial Git revisado se encontraron cinco contenidos distintos de games.json, ninguno de 2876 entradas. Todos los ID de la base vigente (2477) están entre los 2724 integrados. De la revisión 14e6168 (2517), 40 ID no figuran en la integración. Los 40 tenían needsReview, comparten fuente y página con fichas actuales y no coinciden en título exacto. No se presupone que sean duplicados ni se reinsertan automáticamente. El comparador privado ahora señala estas coincidencias por posición. Ejecutadas 77 pruebas Python. Chromium del sistema bloqueó abrir file:// en local. Ver la ejecución CI del comparador.
+
+## Inventario multimedia completo
+scripts/original-media.py --verify coteja la copia con medios.json antes de combinar instalaciones. Incluye medios sin asociación, rechaza inventarios duplicados y devuelve solo recuentos. Se ejecutaron 80 pruebas Python, incluidas alteración del mismo tamaño, archivos movidos, vacíos, enlaces y manifiestos inválidos. tests/migrate.sh ejercita el comando en Compose. Pendiente el cotejo privado.
