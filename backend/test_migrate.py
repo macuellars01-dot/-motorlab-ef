@@ -130,3 +130,17 @@ class OriginalServer(TestCase):
         self.assertEqual([r["id"] for r in prepare(batch)], [b["id"],new["id"]])
         with self.assertRaises(ValueError):
             rc45(dict(source,games=[a,a]),folder)
+
+    def test_display_defaults_and_cleaned_description(self):
+        from migrate import rc45_display_match
+        base = dict(id="j6a12-1", title="Juego", visibility="visible",
+                    description="Texto previo\nDesarrollo: Salta  alto\nRegla: Para\nVariantes: Gira")
+        card = dict(id=base["id"], title="Juego", manual=False, videoUrl="", videoFilename="",
+                    imageUrls=[], needsReview=False,
+                    description="Desarrollo: Salta alto Reglas: Para Variantes: Gira")
+        self.assertTrue(rc45_display_match(base,card))
+        for change in [dict(manual=0),dict(needsReview=True),dict(videoUrl="video.mp4"),
+                       dict(imageUrls=["images/test.jpg"]),dict(description="Cambio"),
+                       dict(title="Otro"),dict(custom="contenido")]:
+            self.assertFalse(rc45_display_match(base,{**card,**change}))
+        self.assertFalse(rc45_display_match(base,dict(id=base["id"],title="Juego")))

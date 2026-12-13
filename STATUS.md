@@ -221,3 +221,6 @@ scripts/original-media.py --verify coteja la copia con medios.json antes de comb
 
 ## Comprobación de independencia
 El ensayo previo de inventario Docker leía dos veces el mismo montaje. tests/migrate.sh ahora copia los medios sintéticos en un directorio temporal independiente, verifica la identidad distinta de los archivos, altera solo la copia y vuelve a comprobar el montaje de origen. --media bloquea archivos enlazados al original y sustituciones durante la lectura. Ejecutadas 82 pruebas Python. No se ha accedido al NAS real.
+
+## Importación privada del catálogo del puente
+--games compara la lista con el catálogo completo, conserva los metadatos de la integración y evita crear revisiones por valores vacíos o por la limpieza de las transcripciones j6a12. Los cambios reales y listas incompletas bloquean la aplicación. --rc45 reconoce también la equivalencia de presentación. Ejecutadas 83 pruebas Python. tests/migrate.sh comprueba alta, repetición y rechazo de lista incompleta con datos de prueba. Los originales personales permanecen fuera del repositorio.

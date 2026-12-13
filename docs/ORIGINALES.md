@@ -86,3 +86,22 @@ docker compose exec -T app python -IB -c "$(cat scripts/original-media.py)" --ve
 La comprobación lee cada archivo, incluso si ninguna ficha lo menciona. Compara ruta relativa, tamaño y SHA-256 sin mostrar nombres. En cada grupo expected es la cantidad prevista. missing cuenta ausencias, extra cuenta archivos adicionales, changed cuenta diferencias de contenido y empty cuenta archivos de cero bytes. Ante cualquier diferencia, error o inventario totalmente vacío detén la migración y comprueba los montajes. No borres archivos adicionales. Conserva el inventario original por separado. Esta comparación no valida los códecs ni sustituye la comprobación de enlaces con --media.
 
 El inventario por sí solo acredita coincidencia de contenido. No acredita que se hayan leído dos ubicaciones distintas. Para las fichas enlazadas, --media también rechaza los archivos que comparten dispositivo e inodo entre ambas carpetas y los cambios detectados durante la lectura. Usa una copia independiente y conserva otra fuera del volumen original. Dos archivos distintos en el mismo disco siguen expuestos a un fallo de ese disco.
+
+## Recuperar el catálogo privado del puente sin sustituir el integrado
+
+En el entorno de ensayo independiente con copia de seguridad, guarda el games.json original en la carpeta privada DEST, fuera de la web. El archivo debe incluir todo el catálogo base. Desde la carpeta del proyecto de pruebas ejecuta primero el diagnóstico
+
+```sh
+docker compose exec -T app python -B migrate.py --games < "$DEST/games.json"
+```
+
+same cuenta coincidencias exactas y display_match las fichas cuyos campos exportados coinciden tras aplicar los valores vacíos de la interfaz y la limpieza de las transcripciones. Se conservan las clasificaciones y los campos de auditoría del integrado. additional cuenta los ID nuevos. Solo se permite aplicar un catálogo completo sin variantes reales, con altas manuales y sin conflictos. Si changed o base_only son distintos de cero, detente. Conserva el JSON íntegro. Este modo no importa sesiones ni unidades. Para una instantánea completa usa --rc45, que también distingue display_match. No combines ambos indicadores en la misma orden.
+
+Solo para la base aislada, tras revisar las cifras y comprobar la copia de medios, ejecuta
+
+```sh
+docker compose exec -T app python -B migrate.py --games --apply < "$DEST/games.json"
+docker compose exec -T app python -B migrate.py --games < "$DEST/games.json"
+```
+
+La última salida debe indicar new igual a cero. La comprobación de medios con --media sigue siendo independiente de la presencia de direcciones en la ficha. Las altas se consultan tras autenticar y sincronizar el dispositivo.

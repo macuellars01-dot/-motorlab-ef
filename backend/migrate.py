@@ -44,6 +44,33 @@ def prepare(snapshot):
     return list(unique.values())
 
 
+def rc45_display_match(base, card):
+    """Recognize the original frontend export without discarding edited fields."""
+    import re
+    defaults = dict(manual=False, videoUrl="", videoFilename="", imageUrls=[], needsReview=False)
+    if not defaults.keys() <= card.keys() or not {"title", "description"} <= card.keys():
+        return False
+    expected = {**defaults, **base}
+    if not card.keys() <= expected.keys():
+        return False
+    # Match the final j6a12 transcription cleanup in app.js, including line breaks.
+    text = expected.get("description")
+    if (isinstance(text, str) and base["id"].startswith("j6a12-")
+            and re.search("Desarrollo:", text, re.I) and text != card["description"]):
+        parts = []
+        for label, pattern in (
+            ("Desarrollo", r"Desarrollo:\s*(.*?)(?=\nReglas?:|\nVariantes:|$)"),
+            ("Reglas", r"Reglas?:\s*(.*?)(?=\nVariantes:|$)"),
+            ("Variantes", r"Variantes:\s*(.*)$"),
+        ):
+            match = re.search(pattern, text, re.I | re.S)
+            if match:
+                parts.append(label + ": " + " ".join(match[1].split()))
+        if parts:
+            expected["description"] = " ".join(parts)
+    return equivalent({key: expected[key] for key in card}, card)
+
+
 def rc45(source, folder):
     """Adapt the three collections read by the Alpha frontend, without publishing them."""
     from catalog_bridge import full_catalog
@@ -51,7 +78,7 @@ def rc45(source, folder):
         raise ValueError("Instantánea Alpha no válida.")
     base = full_catalog(folder)
     seen, changes, items = set(), [], []
-    counts = dict(same=0, additional=0, changed=0)
+    counts = dict(same=0, display_match=0, additional=0, changed=0)
     for section, kind in (("games","game"),("sessions","session"),("units","unit")):
         for i, data in enumerate(source[section], 1):
             key = data["id"]
@@ -63,6 +90,9 @@ def rc45(source, folder):
                     counts["additional"] += 1
                 elif equivalent(base[key], data):
                     counts["same"] += 1
+                    continue
+                elif rc45_display_match(base[key], data):
+                    counts["display_match"] += 1
                     continue
                 else:
                     counts["changed"] += 1
@@ -183,6 +213,7 @@ def check_references(batch, destination, catalog):
 def run():
     from server import sync, validate, ROOT
     parser = argparse.ArgumentParser()
+    parser.add_argument("--games", action="store_true")
     parser.add_argument("--rc45", action="store_true")
     parser.add_argument("--reviewed-variants", action="store_true")
     parser.add_argument("--motorlab", action="store_true")
@@ -191,12 +222,20 @@ def run():
     parser.add_argument("--media", nargs=3, metavar=("URL", "SOURCE", "COPY"))
     args = parser.parse_args()
     snapshot = load_snapshot(sys.stdin)
+    if args.games:
+        if args.rc45 or args.reviewed_variants or not isinstance(snapshot, list) or not snapshot:
+            raise ValueError("Se requiere una lista de juegos original.")
+        args.rc45 = True
+        snapshot = dict(games=snapshot, sessions=[], units=[])
     if args.rc45:
         if args.motorlab or args.pair:
             raise ValueError("Un solo formato por operación")
         original_games = snapshot["games"]
         stats, snapshot = rc45(snapshot, ROOT / "data")
         print(json.dumps(stats), flush=True)
+        if args.games and args.apply and (stats["base_only"] or
+                any(row["data"].get("manual") is not True for row in snapshot["items"])):
+            raise ValueError("Catálogo incompleto o alta no manual.")
         if args.apply and stats["changed"] and not args.reviewed_variants:
             raise ValueError("Revisa las variantes de Alpha.")
         if not snapshot["items"] and not args.media:
