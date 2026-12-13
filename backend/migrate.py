@@ -33,6 +33,9 @@ def prepare(snapshot):
             raise ValueError("Falta identificador o tipo.")
         key = item["type"], item["id"]
         row = dict(item, version=0)
+        if (row.get("deleted") is False and row["type"] in ("game", "session", "unit")
+                and "updatedAt" not in row and isinstance(row.get("data"), dict)):
+            row["updatedAt"] = row["data"].get("updatedAt", "1970-01-01T00:00:00.000Z")
         if key in unique and not equivalent(unique[key], row):
             raise ValueError("Versiones distintas para el mismo identificador. Revisión necesaria.")
         unique[key] = row

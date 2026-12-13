@@ -6,6 +6,8 @@ module.exports=async function recovery(p,id,peer){
  const password=crypto.randomUUID();
  const data=await p.evaluate(recordId=>{
    const data={id:recordId,name:'Unidad recuperada '+recordId,updatedAt:new Date().toISOString()};
+   const g={id:'old-'+recordId,title:'Favorito sin fecha',manual:true,favorite:true};
+   localStorage.setItem('ludomundo_alpha_game_overrides',JSON.stringify({[g.id]:g}));
    localStorage.setItem('ludomundo_alpha_units',JSON.stringify([data]));
    localStorage.setItem('ludomundo_alpha_sync_settings','{"token":"never-include-settings"}');
    return data;
@@ -29,7 +31,9 @@ module.exports=async function recovery(p,id,peer){
   {name:'AES-GCM',length:256},false,['decrypt']);
  const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:file.subarray(24,36),additionalData:file.subarray(0,8)},key,file.subarray(36));
  const decoded=JSON.parse(Buffer.from(clear).toString());
- assert.deepEqual(decoded.items,[{id:recordId,type:'unit',data,updatedAt:data.updatedAt,deleted:false}]);
+ const oldId='old-'+recordId;
+ const old={id:oldId,title:'Favorito sin fecha',manual:true,favorite:true};
+ assert.deepEqual(decoded.items,[{id:oldId,type:'game',data:old,updatedAt:'1970-01-01T00:00:00.000Z',deleted:false},{id:recordId,type:'unit',data,updatedAt:data.updatedAt,deleted:false}]);
  const restore=async(buffer,phrase,expected)=>{
    await panel.locator('[data-file]').setInputFiles({name:'backup.ludo',mimeType:'application/octet-stream',buffer});
    await panel.locator('[data-pass]').fill(phrase);
@@ -51,7 +55,7 @@ module.exports=async function recovery(p,id,peer){
  assert.equal(await peer.evaluate(async id=>{
    const {url,token}=getSettings();
    const res=await fetch(url+'/sync',{headers:{'X-MotorLab-Token':token}});
-   return (await res.json()).items.some(row=>row.id===id||row.id===id+'-incomplete');
+   return (await res.json()).items.some(row=>row.id===id||row.id==='old-'+id||row.id===id+'-incomplete');
  },recordId),false);
  await p.evaluate(()=>localStorage.removeItem('ludomundo_alpha_sessions'));
  p.once('dialog',d=>d.accept());
@@ -63,6 +67,12 @@ module.exports=async function recovery(p,id,peer){
  assert.ok(await p.evaluate(()=>syncNow()));
  assert.equal(await p.evaluate(id=>units.find(u=>u.id===id)?.name,recordId),data.name);
  assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('ludomundo_alpha_units'))[0].name),'Otra versión');
+ assert.deepEqual(await p.evaluate(id=>JSON.parse(localStorage.getItem('ludomundo_alpha_game_overrides'))[id],oldId),old);
+ assert.ok(await peer.evaluate(()=>syncNow()));
+ assert.deepEqual(await peer.evaluate(id=>{
+   const g=games.find(game=>game.id===id);
+   return [g.favorite,g.updatedAt,baseline[recordKey({id,type:'game'})].version];
+ },oldId),[true,'1970-01-01T00:00:00.000Z',1]);
  const gameId=await p.evaluate(()=>{
    const gameId=games.find(g=>!g.manual&&!['page-review','fragment-review'].includes(g.kind)&&!['review','reference'].includes(g.visibility)&&!read('ludomundo_final_diagrams',{})[g.id]).id;
    const items=[{kind:'ball',x:200,y:120,path:[{x:300,y:120},{x:350,y:180}]}];

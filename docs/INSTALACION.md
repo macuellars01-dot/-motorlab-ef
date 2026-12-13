@@ -172,3 +172,5 @@ Las copias cifradas se abren en el navegador. El servidor comprueba todos los re
 ### Fechas desconocidas
 
 En juegos, sesiones y unidades del almacenamiento local antiguo sin fecha de modificación, el inicio de 1970 UTC es una marca técnica de fecha desconocida. No indica cuándo se creó la actividad. La sincronización compara revisiones del servidor para detectar conflictos.
+
+Esta convención se aplica también al recuperar perfiles Alpha y Beta y a instantáneas de registros activos. Si falta la fecha externa, se conserva la de la ficha cuando existe. Una fecha inválida o una baja sin fecha requiere revisión. La recuperación no corrige esos casos automáticamente.

@@ -27,6 +27,15 @@ row,=[r for r in json.load(sys.stdin)["items"] if r["id"]==sys.argv[1]]
 assert row["version"]==1 and row["updatedAt"]=="2026-01-01T00:00:00.000Z"
 assert "updatedAt" not in row["data"]' "$id"
 
+# Active legacy game without either timestamp. Never infer a deletion date.
+id="undated-$id"
+undated_snapshot(){
+ snapshot EF | sed 's/,"updatedAt":"2026-01-01T00:00:00.000Z"//g'
+}
+undated_snapshot | migrate --apply | grep '"new": 1'
+undated_snapshot | migrate --apply | grep '"new": 0'
+undated_snapshot | sed 's/"deleted":false/"updatedAt":null,"deleted":false/' | migrate --apply && exit 1
+
 # Synthetic media only. Use private temporary directories inside the CI app.
 id="media-$id"
 root=$(docker compose exec -T app mktemp -d)

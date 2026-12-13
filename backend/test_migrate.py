@@ -10,6 +10,18 @@ class Migration(TestCase):
         self.assertEqual(result,[dict(record,version=0)])
         self.assertNotIn("version",record)
 
+    def test_missing_envelope_dates_preserve_source(self):
+        for kind in ("game", "session", "unit"):
+            row = dict(type=kind, id="a", deleted=False, data={"id":"a"})
+            result, = prepare({"items":[row, row]})
+            self.assertEqual(result["updatedAt"], "1970-01-01T00:00:00.000Z")
+            self.assertNotIn("updatedAt", row)
+            self.assertNotIn("updatedAt", row["data"])
+            row["data"]["updatedAt"] = "2021-06-01T12:15:00Z"
+            self.assertEqual(prepare({"items":[row]})[0]["updatedAt"], row["data"]["updatedAt"])
+            self.assertIsNone(prepare({"items":[dict(row, updatedAt=None)]})[0]["updatedAt"])
+            self.assertNotIn("updatedAt", prepare({"items":[dict(row, deleted=True, data=None)]})[0])
+
     def test_variant_same_id(self):
         a = dict(type="unit",id="u",data={"name":"A"})
         with self.assertRaises(ValueError):

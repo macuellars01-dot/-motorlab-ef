@@ -173,3 +173,7 @@ Se añade al flujo de navegador un MP4 H.264 sintético de cinco segundos, gener
 ## Registros locales antiguos sin fecha
 
 Se estabiliza la comparación de juegos, sesiones y unidades locales sin updatedAt. Antes se les asignaba la hora en cada lectura y podían quedar pendientes tras confirmarse la escritura. La marca técnica 1970-01-01 UTC indica fecha desconocida. Las fechas presentes se conservan. Se renueva la caché PWA. 69 pruebas Python y sintaxis JS correctas en local. El flujo de navegador comprueba dos sincronizaciones y la recepción del favorito en otro cliente con revisión 1.
+
+## Recuperación de fechas ausentes en Alpha y Beta
+
+El lector de perfiles antiguos y el migrador de instantáneas usan la misma marca de fecha desconocida que la sincronización para juegos, sesiones y unidades activos. Se prioriza la fecha interna cuando falta la externa. Sin cambios en los identificadores, las bajas ni los originales. 70 pruebas Python locales superadas. Se amplían las pruebas de copia cifrada, revisión única en otro cliente y reimportación en Compose.

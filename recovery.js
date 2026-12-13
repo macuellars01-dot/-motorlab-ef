@@ -46,7 +46,9 @@ function legacy(profile){
   }
   for(const [suffix,type,array] of [['game_overrides','game',false],['sessions','session',true],['units','unit',true]]){
     for(const data of readList(prefix+suffix,array)){
-      items.push({type,id:data.id,updatedAt:data.updatedAt,data,deleted:false});
+      // Match buildLocalRecords without altering the source profile or masking invalid dates.
+      const updatedAt=Object.hasOwn(data,'updatedAt')?data.updatedAt:'1970-01-01T00:00:00.000Z';
+      items.push({type,id:data.id,updatedAt,data,deleted:false});
     }
   }
   for(const [suffix,type] of [['deleted_sessions','session'],['deleted_units','unit']]){
