@@ -1,6 +1,23 @@
 const assert=require('node:assert/strict');
 
 module.exports=async function retry(writer,reader,id){
+  const legacy='manual-undated-'+id;
+  assert.ok(await writer.evaluate(async key=>{
+    const game={id:key,title:'Favorito antiguo',description:'Original',favorite:true,manual:true};
+    write(KEYS.overrides,{...read(KEYS.overrides,{}),[key]:game});
+    games.push(game);
+    const before=JSON.stringify(buildLocalRecords());
+    await new Promise(resolve=>setTimeout(resolve,35));
+    if(before!==JSON.stringify(buildLocalRecords()))return false;
+    return await syncNow() && await syncNow();
+  },legacy));
+  assert.ok(await reader.evaluate(()=>syncNow()));
+  for(const page of [writer,reader]){
+    assert.deepEqual(await page.evaluate(key=>{
+      const g=games.find(game=>game.id===key);
+      return [g.favorite,g.updatedAt,baseline[recordKey({type:'game',id:key})].version];
+    },legacy),[true,'1970-01-01T00:00:00.000Z',1]);
+  }
   const key='manual-retry-'+id;
   // Lose the response after the real server commits.
   await writer.route('**/api/sync',async route=>{

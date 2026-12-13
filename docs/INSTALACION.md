@@ -168,3 +168,7 @@ Busca la ficha original o la exportación completa con los registros relacionado
 
 ### Recuperación desde una copia .ludo
 Las copias cifradas se abren en el navegador. El servidor comprueba todos los registros del lote en una sola transacción antes de confirmar la recuperación. Si aparece «Faltan registros vinculados», busca una copia completa que incluya las fichas o actividades de las que depende el lote. Si aparece un conflicto, conserva las dos versiones y revisa los cambios del otro dispositivo. El servidor no reemplaza registros existentes durante esta operación. Actualiza el navegador y la API juntos antes de recuperar una copia.
+
+### Fechas desconocidas
+
+En juegos, sesiones y unidades del almacenamiento local antiguo sin fecha de modificación, el inicio de 1970 UTC es una marca técnica de fecha desconocida. No indica cuándo se creó la actividad. La sincronización compara revisiones del servidor para detectar conflictos.

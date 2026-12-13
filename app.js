@@ -908,10 +908,12 @@ async function performSync(opts){
   }catch(e){setSyncState('error',e.name==='Error'?e.message:'NAS sin confirmar');return false}
 }
 function buildLocalRecords(){
+  // Legacy local records without a timestamp must have the same fingerprint on every read.
+  const unknownDate='1970-01-01T00:00:00.000Z';
   const overrides=read(KEYS.overrides,{});
-  const gameRecords=Object.values(overrides).map(g=>({id:g.id,type:'game',data:g,updatedAt:g.updatedAt||now(),deleted:false}));
-  const sessionRecords=savedSessions.map(s=>({id:s.id,type:'session',data:s,updatedAt:s.updatedAt||now(),deleted:false}));
-  const unitRecords=units.map(u=>({id:u.id,type:'unit',data:u,updatedAt:u.updatedAt||now(),deleted:false}));
+  const gameRecords=Object.values(overrides).map(g=>({id:g.id,type:'game',data:g,updatedAt:g.updatedAt??unknownDate,deleted:false}));
+  const sessionRecords=savedSessions.map(s=>({id:s.id,type:'session',data:s,updatedAt:s.updatedAt??unknownDate,deleted:false}));
+  const unitRecords=units.map(u=>({id:u.id,type:'unit',data:u,updatedAt:u.updatedAt??unknownDate,deleted:false}));
   const deletedSessions=Object.values(read(KEYS.deletedSessions,{})).map(x=>({id:x.id,type:'session',data:null,updatedAt:x.updatedAt,deleted:true}));
   const deletedUnits=Object.values(read(KEYS.deletedUnits,{})).map(x=>({id:x.id,type:'unit',data:null,updatedAt:x.updatedAt,deleted:true}));
   const diagramRecords=Object.values(read('ludomundo_final_diagrams',{})).filter(d=>d&&games.some(g=>String(g.id)===d.gameId)).map(d=>({id:'diagram:'+d.gameId,type:'diagram',data:d,updatedAt:d.updatedAt,deleted:false}));
