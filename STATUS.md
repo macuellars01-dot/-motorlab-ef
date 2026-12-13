@@ -205,3 +205,7 @@ Los tres flujos de b5873cb pasaron, incluida la extracción de items y el invent
 ## Comparación privada de catálogos
 
 Los tres flujos de cb70677 superados, incluido MCP HTTP en interfaz local y recuperación de biblioteca RC45. El empaquetado incorpora Comparar-RC45.html para comparar games.json y migration-snapshot.json en el navegador, antes de instalar. No se incluyen los archivos privados en el paquete. El ensayo automatizado usa el catálogo empaquetado y variantes sintéticas. La comparación de los dos originales reales sigue pendiente.
+
+## Ensayo de restauración del servidor MotorLab
+
+Los tres flujos de ba42be9 pasaron. Se añade scripts/verify-original.sh para probar el volcado MotorLab fuera de los contenedores originales y comparar la tabla items restaurada con la exportación privada. La prueba de integración verifica también la detección de una ficha modificada con igual recuento y manifiesto recalculado. Sin acceso a bases reales.

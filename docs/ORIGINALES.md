@@ -23,6 +23,18 @@ sh scripts/original-db.sh "$DB" "$DEST"
 
 La carpeta final debe ser nueva. Deben aparecer dos comprobaciones OK. El script utiliza la cuenta local configurada en el contenedor. No imprime claves ni solicita contraseñas. Ejecuta una lectura de public.items en transacción de solo lectura y crea un volcado lógico de la base completa. Las lecturas son independientes, por eso es importante evitar escrituras durante ambas. No modifica la base. Si el nombre de la base difiere de POSTGRES_DB, añade como tercer argumento su nombre simple, nunca una URL de conexión. Si falla el acceso o la tabla no existe, detente, conserva los originales y no cambies la autenticación. La verificación del índice de pg_dump no sustituye un ensayo de restauración en PostgreSQL separado.
 
+### Ensayar la restauración de MotorLab sin conectar con el original
+
+Ejecuta esta comprobación en el equipo de pruebas con Docker y la imagen postgres:16-alpine disponible localmente. El proyecto nuevo utiliza esa misma imagen. Acepta únicamente volcados de confianza creados por ti. Usa como DEST la carpeta que contiene items.json, original.dump y SHA256SUMS. No necesita el contenedor original ni credenciales.
+
+```sh
+sh scripts/verify-original.sh "$DEST"
+```
+
+La orden comprueba ambas sumas y crea un contenedor temporal sin red, sin puertos y sin montar carpetas del NAS. Restaura el volcado en memoria y vuelve a exportar public.items en orden estable y UTC. Si aparece «Restauración MotorLab verificada», la nueva exportación coincide byte a byte con items.json según SHA-256. El contenedor temporal se retira al terminar. Las copias originales quedan intactas. La verificación de contenido se limita a items, no incluye archivos multimedia ni ajustes externos.
+
+Si falla, detén la migración. Comprueba que no hubo ediciones entre las dos lecturas del original. El ensayo usa PostgreSQL 16, un máximo de 1 GiB de RAM y 640 MiB de espacio temporal en memoria. Una versión posterior de pg_dump, extensiones no disponibles o una base demasiado grande pueden requerir otro entorno aislado. No restaures en la base activa para resolver el fallo.
+
 ## 3. Obtener el inventario privado de medios
 
 Usa el contenedor de la API original con los dos montajes del apartado 1. Comprueba que la orden anterior terminó bien y ejecuta en la misma terminal. El inventario puede tardar porque lee cada archivo. Hazlo fuera del horario de uso.

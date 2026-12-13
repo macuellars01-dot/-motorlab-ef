@@ -211,3 +211,14 @@ data=json.load(open(sys.argv[1]))
 assert any(f["path"]=="avance.mp4" and len(f["sha256"])==64 for f in data["videos"])
 assert any(f["path"]=="pista azul.jpg" for f in data["images"])
 PY
+
+sh scripts/verify-original.sh "$private/export" | grep 'Restauración MotorLab verificada'
+# Preserve the row count, alter one title, then regenerate the manifest.
+mkdir "$private/different"
+cp "$private/export/original.dump" "$private/different/"
+sed 's/Lanzamientos/Otra ficha/' "$private/export/items.json" > "$private/different/items.json"
+if sh scripts/verify-original.sh "$private/different" 2>"$private/reject"; then exit 1; fi
+grep -F 'Copia incompleta' "$private/reject"
+(cd "$private/different" && sha256sum items.json original.dump > SHA256SUMS)
+if sh scripts/verify-original.sh "$private/different" 2>"$private/reject"; then exit 1; fi
+grep -F 'El contenido restaurado no coincide' "$private/reject"
