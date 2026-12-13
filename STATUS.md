@@ -240,3 +240,6 @@ Para registros con identificador estable se omiten repeticiones idénticas sin t
 
 ## Primer arranque de UGREEN
 scripts/instalar.sh prepara un proyecto independiente con copias verificadas de ambos PostgreSQL, copia multimedia, carga de la instantánea completa y ensayo de restauración. No recuperar los vídeos históricos pendientes ni bloquear la carga por esas ausencias. Conservar enlaces y datos. CI instala desde el ZIP en un servidor efímero con dos orígenes sintéticos. Pendiente el resultado en el NAS físico y autorización de despliegue.
+
+## Comparación automática previa
+El instalador coteja las tres fuentes sin red y guarda únicamente recuentos en comparacion.json junto a los respaldos privados. La instantánea de Alpha sigue siendo la base de carga. No retirar los originales si hay conflictos o registros adicionales. 89 pruebas Python superadas en local. El ensayo del ZIP incluye un registro histórico común ausente de Alpha.

@@ -29,6 +29,7 @@ sessions=[dict(id=f"s{i}",name=f"Sesión {i}",games=[rows[i]["id"],"test-4","tes
 json.dump(dict(games=rows,sessions=sessions,units=[]),sys.stdout)
 PY
 sh scripts/instalar.sh "$folder/private" "$folder/media"
+grep -q '"adicionalCompartido": 1' "$folder"/private/respaldo-*/comparacion.json
 grep -q 'https://nas.invalid/motorlab/media/' .env
 docker compose exec -T app python -IB -c 'import os; assert "https://nas.invalid/motorlab/media/" in os.environ["LUDO_LEGACY_MEDIA"]'
 docker compose exec -T db psql -U postgres -d ludo -Atc 'SELECT count(*) FROM records' | grep -x 156

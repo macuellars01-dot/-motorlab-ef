@@ -34,6 +34,20 @@ done
 echo '3/5 · Construcción y copia de imágenes y vídeos'
 docker compose build app
 image=$(docker compose config --images | grep '^ludomundo-final-app$')
+echo 'Comparación privada de Alpha, MotorLab y Beta'
+{
+  printf '['
+  cat "$dest/alpha.json"
+  printf ','
+  cat "$dest/motorlab-postgres/items.json"
+  printf ','
+  cat "$dest/ludomundo-ia-beta-db-beta-1/items.json"
+  printf ']'
+} | docker run --rm -i --network none --read-only --cap-drop ALL "$image" python -B compare_sources.py > "$dest/comparacion.json"
+cat "$dest/comparacion.json"
+if ! grep -q '"pendientes": 0}' "$dest/comparacion.json"; then
+  echo 'Hay diferencias. Se conservan las tres fuentes. Revisa comparacion.json antes de retirar instalaciones antiguas.'
+fi
 docker run --network none --rm --read-only --cap-drop ALL -i --user "$(id -u):$(id -g)" \
   --mount "type=bind,src=$media,dst=/input,readonly" \
   --mount "type=bind,src=$dest,dst=/backup" \

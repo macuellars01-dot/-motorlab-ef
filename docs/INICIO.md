@@ -44,3 +44,13 @@ Abre la dirección HTTPS indicada por Tailscale. En Sincronización introduce so
 ## Si se interrumpe
 
 Detente en el primer error. Conserva .env, los volúmenes y los respaldos. No ejecutes una segunda instalación. Si los servicios nuevos ya arrancaron, docker compose stop desde la carpeta nueva los detiene sin borrar los datos. Sigue usando la aplicación original. Si activaste la ruta exclusiva de Serve anterior, retira solo esa ruta con docker exec tailscale tailscale serve --https=8443 off. Consulta INSTALACION.md para la restauración y USO.md para el trabajo diario.
+
+## Resultado de la comparación automática
+
+En la carpeta respaldo, comparacion.json contiene únicamente recuentos. Se genera sin red antes de importar. Alpha, MotorLab y Beta indican registros por origen. La comparación agrupa por tipo e identificador, compara el contenido completo del campo data y trata las bajas por separado. Una diferencia de metadatos dentro del contenido también cuenta como variante.
+
+- soloAlpha y coincidencias indican registros de Alpha sin conflicto con las otras copias.
+- soloMotorLab, soloBeta y adicionalCompartido cuentan registros activos que Alpha no incluye.
+- variantes cuenta registros con el mismo identificador y contenido distinto.
+- bajasEnConflicto indica registros activos en una copia y eliminados en otra. bajasSinActivo cuenta bajas sin versión activa.
+- pendientes suma los registros adicionales, las variantes y las bajas en conflicto una sola vez por identificador y tipo. Si supera cero, se puede probar Alpha, pero conserva las instalaciones previas y revisa las diferencias antes de un cambio definitivo. No se aplica ninguna baja ni se sobrescribe Alpha.
