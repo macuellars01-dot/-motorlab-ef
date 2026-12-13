@@ -1201,6 +1201,33 @@ function validateChatImport(payload){
   }
   return {units:validUnits,sessions:validSessions};
 }
+function checkPlanningImport(incoming,payload){
+  const sessions=new Map(savedSessions.map(s=>[s.id,s]));
+  const unitIndex=new Map(units.map(u=>[u.id,u]));
+  for(const [i,s] of incoming.sessions.entries()){
+    if(payload.sessions[i].unitId&&!s.unitId)throw Error('Falta la unidad de la sesión '+(i+1)+'.');
+    sessions.set(s.id,s);
+  }
+  for(const u of incoming.units)unitIndex.set(u.id,u);
+  const changedSessions=new Set(incoming.sessions.map(s=>s.id));
+  const changedUnits=new Set(incoming.units.map(u=>u.id));
+  for(const u of unitIndex.values()){
+    for(const id of u.sessionOrder||[]){
+      if(!changedUnits.has(u.id)&&!changedSessions.has(id))continue;
+      const session=sessions.get(id);
+      if(!session)throw Error('Falta una sesión del orden de la unidad.');
+      if(session.unitId&&session.unitId!==u.id)throw Error('La sesión pertenece a otra unidad.');
+    }
+  }
+  const body=({updatedAt,...data})=>JSON.stringify(stable(data));
+  function different(rows,raw,existing){
+    const known=new Map(existing.map(row=>[row.id,body(row)]));
+    return rows.filter((row,i)=>!known.has(row.id)||
+      (known.get(row.id)!==body(raw[i])&&known.get(row.id)!==body(row)));
+  }
+  incoming.sessions=different(incoming.sessions,payload.sessions,savedSessions);
+  incoming.units=different(incoming.units,payload.units,units);
+}
 async function importChatImportData(){
   const status=$('#dataToolsStatus');status.textContent='';
   try{
@@ -1209,6 +1236,11 @@ async function importChatImportData(){
     const incoming=validateChatImport(payload);
     for(const rows of [incoming.sessions,incoming.units]){
       if(new Set(rows.map(r=>r.id)).size!==rows.length)throw Error('Identificadores repetidos en el lote.');
+    }
+    checkPlanningImport(incoming,payload);
+    if(!incoming.sessions.length&&!incoming.units.length){
+      status.textContent='Sin cambios. No hay sesiones ni unidades nuevas o modificadas.';
+      return true;
     }
     const conflicts=[...incoming.sessions.filter(r=>savedSessions.some(s=>s.id===r.id)),...incoming.units.filter(r=>units.some(u=>u.id===r.id))];
     if(conflicts.length&&!confirm('Se reemplazarían estos registros: '+conflicts.map(r=>r.name).join(', ')+'. ¿Autorizar reemplazo?'))return;

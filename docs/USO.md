@@ -122,3 +122,6 @@ En «Distribución y movimientos» puedes crear otra distribución, consultar pi
 Si ya tienes ludomundo-studio-backup.json, abre la configuración de sincronización, despliega «Copias privadas y recuperación» y selecciona el archivo en «Biblioteca antigua de Studio». Pulsa «Comprobar biblioteca RC45». Revisa el recuento y confirma la incorporación solo en el destino de pruebas. Si hay identificadores con contenidos distintos, el lote se detiene. No se recuperan las escenas marcadas como eliminadas en el archivo. Tras la confirmación del servidor, sincroniza el segundo dispositivo. Guarda ese JSON en privado porque carece de cifrado. Para nuevas copias utiliza la descarga cifrada .ludo.
 
 En «Distribución y movimientos» puedes seleccionar al alumnado completo y aplicar un giro y una escala exactos al conjunto seleccionado.
+
+### Repetir una importación de planificación
+Con identificadores estables, la aplicación omite sesiones y unidades idénticas aunque cambie la fecha de edición del archivo. Si faltan identificadores se generan nuevos y no se garantiza reconocer una repetición. Cuando falte una unidad o una sesión vinculada, recupera el conjunto completo antes de reintentar. No borres las referencias del original.

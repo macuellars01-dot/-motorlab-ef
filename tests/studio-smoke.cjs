@@ -129,6 +129,34 @@ const assert = require('node:assert/strict');
    await studio.locator("[data-scale-exact]").fill("1.2");
    await studio.locator("[data-set-appearance]").click();
    assert.equal(await studio.locator('[data-object][transform*="rotate(330) scale(1.2)"]').count(),6);
+   const checks=await page.evaluate(async()=>{
+     const original=window.confirm;
+     let prompts=0;
+     window.confirm=()=>{prompts++;return true};
+     try{
+       const data={format:'ludomundo-chat-import-v1',sessions:[{id:'alpha-s',name:'Sesión',unitId:'alpha-u',games:[games[0].id]}],
+         units:[{id:'alpha-u',name:'Unidad',sessionOrder:['alpha-s']}]};
+       const run=async payload=>{
+         document.querySelector('#dataToolsJson').value=JSON.stringify(payload);
+         await importChatImportData();
+         return document.querySelector('#dataToolsStatus').textContent;
+       };
+       const missing=await run({...data,units:[]});
+       const broken=await run({...data,sessions:[]});
+       await run(data);
+       const state=()=>JSON.stringify([savedSessions,units,localStorage.getItem(KEYS.sessions),localStorage.getItem(KEYS.units)]);
+       const before=state();
+       await new Promise(resolve=>setTimeout(resolve,30));
+       const repeated=await run(data);
+       const conflict=await run({...data,sessions:[],units:[{id:'alpha-x',name:'Otra',sessionOrder:['alpha-s']}]});
+       return [missing,broken,repeated,conflict,prompts,before===state(),savedSessions.find(s=>s.id==='alpha-s')?.unitId];
+     }finally{window.confirm=original}
+   });
+   assert.match(checks[0],/Falta la unidad/);
+   assert.match(checks[1],/Falta una sesión/);
+   assert.match(checks[2],/Sin cambios/);
+   assert.match(checks[3],/otra unidad/);
+   assert.deepEqual(checks.slice(4),[1,true,'alpha-u']);
    assert.deepEqual(errors,[]);
    console.log(engine.name()+': smoke checks passed');
   }finally{await browser.close()}

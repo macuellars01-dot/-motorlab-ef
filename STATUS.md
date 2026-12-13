@@ -234,3 +234,6 @@ Servidor y auditoría de migración admiten equivalencia canónica única si no 
 
 ## Migración conjunta de planificación
 Ampliado tests/migrate.sh para comprobar la planificación de Alpha con referencias de texto y objeto, rechazo de lote incompleto, incorporación de sesiones tras --games y repetición sin duplicados. Datos sintéticos. Ninguna escritura en los originales.
+
+## Importación de planificación en el navegador
+Para registros con identificador estable se omiten repeticiones idénticas sin tocar las fechas. Se rechazan unidades ausentes, órdenes con sesiones inexistentes y asignaciones contradictorias. Pruebas locales de sintaxis y 87 pruebas Python superadas. Casos de navegador en tests/studio-smoke.cjs.
