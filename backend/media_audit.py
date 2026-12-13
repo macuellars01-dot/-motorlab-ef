@@ -25,13 +25,19 @@ def digest(root, parts):
 
 
 def audit(rows, origin, source, copy):
-    base = urlsplit(origin)
-    if (base.scheme not in ("http", "https") or not base.hostname or
-            base.username is not None or base.query or base.fragment):
-        raise ValueError("Origen de medios no válido.")
+    bases = []
+    for value in origin.split():
+        base = urlsplit(value)
+        if (base.scheme not in ("http", "https") or not base.hostname or
+                base.username is not None or base.query or base.fragment or
+                base.port == 0 or chr(92) in value):
+            raise ValueError("Origen de medios no válido.")
+        bases.append((base.scheme, base.netloc.lower(), base.path.rstrip("/") + "/"))
+    if not bases:
+        raise ValueError("Falta el origen de medios.")
+    bases.sort(key=lambda entry: len(entry[2]), reverse=True)
     if Path(source).samefile(copy):
         raise ValueError("Se requieren dos directorios distintos.")
-    prefix = base.path.rstrip("/") + "/"
     counts = dict(checked=0, missing_source=0, missing_copy=0, changed=0, unsupported=0, other=0)
     seen = set()
     counts["issues"] = []
@@ -50,17 +56,21 @@ def audit(rows, origin, source, copy):
                     counts["issues"].append(dict(record=position, field=field, reason=reason))
 
             if url.scheme or url.netloc:
-                if ((url.scheme, url.netloc) != (base.scheme, base.netloc)
-                        or not url.path.startswith(prefix)):
+                prefix = next((p for scheme, host, p in bases
+                               if (url.scheme, url.netloc.lower()) == (scheme, host)
+                               and url.path.startswith(p)), None)
+                if prefix is None:
                     issue("other")
                     continue
                 path = url.path[len(prefix):]
             else:
                 path = url.path.removeprefix("./").removeprefix("/")
                 path = path.removeprefix("motorlab/media/").removeprefix("media/")
-                folder = prefix.lstrip("/")
-                if folder and path.startswith(folder):
-                    path = path[len(folder):]
+                for _, _, prefix in bases:
+                    folder = prefix.lstrip("/")
+                    if folder and path.startswith(folder):
+                        path = path[len(folder):]
+                        break
                 if not path.startswith(("images/", "videos/")):
                     issue("other")
                     continue

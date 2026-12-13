@@ -105,3 +105,9 @@ docker compose exec -T app python -B migrate.py --games < "$DEST/games.json"
 ```
 
 La última salida debe indicar new igual a cero. La comprobación de medios con --media sigue siendo independiente de la presencia de direcciones en la ficha. Las altas se consultan tras autenticar y sincronizar el dispositivo.
+
+## Comprobación inicial desde Finder sin terminal
+
+Abre Revisar-medios.html del paquete en Chrome en el Mac. Selecciona games.json y, desde el NAS conectado en Finder, la carpeta que contiene directamente los vídeos. Puedes añadir también la carpeta de imágenes. El navegador recibe acceso local a las carpetas seleccionadas. La página lee nombres y tamaños, sin transferir archivos. Comparte únicamente ludomundo-medios-recuentos.json. Si Finder no tiene conexión al NAS, usa una copia local. Una carpeta no seleccionada no se considera verificada.
+
+La herramienta cuenta rutas distintas y distingue el nombre indicado en videoFilename de la ruta del enlace. Ante discrepancias no renombres automáticamente los originales. Para cotejar los bytes de las dos copias, --media acepta varias bases explícitas en el primer argumento entre comillas, separadas por espacios, igual que LUDO_LEGACY_MEDIA. Por ejemplo, --media "https://alpha.invalid/motorlab/media https://alpha.invalid:8443/" /origen /copia. Revisa siempre other, que puede incluir enlaces externos o direcciones sin configurar. No des por verificado ningún enlace omitido.

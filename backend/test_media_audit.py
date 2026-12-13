@@ -90,3 +90,15 @@ class MediaAudit(TestCase):
         with patch("media_audit.hashlib.file_digest", replace):
             with self.assertRaisesRegex(ValueError, "modificado"):
                 self.check_media(self.ref)
+
+    def test_multiple_explicit_origins_and_shared_references(self):
+        for root in self.roots:
+            (root/"images/second.jpg").write_bytes(b"second")
+        self.base = "https://example.org/ https://example.org/media https://example.org:8443/"
+        result = self.check_media(self.ref, "https://example.org:8443/images/second.jpg",
+                                  "https://example.org/images/second.jpg",
+                                  "https://example.org:9000/images/second.jpg")
+        self.assertEqual((result["checked"],result["other"]), (2,1))
+        self.base += " https://user@example.org"
+        with self.assertRaises(ValueError):
+            self.check_media(self.ref)

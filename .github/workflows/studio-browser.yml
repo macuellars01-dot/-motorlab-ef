@@ -38,6 +38,7 @@ jobs:
           scripts/package.sh "$RUNNER_TEMP"
           unzip -q "$RUNNER_TEMP"/ludomundo-integracion-*.zip -d "$RUNNER_TEMP"
           node tests/catalog-review.cjs "$RUNNER_TEMP/ludomundo"
+          node tests/media-review.cjs "$RUNNER_TEMP/ludomundo"
           python3 -m venv "$RUNNER_TEMP/mcp-test"
           "$RUNNER_TEMP/mcp-test/bin/pip" install -q -r "$RUNNER_TEMP/ludomundo/backend/requirements-mcp.txt"
           (cd "$RUNNER_TEMP/ludomundo" && "$RUNNER_TEMP/mcp-test/bin/python" -B "$GITHUB_WORKSPACE/tests/mcp_stdio.py")
