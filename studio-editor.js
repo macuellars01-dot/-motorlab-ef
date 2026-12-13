@@ -373,6 +373,12 @@ templates.innerHTML=`<summary>Distribución y movimientos</summary>
 <button type="button" data-hints>Consultar reglas</button>
 </div>
 <div class="studio-tools">
+<label>Giro en grados <input type="number" min="-180" max="180" value="0" data-angle-exact></label>
+<label>Escala <input type="number" min="0.4" max="3" step="0.1" value="1" data-scale-exact></label>
+<button type="button" data-set-appearance>Aplicar giro y escala</button>
+<button type="button" data-all-players>Seleccionar alumnado</button>
+<button type="button" data-clear-selection>Quitar selección</button></div>
+<div class="studio-tools">
 <label>Recorrido <select data-motion>
 <option value="ida-vuelta">Ida y vuelta</option><option value="cuadrado">Circuito cuadrado</option>
 <option value="relay">Relevo automático</option><option value="chase">Persecución por parejas</option>
@@ -398,6 +404,19 @@ function distribute(id,n,grouping,plan){
    ' · Material colocado · '+placed.placed+(placed.pending?' · Revisa cantidades.':''));
  switchView('studio');
 }
+tool('set-appearance').onclick=()=>{
+ const angle=tool('angle-exact').valueAsNumber,scale=tool('scale-exact').valueAsNumber;
+ if(!(angle>=-180&&angle<=180&&scale>=0.4&&scale<=3))return notice('Revisa el giro y la escala.');
+ if(!selection().length)return notice('Selecciona uno o varios objetos.');
+ editGroup(o=>{o.angle=(angle+360)%360;o.scale=scale});
+ notice('Aspecto actualizado · '+selection().length);
+};
+tool('clear-selection').onclick=()=>{group.clear();selected=null;render()};
+tool('all-players').onclick=()=>{
+ group.clear();selected=null;
+ for(const o of objects)if(o.kind==='alumno'){group.add(o.id);selected=o.id}
+ render();notice('Participantes seleccionados · '+group.size);
+};
 tool('layout').onclick=()=>distribute(q('[data-game]').value,tool('layout-count').valueAsNumber,tool('layout-group').value);
 window.addEventListener('ludomundo:studio-layout',({detail:d})=>distribute(d.gameId,d.students,d.grouping,d.materialPlan));
 tool('hints').onclick=()=>{

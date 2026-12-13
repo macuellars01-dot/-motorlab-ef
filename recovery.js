@@ -20,6 +20,10 @@ details.innerHTML=`
 <hr><label>Recuperar en este NAS desde un archivo .ludo
 <input type="file" accept=".ludo" data-file></label>
 <button type="button" class="ghost" data-restore>Comprobar antes de recuperar</button>
+<hr><label>Biblioteca antigua de Studio (JSON sin contraseña)
+<input type="file" accept=".json,application/json" data-studio-file></label>
+<p>Solo se recuperan escenas activas. Se excluyen las marcadas como eliminadas en la copia.</p>
+<button type="button" class="ghost" data-studio-restore>Comprobar biblioteca RC45</button>
 <p role="status"></p>`;
 details.className='recovery';
 container.append(details);
@@ -141,6 +145,29 @@ async function restore(password){
   if(profile==='alpha')for(const item of items){
     if(item.type==='studio-representation'&&!item.deleted)item.data=adaptStudio45(item.data);
   }
+  return sendRecovery(items);
+}
+async function restoreStudio(){
+  const source=q('[data-studio-file]').files[0];
+  check(source&&source.size>0&&source.size<=maxBytes,'Elige la copia JSON de Studio.');
+  const payload=JSON.parse(await source.text());
+  check(payload?.format==='ludomundo-studio-backup-v1'&&typeof payload.libraryRaw==='string',
+    'Formato incorrecto. Selecciona la copia original de representaciones de Studio.');
+  const library=JSON.parse(payload.libraryRaw);
+  const tombs=payload.deletedRaw==null?{}:JSON.parse(payload.deletedRaw);
+  check(Array.isArray(library)&&library.length<=5000&&tombs&&typeof tombs==='object'&&!Array.isArray(tombs),
+    'Biblioteca de Studio incompatible.');
+  const items=[];
+  for(const entry of library){
+    check(typeof entry?.id==='string'&&entry.id.trim(),'Hay una representación sin identificador.');
+    if(Object.hasOwn(tombs,entry.id))continue;
+    const data=adaptStudio45(entry);
+    items.push({type:'studio-representation',id:'studio:'+data.id,data,updatedAt:data.updated,deleted:false});
+  }
+  check(items.length,'No hay representaciones activas para recuperar.');
+  return sendRecovery(items);
+}
+async function sendRecovery(items){
   validate(items);
   const {url,token}=getSettings();
   check(token,'Configura primero el acceso al NAS. La copia se ha podido abrir.');
@@ -173,13 +200,13 @@ async function restore(password){
   if(!fresh.length){status.textContent='El NAS ya contiene los '+items.length+' registros idénticos.';return}
   status.textContent='NAS confirmado · '+fresh.length+' registros. Sincroniza para actualizar este dispositivo.';
 }
-for(const [selector,action] of [['[data-backup]',backup],['[data-restore]',restore]]){
+for(const [selector,action] of [['[data-backup]',backup],['[data-restore]',restore],['[data-studio-restore]',restoreStudio]]){
   q(selector).onclick=async()=>{
     const buttons=details.querySelectorAll('button');
     try{
       check(window.catalogReady&&window.studioSync,'Espera a que termine de cargar la aplicación.');
       check(globalThis.crypto?.subtle,'Se necesita HTTPS para el cifrado.');
-      check(pass.value.length>=12&&pass.value!==getSettings().token,'Usa una contraseña propia de 12 caracteres o más, diferente del token.');
+      if(action!==restoreStudio)check(pass.value.length>=12&&pass.value!==getSettings().token,'Usa una contraseña propia de 12 caracteres o más, diferente del token.');
       buttons.forEach(b=>b.disabled=true);
       status.textContent='Preparando la operación…';
       await action(pass.value);
@@ -190,7 +217,7 @@ for(const [selector,action] of [['[data-backup]',backup],['[data-restore]',resto
     }
   };
 }
-container.addEventListener('close',()=>{pass.value='';file.value='';status.textContent='';details.open=false});
+container.addEventListener('close',()=>{pass.value='';file.value='';q('[data-studio-file]').value='';status.textContent='';details.open=false});
 })();
 
 (()=>{

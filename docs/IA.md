@@ -60,3 +60,15 @@ Se ha probado la comunicación entre cliente y servidor MCP locales con datos si
 El acceso está desactivado por defecto. Para habilitarlo, genera un secreto aleatorio independiente de 32 bytes en hexadecimal y guárdalo como LUDOMUNDO_READ_TOKEN en el .env privado del servicio y en el almacén seguro del cliente MCP local. Nunca reutilices MOTORLAB_TOKEN. El servicio debe recrearse para aplicar o revocar la clave.
 
 Configura el cliente stdio anterior con LUDOMUNDO_READ_URL apuntando al origen HTTPS privado del servidor accesible por Tailscale, sin rutas ni parámetros. Esta opción tiene prioridad sobre el fichero. HTTP solo se admite en la máquina local. Cada consulta lee los juegos sincronizados en PostgreSQL y el catálogo incluido. El cliente puede ver texto privado, incluidas las fuentes. Usa únicamente clientes de confianza. La interfaz excluye archivos multimedia, sesiones y unidades guardadas. Validar una propuesta no la guarda.
+
+### Compatibilidad MCP con RC45
+
+El servidor mantiene stdio como transporte predeterminado. Para un cliente local que necesite HTTP configura LUDOMUNDO_MCP_TRANSPORT=streamable-http y LUDOMUNDO_MCP_TOKEN_FILE con la ruta absoluta de un fichero privado. Para crear una clave independiente, ejecuta una sola vez en el equipo del cliente, fuera del repositorio, con el entorno Python preparado según la sección anterior.
+
+```sh
+(umask 077; set -C; python3 -c 'import secrets; print(secrets.token_urlsafe(32))' > "$HOME/.ludomundo-mcp-token")
+```
+
+El cliente debe enviar la clave como Bearer a http://127.0.0.1:8000/mcp. Guarda el secreto en el almacén privado del cliente. Mantén separadas las claves de MCP, lectura y sincronización. No reenvíes el puerto ni publiques el endpoint. Este transporte solo se inicia al ejecutar el módulo opcional y no implementa OAuth. No acredita acceso a ChatGPT Plus. La aplicación del NAS no necesita el Mac para funcionar.
+
+Se aceptan los nombres anteriores query e id, además de consulta e identificador. Los planes estructurados deben incluir identificadores únicos, unidades referenciadas, fases ordenadas, minutos enteros y duración coincidente. En el formato simple de listas de juegos se indica explícitamente el alcance limitado de la validación.

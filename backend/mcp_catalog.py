@@ -5,7 +5,7 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 from catalog_bridge import search_catalog, public_card, visible, validate_mcp
 
-mcp = FastMCP("LUDOMUNDO")
+mcp = FastMCP("LUDOMUNDO", log_level="WARNING")
 
 def load_catalog():
     try:
@@ -98,4 +98,16 @@ def validar_planificacion(propuesta: dict) -> dict:
     return validate_mcp(propuesta, load_catalog())
 
 if __name__ == "__main__":
-    mcp.run(transport="stdio")
+    transport=os.getenv("LUDOMUNDO_MCP_TRANSPORT","stdio")
+    if transport=="stdio":
+        mcp.run(transport="stdio")
+    elif transport=="streamable-http":
+        import uvicorn
+        from http_guard import BearerGate, load_token
+        token=load_token(os.environ["LUDOMUNDO_MCP_TOKEN_FILE"])
+        if any(token.decode()==os.getenv(k) for k in ("MOTORLAB_TOKEN","LUDOMUNDO_READ_TOKEN")):
+            raise ValueError("El acceso MCP requiere una clave independiente.")
+        uvicorn.run(BearerGate(mcp.streamable_http_app(),token),host="127.0.0.1",
+                    port=8000,access_log=False,log_level="warning")
+    else:
+        raise ValueError("Transporte no permitido")

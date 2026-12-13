@@ -116,3 +116,9 @@ En la papelera, busca «LUDO Studio» para recuperar una representación o anima
 Pulsa «Abrir distribución en Studio» en el juego de la propuesta local. Guarda antes cualquier dibujo pendiente. Se colocan los participantes y las cantidades de material reconocidas en la propuesta. Comprueba los grupos y las cantidades indicadas. Si falta información, completa la escena manualmente.
 
 En «Distribución y movimientos» puedes crear otra distribución, consultar pistas de las reglas y aplicar movimientos a los objetos seleccionados. Usa selección múltiple en orden de turno. Para relevos elige al menos dos alumnos. Para pases selecciona un balón independiente y dos o más participantes sin trayectoria. Comprueba los obstáculos y los puntos de paso. Puedes deshacer los cambios y guardar una nueva representación con su velocidad y repetición.
+
+### Biblioteca de RC45
+
+Si ya tienes ludomundo-studio-backup.json, abre la configuración de sincronización, despliega «Copias privadas y recuperación» y selecciona el archivo en «Biblioteca antigua de Studio». Pulsa «Comprobar biblioteca RC45». Revisa el recuento y confirma la incorporación solo en el destino de pruebas. Si hay identificadores con contenidos distintos, el lote se detiene. No se recuperan las escenas marcadas como eliminadas en el archivo. Tras la confirmación del servidor, sincroniza el segundo dispositivo. Guarda ese JSON en privado porque carece de cifrado. Para nuevas copias utiliza la descarga cifrada .ludo.
+
+En «Distribución y movimientos» puedes seleccionar al alumnado completo y aplicar un giro y una escala exactos al conjunto seleccionado.

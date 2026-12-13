@@ -124,6 +124,11 @@ const assert = require('node:assert/strict');
    assert.deepEqual([saved.objects[0].end,saved.objects[1].start,saved.speed,saved.loop],[50,50,0.5,true]);
    await studio.locator('[data-act=undo]').click();
    assert.equal(await studio.locator('.paths polyline').count(),0);
+   await studio.locator("[data-all-players]").click();
+   await studio.locator("[data-angle-exact]").fill("-30");
+   await studio.locator("[data-scale-exact]").fill("1.2");
+   await studio.locator("[data-set-appearance]").click();
+   assert.equal(await studio.locator('[data-object][transform*="rotate(330) scale(1.2)"]').count(),6);
    assert.deepEqual(errors,[]);
    console.log(engine.name()+': smoke checks passed');
   }finally{await browser.close()}

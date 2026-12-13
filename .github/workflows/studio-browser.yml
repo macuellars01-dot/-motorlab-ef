@@ -40,6 +40,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/mcp-test"
           "$RUNNER_TEMP/mcp-test/bin/pip" install -q -r "$RUNNER_TEMP/ludomundo/backend/requirements-mcp.txt"
           (cd "$RUNNER_TEMP/ludomundo" && "$RUNNER_TEMP/mcp-test/bin/python" -B "$GITHUB_WORKSPACE/tests/mcp_stdio.py")
+          (cd "$RUNNER_TEMP/ludomundo" && "$RUNNER_TEMP/mcp-test/bin/python" -B "$GITHUB_WORKSPACE/tests/mcp_http.py")
           export COMPOSE_FILE="$RUNNER_TEMP/ludomundo/compose.yaml"
           export COMPOSE_PROJECT_NAME=ludomundo-ci
           (cd "$RUNNER_TEMP/ludomundo" && sh "$GITHUB_WORKSPACE/tests/preflight.sh")

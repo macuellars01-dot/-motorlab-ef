@@ -197,3 +197,7 @@ Los tres flujos de bcc3aaf pasaron con lectura de /sync, copia del esquema origi
 ## Instantánea RC45 y controles locales
 
 Los tres flujos de 922662d pasaron, incluidos Chromium, WebKit y recuperación de escena Alpha en PostgreSQL. El archivo consumido por RC45 es site/data/migration-snapshot.json. Se añade --rc45 para comparar sus tres colecciones sin sobrescribir variantes y --motorlab para el servidor con items. Se añaden herramientas de extracción e inventario de solo lectura y docs/ORIGINALES.md. Se refuerza el validador de planes MCP estructurados y la búsqueda por ID, objetivo y agrupación. 75 pruebas Python locales correctas. Pendientes los recuentos y ensayos privados sobre los orígenes reales.
+
+## Compatibilidad con bibliotecas JSON y MCP de RC45
+
+Los tres flujos de b5873cb pasaron, incluida la extracción de items y el inventario de medios con datos sintéticos. Se añade lectura de ludomundo-studio-backup-v1 con conversión de tiempos y exclusión de escenas eliminadas, selección de alumnado y edición numérica de giro y escala. Transporte opcional MCP HTTP limitado a 127.0.0.1 con la guarda original. Prueba local con cliente real y catálogo sintético satisfactoria, sin conectar con ChatGPT Plus. 77 pruebas Python superadas.

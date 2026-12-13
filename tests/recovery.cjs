@@ -74,6 +74,14 @@ module.exports=async function recovery(p,id,peer){
  assert.ok(await peer.evaluate(()=>syncNow()));
  const scene=await peer.evaluate(id=>window.studioSync.collect().find(r=>r.id==='studio:'+id)?.data,rc45.id);
  assert.deepEqual([scene.duration,scene.speed,scene.loop,scene.objects[0].angle,scene.objects[0].start,scene.objects[0].end],[12,0.5,true,315,25,75]);
+ const other={...rc45,id:'json-'+id}, deleted={...rc45,id:'deleted-'+id};
+ const raw={format:'ludomundo-studio-backup-v1',libraryRaw:JSON.stringify([other,deleted]),deletedRaw:JSON.stringify({[deleted.id]:rc45.updated})};
+ await panel.locator('[data-studio-file]').setInputFiles({name:'studio.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(raw))});
+ p.once('dialog',d=>d.accept());
+ await panel.locator('[data-studio-restore]').click();
+ await panel.locator('[role=status]').filter({hasText:/NAS confirmado/}).waitFor({timeout:8000});
+ assert.ok(await peer.evaluate(()=>syncNow()));
+ assert.deepEqual(await peer.evaluate(ids=>ids.map(id=>window.studioSync.collect().some(r=>r.id==='studio:'+id)),[other.id,deleted.id]),[true,false]);
  await p.evaluate(data=>localStorage.setItem('ludomundo_alpha_units',JSON.stringify([{...data,name:'Otra versión'}])),data);
  await restore(await save(),password,/versiones distintas/);
  await p.keyboard.press('Escape');
