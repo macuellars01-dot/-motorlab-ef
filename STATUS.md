@@ -165,3 +165,7 @@ Integración MCP opcional con credencial independiente y transacción PostgreSQL
 ## Formato de medios durante la migración
 
 El control --media mantiene el cotejo de bytes y bloquea extensiones no admitidas por el servidor o incompatibles con el campo, incluso con SHA-256 idéntico. 69 pruebas Python locales superadas y sintaxis JS comprobada. Caso de integración con ficheros sintéticos para verificar que un rechazo deja el registro sin insertar. No se ha comprobado la decodificación de vídeos del NAS.
+
+## Reproducción privada entre dispositivos
+
+Se añade al flujo de navegador un MP4 H.264 sintético de cinco segundos, generado por FFmpeg en el directorio aislado de pruebas. Cubre rechazo sin sesión, sincronización entre dos clientes, apertura de ficha, avance, retroceso, reanudación y conservación de la URL Alpha. 69 pruebas Python locales superadas. La ejecución en Chromium se registra en GitHub Actions. No sustituye una prueba en iOS ni con vídeos privados.

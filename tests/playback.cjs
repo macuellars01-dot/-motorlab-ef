@@ -66,6 +66,45 @@ module.exports = async function playback(writer, reader, id) {
     },aliases);
     assert.deepEqual(result,[206,'bytes 0-1/'+webm.length,416,true,96,false]);
     console.log('OK authenticated private image and WebM, range and unauthenticated denial');
+    // Use a seekable MP4 with a real index and multiple keyframes.
+    const filename=process.env.LUDO_MEDIA_DIR+'/videos/avance.mp4';
+    require('node:child_process').execFileSync('ffmpeg',[
+      '-n','-loglevel','error','-f','lavfi','-i','testsrc2=size=96x64:rate=15',
+      '-t','5','-c:v','libx264','-g','15','-profile:v','baseline','-pix_fmt','yuv420p',
+      '-movflags','+faststart',filename
+    ]);
+    fs.chmodSync(filename,0o644);
+    const original='https://alpha.invalid:8443/club/videos/avance.mp4';
+    const expected=target.origin+'/motorlab/media/videos/avance.mp4';
+    const key='manual-seek-'+id;
+    assert.equal((await fetch(expected,{headers:{Range:'bytes=-32'}})).status,401);
+    assert.ok(await writer.evaluate(({key,original})=>{
+      const g={id:key,title:'Prueba de avance',description:'Pista',manual:true,
+        updatedAt:now(),videoUrl:original,imageUrls:[]};
+      games.push(g);
+      persistGame(g);
+      return syncNow();
+    },{key,original}));
+    assert.ok(await reader.evaluate(()=>syncNow()));
+    const player=reader.locator('#dialogContent .detail-video-player');
+    await reader.evaluate(key=>openGame(key),key);
+    assert.equal(await player.evaluate(v=>v.src),expected);
+    await player.evaluate(v=>{v.muted=true;return v.play()});
+    const waitFrame=async time=>reader.waitForFunction(time=>{
+      const video=document.querySelector('#dialogContent .detail-video-player');
+      return video.videoWidth===96 && !video.seeking && video.readyState>=2 &&
+        video.currentTime>=time && (!video.paused || video.currentTime<time+0.15);
+    },time,{timeout:10000});
+    await waitFrame(0.1);
+    await player.evaluate(v=>{v.pause();v.currentTime=3});
+    await waitFrame(3);
+    await player.evaluate(v=>{v.currentTime=1});
+    await waitFrame(1);
+    await player.evaluate(v=>v.play());
+    await waitFrame(1.2);
+    assert.equal(await reader.evaluate(key=>games.find(g=>g.id===key).videoUrl,key),original);
+    await reader.evaluate(()=>gameDialog.close());
+    console.log('OK synchronized private H264, seek forward/back, resume and preserved original URL');
   }
   const files = new Map([
     ['/club/images/pista%20azul.jpg?v=2', ['image/jpeg',photo]],
