@@ -201,3 +201,7 @@ Los tres flujos de 922662d pasaron, incluidos Chromium, WebKit y recuperación d
 ## Compatibilidad con bibliotecas JSON y MCP de RC45
 
 Los tres flujos de b5873cb pasaron, incluida la extracción de items y el inventario de medios con datos sintéticos. Se añade lectura de ludomundo-studio-backup-v1 con conversión de tiempos y exclusión de escenas eliminadas, selección de alumnado y edición numérica de giro y escala. Transporte opcional MCP HTTP limitado a 127.0.0.1 con la guarda original. Prueba local con cliente real y catálogo sintético satisfactoria, sin conectar con ChatGPT Plus. 77 pruebas Python superadas.
+
+## Comparación privada de catálogos
+
+Los tres flujos de cb70677 superados, incluido MCP HTTP en interfaz local y recuperación de biblioteca RC45. El empaquetado incorpora Comparar-RC45.html para comparar games.json y migration-snapshot.json en el navegador, antes de instalar. No se incluyen los archivos privados en el paquete. El ensayo automatizado usa el catálogo empaquetado y variantes sintéticas. La comparación de los dos originales reales sigue pendiente.

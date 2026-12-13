@@ -15,6 +15,7 @@ git archive --format=zip --prefix=ludomundo/ -o "$out" HEAD -- \
  recovery.js participation.js studio-local-planner.js video-card.js video-poster.js ludo-ai.js sw.js 'data/*.json' \
  scripts/prepare.sh scripts/preflight.sh scripts/inventory.sql scripts/export-motorlab.sql scripts/original-db.sh scripts/original-media.py scripts/media-backup.py scripts/media-backup.sh scripts/combine-media.sh scripts/backup.sh scripts/verify-restore.sh scripts/check-restored.sh \
  docs/INSTALACION.md docs/ORIGINALES.md docs/USO.md docs/IA.md docs/PRUEBAS.md STATUS.md
+python3 -B scripts/catalog-review.py "$out"
 unzip -tq "$out"
 sha256sum "$out" > "$out.sha256"
 echo "$out"

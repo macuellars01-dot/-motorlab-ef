@@ -53,3 +53,9 @@ El modo --motorlab conserva la fecha de edición y, cuando difiere, guarda la de
 Para el ensayo de escritura únicamente en la base desechable, repite el diagnóstico correspondiente añadiendo --apply antes del signo de redirección. Repite después sin --apply y comprueba que new sea cero. Ante cualquier conflicto detente y conserva las dos copias. Verifica los archivos asociados con --media según INSTALACION.md. No se ha autorizado un cambio en producción.
 
 **Para comunicar el resultado basta con los recuentos** de los diagnósticos y el total de imágenes, vídeos y vacíos. Conserva los archivos localmente. Si hay errores, comparte solo el texto después de retirar nombres, identificadores, direcciones y rutas.
+
+## Comparar sin instalar ni abrir una terminal
+
+Abre Comparar-RC45.html del paquete descomprimido en el navegador de tu ordenador. Puedes desconectar la red antes de abrirlo. Selecciona games.json del puente original y migration-snapshot.json de Alpha, o solo el archivo que hayas encontrado. Pulsa «Comparar en este dispositivo». El comparador contiene huellas SHA-256 de los identificadores y fichas de la integración antes de las personalizaciones. No necesita acceso al NAS. Los datos se leen en memoria y al cerrar la pestaña se descarta la comparación.
+
+El mismo identificador con alguna diferencia cuenta como variante. El orden de los campos no afecta a la comparación. Los recuentos se refieren a los archivos el día de la copia. No reflejan modificaciones posteriores en PostgreSQL o en el navegador. Los desplegables indican posiciones para revisar en privado. «Descargar solo los recuentos» produce ludomundo-recuentos.json, sin identificadores, nombres, enlaces ni rutas. Es el único archivo que hace falta enviar para interpretar las diferencias de catálogo.
