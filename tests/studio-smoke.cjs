@@ -104,6 +104,26 @@ const assert = require('node:assert/strict');
    await page.locator('[data-view=studio]').click();
    assert.match(await page.locator('#studioView [data-list]').textContent(),/Smoke test/);
    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('motorlab_sessions'))[0].id),'production-sentinel');
+   // RC45 layout, material quantities, timed relay and undo.
+   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('ludomundo:studio-layout',{detail:{
+     gameId:'120j-001',students:6,grouping:'Parejas',materialPlan:{items:[{kind:'aro',n:3}],pending:false}
+   }})));
+   const studio=page.locator('#studioView');
+   assert.equal(await studio.locator('[data-object]').count(),9);
+   assert.match(await studio.locator('[data-feedback]').textContent(),/2 \+ 2 \+ 2/);
+   await studio.locator('[data-multiple]').check();
+   for(const i of [0,1])await studio.locator('[data-object]').nth(i).click();
+   await studio.locator('[data-motion]').selectOption('relay');
+   await studio.locator('[data-template]').click();
+   assert.match(await studio.locator('[data-feedback]').textContent(),/editables · 2/);
+   await studio.locator('[data-speed]').selectOption('0.5');
+   await studio.locator('[data-loop]').check();
+   await studio.locator('[data-name]').fill('RC45');
+   await studio.locator('[data-save]').click();
+   const saved=await page.evaluate(()=>window.studioSync.collect().find(r=>r.data?.name==='RC45')?.data);
+   assert.deepEqual([saved.objects[0].end,saved.objects[1].start,saved.speed,saved.loop],[50,50,0.5,true]);
+   await studio.locator('[data-act=undo]').click();
+   assert.equal(await studio.locator('.paths polyline').count(),0);
    assert.deepEqual(errors,[]);
    console.log(engine.name()+': smoke checks passed');
   }finally{await browser.close()}

@@ -38,6 +38,8 @@ def validate_scene(data):
         raise ValueError
     if not bounded(data.get("duration",6),1,180):
         raise ValueError
+    if type(data.get("speed",1)) not in (int,float) or data.get("speed",1) not in (.5,1,2) or type(data.get("loop",False)) is not bool:
+        raise ValueError
     ids = set()
     players = {o["id"] for o in objects if o["kind"] == "alumno"}
     for obj in objects:
@@ -51,7 +53,7 @@ def validate_scene(data):
         if not bounded(obj.get("angle",0),0,360) or not bounded(obj.get("scale",1),.4,3):
             raise ValueError
         a,b = obj.get("start",0),obj.get("end",100)
-        if not bounded(a,0,99) or not bounded(b,1,100) or a>=b:
+        if not bounded(a,0,100) or not bounded(b,0,100) or a>=b:
             raise ValueError
         if not isinstance(obj["path"],list) or len(obj["path"])>500:
             raise ValueError

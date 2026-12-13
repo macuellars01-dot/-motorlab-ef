@@ -189,3 +189,7 @@ Nuevo scripts/check-restored.sh para validar en solo lectura el contrato de sinc
 ## Recuperación de originales RC45 y MotorLab
 
 Recibidos el código RC45 sin site/data, el servidor original, su esquema items y el parche multimedia. Queda sustituido el diagnóstico inicial de archivos ausentes. Se ejecutaron 19 pruebas del puente original sobre games.json de GitHub. Pasaron 18 y falló el recuento esperado de 2876 frente a 2477. El catálogo parcheado contiene 2724 identificadores. No se infiere qué fichas difieren. Pasaron las tres pruebas originales del parche. Se mantiene psycopg 3.2.13 frente al 3.2.10 original. Se añaden alias multimedia autenticados, miniaturas sin escritura, health, lectura /sync y migración explícita de las dos fechas. 73 pruebas Python locales correctas. Los clientes sin revisión no pueden sobrescribir registros mediante POST /sync.
+
+## Integración Studio de RC45
+
+Los tres flujos de bcc3aaf pasaron con lectura de /sync, copia del esquema original en una base sintética, MP4, miniaturas y consultas parciales. Se recuperan del fuente RC45 la distribución con material y grupos desde el planificador, las pistas de reglas, plantillas colectivas, pases, relevos, aproximación por parejas y retorno. Se adapta la recuperación de animaciones de Alpha y la persistencia de velocidad y bucle. Las pruebas nuevas de navegador cubren escenas sintéticas.

@@ -24,6 +24,13 @@ module.exports=async function recovery(p,id,peer){
    return fs.readFile(await download.path());
  };
  const file=await save();
+ const rc45={id:'rc45-'+id,gameId:'120j-001',title:'La Ducha',name:'Escena RC45',
+   updated:new Date().toISOString(),animation:{duration:12000,speed:0.5,loop:true},
+   objects:[{id:1,kind:'alumno',color:'#336699',x:200,y:120,rotation:-45,scale:1.5,
+     timing:{start:0.25,end:0.75},path:[{x:350,y:180}]}]};
+ await p.evaluate(scene=>localStorage.setItem('ludomundo_studio_library_v1',JSON.stringify([scene])),rc45);
+ const withScene=await save();
+ await p.evaluate(()=>localStorage.removeItem('ludomundo_studio_library_v1'));
  assert.equal(file.includes(Buffer.from(recordId)),false);
  const salt=file.subarray(8,24);
  const base=await crypto.subtle.importKey('raw',Buffer.from(password),'PBKDF2',false,['deriveKey']);
@@ -61,6 +68,12 @@ module.exports=async function recovery(p,id,peer){
  p.once('dialog',d=>d.accept());
  await restore(file,password,/NAS confirmado/);
  await restore(file,password,/idénticos/);
+ p.once('dialog',d=>d.accept());
+ await restore(withScene,password,/NAS confirmado/);
+ await restore(withScene,password,/idénticos/);
+ assert.ok(await peer.evaluate(()=>syncNow()));
+ const scene=await peer.evaluate(id=>window.studioSync.collect().find(r=>r.id==='studio:'+id)?.data,rc45.id);
+ assert.deepEqual([scene.duration,scene.speed,scene.loop,scene.objects[0].angle,scene.objects[0].start,scene.objects[0].end],[12,0.5,true,315,25,75]);
  await p.evaluate(data=>localStorage.setItem('ludomundo_alpha_units',JSON.stringify([{...data,name:'Otra versión'}])),data);
  await restore(await save(),password,/versiones distintas/);
  await p.keyboard.press('Escape');

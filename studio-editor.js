@@ -196,7 +196,7 @@ function gameOptions(keep=q("[data-game]").value){const select=q("[data-game]"),
 function persist(next){if(!storageOK){msg("Almacenamiento no disponible.");return false}try{localStorage.setItem(key,JSON.stringify(next));records=next;if(typeof markPending==="function"&&syncState!=="syncing")markPending();return true}catch(e){msg("No se pudo guardar: "+e.message);return false}}
 function openRecord(r){
  if(!validRecord(r)){msg("Representación no válida.");return}
- if(!confirm("¿Abrir esta representación? Los cambios sin guardar se perderán."))return;reset();controls.querySelector("[data-duration]").value=r.duration||6;objects=JSON.parse(JSON.stringify(r.objects));serial=Math.max(serial,...objects.map(o=>o.id),0);selected=null;group.clear();history=[];redo=[];opened=r.id;openedStamp=r.updated;q("[data-name]").value=r.name;q("[data-game-search]").value="";gameOptions(r.gameId);q("[data-update]").disabled=false;render();msg("Representación abierta.")
+ if(!confirm("¿Abrir esta representación? Los cambios sin guardar se perderán."))return;reset();controls.querySelector("[data-duration]").value=r.duration||6;controls.querySelector("[data-speed]").value=String(r.speed||1);controls.querySelector("[data-loop]").checked=r.loop===true;objects=JSON.parse(JSON.stringify(r.objects));serial=Math.max(serial,...objects.map(o=>o.id),0);selected=null;group.clear();history=[];redo=[];opened=r.id;openedStamp=r.updated;q("[data-name]").value=r.name;q("[data-game-search]").value="";gameOptions(r.gameId);q("[data-update]").disabled=false;render();msg("Representación abierta.")
  switchView("studio");stage.scrollIntoView({block:"start"});
 }
 window.studioForGame=(id,container)=>{
@@ -241,7 +241,7 @@ function listRecords(){const list=q("[data-list]");list.replaceChildren();const 
    listRecords();msg("Cambio local pendiente de confirmación.");
  }
 }],["Eliminar",()=>{if(confirm("¿Eliminar "+r.name+"?")&&writeTombs({...tombs,[r.id]:new Date().toISOString()})&&persist(records.filter(x=>x.id!==r.id))){if(opened===r.id){opened=null;q("[data-update]").disabled=true}listRecords();msg("Eliminada en este dispositivo. Sincroniza para confirmar la baja en el NAS.")}}]]){const button=document.createElement("button");button.type="button";button.className="ghost";button.textContent=title;button.onclick=action;row.append(button)}list.append(row)}}
-function save(update){const g=catalog().find(g=>String(g.id)===q("[data-game]").value),name=q("[data-name]").value.trim();if(!g||!name||!objects.length){msg("Selecciona un juego, escribe un nombre y añade objetos.");return}if(update&&records.find(r=>r.id===opened)?.updated!==openedStamp){msg("El original cambió. Guarda una representación nueva o vuelve a abrirlo.");return}const record={id:update?opened:(globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random()),gameId:String(g.id),title:g.title,name,duration:Math.min(180,Math.max(1,Number(controls.querySelector("[data-duration]").value)||6)),objects:JSON.parse(JSON.stringify(objects)),updated:new Date().toISOString()};if(persist([...records.filter(r=>r.id!==record.id),record])){opened=record.id;openedStamp=record.updated;q("[data-update]").disabled=false;listRecords();msg("Guardada en este navegador.")}}
+function save(update){const g=catalog().find(g=>String(g.id)===q("[data-game]").value),name=q("[data-name]").value.trim();if(!g||!name||!objects.length){msg("Selecciona un juego, escribe un nombre y añade objetos.");return}if(update&&records.find(r=>r.id===opened)?.updated!==openedStamp){msg("El original cambió. Guarda una representación nueva o vuelve a abrirlo.");return}const record={id:update?opened:(globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random()),gameId:String(g.id),title:g.title,name,loop:controls.querySelector("[data-loop]").checked,speed:Number(controls.querySelector("[data-speed]").value),duration:Math.min(180,Math.max(1,Number(controls.querySelector("[data-duration]").value)||6)),objects:JSON.parse(JSON.stringify(objects)),updated:new Date().toISOString()};if(persist([...records.filter(r=>r.id!==record.id),record])){opened=record.id;openedStamp=record.updated;q("[data-update]").disabled=false;listRecords();msg("Guardada en este navegador.")}}
 q("[data-save]").onclick=()=>save(false);q("[data-update]").onclick=()=>save(true);q("[data-new]").onclick=()=>{if(!confirm("¿Vaciar la pizarra? Los cambios sin guardar se perderán."))return;reset();objects=[];selected=null;group.clear();history=[];redo=[];opened=null;q("[data-name]").value="";q("[data-update]").disabled=true;render()};q("[data-game-search]").oninput=()=>gameOptions("");q("[data-game]").onfocus=()=>gameOptions();q("[data-find]").oninput=listRecords;
 new MutationObserver(()=>{if(!root.classList.contains("hidden")){gameOptions();listRecords()}}).observe(root,{attributes:true,attributeFilter:["class"]});listRecords();
 
@@ -306,6 +306,135 @@ aiBox.addEventListener("input",changedDiagramRequest);
 q("[data-game]").addEventListener("change",changedDiagramRequest);
 q("[data-game-search]").addEventListener("input",changedDiagramRequest);
 aq("[data-ai-generate]").onclick=async()=>{const revision=diagramRevision;const id=q("[data-game]").value,g=catalog().find(g=>String(g.id)===id),students=Number(aq("[data-ai-students]").value);if(!g||!Number.isInteger(students)||students<1||students>60){aiStatus("Selecciona un juego y un número válido de alumnos.");return}let counts;try{counts=requestedCounts(students)}catch(err){aiStatus(err.message);return}let cfg;try{cfg=getSettings();const u=new URL(cfg.url);if(u.origin!==location.origin||!cfg.token)throw Error()}catch{aiStatus("Configura primero el acceso al NAS en LUDO IA.");return}if(!confirm("¿Solicitar una representación al proveedor seleccionado? Se aplican los límites del NAS."))return;const button=aq("[data-ai-generate]");button.disabled=true;aq("[data-ai-apply]").disabled=true;draft=null;aiStatus("Generando propuesta…");try{const response=await fetch(cfg.url.replace(/\/$/,"")+"/ai/chat",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({operation:"generate_diagram",students,counts,provider:document.querySelector("#aiProvider")?.value||"auto",prompt:"Genera exclusivamente una propuesta ludomundo-diagram-v1 para el juego "+id+". Representa "+students+" alumnos, respetando las reglas. Material y organización: "+aq("[data-ai-notes]").value.trim(),catalog:[{id:g.id,title:g.title,description:g.description,rules:g.rules,organization:g.organization,development:g.development,material:g.material,space:g.space,age:g.age}]})});const data=await response.json();if(!response.ok)throw Error(data.error||"Error del servidor");if(revision!==diagramRevision||q("[data-game]").value!==id)throw Error("La solicitud cambió durante la generación.");const decoded=decodeDiagram(data.proposal,id);checkDiagramCounts(data.proposal.items,counts);const count=decoded.filter(o=>o.kind==="alumno").length;if(count!==students)throw Error("El número de participantes no coincide. Revisa la solicitud.");draft={id,objects:decoded,generated:true};aq("[data-ai-apply]").disabled=false;aiStatus(aiProviderLabel(data)+" · "+(data.fallbackReason?data.fallbackReason+" ":"")+"Propuesta: "+count+" alumnos de "+students+" solicitados, "+decoded.length+" objetos. "+(count!==students?"Revisa la diferencia de alumnado. ":"")+"Comprueba materiales y trayectorias antes de guardar.")}catch(e){aiStatus(e.message)}finally{button.disabled=false}};
+const extraMaterials={pica:{label:"Pica",color:"#fde047",shape:"M-17 0H17"},cuerda:{label:"Cuerda",color:"#f472b6",shape:"M-16 0Q-8 -15 0 0T16 0"},banco:{label:"Banco",color:"#d97706",shape:"M-18 -6H18V6H-18Z"},colchoneta:{label:"Colchoneta",color:"#60a5fa",shape:"M-18 -12H18V12H-18Z"},raqueta:{label:"Raqueta",color:"#c084fc",shape:"M0 4V18M0 4C-15 4 -15 -17 0 -17S15 4 0 4Z"}};
+// Distribución orientativa: solo agrupaciones explícitas y verificables.
+function layoutGroups(n, grouping){
+ const t=norm(grouping);let sizes=[];
+ if(/parejas/.test(t)&&! /grupos|equipos/.test(t)){if(n===1)return [1];sizes=Array(Math.floor(n/2)-(n%2)).fill(2);if(n%2)sizes.push(3);return sizes}
+ if(/gran grupo|en circulo/.test(t))return [n];
+ const m=t.match(/^(\d+) grupos?:? (?:de )?(\d+)(?: y (\d+) (?:grupos? )?de (\d+))?$/);
+ if(m){const a=Number(m[1]),b=Number(m[2]),c=Number(m[3]||0),d=Number(m[4]||0);if(a+c<=n&&a*b+c*d===n&&b>0&&(!c||d>0))return [...Array(a).fill(b),...Array(c).fill(d)]}
+ return null;
+}
+function buildLayout(n,grouping){const sizes=layoutGroups(n,grouping),groups=sizes||[n],out=[],palette=["#38bdf8","#f87171","#facc15","#a78bfa","#34d399","#fb923c"];const cols=Math.ceil(Math.sqrt(groups.length*1.6)),rows=Math.ceil(groups.length/cols),w=720/cols,h=400/rows;
+ groups.forEach((size,i)=>{const cx=40+(i%cols+.5)*w,cy=40+(Math.floor(i/cols)+.5)*h;const c=Math.ceil(Math.sqrt(size*w/h)),r=Math.ceil(size/c);for(let j=0;j<size;j++){const x=cx+((j%c+.5)/c-.5)*w*.78,y=cy+((Math.floor(j/c)+.5)/r-.5)*h*.78;out.push({kind:"alumno",x,y,color:palette[i%palette.length],path:[]})}});return {objects:out,recognized:!!sizes,groups};}
+// Place confirmed quantities in free positions; never silently overlap objects.
+function placeLayoutMaterials(layout,plan){
+ const out=layout.objects.slice(),items=Array.isArray(plan?.items)?plan.items:[];let pending=plan?.pending!==false,placed=0;
+ for(const item of items){if(!( ["aro","balon","cono"].includes(item.kind)||Object.hasOwn(extraMaterials,item.kind))||!Number.isInteger(item.n)||item.n<1||item.n>100){pending=true;continue}for(let i=0;i<item.n;i++){let point=null;for(let y=30;y<=450&&!point;y+=30)for(let x=30;x<=770;x+=30){if(out.every(o=>Math.hypot(o.x-x,o.y-y)>=(Object.hasOwn(extraMaterials,item.kind)||Object.hasOwn(extraMaterials,o.kind)?46:36))){point={x,y};break}}if(!point){pending=true;break}out.push({...point,kind:item.kind,color:item.kind==="aro"?"#facc15":item.kind==="balon"?"#ffffff":item.kind==="cono"?"#fb923c":extraMaterials[item.kind].color,path:[]});placed++}}
+ return {objects:out,placed,pending};
+}
+function ruleHints(description){
+ const text=String(description||'').split(/\b(?:variantes?|adaptaciones?)\s*:/i)[0].normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const hints=[];
+ if(/\bida y vuelta\b|\bregres(?:a|an|ar) (?:al|a su) (?:punto de partida|posicion inicial|origen)\b/.test(text))hints.push('Ida y vuelta');
+ if(/\b(?:pases? de balon|pasar(?:se)? el balon|se pasan el balon)\b/.test(text))hints.push('Pases de balón');
+ if(/\b(?:relevos?|por turnos)\b/.test(text))hints.push('Revisar secuencia de turnos');
+ if(/\b(?:perseguidor(?:es)?|perseguir|persecucion)\b/.test(text))hints.push('Revisar roles de persecución');
+ if(/\b(?:imitar (?:los )?movimientos|imita (?:los )?movimientos|reproducir (?:los )?movimientos)\b/.test(text))hints.push('Revisar movimientos de imitación');
+ if(/\b(?:cambio de roles|cambian de rol(?:es)?|intercambian (?:los )?papeles|intercambiar (?:los )?roles)\b/.test(text))hints.push('Revisar cambios de rol');
+ return hints;
+}
+function collectiveMovement(list,kind,distance){
+ if(!Array.isArray(list)||!list.length||!Number.isFinite(distance)||distance<20||distance>150||!list.every(validPoint))return null;
+ const dx=list.every(o=>o.x+distance<=780)?distance:list.every(o=>o.x-distance>=20)?-distance:0;
+ const dy=list.every(o=>o.y+distance<=460)?distance:list.every(o=>o.y-distance>=20)?-distance:0;
+ if(!dx||(kind==='cuadrado'&&!dy)||!['ida-vuelta','cuadrado'].includes(kind))return null;
+ return list.map(o=>kind==='ida-vuelta'?[{x:o.x+dx,y:o.y},{x:o.x,y:o.y}]:[{x:o.x+dx,y:o.y},{x:o.x+dx,y:o.y+dy},{x:o.x,y:o.y+dy},{x:o.x,y:o.y}]);
+}
+function passPath(ball,players){
+ if(ball?.kind!=="balon"||!validPoint(ball)||!Array.isArray(players)||players.length<2||players.length>60)return null;
+ if(players.some(p=>p.kind!=="alumno"||!validPoint(p)||!Array.isArray(p.path)||p.path.length)||new Set(players.map(p=>p.id)).size!==players.length)return null;
+ return [...players.map(p=>({x:p.x,y:p.y})),{x:ball.x,y:ball.y}];
+}
+function relayPlan(players,distance){
+ if(!Array.isArray(players)||players.length<2||players.length>60||![60,100,150].includes(distance)||new Set(players.map(p=>p?.id)).size!==players.length)return null;
+ if(players.some(p=>p?.kind!=="alumno"||!validPoint(p)))return null;
+ const direction=players.every(p=>p.x+distance<=780)?1:players.every(p=>p.x-distance>=20)?-1:0;
+ if(!direction)return null;
+ return players.map((p,i)=>({path:[{x:p.x+direction*distance,y:p.y},{x:p.x,y:p.y}],timing:{start:i/players.length,end:(i+1)/players.length}}));
+}
+function chasePlan(a,b){
+ if(!a||!b||a.id===b.id||a.kind!=="alumno"||b.kind!=="alumno"||!validPoint(a)||!validPoint(b))return null;
+ const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
+ if(d<40)return null;
+ const mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+ const offset=Math.min(25,d/4),ux=dx/d,uy=dy/d;
+ const pa={x:mid.x-ux*offset,y:mid.y-uy*offset},pb={x:mid.x+ux*offset,y:mid.y+uy*offset};
+ return [{path:[pa,{x:a.x,y:a.y}]},{path:[pb,{x:b.x,y:b.y}]}];
+}
+const templates=document.createElement('details');
+templates.className='studio-recent';
+templates.innerHTML=`<summary>Distribución y movimientos</summary>
+<div class="studio-tools">
+<label>Participantes <input data-layout-count type="number" min="1" max="60" value="24"></label>
+<label>Agrupación <input data-layout-group value="Parejas" placeholder="4 grupos de 6"></label>
+<button type="button" data-layout>Distribuir</button>
+<button type="button" data-hints>Consultar reglas</button>
+</div>
+<div class="studio-tools">
+<label>Recorrido <select data-motion>
+<option value="ida-vuelta">Ida y vuelta</option><option value="cuadrado">Circuito cuadrado</option>
+<option value="relay">Relevo automático</option><option value="chase">Persecución por parejas</option>
+<option value="pass">Pases en secuencia</option><option value="return">Volver al inicio</option>
+</select></label>
+<label>Distancia gráfica <select data-length><option>60</option><option selected>100</option><option>150</option></select></label>
+<button type="button" data-template>Aplicar a la selección</button></div>
+<p>Selecciona en orden de turno. Para pases incluye un balón y al menos dos alumnos quietos. Comprueba los obstáculos antes de guardar.</p>
+<p role="status" data-feedback></p>`;
+options.after(templates);
+const tool=name=>templates.querySelector('[data-'+name+']');
+const notice=text=>{tool('feedback').textContent=text};
+function distribute(id,n,grouping,plan){
+ const game=catalog().find(g=>String(g.id)===id);
+ if(!game||!Number.isInteger(n)||n<1||n>60)return notice('Elige un juego y entre 1 y 60 participantes.');
+ if(objects.length&&!confirm('¿Abrir una distribución nueva? Guarda antes los cambios que quieras conservar.'))return;
+ const layout=buildLayout(n,grouping),placed=placeLayoutMaterials(layout,plan);
+ if(placed.objects.length>500)return notice('Hay demasiados objetos. Reduce la cantidad.');
+ loadDraft(id,placed.objects,'Distribución inicial · '+game.title);
+ tool('layout-count').value=n;tool('layout-group').value=grouping;
+ templates.open=true;
+ notice((layout.recognized?'Grupos · '+layout.groups.join(' + '):'Revisa la agrupación propuesta.')+
+   ' · Material colocado · '+placed.placed+(placed.pending?' · Revisa cantidades.':''));
+ switchView('studio');
+}
+tool('layout').onclick=()=>distribute(q('[data-game]').value,tool('layout-count').valueAsNumber,tool('layout-group').value);
+window.addEventListener('ludomundo:studio-layout',({detail:d})=>distribute(d.gameId,d.students,d.grouping,d.materialPlan));
+tool('hints').onclick=()=>{
+ const g=catalog().find(x=>String(x.id)===q('[data-game]').value);
+ notice(g?ruleHints(g.description).join(' · ')||'Sin pistas claras. Revisa las reglas.':'Elige un juego.');
+};
+q('[data-game]').addEventListener('change',()=>notice(''));
+tool('template').onclick=()=>{
+ const motion=tool('motion').value,distance=Number(tool('length').value);
+ const ids=new Set(group);if(selected!==null)ids.add(selected);
+ let list=Array.from(ids,id=>objects.find(o=>o.id===id)).filter(Boolean);
+ if(!list.length||list.some(o=>o.passLink))return notice('Selecciona objetos sin pases vinculados.');
+ let plan;
+ if(motion==='pass'){
+   const balls=list.filter(o=>o.kind==='balon');
+   if(balls.length!==1)return notice('Incluye un solo balón.');
+   const path=passPath(balls[0],list.filter(o=>o!==balls[0]));
+   if(path)plan=[{path}];
+   list=balls;
+ }else if(motion==='relay')plan=relayPlan(list,distance);
+ else if(motion==='chase'&&list.length===2)plan=chasePlan(...list);
+ else if(motion==='return'){
+   if(list.every(o=>o.path.length&&o.path.length<500))plan=list.map(o=>({path:[...o.path,{x:o.x,y:o.y}]}));
+ }else plan=collectiveMovement(list,motion,distance)?.map(path=>({path}));
+ if(!plan)return notice('Revisa la selección, los recorridos y el espacio disponible.');
+ if(motion!=='return'&&list.some(o=>o.path.length)&&!confirm('¿Sustituir los recorridos seleccionados? Puedes deshacerlo.'))return;
+ reset();snapshot();
+ list.forEach((o,i)=>{
+   o.path=plan[i].path;o.closed=false;
+   if(motion!=='return'){
+     o.start=(plan[i].timing?.start??0)*100;
+     o.end=(plan[i].timing?.end??1)*100;
+   }
+ });
+ render();notice('Trayectorias editables · '+list.length);
+};
+
 function loadDraft(id,items,name){
  reset();objects=items.map(o=>({...o,id:++serial}));selected=null;group.clear();
  history=[];redo=[];opened=null;openedStamp=null;q("[data-update]").disabled=true;

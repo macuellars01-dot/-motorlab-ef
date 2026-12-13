@@ -7,6 +7,12 @@ function toggleUnit(){const on=planType.value==="unit";unitFields.hidden=!on;uni
 planType.onchange=toggleUnit;toggleUnit();
 const inventory=document.createElement("fieldset");inventory.innerHTML='<legend>Otros materiales del catálogo</legend><label>Buscar material <input type="search" data-material-search></label><div data-material-list></div><p>Las cantidades sin especificar requieren revisión docente.</p>';form.querySelector('[name="avoid"]').closest("label").before(inventory);
 const stock=new Map();
+function studioMaterialPlan(game,entry,context){
+ const m=materials(game);if(!m||!context)return {items:[],pending:true};
+ const note=normalize(entry.note),items=[];let pending=false;
+ for(const {kind} of m){const aliases={aro:"aros?",pelota:"(?:pelotas?|balon(?:es)?)",cono:"conos?",pica:"picas?",cuerda:"(?:cuerdas?|combas?)",banco:"bancos?",colchoneta:"colchonetas?",raqueta:"raquetas?"};if(!Object.hasOwn(aliases,kind)){pending=true;continue}if(kind==="banco"&&/\bvallas?\b/.test(normalize(game.material))){pending=true;continue}const matches=[...note.matchAll(new RegExp("(?:^|[^\\w])(\\d+)\\s+"+aliases[kind]+"\\b","g"))].map(x=>Number(x[1]));const counts=[...new Set(matches)];if(counts.length!==1||counts[0]<1||counts[0]>Math.min(100,context.stock[kind]||0)){pending=true;continue}items.push({kind:kind==="pelota"?"balon":kind,n:counts[0]});}
+ return {items,pending};
+}
 function materials(g){const raw=Array.isArray(g.material)?g.material.join(";"):String(g.material||"");const s=normalize(raw).trim();if(/^(sin material|ninguno|ninguna)$/.test(s))return [];if(!s||/no especific|desconoc|opcional|materiales variados|\bo\b/.test(s))return null;const out=new Map();for(const p of s.split(/[,;+/]|\s+y\s+/).map(x=>x.trim())){const m=p.match(/^(?:(\d+|un[ao]?|dos|tres|cuatro|cinco|seis|varios|varias)\s+)?(.+)$/);if(!m||m[2].length>70||!/^[a-z0-9 -]+$/.test(m[2]))return null;const kind=/^aros?$/.test(m[2])?"aro":/^(?:pelotas?|balon(?:es)?)$/.test(m[2])?"pelota":m[2];const n=({un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6})[m[1]]||Number(m[1])||1;out.set(kind,(out.get(kind)||0)+n)}return [...out].map(([kind,n])=>({kind,n}))}
 function refreshMaterials(){const list=inventory.querySelector("[data-material-list]"),query=normalize(inventory.querySelector("[data-material-search]").value);const names=[...new Set(games.flatMap(g=>(materials(g)||[]).map(x=>x.kind)))].filter(x=>!["aro","pelota"].includes(x)&&x.includes(query)).sort();list.replaceChildren();for(const name of names.slice(0,100)){const row=document.createElement("label"),num=document.createElement("input"),req=document.createElement("input");num.type="number";num.min=0;num.max=100;num.value=stock.get(name)?.n||0;req.type="checkbox";req.checked=stock.get(name)?.required||false;const change=()=>stock.set(name,{n:Number(num.value)||0,required:req.checked});num.oninput=req.onchange=change;row.append(name," ",num," Obligatorio ",req);list.append(row)}if(names.length>100)list.append("Acota la búsqueda para ver más materiales.")}
 inventory.querySelector("[data-material-search]").oninput=refreshMaterials;
@@ -99,6 +105,12 @@ function editProposal(p,c,unique){
        if(g.locked){change.disabled=true;lock.textContent='Desbloquear'}
        if(s.requiredGameIds.includes(String(g.id))){g.locked=true;change.disabled=true;lock.disabled=true;lock.textContent='Obligatorio'}
        row.append(label,info,'Minutos ',minutes,' Agrupamiento ',grouping,change,lock);
+       row.append(action('Abrir distribución en Studio',()=>{
+         const game=games.find(x=>x.id===g.id);
+         if(game)window.dispatchEvent(new CustomEvent('ludomundo:studio-layout',{detail:{
+           gameId:String(g.id),students:s.students,grouping:g.grouping,materialPlan:studioMaterialPlan(game,g,s)
+         }}));
+       }));
        block.append(row);
      }
      result.append(block);

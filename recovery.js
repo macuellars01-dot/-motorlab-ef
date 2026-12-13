@@ -83,6 +83,32 @@ function validate(items){
     seen.add(recordKey(item));
   }
 }
+function adaptStudio45(data){
+  const scene={...data};
+  if(data.animation!==undefined){
+    const a=data.animation;
+    check(a&&[3000,6000,12000,24000].includes(a.duration)&&[0.5,1,2].includes(a.speed)&&
+      typeof a.loop==='boolean'&&['duration','speed','loop'].every(k=>!Object.hasOwn(data,k)),
+      'Ajustes de animación incompatibles. Conserva la copia original.');
+    scene.duration=a.duration/1000;scene.speed=a.speed;scene.loop=a.loop;
+    delete scene.animation;
+  }
+  scene.objects=data.objects.map(o=>{
+    const item={...o};
+    if(Object.hasOwn(o,'rotation')){
+      check(Number.isFinite(o.rotation)&&Math.abs(o.rotation)<=180&&!Object.hasOwn(o,'angle'),'Giro incompatible.');
+      item.angle=(o.rotation+360)%360;delete item.rotation;
+    }
+    if(Object.hasOwn(o,'timing')){
+      const t=o.timing;
+      check(t&&Number.isFinite(t.start)&&Number.isFinite(t.end)&&t.start>=0&&t.end<=1&&t.start<t.end&&
+        o.path.length&&!Object.hasOwn(o,'start')&&!Object.hasOwn(o,'end'),'Turno incompatible.');
+      item.start=t.start*100;item.end=t.end*100;delete item.timing;
+    }
+    return item;
+  });
+  return scene;
+}
 async function derive(salt,password){
   const base=await crypto.subtle.importKey('raw',encoder.encode(password),'PBKDF2',false,['deriveKey']);
   return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,
@@ -111,7 +137,10 @@ async function restore(password){
   const key=await derive(bytes.slice(8,24),password);
   const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(24,36),additionalData:magic},key,bytes.slice(36))
     .catch(()=>{throw new Notice('Contraseña incorrecta o archivo dañado. No se han enviado datos.')});
-  const {items}=JSON.parse(new TextDecoder().decode(clear));
+  const {profile,items}=JSON.parse(new TextDecoder().decode(clear));
+  if(profile==='alpha')for(const item of items){
+    if(item.type==='studio-representation'&&!item.deleted)item.data=adaptStudio45(item.data);
+  }
   validate(items);
   const {url,token}=getSettings();
   check(token,'Configura primero el acceso al NAS. La copia se ha podido abrir.');
