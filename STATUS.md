@@ -237,3 +237,6 @@ Ampliado tests/migrate.sh para comprobar la planificación de Alpha con referenc
 
 ## Importación de planificación en el navegador
 Para registros con identificador estable se omiten repeticiones idénticas sin tocar las fechas. Se rechazan unidades ausentes, órdenes con sesiones inexistentes y asignaciones contradictorias. Pruebas locales de sintaxis y 87 pruebas Python superadas. Casos de navegador en tests/studio-smoke.cjs.
+
+## Primer arranque de UGREEN
+scripts/instalar.sh prepara un proyecto independiente con copias verificadas de ambos PostgreSQL, copia multimedia, carga de la instantánea completa y ensayo de restauración. No recuperar los vídeos históricos pendientes ni bloquear la carga por esas ausencias. Conservar enlaces y datos. CI instala desde el ZIP en un servidor efímero con dos orígenes sintéticos. Pendiente el resultado en el NAS físico y autorización de despliegue.

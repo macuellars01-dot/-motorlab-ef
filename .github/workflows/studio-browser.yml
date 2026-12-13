@@ -64,3 +64,14 @@ jobs:
           tests/migrate.sh
           (cd "$RUNNER_TEMP/ludomundo" && sh "$GITHUB_WORKSPACE/tests/restore.sh")
           (cd "$RUNNER_TEMP/ludomundo" && LUDO_MEDIA_ENGINE=docker sh "$GITHUB_WORKSPACE/tests/combine-media.sh")
+  install:
+    if: github.ref_name == 'ludomundo-2-final'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sh scripts/package.sh "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP"/ludomundo-integracion-*.zip -d "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/ludomundo"
+          env -i PATH="$PATH" HOME="$HOME" GITHUB_ACTIONS=true RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" sh "$GITHUB_WORKSPACE/tests/instalar.sh"
