@@ -3,13 +3,22 @@ import hashlib
 import os
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
-from private_media import TYPES
+from private_media import TYPES, canonical_filename
 
 
 def digest(root, parts):
     path = Path(root)
     for name in parts:
         path = path / name
+        if path.is_symlink():
+            raise ValueError("Enlace simbólico en los medios.")
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        try:
+            path = path.parent / canonical_filename(path.parent, path.name)
+        except FileNotFoundError:
+            return None
         if path.is_symlink():
             raise ValueError("Enlace simbólico en los medios.")
     if not path.is_file() or not path.stat().st_size:

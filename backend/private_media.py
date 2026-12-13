@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import unicodedata
 from threading import BoundedSemaphore
 _renderer = BoundedSemaphore(1)
 import time
@@ -53,6 +54,18 @@ def interval(header, size):
     return start, end
 
 
+def canonical_filename(directory, name):
+    """Only after an exact miss. Never guess between distinct directory entries."""
+    key = unicodedata.normalize("NFC", name)
+    matches = [entry for entry in os.listdir(directory)
+               if unicodedata.normalize("NFC", entry) == key]
+    if len(matches) > 1:
+        raise ValueError("Nombre multimedia ambiguo.")
+    if not matches:
+        raise FileNotFoundError
+    return matches[0]
+
+
 def open_media(path):
     parts = path.removeprefix("/motorlab/media").removeprefix("/media").lstrip("/").split("/")
     if len(parts) < 2 or parts[0] not in ("images", "videos"):
@@ -66,7 +79,13 @@ def open_media(path):
             flags = os.O_NOFOLLOW | os.O_NONBLOCK
             if i < len(parts)-1:
                 flags |= os.O_DIRECTORY
-            child = os.open(name, flags, dir_fd=fd)
+            try:
+                child = os.open(name, flags, dir_fd=fd)
+            except FileNotFoundError:
+                if i != len(parts)-1:
+                    raise
+                name = canonical_filename(fd, name)
+                child = os.open(name, flags, dir_fd=fd)
             os.close(fd)
             fd = child
         info = os.fstat(fd)

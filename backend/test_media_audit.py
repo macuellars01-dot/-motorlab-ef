@@ -102,3 +102,10 @@ class MediaAudit(TestCase):
         self.base += " https://user@example.org"
         with self.assertRaises(ValueError):
             self.check_media(self.ref)
+
+    def test_unicode_copy_with_different_filename_encoding(self):
+        folder = self.roots[1]/"images"
+        (folder/"á b.jpg").rename(folder/"a\u0301 b.jpg")
+        self.assertEqual(self.check_media(self.ref)["checked"],1)
+        (folder/"a\u0301 b.jpg").write_bytes(b"xyz")
+        self.assertEqual(self.check_media(self.ref)["changed"],1)

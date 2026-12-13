@@ -36,6 +36,21 @@ module.exports = async function playback(writer, reader, id) {
     const target=new URL(path,reader.url());
     assert.equal((await fetch(target)).status,401);
     fs.writeFileSync(process.env.LUDO_MEDIA_DIR+'/videos/prueba.webm',webm,{flag:'wx',mode:0o644});
+    fs.writeFileSync(process.env.LUDO_MEDIA_DIR+'/videos/accio\u0301n.webm',webm,{flag:'wx',mode:0o644});
+    const unicodeUrl='/motorlab/media/videos/acci%C3%B3n.webm';
+    assert.equal((await fetch(new URL(unicodeUrl,reader.url()))).status,401);
+    const decoded=await reader.evaluate(async src=>{
+      const response=await fetch(src,{headers:{Range:'bytes=0-9'}});
+      const video=document.createElement('video');
+      await new Promise((resolve,reject)=>{
+        video.onloadedmetadata=resolve;
+        video.onerror=()=>reject(Error('No se pudo leer el vídeo Unicode'));
+        video.src=src;
+      });
+      return [response.status,(await response.arrayBuffer()).byteLength,video.videoWidth>0];
+    },unicodeUrl);
+    assert.deepEqual(decoded,[206,10,true]);
+    console.log('OK Unicode media, authenticated range and metadata');
     const aliases=await reader.evaluate(()=>{
       const videoUrl='https://alpha.invalid:8443/club/videos/prueba.webm?private=1';
       const imageUrls=['https://beta.invalid/media/images/pista%20azul.jpg?private=2'];

@@ -228,3 +228,6 @@ El primer ensayo --games en CI se detuvo por crear tarde el directorio temporal 
 
 ## Cotejo de medios de varias bases
 --media admite varias bases explícitas, dando prioridad al prefijo más específico. Revisar-medios.html permite revisar las rutas en el Mac sin terminal, con informe agregado. No comprueba contenido ni reproducción. 84 pruebas Python superadas en local. tests/media-review.cjs comprueba en CI carpetas sintéticas, privacidad del informe y ausencia de HTTP.
+
+## Nombres Unicode en medios privados
+Servidor y auditoría de migración admiten equivalencia canónica única si no existe el nombre exacto. Sin corrección automática por similitud ni sustitución de ficheros vacíos. 87 pruebas Python superadas en local. tests/playback.cjs ensaya con un vídeo sintético nombre descompuesto, URL compuesta, acceso autenticado y lectura parcial. Sigue pendiente comprobar los archivos reales.

@@ -55,3 +55,30 @@ class PrivateMedia(TestCase):
                       "ftp://alpha.invalid", "https://alpha.invalid:70000"):
             with patch.dict("os.environ", LUDO_LEGACY_MEDIA=value), self.assertRaises(ValueError):
                 media.legacy_bases()
+
+    def test_unicode_exact_priority_and_empty_file(self):
+        folder = self.root/"videos"
+        decomposed = folder/"a\u0301.mp4"
+        decomposed.write_bytes(b"fallback")
+        url = "/videos/%C3%A1.mp4"
+        with media.open_media(url)[0] as stream:
+            self.assertEqual(stream.read(), b"fallback")
+        exact = folder/"á.mp4"
+        exact.write_bytes(b"primary")
+        with media.open_media(url)[0] as stream:
+            self.assertEqual(stream.read(), b"primary")
+        exact.write_bytes(b"")
+        with self.assertRaises(ValueError):
+            media.open_media(url)
+
+    def test_unicode_ambiguous_link_and_case_rejected(self):
+        folder = self.root/"videos"
+        for name in ("A\u030a.mp4", "Å.mp4"):
+            (folder/name).write_bytes(b"test")
+        with self.assertRaises(ValueError):
+            media.open_media("/videos/Å.mp4")
+        (folder/"a\u0301.mp4").symlink_to(folder/"prueba 1.mp4")
+        with self.assertRaises(OSError):
+            media.open_media("/videos/á.mp4")
+        with self.assertRaises(FileNotFoundError):
+            media.open_media("/videos/Á.mp4")
