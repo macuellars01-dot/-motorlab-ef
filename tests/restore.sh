@@ -12,6 +12,15 @@ scripts/verify-restore.sh "$file" > "$dir/report"
 grep -Fx 'Inventario verificado' "$dir/report"
 grep -E '^(records|record_history|ai_usage|gemini_quota)\|' "$dir/report" > "$dir/rows"
 cmp "$file.inventory" "$dir/rows"
+target=$(awk '/^Base independiente creada / {print $NF}' "$dir/report")
+if scripts/check-restored.sh ludo; then exit 1; fi
+scripts/check-restored.sh "$target" | grep "Lectura y referencias verificadas"
+
+# Only alter the disposable rehearsal database, leaving row counts unchanged.
+test "$COMPOSE_PROJECT_NAME" = ludomundo-ci
+docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -U postgres -d "$target" -c   "UPDATE records SET body=jsonb_set(body,'{id}',to_jsonb('inconsistent-test-id'::text)) WHERE ctid=(SELECT ctid FROM records LIMIT 1)"
+if scripts/check-restored.sh "$target" > "$dir/report" 2>&1; then exit 1; fi
+grep -F 'Restauración incompatible' "$dir/report"
 
 reject(){
   if scripts/verify-restore.sh "$file" > "$dir/report" 2>&1; then

@@ -195,3 +195,13 @@ comparar_ludomundo
 Cada fichero debe contener al menos un registro. El máximo conjunto es de 5000 registros únicos. Revisa antes los medios de cada origen con --media. shared cuenta los registros iguales por tipo e identificador, ignorando solo la revisión del servidor de origen tras normalizar las fechas ausentes. Si conflicts es positivo, se detiene el lote completo. issues indica hasta veinte pares de posiciones en las listas items, contando desde uno. Revisa las diferencias en privado y conserva ambos originales. No se elige automáticamente la versión más reciente.
 
 Solo después de comprobar el diagnóstico completo, las copias de seguridad y el destino aislado, ejecuta `comparar_ludomundo --apply`. Vuelve a ejecutar `comparar_ludomundo` y verifica que new sea cero. Los dos perfiles se insertan en una única transacción y se permiten referencias entre ellos.
+
+### Comprobar la lectura de la base restaurada
+
+Tras obtener «Inventario verificado», copia el nombre completo de la última línea «Base independiente creada» y úsalo en lugar del ejemplo. El servicio app debe estar en marcha.
+
+```sh
+sh scripts/check-restored.sh restore_20260101090000_123
+```
+
+El comando ejecuta el lector del servidor en modo de solo lectura sobre la base del simulacro. Comprueba los identificadores, las revisiones, la estructura de los registros y las referencias de las actividades. Busca «Lectura y referencias verificadas» y contrasta el número con records del inventario, incluidas las bajas. Si falla, conserva la copia y la base de origen sin activar la restauración. Los medios se verifican por separado.

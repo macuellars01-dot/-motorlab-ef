@@ -181,3 +181,7 @@ El lector de perfiles antiguos y el migrador de instantáneas usan la misma marc
 ## Migración conjunta Alpha y Beta
 
 Se añade --pair para comparar dos instantáneas antes de insertar, bloquear variantes, detectar coincidencias y validar referencias sobre la unión. 72 pruebas Python locales superadas. Se incorpora al flujo de Docker una prueba de rechazo sin inserción parcial, importación de dos registros únicos y repetición. No se han leído originales privados.
+
+## Lectura tras restauración
+
+Nuevo scripts/check-restored.sh para validar en solo lectura el contrato de sincronización y las referencias sobre la base independiente. El ensayo de CI incluye una alteración intencionada de un identificador en la base desechable sin cambiar el recuento. No se modifica la base de origen.
