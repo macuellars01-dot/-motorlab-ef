@@ -7,7 +7,7 @@ case "$(stat -c %a .env)" in 400|600) ;; *) fail 'Protege .env con chmod 600 .en
 for extra in compose.override.yaml compose.override.yml docker-compose.override.yml docker-compose.override.yaml compose.yml; do
   test ! -e "$extra" || fail 'Hay archivos Compose adicionales. Utiliza una carpeta nueva.'
 done
-if env | cut -d= -f1 | grep -Eq '^(COMPOSE_.*|DOCKER_HOST|DOCKER_CONTEXT|DB_PASSWORD|MOTORLAB_TOKEN|LUDO_PORT|GEMINI_API_KEY|GEMINI_MODEL|GEMINI_UNBILLED_PROJECT|GEMINI_DAILY_REQUESTS|OPENAI_API_KEY|OPENAI_ENABLED|OPENAI_MODEL|ALLOW_GPT_FALLBACK)$'; then
+if env | cut -d= -f1 | grep -Eq '^(COMPOSE_.*|DOCKER_HOST|DOCKER_CONTEXT|DB_PASSWORD|MOTORLAB_TOKEN|LUDOMUNDO_READ_TOKEN|LUDO_PORT|GEMINI_API_KEY|GEMINI_MODEL|GEMINI_UNBILLED_PROJECT|GEMINI_DAILY_REQUESTS|OPENAI_API_KEY|OPENAI_ENABLED|OPENAI_MODEL|ALLOW_GPT_FALLBACK)$'; then
   fail 'Hay variables externas de Docker o de la aplicación. Abre una terminal limpia.'
 fi
 # Never source .env. Only the generated settings are permitted at first start.

@@ -6,7 +6,7 @@ mkdir "$dir/scripts"
 cp compose.yaml .env.example "$dir"
 cp scripts/prepare.sh scripts/preflight.sh "$dir/scripts"
 cd "$dir"
-unset DB_PASSWORD MOTORLAB_TOKEN LUDO_PORT COMPOSE_PROJECT_NAME COMPOSE_FILE
+unset LUDOMUNDO_READ_TOKEN DB_PASSWORD MOTORLAB_TOKEN LUDO_PORT COMPOSE_PROJECT_NAME COMPOSE_FILE
 sh scripts/prepare.sh
 cp .env original
 check(){ sh scripts/preflight.sh; }
