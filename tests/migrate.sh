@@ -200,6 +200,7 @@ alpha45(){
 alpha45 | migrate --rc45 | grep '"additional": 1'
 alpha45 | migrate --rc45 --apply | grep '"new": 2'
 alpha45 | migrate --rc45 --apply | grep '"new": 0'
+private=$(mktemp -d)
 # A private games.json must only insert missing manual records, once.
 python - <<'PYTHON' > "$private/games.json"
 import json,sys
@@ -207,14 +208,15 @@ from pathlib import Path
 sys.path.insert(0,"backend")
 from catalog_bridge import full_catalog
 rows = list(full_catalog(Path("data")).values())
-rows.append(dict(id="rc45-manual-test",title="Manual",manual=True,videoUrl="videos/avance.mp4"))
+for i in range(152):
+    rows.append(dict(id=f"rc45-manual-test-{i}",title=f"Manual {i}",manual=True,
+                     needsReview=i<136,videoUrl="videos/avance.mp4" if i<148 else ""))
 json.dump(rows,sys.stdout)
 PYTHON
-migrate --games < "$private/games.json" | grep '"new": 1'
-migrate --games --apply < "$private/games.json" | grep '"new": 1'
+migrate --games < "$private/games.json" | grep '"new": 152'
+migrate --games --apply < "$private/games.json" | grep '"new": 152'
 migrate --games --apply < "$private/games.json" | grep '"new": 0'
 if printf '%s' '[{"id":"incomplete","title":"Test","manual":true}]' | migrate --games --apply; then exit 1; fi
-private=$(mktemp -d)
 sh scripts/original-db.sh "$(docker compose ps -q db)" "$private/export" "$legacy_db"
 migrate --motorlab < "$private/export/items.json" | grep '"new": 0'
 if sh scripts/original-db.sh "$(docker compose ps -q db)" "$private/export" "$legacy_db"; then exit 1; fi
