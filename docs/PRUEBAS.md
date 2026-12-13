@@ -134,3 +134,6 @@ tests/trash.cjs crea una sesión y una unidad sintéticas, confirma la baja de a
 
 ### Papelera de Studio
 tests/migrate.sh recupera dos veces la misma representación y comprueba que una ficha ausente deja la baja sin cambios. tests/studio-trash.cjs elimina una animación de relevo con pase y la recupera en otro cliente. Compara los registros de ambos con el original salvo la fecha de modificación. La prueba de relevo abre y edita el resultado.
+
+### MCP por stdio
+tests/mcp_stdio.py abre un proceso del servidor mediante el SDK MCP y verifica descubrimiento, búsqueda por términos y material, consulta por ID, omisión de campos no admitidos y validación sin escritura. Comprueba el rechazo de identificadores ausentes o duplicados. Usa un archivo temporal sintético y no requiere credenciales. GitHub Actions ejecuta la prueba desde el ZIP extraído en un entorno Python separado.

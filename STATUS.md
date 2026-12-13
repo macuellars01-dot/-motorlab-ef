@@ -154,3 +154,6 @@ Pasaron los tres flujos de 9d40a4b. Se usa el historial PostgreSQL para recupera
 
 ## Recuperación de Studio
 Pasaron los tres flujos de a1e0304. La papelera admite representaciones y animaciones sincronizadas con referencias válidas. Pasaron localmente 66 pruebas Python, sintaxis JS y tests/migrate.sh con PostgreSQL aislado. Se confirmó la repetición sin duplicar y el rechazo de la recuperación sin ficha. El navegador usa una animación sintética.
+
+## Comprobación del paquete MCP
+Los tres flujos de 076f4c7 pasaron. El paquete omitía el servidor MCP y sus requisitos. Se incorporan como módulo local opcional y se limita la respuesta a campos de ficha. La prueba local con SDK MCP 1.29.0 pasó tras adaptar la lectura del JSON devuelto por stdio. El primer intento aislado agotó el tiempo de espera. No se ha conectado ChatGPT Plus ni habilitado escritura remota. Pendientes las fuentes de RC45 y la validación privada de Alpha, Beta y el NAS.

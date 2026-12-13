@@ -38,3 +38,19 @@ La tarifa se vuelve a verificar al obtener el bloqueo en PostgreSQL y después d
 El chat, la planificación guiada y LUDO Studio indican el proveedor que devolvió la respuesta. Si aparece «GPT tras cambio automático», el servidor indica también el motivo por el que Gemini no atendió la solicitud. Elegir Gemini explícitamente evita el cambio a GPT. El modo automático solo puede recurrir a GPT con el cambio autorizado en el servidor y los controles de gasto satisfechos.
 
 Un límite de solicitudes de Gemini puede ser temporal. Si GPT está bloqueado, consulta el consumo o utiliza el planificador local. Si GPT no responde, comprueba primero las reservas. El sistema no reintenta automáticamente una operación de pago incierta.
+
+### Cliente local compatible con MCP por stdio
+El ZIP incluye el módulo opcional de consulta. No hace falta instalarlo para usar LUDO IA. Se ejecuta en el equipo donde está el cliente compatible y consulta una exportación seleccionada. No necesita claves de IA ni el token de sincronización. No abre un puerto, no escribe en el NAS y no mantiene una copia actualizada automáticamente.
+
+Desde la carpeta del paquete en un equipo con Python 3.11 o posterior, prepara un entorno separado.
+
+```sh
+python3 -m venv .mcp-local
+.mcp-local/bin/python -m pip install -r backend/requirements-mcp.txt
+```
+
+En la configuración del cliente local, indica la ruta absoluta de .mcp-local/bin/python como ejecutable y pasa como argumentos -B y la ruta absoluta de backend/mcp_catalog.py. Define LUDOMUNDO_CATALOG_PATH con la ruta absoluta de una exportación privada de juegos. No uses un volcado PostgreSQL ni una copia .ludo. El archivo debe tener entre 1 y 5000 fichas con identificadores únicos.
+
+El cliente debe ofrecer buscar_juegos, consultar_juego y validar_planificacion. La validación comprueba el formato y las referencias y devuelve saved=false. No presupone la viabilidad pedagógica. Revisa antes qué información compartes con el cliente. Se omiten ajustes, campos no reconocidos y enlaces multimedia, pero el texto de las fichas y la fuente pueden contener información privada. No publiques el servidor ni compartas el archivo con servicios externos sin revisar su contenido.
+
+Se ha probado la comunicación entre cliente y servidor MCP locales con datos sintéticos. No se ha comprobado una conexión directa con la cuenta ChatGPT Plus.

@@ -8,3 +8,5 @@
 __pycache__/
 
 ludo-*.partial
+
+.mcp-local/
