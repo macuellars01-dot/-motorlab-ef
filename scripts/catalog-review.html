@@ -56,7 +56,8 @@ async function read(id){
  for(let i=0;i<rows.length;i+=100){
    const entries=await Promise.all(rows.slice(i,i+100).map(async row=>{
      if(typeof row?.id!=='string'||!row.id.trim()||typeof row.title!=='string'||!row.title.trim())throw Error();
-     return [await hash(row.id),await hash(canonical(row))];
+     const page=row.source&&row.page!=null&&row.page!==''?canonical([row.source,String(row.page)]):null;
+     return [await hash(row.id),[await hash(canonical(row)),page?await hash(page):null,await hash(row.title),row.needsReview===true]];
    }));
    for(const [key,digest] of entries){
      if(records.has(key))throw new Error('duplicate');
@@ -70,15 +71,23 @@ function add(parent,tag,text){
  const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;
 }
 function compare(left,a,right,b){
- const changes=[],extra=[];
+ const changes=[],extra=[],pages=[],titles=[],review=[];
+ const refs=[...b.values()];
+ const sources=new Set(refs.map(r=>r[1])),names=new Set(refs.map(r=>r[2]));
  let pos=0,same=0;
  for(const [key,value] of a){
    pos++;
-   if(!b.has(key))extra.push(pos);
-   else if(b.get(key)!==value)changes.push(pos);
+   if(!b.has(key)){
+     extra.push(pos);
+     if(value[1]&&sources.has(value[1]))pages.push(pos);
+     if(names.has(value[2]))titles.push(pos);
+     if(value[3])review.push(pos);
+   }
+   else if(b.get(key)[0]!==value[0])changes.push(pos);
    else same++;
  }
  const data={origen:left,referencia:right,totalOrigen:a.size,totalReferencia:b.size,
+   exclusivasMismaPagina:pages.length,exclusivasMismoTitulo:titles.length,exclusivasEnRevision:review.length,
    iguales:same,variantes:changes.length,soloOrigen:extra.length,soloReferencia:b.size-same-changes.length};
  summary.push(data);
  const panel=el('tables');
@@ -90,6 +99,10 @@ function compare(left,a,right,b){
  }
  if(extra.length||changes.length){
    const d=add(panel,'details','');add(d,'summary','Posiciones para revisar en '+left);
+   if(extra.length)add(d,'p','Entre las exclusivas, estas pistas pueden coincidir. No demuestran que sean duplicados.');
+   for(const [label,list] of [['Misma fuente y página',pages],['Título idéntico',titles],['Marcadas para revisión',review]]){
+     if(list.length)add(d,'p',label+' · '+list.join(', '));
+   }
    if(changes.length)add(d,'p','Variantes · '+changes.join(', '));
    if(extra.length)add(d,'p','Exclusivas · '+extra.join(', '));
  }
