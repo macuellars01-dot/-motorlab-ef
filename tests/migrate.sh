@@ -104,3 +104,35 @@ for _ in range(2):
     assert {r["id"]:r["version"] for r in rows if r["id"] in ids} == dict.fromkeys(ids, 1)
 print("OK reference rollback, catalog, destination, forward references and replay")
 PY
+
+docker compose exec -T app python -B - "$id" <<'PY'
+from server import sync, undelete, trash
+from migrate import MissingReferences
+import sys
+stamp="2026-01-01T00:00:00Z"
+for valid in (True,False):
+    key=sys.argv[1]+str(valid)
+    data=dict(id=key,updated=stamp,gameId="120j-001" if valid else key,title="Test",name="Scene",
+              duration=10,objects=[dict(id=1,kind="alumno",color="#abcdef",x=70,y=80,
+                                        path=[dict(x=100,y=120)],start=10,end=80)])
+    row=dict(type="studio-representation",id="studio:"+key,data=data,deleted=False,version=0,updatedAt=stamp)
+    sync([row])
+    sync([dict(row,data=None,deleted=True,version=1)])
+    item=next(r for r in trash()["items"] if r["id"]==row["id"])
+    if valid:
+        assert undelete(item)["version"]==3
+        assert undelete(item)["version"]==3
+    else:
+        try:
+            undelete(item)
+        except MissingReferences:
+            pass
+        else:
+            raise AssertionError("Falta bloqueo de escena sin ficha")
+    saved=next(r for r in sync([])["items"] if r["id"]==row["id"])
+    if valid:
+        assert saved["data"]==dict(data,updated=saved["updatedAt"])
+    else:
+        assert saved["deleted"] and saved["version"]==2
+print("OK Studio recovery and missing game rollback")
+PY

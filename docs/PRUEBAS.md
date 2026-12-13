@@ -131,3 +131,6 @@ tests/offline-reopen.cjs guarda una sesión sin red y recrea un contexto de Chro
 
 ### Papelera del NAS
 tests/trash.cjs crea una sesión y una unidad sintéticas, confirma la baja de ambas y comprueba autenticación, tipos admitidos, rechazo de revisiones incorrectas, conservación de identificadores, recuperación sin duplicados y protección de una edición posterior. El navegador comprueba cancelación, confirmación y lectura desde otro cliente.
+
+### Papelera de Studio
+tests/migrate.sh recupera dos veces la misma representación y comprueba que una ficha ausente deja la baja sin cambios. tests/studio-trash.cjs elimina una animación de relevo con pase y la recupera en otro cliente. Compara los registros de ambos con el original salvo la fecha de modificación. La prueba de relevo abre y edita el resultado.

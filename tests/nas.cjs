@@ -114,6 +114,7 @@ async function send(items,secret=token,known=[]){
    assert.ok(await p.evaluate(()=>syncNow()));
    assert.ok(await pages[1].evaluate(()=>syncNow()));
    assert.ok(await pages[1].evaluate(id=>window.studioSync.collect().some(r=>r.data?.name==='Escena '+id),id));
+   await require('./studio-trash.cjs')(p,pages[1],send,id);
    await pages[1].evaluate(id=>{
      const record=window.studioSync.collect().find(r=>r.data?.name==='Escena '+id);
      openGame(record.data.gameId);

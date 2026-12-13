@@ -166,7 +166,7 @@ container.addEventListener('close',()=>{pass.value='';file.value='';status.textC
  const dialog=document.getElementById('syncDialog');
  const panel=document.createElement('section');
  panel.className='nas-trash';
- panel.innerHTML='<h3>Papelera del NAS</h3><p>Solo sesiones y unidades que el NAS guardó antes de su eliminación. Al recuperar una unidad, sus sesiones permanecen independientes.</p><button class="ghost" type="button">Consultar papelera</button><p role="status"></p><div></div>';
+ panel.innerHTML='<h3>Papelera del NAS</h3><p>Solo sesiones, unidades y representaciones de Studio que el NAS guardó antes de su eliminación. Al recuperar una unidad, sus sesiones permanecen independientes.</p><button class="ghost" type="button">Consultar papelera</button><p role="status"></p><div></div>';
  dialog.append(panel);
  const refresh=panel.querySelector('button'),status=panel.querySelector('[role=status]'),list=panel.querySelector('div');
  let busy=false;
@@ -198,7 +198,8 @@ container.addEventListener('close',()=>{pass.value='';file.value='';status.textC
        if(data.id!==item.id||data.type!==item.type||data.version!==item.version+1)throw Error();
        if(activeSync)await activeSync;
        const synced=await syncNow({silent:true});
-       const rows=item.type==='unit'?units:savedSessions;
+       const rows=item.type==='studio-representation'?window.studioSync.collect().filter(r=>!r.deleted):
+         item.type==='unit'?units:savedSessions;
        status.textContent=synced&&rows.some(r=>r.id===item.id)?'Recuperación confirmada por el NAS.':'El NAS confirmó la recuperación. Sincroniza este dispositivo.';
        return;
      }
@@ -208,7 +209,7 @@ container.addEventListener('close',()=>{pass.value='';file.value='';status.textC
        const line=document.createElement('p'),button=document.createElement('button');
        button.type='button';button.className='ghost';button.textContent='Recuperar';
        button.onclick=()=>run(row);
-       line.append((row.type==='unit'?'Unidad':'Sesión')+' · '+row.name+' · '+new Date(row.deletedAt).toLocaleString('es-ES')+' ',button);
+       line.append((row.type==='studio-representation'?'LUDO Studio':row.type==='unit'?'Unidad':'Sesión')+' · '+row.name+' · '+new Date(row.deletedAt).toLocaleString('es-ES')+' ',button);
        list.append(line);
      }
    }catch{status.textContent='Operación sin confirmar. Consulta la papelera y sincroniza antes de repetir.'}

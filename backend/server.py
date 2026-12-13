@@ -186,14 +186,14 @@ def trash():
         rows = db.execute("""SELECT r.kind,r.id,r.rev,r.body->>'updatedAt',h.body->'data'->>'name'
             FROM records r JOIN record_history h
             ON (h.kind,h.id,h.rev)=(r.kind,r.id,r.rev-1)
-            WHERE r.kind IN ('session','unit') AND r.body->>'deleted'='true'
+            WHERE r.kind IN ('session','unit','studio-representation') AND r.body->>'deleted'='true'
             AND h.body->>'deleted'='false' ORDER BY r.body->>'updatedAt' DESC,r.id""")
         return {"items":[dict(type=k,id=i,version=v,deletedAt=t,name=n) for k,i,v,t,n in rows]}
 
 
 def undelete(payload):
     kind, key, revision = (payload[k] for k in ("type","id","version"))
-    if kind not in ("session","unit") or not isinstance(key,str) or type(revision) != int or revision < 2:
+    if kind not in ("session","unit","studio-representation") or not isinstance(key,str) or type(revision) != int or revision < 2:
         raise ValueError
     with psycopg.connect() as db:
         db.execute("LOCK TABLE records IN SHARE ROW EXCLUSIVE MODE")
@@ -214,10 +214,11 @@ def undelete(payload):
         if not previous or previous[0]["deleted"]:
             raise Conflict(None)
         stamp = datetime.now().astimezone().isoformat()
-        data = dict(previous[0]["data"], updatedAt=stamp)
+        data = dict(previous[0]["data"])
+        data["updated" if kind == "studio-representation" else "updatedAt"] = stamp
         if kind == "unit":
             data["sessionOrder"] = []
-        elif data.get("unitId"):
+        elif kind == "session" and data.get("unitId"):
             linked = db.execute("SELECT body FROM records WHERE kind='unit' AND id=%s",
                                 (data["unitId"],)).fetchone()
             if not linked or linked[0]["deleted"]:

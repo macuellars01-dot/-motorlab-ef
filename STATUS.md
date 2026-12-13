@@ -151,3 +151,6 @@ Pasaron los tres flujos de 9d40a4b. El diálogo de sincronización muestra altas
 
 ## Papelera de sesiones y unidades
 Pasaron los tres flujos de 9d40a4b. Se usa el historial PostgreSQL para recuperar la última versión anterior a una baja sincronizada, con el identificador original y una revisión nueva. No se reasignan sesiones al recuperar una unidad. Pasaron 66 casos Python, sintaxis JS y la prueba local de la API con datos sintéticos, incluido el rechazo de una recuperación obsoleta. La interfaz se comprueba en GitHub Actions.
+
+## Recuperación de Studio
+Pasaron los tres flujos de a1e0304. La papelera admite representaciones y animaciones sincronizadas con referencias válidas. Pasaron localmente 66 pruebas Python, sintaxis JS y tests/migrate.sh con PostgreSQL aislado. Se confirmó la repetición sin duplicar y el rechazo de la recuperación sin ficha. El navegador usa una animación sintética.
