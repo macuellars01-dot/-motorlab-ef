@@ -130,3 +130,6 @@ button[aria-label="Abrir LUDO IA"]{box-shadow:0 5px 16px #13274842;border:2px so
 #pendingChanges{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;padding:14px;border:1px solid #cbdbec;border-radius:14px;background:#f2f7fc;color:#173458}
 #pendingChanges :is(strong,p,small){width:100%;margin:0;line-height:1.45}
 #pendingChanges span{padding:5px 9px;background:#fff;border-radius:8px;font-weight:650}
+.nas-trash{margin:18px 0;border-top:1px solid #d5dfec;overflow-wrap:anywhere}
+.nas-trash>div{max-height:40vh;overflow:auto}
+.nas-trash>div p{padding:10px;background:#f2f7fc;border-radius:12px}

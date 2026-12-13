@@ -103,3 +103,8 @@ Al subir una sesión dentro de la unidad, sus juegos bloqueados y obligatorios s
 Abre la configuración de sincronización para ver los registros pendientes por tipo y las bajas todavía sin confirmar. El recuento compara los datos guardados en este navegador con la última copia confirmada. La fecha usa el reloj del dispositivo. No incluye borradores abiertos ni indica si otro dispositivo ha realizado cambios desde entonces.
 
 Si cierras la pestaña, vuelve a introducir el token en el mismo navegador y dirección cuando tengas conexión. Espera a que aparezca «Confirmado por el NAS». No borres los datos locales ni uses navegación privada para trabajar sin conexión. Si el navegador elimina su almacenamiento, esos cambios pueden perderse.
+
+### Papelera del NAS
+Abre la configuración de sincronización, pulsa «Consultar papelera» y comprueba el nombre, el tipo y la fecha. Pulsa «Recuperar» y confirma la elección. Se recupera el último contenido que el servidor tenía antes de la baja, con el mismo identificador. Si la conexión se interrumpe, sincroniza y consulta de nuevo la papelera.
+
+Solo aparecen sesiones y unidades sincronizadas antes de su eliminación y cuya baja ya llegó al NAS. Los borradores y registros que nunca recibió el NAS requieren una copia local anterior. Recuperar una unidad restaura sus datos sin trasladar las sesiones que se separaron de ella. Si recuperas una sesión cuya unidad ya no existe, aparecerá como independiente. No se modifica la organización posterior de otras sesiones.

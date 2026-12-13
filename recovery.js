@@ -161,3 +161,59 @@ for(const [selector,action] of [['[data-backup]',backup],['[data-restore]',resto
 }
 container.addEventListener('close',()=>{pass.value='';file.value='';status.textContent='';details.open=false});
 })();
+
+(()=>{
+ const dialog=document.getElementById('syncDialog');
+ const panel=document.createElement('section');
+ panel.className='nas-trash';
+ panel.innerHTML='<h3>Papelera del NAS</h3><p>Solo sesiones y unidades que el NAS guardó antes de su eliminación. Al recuperar una unidad, sus sesiones permanecen independientes.</p><button class="ghost" type="button">Consultar papelera</button><p role="status"></p><div></div>';
+ dialog.append(panel);
+ const refresh=panel.querySelector('button'),status=panel.querySelector('[role=status]'),list=panel.querySelector('div');
+ let busy=false;
+ async function run(item){
+   if(busy)return;
+   const {url,token}=getSettings();
+   if(!token){status.textContent='Configura primero la conexión con el NAS.';return}
+   if(item&&!confirm('¿Recuperar «'+item.name+'» con su identificador original?'))return;
+   busy=true;
+   refresh.disabled=true;
+   list.replaceChildren();
+   status.textContent='Consultando el NAS…';
+   try{
+     const headers={'X-MotorLab-Token':token};
+     const options={headers,signal:AbortSignal.timeout(30000),cache:'no-store'};
+     if(item){
+       headers['Content-Type']='application/json';
+       options.method='POST';
+       options.body=JSON.stringify({type:item.type,id:item.id,version:item.version});
+     }
+     const response=await fetch(url+(item?'/undelete':'/trash'),options);
+     if(!response.ok){
+       status.textContent=response.status===409?'La papelera cambió. Vuelve a consultarla.':
+         response.status===422?'Faltan registros vinculados. Revisa primero las fichas originales.':'No se pudo confirmar la operación. Revisa la conexión y el token.';
+       return;
+     }
+     const data=await response.json();
+     if(item){
+       if(data.id!==item.id||data.type!==item.type||data.version!==item.version+1)throw Error();
+       if(activeSync)await activeSync;
+       const synced=await syncNow({silent:true});
+       const rows=item.type==='unit'?units:savedSessions;
+       status.textContent=synced&&rows.some(r=>r.id===item.id)?'Recuperación confirmada por el NAS.':'El NAS confirmó la recuperación. Sincroniza este dispositivo.';
+       return;
+     }
+     if(!dialog.open)return;
+     status.textContent=data.items.length?'Registros recuperables · '+data.items.length:'No hay registros recuperables.';
+     for(const row of data.items){
+       const line=document.createElement('p'),button=document.createElement('button');
+       button.type='button';button.className='ghost';button.textContent='Recuperar';
+       button.onclick=()=>run(row);
+       line.append((row.type==='unit'?'Unidad':'Sesión')+' · '+row.name+' · '+new Date(row.deletedAt).toLocaleString('es-ES')+' ',button);
+       list.append(line);
+     }
+   }catch{status.textContent='Operación sin confirmar. Consulta la papelera y sincroniza antes de repetir.'}
+   finally{busy=false;refresh.disabled=false}
+ }
+ refresh.onclick=()=>run();
+ dialog.addEventListener('close',()=>{list.replaceChildren();status.textContent=''});
+})();

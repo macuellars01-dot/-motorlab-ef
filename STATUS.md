@@ -148,3 +148,6 @@ Pasaron los tres flujos de 8d7b19d. Los errores previstos de proveedores tienen 
 
 ## Estado de cambios sin conexión
 Pasaron los tres flujos de 9d40a4b. El diálogo de sincronización muestra altas y cambios agrupados por tipo, bajas y hora de la última confirmación completa, sin exponer nombres ni identificadores. Pasaron 66 casos Python y la sintaxis JS. La recuperación de una sesión sin red se comprueba en Chromium mediante almacenamiento persistente recreado.
+
+## Papelera de sesiones y unidades
+Pasaron los tres flujos de 9d40a4b. Se usa el historial PostgreSQL para recuperar la última versión anterior a una baja sincronizada, con el identificador original y una revisión nueva. No se reasignan sesiones al recuperar una unidad. Pasaron 66 casos Python, sintaxis JS y la prueba local de la API con datos sintéticos, incluido el rechazo de una recuperación obsoleta. La interfaz se comprueba en GitHub Actions.

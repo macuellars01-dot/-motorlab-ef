@@ -128,3 +128,6 @@ Con respuestas simuladas se comprueban HTTP 429 con y sin cambio automático, l�
 
 ### Recuperación de cambios locales
 tests/offline-reopen.cjs guarda una sesión sin red y recrea un contexto de Chromium con el almacenamiento persistente del origen, sin cookies ni almacenamiento de sesión. Comprueba el token vacío, el recuento pendiente, la confirmación y la lectura única desde un segundo cliente. No simula la pérdida física del almacenamiento ni el cierre del sistema operativo.
+
+### Papelera del NAS
+tests/trash.cjs crea una sesión y una unidad sintéticas, confirma la baja de ambas y comprueba autenticación, tipos admitidos, rechazo de revisiones incorrectas, conservación de identificadores, recuperación sin duplicados y protección de una edición posterior. El navegador comprueba cancelación, confirmación y lectura desde otro cliente.

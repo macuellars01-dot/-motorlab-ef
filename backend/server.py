@@ -181,6 +181,57 @@ def sync(batch, *, insert_only=False, known=()):
     return {"protocol": 2, "items": [dict(body, version=v) for v, body in rows]}
 
 
+def trash():
+    with psycopg.connect() as db:
+        rows = db.execute("""SELECT r.kind,r.id,r.rev,r.body->>'updatedAt',h.body->'data'->>'name'
+            FROM records r JOIN record_history h
+            ON (h.kind,h.id,h.rev)=(r.kind,r.id,r.rev-1)
+            WHERE r.kind IN ('session','unit') AND r.body->>'deleted'='true'
+            AND h.body->>'deleted'='false' ORDER BY r.body->>'updatedAt' DESC,r.id""")
+        return {"items":[dict(type=k,id=i,version=v,deletedAt=t,name=n) for k,i,v,t,n in rows]}
+
+
+def undelete(payload):
+    kind, key, revision = (payload[k] for k in ("type","id","version"))
+    if kind not in ("session","unit") or not isinstance(key,str) or type(revision) != int or revision < 2:
+        raise ValueError
+    with psycopg.connect() as db:
+        db.execute("LOCK TABLE records IN SHARE ROW EXCLUSIVE MODE")
+        current = db.execute("SELECT rev,body FROM records WHERE kind=%s AND id=%s",
+                             (kind,key)).fetchone()
+        if not current:
+            raise Conflict(None)
+        rev, body = current
+        if rev == revision+1 and not body["deleted"]:
+            tomb = db.execute("SELECT body FROM record_history WHERE kind=%s AND id=%s AND rev=%s",
+                              (kind,key,revision)).fetchone()
+            if tomb and tomb[0]["deleted"]:
+                return dict(type=kind,id=key,version=rev)
+        if rev != revision or not body["deleted"]:
+            raise Conflict(None)
+        previous = db.execute("SELECT body FROM record_history WHERE kind=%s AND id=%s AND rev=%s",
+                              (kind,key,revision-1)).fetchone()
+        if not previous or previous[0]["deleted"]:
+            raise Conflict(None)
+        stamp = datetime.now().astimezone().isoformat()
+        data = dict(previous[0]["data"], updatedAt=stamp)
+        if kind == "unit":
+            data["sessionOrder"] = []
+        elif data.get("unitId"):
+            linked = db.execute("SELECT body FROM records WHERE kind='unit' AND id=%s",
+                                (data["unitId"],)).fetchone()
+            if not linked or linked[0]["deleted"]:
+                data["unitId"] = ""
+        restored = validate(dict(type=kind,id=key,data=data,updatedAt=stamp,deleted=False,version=rev))
+        from migrate import check_references, catalog_ids
+        rows = db.execute("SELECT body FROM records WHERE kind IN ('game','unit')")
+        check_references([restored], (row[0] for row in rows), catalog_ids(ROOT / "data"))
+        db.execute("INSERT INTO record_history VALUES (%s,%s,%s,%s)",(kind,key,rev,Jsonb(body)))
+        db.execute("UPDATE records SET rev=rev+1,body=%s WHERE kind=%s AND id=%s",
+                   (Jsonb(restored),kind,key))
+    return dict(type=kind,id=key,version=rev+1)
+
+
 def supports_gzip(header):
     for entry in header.lower().split(","):
         coding, *params = entry.strip().split(";")
@@ -225,7 +276,7 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path.startswith(("/motorlab/media/", "/images/", "/videos/")):
             return private_media.serve(self, path, TOKEN)
-        if path in ("/api/sync","/api/usage"):
+        if path in ("/api/sync","/api/usage","/api/trash"):
             return self.api(path)
         # Only serve packaged web assets, never the source tree or configuration.
         path = "index.html" if path == "/" else path.lstrip("/")
@@ -260,6 +311,10 @@ class Handler(BaseHTTPRequestHandler):
                 result = sync(payload["items"], known=payload.get("known", []))
                 if MEDIA_BASES and private_media.ROOT.is_dir():
                     result["legacyMedia"] = MEDIA_BASES
+            elif path == "/api/trash" and self.command == "GET":
+                result = trash()
+            elif path == "/api/undelete" and self.command == "POST":
+                result = undelete(payload)
             elif path == "/api/recover":
                 result = sync(prepare(payload), insert_only=True)
             elif path == "/api/usage":

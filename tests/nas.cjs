@@ -58,6 +58,7 @@ async function send(items,secret=token,known=[]){
      assert.match(state,/Confirmado/);
    }
    await checkLegacy(pages);
+   await require('./trash.cjs')(send,url,token,id,pages[0],pages[1]);
    await require('./catalog-roundtrip.cjs').transfer(pages[0],pages[1],id);
    await require('./sync-retry.cjs')(pages[0],pages[1],id);
    await require('./playback.cjs')(pages[0],pages[1],id);
