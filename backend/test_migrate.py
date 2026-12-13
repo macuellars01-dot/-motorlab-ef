@@ -78,3 +78,23 @@ class References(TestCase):
         self.assertEqual(report["missing_references"], 34)
         self.assertEqual(len(report["issues"]), 20)
         self.assertNotIn("private", output.getvalue())
+
+
+class PairMigration(TestCase):
+    def test_positions_and_privacy(self):
+        from migrate import combine
+        a = dict(type="game", id="private-id", data=dict(favorite=True))
+        b = dict(a, data=dict(favorite=1))
+        other = dict(a, type="session")
+        report, _ = combine([dict(items=[other, other, a]), dict(items=[b, other])])
+        self.assertEqual(report["issues"], [dict(alpha=3, beta=1)])
+        self.assertEqual(report["shared"], 1)
+        self.assertNotIn("private", str(report))
+        self.assertNotIn("favorite", str(report))
+
+    def test_pair_requires_two_valid_sources(self):
+        from migrate import combine
+        a = dict(items=[dict(type="game", id="a", data={})])
+        for sources in ([a], [a, a, a], [a, {}], [a, dict(items=[])]):
+            with self.assertRaises(ValueError):
+                combine(sources)

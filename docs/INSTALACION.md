@@ -174,3 +174,24 @@ Las copias cifradas se abren en el navegador. El servidor comprueba todos los re
 En juegos, sesiones y unidades del almacenamiento local antiguo sin fecha de modificación, el inicio de 1970 UTC es una marca técnica de fecha desconocida. No indica cuándo se creó la actividad. La sincronización compara revisiones del servidor para detectar conflictos.
 
 Esta convención se aplica también al recuperar perfiles Alpha y Beta y a instantáneas de registros activos. Si falta la fecha externa, se conserva la de la ficha cuando existe. Una fecha inválida o una baja sin fecha requiere revisión. La recuperación no corrige esos casos automáticamente.
+
+### Comparar Alpha y Beta antes de importar
+
+Si conservas dos exportaciones JSON del contrato /sync, trabaja sobre copias privadas. En una terminal del proyecto de pruebas define esta función con las rutas de esas copias.
+
+```sh
+comparar_ludomundo(){
+  {
+    printf '['
+    cat /ruta/privada/alpha.json || exit 1
+    printf ','
+    cat /ruta/privada/beta.json || exit 1
+    printf ']'
+  } | docker compose exec -T app python -B migrate.py --pair "$@"
+}
+comparar_ludomundo
+```
+
+Cada fichero debe contener al menos un registro. El máximo conjunto es de 5000 registros únicos. Revisa antes los medios de cada origen con --media. shared cuenta los registros iguales por tipo e identificador, ignorando solo la revisión del servidor de origen tras normalizar las fechas ausentes. Si conflicts es positivo, se detiene el lote completo. issues indica hasta veinte pares de posiciones en las listas items, contando desde uno. Revisa las diferencias en privado y conserva ambos originales. No se elige automáticamente la versión más reciente.
+
+Solo después de comprobar el diagnóstico completo, las copias de seguridad y el destino aislado, ejecuta `comparar_ludomundo --apply`. Vuelve a ejecutar `comparar_ludomundo` y verifica que new sea cero. Los dos perfiles se insertan en una única transacción y se permiten referencias entre ellos.

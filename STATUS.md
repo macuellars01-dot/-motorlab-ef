@@ -177,3 +177,7 @@ Se estabiliza la comparación de juegos, sesiones y unidades locales sin updated
 ## Recuperación de fechas ausentes en Alpha y Beta
 
 El lector de perfiles antiguos y el migrador de instantáneas usan la misma marca de fecha desconocida que la sincronización para juegos, sesiones y unidades activos. Se prioriza la fecha interna cuando falta la externa. Sin cambios en los identificadores, las bajas ni los originales. 70 pruebas Python locales superadas. Se amplían las pruebas de copia cifrada, revisión única en otro cliente y reimportación en Compose.
+
+## Migración conjunta Alpha y Beta
+
+Se añade --pair para comparar dos instantáneas antes de insertar, bloquear variantes, detectar coincidencias y validar referencias sobre la unión. 72 pruebas Python locales superadas. Se incorpora al flujo de Docker una prueba de rechazo sin inserción parcial, importación de dos registros únicos y repetición. No se han leído originales privados.

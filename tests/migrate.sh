@@ -149,3 +149,20 @@ for valid in (True,False):
         assert saved["deleted"] and saved["version"]==2
 print("OK Studio recovery and missing game rollback")
 PY
+
+# Both exports must be reviewed together before either one can be inserted.
+id="pair-$id"
+pair(){
+ printf '['
+ snapshot EF
+ printf ',{"items":['
+ snapshot "$1" | sed 's/^{"items":\[//;s/\]}$//'
+ printf ','
+ (id="beta-$id"; snapshot Beta) | sed 's/^{"items":\[//;s/\]}$//'
+ printf ']}]'
+}
+if result=$(pair Variante | migrate --pair --apply); then exit 1; fi
+printf '%s\n' "$result" | grep '"conflicts": 1'
+pair EF | migrate --pair | grep '"new": 2'
+pair EF | migrate --pair --apply | grep '"new": 2'
+pair EF | migrate --pair --apply | grep '"new": 0'

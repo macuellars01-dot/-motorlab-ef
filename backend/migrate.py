@@ -44,6 +44,33 @@ def prepare(snapshot):
     return list(unique.values())
 
 
+def combine(sources):
+    """Compare two exports without exposing record contents in diagnostics."""
+    if not isinstance(sources, list) or len(sources) != 2:
+        raise ValueError("Se requieren dos instantáneas.")
+    alpha, beta = map(prepare, sources)
+    def positions(source):
+        result = {}
+        for pos, row in enumerate(source["items"], 1):
+            result.setdefault((row["type"], row["id"]), pos)
+        return result
+
+    first, second = map(positions, sources)
+    by_key = {(r["type"], r["id"]): r for r in alpha}
+    conflicts, shared = [], 0
+    for row in beta:
+        key = row["type"], row["id"]
+        if key not in by_key:
+            continue
+        if equivalent(by_key[key], row):
+            shared += 1
+        else:
+            conflicts.append(dict(alpha=first[key], beta=second[key]))
+    report = dict(alpha_unique=len(alpha), beta_unique=len(beta), shared=shared,
+                  conflicts=len(conflicts), issues=conflicts[:20])
+    return report, {"items": sources[0]["items"] + sources[1]["items"]}
+
+
 def catalog_ids(folder):
     def read(name):
         with (folder / name).open(encoding="utf-8") as stream:
@@ -102,10 +129,16 @@ def check_references(batch, destination, catalog):
 def run():
     from server import sync, validate, ROOT
     parser = argparse.ArgumentParser()
+    parser.add_argument("--pair", action="store_true")
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--media", nargs=3, metavar=("URL", "SOURCE", "COPY"))
     args = parser.parse_args()
     snapshot = load_snapshot(sys.stdin)
+    if args.pair:
+        report, snapshot = combine(snapshot)
+        print(json.dumps(report), flush=True)
+        if report["conflicts"]:
+            raise ValueError("Conflicto entre perfiles.")
     batch = prepare(snapshot)
     for row in batch:
         validate(row)
