@@ -3,9 +3,13 @@ module.exports=async page=>{
   await page.evaluate(()=>{
     games.push({id:'synthetic-review',title:'Órbitas violetas',description:'Transportar cometas lilas'});
     sessionStorage.setItem(KEYS.settings,'synthetic');
+    const native=window.fetch;
+    window.fetch=(url,options)=>{
+      if(!String(url).endsWith('/api/ai/chat'))return native(url,options);
+      const proposal={format:'ludomundo-games-import-v1',games:[{title:'Meteoritos blancos',description:'Saltar charcos',source:'Creación original'}]};
+      return Promise.resolve(new Response(JSON.stringify({reply:'Ficha',proposal})));
+    };
   });
-  const mock=route=>route.fulfill({json:{reply:'Ficha',proposal:{format:'ludomundo-games-import-v1',games:[{title:'Meteoritos blancos',description:'Saltar charcos',source:'Creación original'}]}}});
-  await page.route('**/ai/chat',mock);
   await page.locator('#ludoAiInput').fill('Crear ficha');
   await page.locator('#ludoAiForm button').click();
   await page.locator('#ludoAiImport').click();
@@ -21,5 +25,5 @@ module.exports=async page=>{
   await draft.getByText(/Pendiente del NAS/).waitFor();
   assert.ok(await draft.locator('[name=title]').evaluate(t=>t.readOnly));
   assert.ok(await page.locator('#ludoAiImport').isHidden());
-  await page.unroute('**/ai/chat',mock);
+  await page.close();
 };
