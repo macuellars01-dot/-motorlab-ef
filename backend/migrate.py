@@ -44,6 +44,30 @@ def prepare(snapshot):
     return list(unique.values())
 
 
+def motorlab(snapshot):
+    """Adapt only the explicit original /sync contract. Keep both timestamps."""
+    from datetime import datetime
+    rows = []
+    for item in snapshot["items"]:
+        row = dict(item)
+        stamp = row["updatedAt"]
+        if datetime.fromisoformat(stamp).tzinfo is None:
+            raise ValueError("Fecha original sin zona.")
+        data = row["data"]
+        if row["deleted"] is True:
+            if data == {}:
+                row["data"] = None
+        elif isinstance(data, dict):
+            field = "updated" if row["type"] == "studio-representation" else "updatedAt"
+            if field in data and data[field] != stamp:
+                if "motorlabUpdatedAt" in data:
+                    raise ValueError("Metadatos de origen ya ocupados.")
+                row["data"] = dict(data, motorlabUpdatedAt=stamp)
+                row["updatedAt"] = data[field]
+        rows.append(row)
+    return {"items": rows}
+
+
 def combine(sources):
     """Compare two exports without exposing record contents in diagnostics."""
     if not isinstance(sources, list) or len(sources) != 2:
@@ -129,11 +153,14 @@ def check_references(batch, destination, catalog):
 def run():
     from server import sync, validate, ROOT
     parser = argparse.ArgumentParser()
+    parser.add_argument("--motorlab", action="store_true")
     parser.add_argument("--pair", action="store_true")
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--media", nargs=3, metavar=("URL", "SOURCE", "COPY"))
     args = parser.parse_args()
     snapshot = load_snapshot(sys.stdin)
+    if args.motorlab:
+        snapshot = [motorlab(s) for s in snapshot] if args.pair else motorlab(snapshot)
     if args.pair:
         report, snapshot = combine(snapshot)
         print(json.dumps(report), flush=True)

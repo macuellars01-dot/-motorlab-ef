@@ -5,11 +5,13 @@ import os
 from pathlib import Path
 import re
 import stat
+from threading import BoundedSemaphore
+_renderer = BoundedSemaphore(1)
 import time
 from urllib.parse import unquote
 
 ROOT = Path("/srv/media")
-TYPES = {".jpg":"image/jpeg", ".jpeg":"image/jpeg", ".png":"image/png",
+TYPES = {".avi":"video/x-msvideo", ".mkv":"video/x-matroska", ".jpg":"image/jpeg", ".jpeg":"image/jpeg", ".png":"image/png",
          ".webp":"image/webp", ".gif":"image/gif", ".avif":"image/avif",
          ".webm":"video/webm", ".mp4":"video/mp4", ".m4v":"video/mp4", ".mov":"video/quicktime"}
 NAME = "__Host-LudoMedia"
@@ -52,14 +54,14 @@ def interval(header, size):
 
 
 def open_media(path):
-    parts = path.removeprefix("/motorlab/media").lstrip("/").split("/")
+    parts = path.removeprefix("/motorlab/media").removeprefix("/media").lstrip("/").split("/")
     if len(parts) < 2 or parts[0] not in ("images", "videos"):
         raise ValueError
     fd = os.open(ROOT, os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         for i, raw in enumerate(parts):
             name = unquote(raw, errors="strict")
-            if name in ("", ".", "..") or "/" in name or "\\" in name:
+            if not name or name.startswith(".") or "/" in name or "\\" in name:
                 raise ValueError
             flags = os.O_NOFOLLOW | os.O_NONBLOCK
             if i < len(parts)-1:
@@ -69,7 +71,7 @@ def open_media(path):
             fd = child
         info = os.fstat(fd)
         mime = TYPES.get(Path(name).suffix.lower())
-        if not mime or not stat.S_ISREG(info.st_mode) or not info.st_size:
+        if not mime or not mime.startswith("image/" if parts[0]=="images" else "video/") or not stat.S_ISREG(info.st_mode) or not info.st_size:
             raise ValueError
         return os.fdopen(os.dup(fd), "rb"), info.st_size, mime
     finally:
@@ -133,3 +135,63 @@ def legacy_bases():
             raise ValueError("Revisa LUDO_LEGACY_MEDIA")
         bases.append(value.rstrip("/") + "/")
     return bases
+
+
+def thumbnail(handler, key):
+    """Serve the existing poster or render a frame without writing to the original mounts."""
+    from urllib.parse import parse_qs, urlsplit, quote
+    import subprocess
+    if not allowed(handler.headers, key):
+        return handler.send(401, {})
+    try:
+        params = parse_qs(urlsplit(handler.path).query, errors="strict", max_num_fields=4)
+        values = params.get("file") or params.get("filename") or []
+        name, = values
+        if name.startswith(".") or any(c in name for c in ("/", "\\", "\0")):
+            raise ValueError
+        ext = Path(name).suffix.lower()
+        fmt = {".mp4":"mov",".m4v":"mov",".mov":"mov",".avi":"avi",
+               ".mkv":"matroska",".webm":"matroska"}[ext]
+    except (ValueError, KeyError):
+        return handler.send(400, {})
+    try:
+        stream, _, _ = open_media("/videos/" + quote(name, safe=""))
+    except (ValueError, OSError):
+        return handler.send(404, {})
+    with stream:
+        poster = "/images/" + quote(Path(name).stem + "-poster.jpg", safe="")
+        try:
+            existing, _, _ = open_media(poster)
+        except (ValueError, OSError):
+            pass
+        else:
+            existing.close()
+            return serve(handler, poster, key)
+        if not _renderer.acquire(blocking=False):
+            return handler.send(503, {})
+        try:
+            from imageio_ffmpeg import get_ffmpeg_exe
+            fd = stream.fileno()
+            result = subprocess.run([get_ffmpeg_exe(), "-nostdin", "-v", "error",
+                "-protocol_whitelist", "file", "-threads", "1", "-f", fmt,
+                "-i", f"/proc/self/fd/{fd}", "-frames:v", "1", "-an",
+                "-vf", "scale=640:360:force_original_aspect_ratio=decrease",
+                "-threads", "1", "-c:v", "mjpeg", "-f", "image2pipe", "pipe:1"],
+                pass_fds=(fd,), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                timeout=12, check=True, env={"PATH":os.defpath})
+            image = result.stdout
+            if not image.startswith(b"\xff\xd8") or not image.endswith(b"\xff\xd9"):
+                raise ValueError
+        except (ImportError, OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+            return handler.send(422, {})
+        finally:
+            _renderer.release()
+    handler.send_response(200)
+    handler.send_header("Content-Type","image/jpeg")
+    handler.send_header("Content-Length",str(len(image)))
+    handler.send_header("Cache-Control","private, no-store")
+    handler.send_header("Cross-Origin-Resource-Policy","same-origin")
+    handler.send_header("X-Content-Type-Options","nosniff")
+    handler.end_headers()
+    if handler.command != "HEAD":
+        handler.wfile.write(image)

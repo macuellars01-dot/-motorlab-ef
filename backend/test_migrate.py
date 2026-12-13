@@ -98,3 +98,19 @@ class PairMigration(TestCase):
         for sources in ([a], [a, a, a], [a, {}], [a, dict(items=[])]):
             with self.assertRaises(ValueError):
                 combine(sources)
+
+
+class OriginalServer(TestCase):
+    def test_two_dates_and_empty_tombstone(self):
+        from migrate import motorlab
+        server = "2026-03-20T14:00:00+00:00"
+        client = "2026-03-20T13:59:55.000Z"
+        row = dict(id="a", type="game", data={"id":"a","updatedAt":client}, updatedAt=server, deleted=False)
+        deleted = dict(row, id="b", type="session", deleted=True, data={})
+        converted, tomb = motorlab(dict(items=[row,deleted]))["items"]
+        self.assertEqual(converted["data"]["motorlabUpdatedAt"], server)
+        self.assertEqual(converted["updatedAt"], client)
+        self.assertNotIn("motorlabUpdatedAt", row["data"])
+        self.assertIsNone(tomb["data"])
+        with self.assertRaises(ValueError):
+            motorlab(dict(items=[dict(row,data=converted["data"])]))

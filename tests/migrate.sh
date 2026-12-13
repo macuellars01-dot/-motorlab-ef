@@ -166,3 +166,30 @@ printf '%s\n' "$result" | grep '"conflicts": 1'
 pair EF | migrate --pair | grep '"new": 2'
 pair EF | migrate --pair --apply | grep '"new": 2'
 pair EF | migrate --pair --apply | grep '"new": 0'
+
+# Recreate the original items contract in a separate disposable PostgreSQL database.
+test "$COMPOSE_PROJECT_NAME" = ludomundo-ci
+legacy_db="legacy_$$"
+docker compose exec -T db createdb -U postgres "$legacy_db"
+legacy_sql(){
+ docker compose exec -T db psql -XqAt -v ON_ERROR_STOP=1 -U postgres -d "$legacy_db"
+}
+legacy_sql <<'SQL'
+CREATE TABLE items (id text PRIMARY KEY, type text NOT NULL, data jsonb NOT NULL,
+ updated_at timestamptz NOT NULL DEFAULT now(), deleted boolean NOT NULL DEFAULT false);
+CREATE INDEX idx_items_type ON items(type);
+INSERT INTO items VALUES
+ ('old-01','game','{"id":"old-01","title":"Lanzamientos","manual":true,"favorite":true,"updatedAt":"2025-01-01T10:00:00Z","imageUrls":["/media/images/test.jpg"]}','2025-02-01T12:00:00Z',false),
+ ('old-02','session','{"id":"old-02","name":"Sesión","games":["old-01"]}','2025-02-02T12:00:00Z',false),
+ ('old-03','unit','{}','2025-02-03T12:00:00Z',true);
+SQL
+legacy_sql < scripts/export-motorlab.sql | migrate --motorlab | grep '"new": 3'
+legacy_sql < scripts/export-motorlab.sql | migrate --motorlab --apply | grep '"new": 3'
+legacy_sql < scripts/export-motorlab.sql | migrate --motorlab --apply | grep '"new": 0'
+curl -fsS -H "X-MotorLab-Token: $MOTORLAB_TOKEN" "http://127.0.0.1:$LUDO_PORT/sync" |
+ python -c 'import json,sys
+rows={r["id"]:r for r in json.load(sys.stdin)["items"]}
+g=rows["old-01"]
+assert g["data"]["favorite"] and g["version"]==1
+assert g["data"]["motorlabUpdatedAt"].startswith("2025-02-01") and g["updatedAt"].startswith("2025-01-01")
+assert rows["old-02"]["data"]["games"]==["old-01"] and rows["old-03"]["deleted"]'

@@ -185,3 +185,7 @@ Se añade --pair para comparar dos instantáneas antes de insertar, bloquear var
 ## Lectura tras restauración
 
 Nuevo scripts/check-restored.sh para validar en solo lectura el contrato de sincronización y las referencias sobre la base independiente. El ensayo de CI incluye una alteración intencionada de un identificador en la base desechable sin cambiar el recuento. No se modifica la base de origen.
+
+## Recuperación de originales RC45 y MotorLab
+
+Recibidos el código RC45 sin site/data, el servidor original, su esquema items y el parche multimedia. Queda sustituido el diagnóstico inicial de archivos ausentes. Se ejecutaron 19 pruebas del puente original sobre games.json de GitHub. Pasaron 18 y falló el recuento esperado de 2876 frente a 2477. El catálogo parcheado contiene 2724 identificadores. No se infiere qué fichas difieren. Pasaron las tres pruebas originales del parche. Se mantiene psycopg 3.2.13 frente al 3.2.10 original. Se añaden alias multimedia autenticados, miniaturas sin escritura, health, lectura /sync y migración explícita de las dos fechas. 73 pruebas Python locales correctas. Los clientes sin revisión no pueden sobrescribir registros mediante POST /sync.

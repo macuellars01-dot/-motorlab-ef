@@ -264,19 +264,33 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     def do_HEAD(self):
         path = urlsplit(self.path).path
-        if path.startswith(("/motorlab/media/", "/images/", "/videos/")):
+        if path in ("/thumbnail", "/api/thumbnail", "/motorlab/thumbnail"):
+            return private_media.thumbnail(self, TOKEN)
+        if path.startswith(("/motorlab/media/", "/media/images/", "/media/videos/", "/images/", "/videos/")):
             return private_media.serve(self, path, TOKEN)
         self.send_response(404)
         self.end_headers()
 
     def do_GET(self):
         path = urlsplit(self.path).path
-        if path.startswith(("/motorlab/media/", "/images/", "/videos/")):
+        if path in ("/thumbnail", "/api/thumbnail", "/motorlab/thumbnail"):
+            return private_media.thumbnail(self, TOKEN)
+        if path.startswith(("/motorlab/media/", "/media/images/", "/media/videos/", "/images/", "/videos/")):
             return private_media.serve(self, path, TOKEN)
+        if path in ("/health", "/api/health"):
+            try:
+                with psycopg.connect(connect_timeout=3) as db:
+                    db.execute("SELECT 1 FROM records LIMIT 1")
+                return self.send(200, {"ok": True, "service": "motorlab-api"})
+            except psycopg.Error:
+                return self.send(503, {"ok": False})
+        if path == "/sync":
+            return self.api("/api/sync")
         if path in ("/api/sync","/api/usage","/api/trash"):
             return self.api(path)
         # Only serve packaged web assets, never the source tree or configuration.
@@ -294,6 +308,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
+        if self.path == "/sync":
+            return self.send(409, {"error":"Actualiza el cliente para guardar con revisiones."})
         self.api(self.path)
 
     def api(self, path):

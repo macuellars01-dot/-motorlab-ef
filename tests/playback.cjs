@@ -74,6 +74,25 @@ module.exports = async function playback(writer, reader, id) {
       '-movflags','+faststart',filename
     ]);
     fs.chmodSync(filename,0o644);
+    assert.equal((await fetch(target.origin+'/health')).status,200);
+    assert.equal((await fetch(target.origin+'/sync')).status,401);
+    assert.equal((await fetch(target.origin+'/thumbnail?file=avance.mp4')).status,401);
+    const legacy=await reader.evaluate(async()=>{
+      const checks=[];
+      for(const path of ['/media/videos/avance.mp4','/media/images/pista%20azul.jpg']){
+        const response=await fetch(path,{headers:{Range:'bytes=-5'}});
+        checks.push(response.status,(await response.arrayBuffer()).byteLength);
+      }
+      for(const param of ['file','filename']){
+        const poster=await fetch('/thumbnail?'+param+'=avance.mp4');
+        const bitmap=await createImageBitmap(await poster.blob());
+        checks.push(poster.status,poster.headers.get('Content-Type'),bitmap.width>0);
+        bitmap.close();
+      }
+      checks.push((await fetch('/thumbnail?file=..%2Favance.mp4')).status);
+      return checks;
+    });
+    assert.deepEqual(legacy,[206,5,206,5,200,'image/jpeg',true,200,'image/jpeg',true,400]);
     const original='https://alpha.invalid:8443/club/videos/avance.mp4';
     const expected=target.origin+'/motorlab/media/videos/avance.mp4';
     const key='manual-seek-'+id;

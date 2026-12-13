@@ -50,6 +50,7 @@ def audit(rows, origin, source, copy):
                 path = url.path[len(prefix):]
             else:
                 path = url.path.removeprefix("./").removeprefix("/")
+                path = path.removeprefix("motorlab/media/").removeprefix("media/")
                 folder = prefix.lstrip("/")
                 if folder and path.startswith(folder):
                     path = path[len(folder):]

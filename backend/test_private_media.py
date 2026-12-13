@@ -38,7 +38,7 @@ class PrivateMedia(TestCase):
                 media.interval(value,10)
 
     def test_files(self):
-        for prefix in ("", "/motorlab/media"):
+        for prefix in ("", "/motorlab/media", "/media"):
             stream,size,mime=media.open_media(prefix+"/videos/prueba%201.mp4")
             with stream:
                 self.assertEqual((size,mime),(10,"video/mp4"))
