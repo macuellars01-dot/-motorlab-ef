@@ -54,7 +54,7 @@ const log=panel.querySelector('#ludoAiLog'),form=panel.querySelector('form'),inp
 const focusBox=document.createElement('p'),focusClear=document.createElement('button');
 let focus=null,lastDraft=null;
 focusClear.type='button';focusClear.textContent='Quitar contexto';focusClear.hidden=true;
-focusClear.onclick=()=>{focus=null;focusBox.textContent='';focusClear.hidden=true;history=[];lastDraft=null};
+focusClear.onclick=()=>{focus=null;focusBox.textContent='';focusClear.hidden=true;history=[];lastDraft=null;proposal=null;importBtn.hidden=true};
 form.before(focusBox,focusClear);
 window.askAbout=context=>{
  focusClear.click();focus=context;focusBox.textContent='Contexto de la consulta · '+context.title;
@@ -73,7 +73,28 @@ function reviewGames(draft){
      control.textContent=label;value.value=Array.isArray(game[key])?game[key].join('; '):game[key]||'';
      value.name=key;value.oninput=()=>game[key]=value.value.trim();control.append(value);section.append(control);
    }
-   proposalForm.append(section);
+   const matches=document.createElement('details');
+   matches.open=true;
+   const refresh=()=>{
+     const summary=document.createElement('summary');
+     const found=similarGames(game);
+     summary.textContent='Posibles coincidencias en la biblioteca ('+found.length+')';
+     matches.replaceChildren(summary);
+     for(const {game:existing} of found){
+       const item=document.createElement('details'),name=document.createElement('summary'),description=document.createElement('p');
+       name.textContent=existing.title;
+       description.textContent=existing.description;
+       item.append(name,description);matches.append(item);
+     }
+   };
+   let timer;
+   section.addEventListener('input',event=>{
+     if(!['title','description'].includes(event.target.name))return;
+     clearTimeout(timer);
+     timer=setTimeout(refresh,350);
+   });
+   refresh();
+   proposalForm.append(section,matches);
  }
  const save=document.createElement('button'),cancel=document.createElement('button'),out=document.createElement('p');
  save.textContent='Guardar fichas revisadas';save.className='primary';cancel.textContent='Cerrar';
@@ -81,7 +102,9 @@ function reviewGames(draft){
  save.onclick=async()=>{
    try{
      if(!importGamesPayload(edited)){out.textContent='Sin cambios. Comprueba si hay duplicados.';return}
-     save.disabled=true;
+     save.disabled=true;proposal=null;lastDraft=null;importBtn.hidden=true;
+     proposalForm.querySelectorAll('textarea').forEach(field=>field.readOnly=true);
+     out.textContent='Copia local. Comprobando sincronización…';
      out.textContent=getSettings().token&&await syncNow()?'Confirmado por el NAS':'Copia local. Pendiente del NAS.';
    }catch(err){out.textContent=err.message}
  };

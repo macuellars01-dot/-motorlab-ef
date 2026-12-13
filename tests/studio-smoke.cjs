@@ -158,6 +158,12 @@ const assert = require('node:assert/strict');
    assert.match(checks[3],/otra unidad/);
    assert.deepEqual(checks.slice(4),[1,true,'alpha-u']);
    assert.deepEqual(errors,[]);
+   const review=await browser.newPage();
+   await review.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:8765/')?r.continue():r.abort());
+   await review.goto('http://127.0.0.1:8765/');
+   await review.waitForFunction(()=>window.catalogReady&&document.querySelector('#ludoAiInput'));
+   await review.evaluate(()=>switchView('ai'));
+   await require('./ai-review.cjs')(review);
    console.log(engine.name()+': smoke checks passed');
   }finally{await browser.close()}
  }

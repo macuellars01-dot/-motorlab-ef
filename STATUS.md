@@ -243,3 +243,6 @@ scripts/instalar.sh prepara un proyecto independiente con copias verificadas de 
 
 ## Comparación automática previa
 El instalador coteja las tres fuentes sin red y guarda únicamente recuentos en comparacion.json junto a los respaldos privados. La instantánea de Alpha sigue siendo la base de carga. No retirar los originales si hay conflictos o registros adicionales. 89 pruebas Python superadas en local. El ensayo del ZIP incluye un registro histórico común ausente de Alpha.
+
+### Revisión de fichas de LUDO IA
+La revisión vuelve a calcular similitudes al editar nombre o descripción. Permite desplegar la descripción existente. Al aceptar, bloquea la edición del borrador y retira la importación anterior. Al cambiar de contexto se retira la propuesta previa. Prueba específica en Chromium local con respuesta simulada y guardado local pendiente de NAS superada. 89 pruebas Python superadas. Se incorpora el caso a la suite de navegador. Sin validación de proveedor real ni NAS físico.
