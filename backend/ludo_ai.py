@@ -278,6 +278,9 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
         if number > 1:
             prompt += f"\nGenera una unidad con id y name y exactamente {number} sesiones con unitId. Describe la progresión en las notas, de exploración a aplicación. Los juegos obligatorios deben aparecer en la primera sesión."
             prompt += " Permite repetir entre sesiones." if repeat else " No repitas juegos en toda la unidad."
+        else:
+            prompt += "\nGenera exactamente UNA sesión independiente: sessions contiene un único objeto, units debe ser [] y no incluyas unitId."
+        prompt += f"\nDevuelve exclusivamente el formato ludomundo-chat-import-v1 con exactamente {number} sesiones y {int(number > 1)} unidades. Cada sesión debe contener exactamente {payload['count']} juegos, en las tres fases ordenadas, con minutos enteros y sumas exactas por fase."
         prompt += "\nIncluye una vez cada identificador obligatorio: " + json.dumps(mandatory)
         prompt += "\nRespeta en cada sesión estas restricciones: " + json.dumps({
             k:payload[k] for k in ("grade","students","space","stock","duration","count","phases","materials","required_materials")})
@@ -362,8 +365,17 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
         if not proposal or proposal.get("format") != "ludomundo-chat-import-v1":
             raise AIValidationError("Se esperaba una sesión.")
         sessions = proposal["sessions"]
-        if len(proposal["units"]) != int(number > 1) or len(sessions) != number:
-            raise AIValidationError("Número de sesiones incorrecto.")
+        if len(sessions) != number:
+            raise AIValidationError(f"Se solicitaron {number} sesiones y la IA devolvió {len(sessions)}. No se ha guardado.")
+        # The unit references have already been validated above. A single
+        # linked wrapper is redundant for a standalone session; remove only
+        # that wrapper, never truncate sessions or change activities.
+        if number == 1 and len(proposal["units"]) == 1:
+            proposal["units"] = []
+            sessions[0].pop("unitId", None)
+            validation["warnings"].append("La unidad envolvente se ha omitido porque solicitaste una sesión independiente.")
+        if len(proposal["units"]) != int(number > 1):
+            raise AIValidationError("Número de unidades incorrecto. No se ha guardado.")
         previous_games = set()
         for index, session in enumerate(sessions):
             if len(session["games"]) != payload["count"]:

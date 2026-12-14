@@ -29,6 +29,30 @@ class SessionConstraints(unittest.TestCase):
             chat(self.payload)
         self.assertNotIn("unknown-private-provider-output",str(error.exception))
 
+    def test_single_session_prompt_and_redundant_unit(self):
+        import json
+        self.entries[1]["id"]="3"
+        self.proposal["units"]=[dict(id="u",name="Unidad innecesaria")]
+        self.proposal["sessions"][0]["unitId"]="u"
+        result=chat(dict(self.payload,sessionCount=1))
+        self.assertEqual(result["proposal"]["units"],[])
+        self.assertNotIn("unitId",result["proposal"]["sessions"][0])
+        self.assertEqual(result["proposal"]["sessions"][0]["games"],self.entries)
+        self.assertTrue(result["validation"]["warnings"])
+        body=self.generate.call_args.args[1]
+        prompt=json.loads(body["contents"][0]["parts"][0]["text"])["prompt"]
+        self.assertIn("exactamente UNA sesión independiente",prompt)
+        self.assertIn("units debe ser []",prompt)
+        self.assertIn("exactamente 3 juegos",prompt)
+
+    def test_wrong_session_count_never_truncated(self):
+        from copy import deepcopy
+        self.entries[1]["id"]="3"
+        self.proposal["sessions"].append(deepcopy(self.proposal["sessions"][0]))
+        with self.assertRaisesRegex(ValueError,"Se solicitaron 1 sesiones y la IA devolvió 2"):
+            chat(dict(self.payload,sessionCount=1))
+        self.assertEqual(len(self.proposal["sessions"]),2)
+
     def test_inventory_rejected_before_provider(self):
         self.payload["stock"]["aro"]=2
         with self.assertRaises(ValueError):
