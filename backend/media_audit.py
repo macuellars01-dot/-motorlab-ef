@@ -1,6 +1,7 @@
 """Read-only comparison of referenced media in two private directories."""
 import hashlib
 import os
+import re
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from private_media import TYPES, canonical_filename
@@ -33,7 +34,7 @@ def digest(root, parts):
         return checksum, before
 
 
-def audit(rows, origin, source, copy):
+def audit(rows, origin, source, copy, *, relative_only=False):
     bases = []
     for value in origin.split():
         base = urlsplit(value)
@@ -42,7 +43,7 @@ def audit(rows, origin, source, copy):
                 base.port == 0 or chr(92) in value):
             raise ValueError("Origen de medios no válido.")
         bases.append((base.scheme, base.netloc.lower(), base.path.rstrip("/") + "/"))
-    if not bases:
+    if not bases and not relative_only:
         raise ValueError("Falta el origen de medios.")
     bases.sort(key=lambda entry: len(entry[2]), reverse=True)
     if Path(source).samefile(copy):
@@ -106,3 +107,92 @@ def audit(rows, origin, source, copy):
                 else:
                     issue("changed")
     return counts
+
+
+def discover_base(value):
+    """Recognize candidate private media roots, never fetch a URL."""
+    if not isinstance(value, str) or not value:
+        return None
+    url = urlsplit(value)
+    if (url.scheme not in ("http", "https")
+            or not re.fullmatch(r"[a-zA-Z0-9.-]+(?::[0-9]+)?", url.netloc)
+            or not url.hostname or url.port == 0):
+        return None
+    match = re.fullmatch(r"((?:/[A-Za-z0-9._-]+)*?)/(?:images|videos)/(.+)", url.path)
+    if not match or any(p in (".", "..") for p in match[1].split("/")):
+        return None
+    return url.scheme + "://" + url.netloc.lower() + match[1] + "/"
+
+
+def joint_media(sources, source, copy, approved=()):
+    """Audit the selected records against the supplied local media tree and backup.
+
+    Historical roots not already used by Alpha require explicit private approval.
+    Byte equality here proves the copy of the supplied tree, not ownership of
+    files on another historical server.
+    """
+    from compare_sources import select_supplement
+    alpha, original, beta = sources
+    _, extra = select_supplement(alpha, original, beta)
+    alpha_rows = [dict(type="game", data=g) for g in alpha["games"]]
+    historical_rows = [r for r in extra if r["type"] == "game"]
+    def by_base(rows):
+        result = {}
+        for row in rows:
+            game = row["data"]
+            for field, value in [("videoUrl", game.get("videoUrl")),
+                                 *(("imageUrls", v) for v in game.get("imageUrls", []))]:
+                base = discover_base(value)
+                if base:
+                    data = {field: [value] if field == "imageUrls" else value}
+                    result.setdefault(base, []).append(dict(type="game", data=data))
+        return result
+
+    alpha_refs, historical_refs = by_base(alpha_rows), by_base(historical_rows)
+    # Preserve the established automatic Alpha aliases only.
+    alpha_bases = {b for b in alpha_refs if urlsplit(b).path in ("/", "/motorlab/media/")}
+    candidates = (historical_refs.keys() | alpha_refs.keys()) - alpha_bases
+    approved = set(approved)
+    if not approved <= candidates:
+        raise ValueError("Hay bases aprobadas que no corresponden a las fichas seleccionadas.")
+    bases = sorted(alpha_bases | approved)
+    combined = " ".join(bases)
+    checks = {}
+    for base in sorted(candidates):
+        rows = alpha_refs.get(base, []) + historical_refs.get(base, [])
+        try:
+            result = audit(rows, base, source, copy)
+        except (ValueError, OSError):
+            result = {"invalid": True}
+        checks[base] = result
+        if base in approved and (result.get("invalid") or not result["checked"] or any(result[k] for k in
+                ("missing_source", "missing_copy", "changed", "unsupported", "other"))):
+            raise ValueError("Una base aprobada tiene referencias sin verificar.")
+    return dict(bases=bases,
+                alpha=audit(alpha_rows, combined, source, copy, relative_only=True),
+                historicos=audit(historical_rows, combined, source, copy, relative_only=True),
+                candidatosSinAutorizar=sorted(candidates - approved),
+                comprobacionesCandidatos=checks)
+
+
+if __name__ == "__main__":
+    import argparse
+    import json
+    import sys
+    from migrate import load_snapshot
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--joint", action="store_true", required=True)
+    parser.add_argument("source")
+    parser.add_argument("copy")
+    parser.add_argument("--approved", type=Path)
+    args = parser.parse_args()
+    try:
+        approved = []
+        if args.approved and args.approved.exists():
+            if args.approved.is_symlink() or args.approved.stat().st_size > 65536:
+                raise ValueError
+            approved = args.approved.read_text(encoding="utf-8").split()
+        print(json.dumps(joint_media(load_snapshot(sys.stdin), args.source, args.copy, approved),
+                         allow_nan=False))
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        sys.exit("Auditoría multimedia conjunta incompleta. Revisa las copias y bases privadas.")

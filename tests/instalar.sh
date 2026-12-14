@@ -14,7 +14,7 @@ for db in motorlab-postgres ludomundo-ia-beta-db-beta-1; do
   docker exec -i "$db" psql -U postgres -v ON_ERROR_STOP=1 <<'SQL'
 CREATE TABLE items (id text PRIMARY KEY, type text NOT NULL, data jsonb NOT NULL,
  updated_at timestamptz NOT NULL DEFAULT now(), deleted boolean NOT NULL DEFAULT false);
-INSERT INTO items(id,type,data,updated_at) VALUES ('keep','game','{"id":"keep","title":"Fichas","manual":true}','2026-01-01T00:00:00Z');
+INSERT INTO items(id,type,data,updated_at) VALUES ('keep','game','{"id":"keep","title":"Fichas","manual":true,"videoUrl":"https://beta.invalid/media/videos/sample.mp4"}','2026-01-01T00:00:00Z');
 SQL
 done
 docker exec -i ludomundo-ia-beta-db-beta-1 psql -U postgres -v ON_ERROR_STOP=1 <<'SQL'
@@ -39,10 +39,20 @@ sessions[0]["unitId"]="historical-unit"
 sessions[0]["games"].append("keep")
 json.dump(dict(games=rows,sessions=sessions,units=[]),sys.stdout)
 PY
+printf '%s\n' 'https://beta.invalid/media/' > "$folder/private/media-bases-aprobadas.txt"
 sh scripts/instalar.sh "$folder/private" "$folder/media"
 grep -q '"adicionalCompartido": 1' "$folder"/private/respaldo-*/comparacion.json
 grep -q 'https://nas.invalid/motorlab/media/' .env
-docker compose exec -T app python -IB -c 'import os; assert "https://nas.invalid/motorlab/media/" in os.environ["LUDO_LEGACY_MEDIA"]'
+docker compose exec -T app python -IB -c 'import os; assert {"https://nas.invalid/motorlab/media/", "https://beta.invalid/media/"} <= set(os.environ["LUDO_LEGACY_MEDIA"].split())'
+python3 - "$folder"/private/respaldo-*/medios-referencias.json <<'PY'
+import json,sys
+report=json.load(open(sys.argv[1]))
+assert report["historicos"]["checked"]==1
+assert report["historicos"]["missing_copy"]==0
+assert report["historicos"]["other"]==0
+assert "https://beta.invalid/media/" in report["bases"]
+assert "https://beta.invalid/media/" not in report["candidatosSinAutorizar"]
+PY
 grep -q '"historicosSeleccionados": 3' "$folder"/private/respaldo-*/posterior.txt
 grep -q '"pendientesRevision": 1' "$folder"/private/respaldo-*/posterior.txt
 grep -q '"new": 0' "$folder"/private/respaldo-*/posterior.txt

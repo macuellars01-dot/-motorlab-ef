@@ -109,3 +109,45 @@ class MediaAudit(TestCase):
         self.assertEqual(self.check_media(self.ref)["checked"],1)
         (folder/"a\u0301 b.jpg").write_bytes(b"xyz")
         self.assertEqual(self.check_media(self.ref)["changed"],1)
+
+    def test_joint_media_approval_and_unmapped_history(self):
+        from media_audit import joint_media
+        stamp = "2026-01-01T00:00:00Z"
+        alpha = dict(games=[dict(id="a", imageUrls=["https://alpha.invalid/images/%C3%A1%20b.jpg"])],
+                     sessions=[], units=[])
+        historical = dict(id="b", title="EF", imageUrls=[
+            "https://beta.invalid/media/images/%C3%A1%20b.jpg",
+            "https://beta.invalid/media/images/missing.jpg"])
+        old = dict(items=[dict(type="game", id="b", deleted=False,
+                               updatedAt=stamp, data=historical)])
+        sources = [alpha, old, dict(items=[])]
+        base = "https://beta.invalid/media/"
+        result = joint_media(sources, *self.roots)
+        self.assertEqual(result["bases"], ["https://alpha.invalid/"])
+        self.assertEqual(result["historicos"]["other"], 2)
+        self.assertEqual(result["candidatosSinAutorizar"], [base])
+        self.assertEqual(result["comprobacionesCandidatos"][base]["missing_copy"], 1)
+        with self.assertRaises(ValueError):
+            joint_media(sources, *self.roots, approved=[base])
+        historical["imageUrls"].pop()
+        result = joint_media(sources, *self.roots, approved=[base])
+        self.assertEqual(result["bases"], ["https://alpha.invalid/", base])
+        self.assertEqual(result["historicos"]["checked"], 1)
+        self.assertEqual(result["candidatosSinAutorizar"], [])
+        with self.assertRaises(ValueError):
+            joint_media(sources, *self.roots, approved=["https://unrelated.invalid/"])
+
+    def test_joint_media_without_absolute_roots(self):
+        from media_audit import joint_media
+        alpha = dict(games=[dict(id="a", imageUrls=["images/á b.jpg"])], sessions=[], units=[])
+        result = joint_media([alpha, dict(items=[]), dict(items=[])], *self.roots)
+        self.assertEqual(result["bases"], [])
+        self.assertEqual(result["alpha"]["checked"], 1)
+
+    def test_discovery_rejects_credentials_and_unsafe_bases(self):
+        from media_audit import discover_base
+        for url in ("https://user:pass@alpha.invalid/images/a.jpg",
+                    "https://alpha.invalid/../images/a.jpg",
+                    "https://alpha.invalid/$VAR/images/a.jpg",
+                    "https://alpha.invalid/not-media/a.jpg"):
+            self.assertIsNone(discover_base(url))
