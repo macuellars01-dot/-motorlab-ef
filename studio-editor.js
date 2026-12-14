@@ -525,7 +525,8 @@ function loadDraft(id,items,name){
 }
 function boardSignature(){
  return JSON.stringify([objects,opened,q("[data-name]").value,
-   q("[data-duration]").value,q("[data-speed]").value,q("[data-loop]").checked]);
+   controls.querySelector("[data-duration]").value,controls.querySelector("[data-speed]").value,
+   controls.querySelector("[data-loop]").checked]);
 }
 function applyDiagramDraft(){
  if(!draft)return false;
