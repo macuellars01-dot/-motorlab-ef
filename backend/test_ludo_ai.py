@@ -68,6 +68,22 @@ class AdapterTests(unittest.TestCase):
         self.assertNotIn("video",g)
         self.assertNotIn("videoSource",g)
         self.assertTrue(g["needsReview"])
+    def test_explicit_game_creation_schema_and_review(self):
+        for prompt in ("Crea un juego original de Educación Física para 24 alumnos",
+                       "Prepara una ficha a partir de estas reglas aportadas por el usuario."):
+            game=dict(title="Ejemplo de prueba",description="Descripción",id="inventado")
+            result=dict(reply="Ficha",proposal=dict(format="ludomundo-games-import-v1",games=[game]))
+            with patch("providers.generate",return_value=result) as generate:
+                output=chat(dict(self.payload,prompt=prompt))
+                schema=generate.call_args.args[1]["generationConfig"]["responseJsonSchema"]
+                self.assertEqual(schema["properties"]["proposal"]["properties"]["format"]["enum"],
+                                 ["ludomundo-games-import-v1"])
+                self.assertTrue(output["proposal"]["games"][0]["needsReview"])
+                self.assertNotIn("id",output["proposal"]["games"][0])
+        for invalid in (None,dict(format="unknown",games=[]),dict(format="ludomundo-chat-import-v1",sessions=[],units=[])):
+            with patch("providers.generate",return_value=dict(reply="Texto",proposal=invalid)), self.assertRaisesRegex(ValueError,"ficha de juego importable"):
+                chat(dict(self.payload,prompt="Crea un juego original de Educación Física"))
+
     def test_game_fields(self):
         for invalid in [None, [], ["bad"], [{"title":"Sin descripción"}],
                         [{"title":"X","description":{"bad":1}}], [{"title":"X","description":"Y"}]*11]:

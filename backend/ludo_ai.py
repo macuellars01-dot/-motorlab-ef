@@ -232,6 +232,14 @@ def chat(payload):
 Devuelve JSON con reply (texto) y proposal (null u objeto).
 Para sesiones usa format ludomundo-chat-import-v1, units y sessions; cada sesión tiene name y games con id real del catálogo, minutes enteros positivos, phase, grouping y note. Incluye las tres fases en orden Calentamiento, Parte principal y Vuelta a la calma. En unidades asigna a cada unidad un id temporal único y name. Vincula cada sesión mediante unitId y devuelve las sesiones en orden pedagógico.
 Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items (máximo 100) con kind blue, red, cone, hoop, ball, stick, rope, bench, mat, racket o goal, x entre 15 y 585, y entre 15 y 345. Usa opcionalmente path con hasta 12 puntos {x,y} dentro de esos límites, o tx,ty como destino, nunca ambos. Representa una organización ilustrativa coherente con las reglas. Para crear juegos usa format ludomundo-games-import-v1 y games con title, description, age, material, space, intensity, objectives, groupings, course, type, organization, development, rules, variants, adaptations, safety, source y needsReview=true. No asignes IDs nuevos. Marca fuente Creación original mediante IA. No inventes fuentes web ni afirmes haber buscado Internet. Evita actividades peligrosas. No guardes nada automáticamente."""
+    # The dedicated discovery buttons and direct creation requests share this
+    # path. Leave other conversational requests free to choose a proposal type.
+    game_creation = payload.get("operation") == "generate_games" or (
+        payload.get("operation") is None and bool(re.match(
+            r"^(?:crea(?:r|me)? un juego original\b|prepara una ficha a partir de estas reglas aportadas por el usuario\b)",
+            prompt.strip(), re.IGNORECASE)))
+    if game_creation:
+        prompt += "\nEntrega una ficha revisable en proposal, no una sesión ni un diagrama. El formato exacto es ludomundo-games-import-v1, con games como lista de fichas. Escribe todos los campos en español y no incluyas IDs ni enlaces inventados."
     diagram = payload.get("operation") == "generate_diagram"
     if diagram:
         animated = payload.get("animated", False)
@@ -290,11 +298,25 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
     body = {"systemInstruction":{"parts":[{"text":system}]},
             "contents":[{"role":"user","parts":[{"text":json.dumps({"prompt":prompt,"catalog":catalog,"history":payload.get("history", [])[-6:],"context":payload.get("context")},ensure_ascii=False)}]}],
             "generationConfig":{"responseMimeType":"application/json","maxOutputTokens":8192}}
+    if game_creation:
+        fields = ("title","description","age","material","space","intensity",
+                  "objectives","groupings","course","type","organization",
+                  "development","rules","variants","adaptations","safety")
+        body["generationConfig"]["responseJsonSchema"] = {
+            "type":"object","required":["reply","proposal"],
+            "properties":{"reply":{"type":"string"},"proposal":{
+                "type":"object","required":["format","games"],
+                "properties":{"format":{"type":"string","enum":["ludomundo-games-import-v1"]},
+                    "games":{"type":"array","minItems":1,"maxItems":10,
+                        "items":{"type":"object","required":list(fields),
+                                 "properties":{field:{"type":"string"} for field in fields}}}}}}}
     from providers import generate
     output = generate(payload.get("provider","auto"),body,model,key)
     if not isinstance(output,dict) or not isinstance(output.get("reply"),str):
         raise AIValidationError("Respuesta IA no válida.")
     proposal=output.get("proposal")
+    if game_creation and (not isinstance(proposal, dict) or proposal.get("format") != "ludomundo-games-import-v1"):
+        raise AIValidationError("La IA no ha devuelto una ficha de juego importable. No se ha guardado.")
     if diagram and (not isinstance(proposal, dict) or proposal.get("format") != "ludomundo-diagram-v1"):
         raise AIValidationError("Se esperaba una representación editable.")
     if proposal is not None:
