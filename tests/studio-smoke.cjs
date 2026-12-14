@@ -146,6 +146,26 @@ const assert = require('node:assert/strict');
    await studio.locator('[data-save]').click();
    const saved=await page.evaluate(()=>window.studioSync.collect().find(r=>r.data?.name==='RC45')?.data);
    assert.deepEqual([saved.objects[0].end,saved.objects[1].start,saved.speed,saved.loop],[50,50,0.5,true]);
+   const animationDownload=page.waitForEvent('download');
+   await studio.locator('[data-animated-svg]').click();
+   const exported=await animationDownload;
+   assert.equal(exported.suggestedFilename(),'ludomundo-animacion.svg');
+   const xml=require('node:fs').readFileSync(await exported.path(),'utf8');
+   const motion=await page.evaluate(xml=>{
+     const doc=new DOMParser().parseFromString(xml,'image/svg+xml');
+     if(doc.querySelector('parsererror'))throw Error('SVG no válido');
+     return [...doc.querySelectorAll('animateMotion')].map(n=>[
+       n.getAttribute('keyTimes'),n.getAttribute('keyPoints'),n.getAttribute('dur'),
+       n.getAttribute('repeatCount'),n.getAttribute('path')
+     ]);
+   },xml);
+   assert.equal(motion.length,2);
+   assert.deepEqual(motion.map(row=>row.slice(0,4)),[
+     ['0;0.5;1','0;1;1','12s','indefinite'],
+     ['0;0.5;1','0;0;1','12s','indefinite']
+   ]);
+   assert.ok(motion.every(row=>row[4].startsWith('M0 0 L')));
+   assert.doesNotMatch(xml,/<script[ >]/i);
    await studio.locator('[data-act=undo]').click();
    assert.equal(await studio.locator('.paths polyline').count(),0);
    await studio.locator("[data-all-players]").click();

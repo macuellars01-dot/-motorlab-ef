@@ -19,6 +19,12 @@ module.exports=async page=>{
   await result.fill('**Nombre:** Islas de papel\nDescripción: Cooperar por parejas\nReglas: Compartir espacio\nSeguridad: Sin empujar');
   await review.click();
   await draft.locator('[data-approve]').check();
+  await draft.getByText('Guardar fichas revisadas').click();
+  await draft.getByText(/Completa edad, material, espacio, intensidad/).waitFor();
+  for(const [key,value] of Object.entries({age:'Primaria',material:'Papel',space:'Interior',intensity:'Baja'}))
+    await draft.locator('[name='+key+']').fill(value);
+  assert.equal(await draft.locator('[data-approve]').isChecked(),false);
+  await draft.locator('[data-approve]').check();
   page.once('dialog',d=>d.accept());
   await draft.getByText('Guardar fichas revisadas').click();
   await draft.getByText(/Pendiente del NAS/).waitFor();
