@@ -58,3 +58,32 @@ class Budget(unittest.TestCase):
             games[0]["minutes"]=9
             with self.assertRaises(ValueError):
                 chat(payload)
+
+    def test_unusable_gemini_output_never_goes_to_gpt(self):
+        for result in [None, {}, {"candidates":[]},
+                       {"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[{"text":'{"reply":"truncated"}'}]}}]},
+                       {"candidates":[{"finishReason":"SAFETY"}]},
+                       {"candidates":[{"content":{"parts":[{"text":"private-fixture"}]}}]}]:
+            with self.subTest(result=result), patch.dict("os.environ", GEMINI_MODEL="model",
+                    GEMINI_API_KEY="fixture", ALLOW_GPT_FALLBACK="yes"), patch("providers.gpt") as paid, patch(
+                    "urllib.request.urlopen", return_value=io.BytesIO(json.dumps(result).encode())) as send:
+                with self.assertRaises(p.ProviderNotice) as err:
+                    chat({"provider":"auto"})
+                self.assertNotIn("private-fixture",str(err.exception))
+                self.assertEqual(send.call_count,1)
+                paid.assert_not_called()
+
+    def test_reject_incomplete_gpt_even_if_valid_json(self):
+        message=dict(content='{"reply":"partial"}')
+        for choice in [dict(finish_reason="length",message=message),
+                       dict(message=dict(message,refusal="private-fixture")),dict(message={})]:
+            with self.assertRaises(p.ProviderNotice):
+                p.parse_text(dict(choices=[choice]),"gpt")
+
+class TokenAccounting(unittest.TestCase):
+    def test_invalid_quota_metadata(self):
+        with patch("providers.database") as db:
+            for meta in [None, {"thoughtsTokenCount":-1},{"promptTokenCount":True}]:
+                with self.assertRaises(p.ProviderNotice):
+                    p.log_free("fixture",dict(usageMetadata=meta))
+            db.assert_not_called()

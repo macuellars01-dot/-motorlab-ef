@@ -89,6 +89,10 @@ def reserve_free():
 
 def log_free(day,result):
     meta=result.get("usageMetadata",{})
+    keys = ("promptTokenCount", "candidatesTokenCount", "thoughtsTokenCount")
+    if not isinstance(meta, dict) or any(type(meta.get(k, 0)) is not int or
+                                         not 0 <= meta.get(k, 0) <= 100_000_000 for k in keys):
+        raise ProviderNotice("Gemini devolvió datos de consumo no válidos.")
     inputs=meta.get("promptTokenCount",0)
     outputs=meta.get("candidatesTokenCount",0)+meta.get("thoughtsTokenCount",0)
     with database() as db:
@@ -135,6 +139,29 @@ def reserve(rates):
                           (rates[0], maximum)).fetchone()[0]
 
 
+def parse_text(result, provider):
+    # A refused, partial or malformed response never triggers a second provider.
+    try:
+        if provider == "gemini":
+            candidate = result["candidates"][0]
+            if candidate.get("finishReason", "STOP") != "STOP":
+                raise ProviderNotice("Gemini no completó la propuesta. Revisa la petición o reduce su tamaño.")
+            parts = candidate["content"]["parts"]
+            text = "".join(part.get("text", "") for part in parts if not part.get("thought"))
+        else:
+            choice = result["choices"][0]
+            if choice.get("finish_reason", "stop") != "stop" or choice["message"].get("refusal"):
+                raise ProviderNotice("GPT no completó la propuesta. Consulta el consumo antes de volver a intentarlo.")
+            text = choice["message"]["content"]
+        document = json.loads(text)
+        if not isinstance(document, dict) or not isinstance(document.get("reply"), str):
+            raise TypeError
+        return document
+    except (AttributeError, IndexError, KeyError, TypeError, json.JSONDecodeError):
+        name = "Gemini" if provider == "gemini" else "GPT"
+        raise ProviderNotice(name + " no devolvió una respuesta válida. No se guardó ninguna propuesta.") from None
+
+
 def gpt(system, content):
     rates = tariff()
     if len((system+content).encode()) > min(MAX_BYTES, rates[1]-OUTPUT-512):
@@ -149,8 +176,11 @@ def gpt(system, content):
     if tariff() != rates:
         raise ProviderNotice("Tarifa modificada. Reserva retenida.")
     # No retries. Ambiguous failures retain the whole reservation.
-    with urllib.request.urlopen(request, timeout=90) as response:
-        result = json.load(response)
+    try:
+        with urllib.request.urlopen(request, timeout=90) as response:
+            result = json.load(response)
+    except (json.JSONDecodeError, UnicodeError):
+        raise ProviderNotice("Consumo de GPT sin confirmar. Reserva retenida.") from None
     tokens = result.get("usage") if isinstance(result,dict) else None
     if not isinstance(tokens,dict) or result.get("model") != rates[0]:
         raise ProviderNotice("Modelo o consumo incierto. Reserva retenida.")
@@ -164,7 +194,7 @@ def gpt(system, content):
             (i,o,estimate(rates,i,o),reservation,rates[0],estimate(rates,i,o)))
         if updated.rowcount != 1:
             raise ProviderNotice("No se pudo confirmar el consumo.")
-    return json.loads(result["choices"][0]["message"]["content"])
+    return parse_text(result, "gpt")
 
 
 def generate(provider, body, model, key):
@@ -206,6 +236,8 @@ def generate(provider, body, model, key):
     try:
         with urllib.request.urlopen(request,timeout=90) as response:
             result=json.load(response)
+    except (json.JSONDecodeError, UnicodeError):
+        raise ProviderNotice("Gemini devolvió una respuesta ilegible. Revisa la petición.") from None
     except urllib.error.HTTPError as exc:
         if exc.code == 429:
             return unavailable("Gemini ha alcanzado su límite de solicitudes.")
@@ -214,6 +246,7 @@ def generate(provider, body, model, key):
         raise ProviderNotice("Gemini rechazó la petición. Revisa la configuración y el contenido.") from None
     except (urllib.error.URLError, TimeoutError):
         return unavailable("Gemini no respondió.")
+    if not isinstance(result, dict):
+        raise ProviderNotice("Gemini devolvió una respuesta vacía o incorrecta.")
     log_free(day[0],result)
-    parts=result["candidates"][0]["content"]["parts"]
-    return attributed(json.loads("".join(p.get("text","") for p in parts if not p.get("thought"))), "gemini")
+    return attributed(parse_text(result, "gemini"), "gemini")

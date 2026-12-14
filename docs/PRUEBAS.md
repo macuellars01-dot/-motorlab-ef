@@ -4,7 +4,7 @@ Las ejecuciones de integración usan un proyecto Compose independiente y datos d
 
 | Prueba | Resultado observado |
 |---|---|
-| python -B -m unittest discover -s backend | 52 casos correctos. Búsqueda, adaptadores, validación, diagramas, restricciones de sesión, cuotas y migración |
+| python -B -m unittest discover -s backend | 95 casos correctos. Búsqueda, adaptadores, validación, diagramas, restricciones de sesión, cuotas y migración |
 | node tests/participation.cjs | Cinco casos correctos de cantidades por persona, parejas impares, equipos fijos, material combinado y texto ambiguo |
 | tests/studio-smoke.cjs | Chromium y WebKit. Sesión de 45 minutos, unidad de 12 sesiones con calma repetible y sin materiales obligatorios, editor, animación, SVG y recarga local |
 | Restricciones estrictas | El escenario con aros y pelotas obligatorios, doce sesiones y sin repetición carece de candidatos para la segunda calma. El test acepta una explicación sin guardar datos parciales. No demuestra que exista un plan estricto |
@@ -137,3 +137,11 @@ tests/migrate.sh recupera dos veces la misma representación y comprueba que una
 
 ### MCP por stdio
 tests/mcp_stdio.py abre un proceso del servidor mediante el SDK MCP y verifica descubrimiento, búsqueda por términos y material, consulta por ID, omisión de campos no admitidos y validación sin escritura. Comprueba el rechazo de identificadores ausentes o duplicados. Usa un archivo temporal sintético y no requiere credenciales. GitHub Actions ejecuta la prueba desde el ZIP extraído en un entorno Python separado.
+
+## Revisión de diciembre de 2026
+
+- tests/chatgpt-text.cjs ejercita un navegador a 390 px con datos ficticios. Rechaza un campo de identificador añadido y un código desconocido, comprueba los datos omitidos en la petición, guarda una ficha revisada y una unidad de dos sesiones, y comprueba que no hay solicitudes a /api/ai/chat. Se usa texto de prueba y no una cuenta ChatGPT.
+- tests/card-animation.cjs parte del identificador generado al guardar la ficha. Rechaza un dibujo estático cuando se pide movimiento, aplica un recorrido de dos puntos, añade un tercero y comprueba reproducción, pausa y reinicio. El proveedor es simulado.
+- [Chromium y WebKit](https://github.com/macuellars01-dot/-motorlab-ef/actions/runs/49226008985/job/151438480793) superaron ambos casos. [Instalación aislada](https://github.com/macuellars01-dot/-motorlab-ef/actions/runs/49226008985/job/151438480710) superada con fuentes sintéticas.
+- Las pruebas locales del servidor cubren respuestas incompletas, rechazos, formato no válido y contadores de uso incorrectos. Se comprueba que una respuesta vacía de Gemini no se reenvía a GPT.
+- [Integración con PostgreSQL 16](https://github.com/macuellars01-dot/-motorlab-ef/actions/runs/49226008985/job/151438480431) superada. El segundo cliente recibió la misma ficha y los mismos objetos y trayectorias, abrió la animación desde la ficha y comprobó el desplazamiento. El transporte MCP local de solo lectura y las pruebas de copia, rechazo de alteraciones y restauración se ejecutaron en un servidor aislado.

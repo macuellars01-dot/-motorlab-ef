@@ -250,3 +250,7 @@ En Actions 49146732343 Chromium pasó y WebKit agotó la espera del botón de re
 
 ### Fichas, planificación con texto y animación
 Se añade intercambio manual de texto para ChatGPT Plus con códigos temporales y selección explícita. Sin enlace directo a la cuenta. Las fichas revisadas se pueden habilitar para el planificador y abrir en Studio por el identificador real. Se descartan campos de procedencia no autorizados y se rechazan animaciones sin desplazamiento si se solicita movimiento. Pruebas locales con datos ficticios en Chromium a 390 px, copia local, edición de trayectoria y reproducción. 92 pruebas Python superadas. Se añadió el caso de recuperación de animación en un segundo cliente a tests/nas.cjs para Actions. Pendientes los servicios reales, dispositivos físicos y la autorización final para el NAS.
+
+### Respuestas incompletas y presupuesto
+GitHub Actions 49226008985 confirmó Chromium, WebKit y el instalador con datos sintéticos. Se reforzó la lectura de respuestas de Gemini y GPT para identificar bloqueos, truncamiento y datos de consumo incorrectos. La primera prueba de contadores usaba por error la función simulada de la clase de presupuestos. Tras aislarla, 95 pruebas Python superadas en local. Ninguna petición a proveedores reales.
+Integración 151438480431 superada. El segundo cliente recuperó la animación vinculada al juego nuevo desde PostgreSQL y verificó la reproducción. Sin despliegue físico.
