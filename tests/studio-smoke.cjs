@@ -221,6 +221,28 @@ const assert = require('node:assert/strict');
      const top=document.querySelector('.topbar').getBoundingClientRect().bottom;
      return title.top>=top-2&&title.top<top+80;
    });
+   // Unit navigation must reveal the filtered list heading, and opening a
+   // linked session must reveal its editor even when the list is above it.
+   await page.locator('[data-view=units]').click();
+   await page.locator('#unitsList [data-unit-id="alpha-u"] [data-a=open]').click();
+   const unitHeading=page.locator('#savedList [data-unit-sessions] h3');
+   assert.match(await unitHeading.textContent(),/Unidad · 1 sesiones/);
+   await page.waitForFunction(()=>{
+     const title=document.querySelector('#savedList [data-unit-sessions]').getBoundingClientRect();
+     const top=document.querySelector('.topbar').getBoundingClientRect().bottom;
+     return title.top>=top-2&&title.top<top+80;
+   });
+   await page.evaluate(()=>renderSaved());
+   assert.equal(await page.locator('#savedList .saved-card').count(),1);
+   await page.locator('#savedList [data-act=load]').click();
+   assert.equal(await page.locator('#sessionName').inputValue(),'Sesión');
+   await page.waitForFunction(()=>{
+     const title=document.querySelector('#builderView .builder-title').getBoundingClientRect();
+     const top=document.querySelector('.topbar').getBoundingClientRect().bottom;
+     return title.top>=top-2&&title.top<top+80;
+   });
+   await page.locator('#savedList').getByRole('button',{name:'Ver todas las sesiones'}).click();
+   assert.equal(await unitHeading.count(),0);
    await page.setViewportSize({width:1280,height:900});
    assert.deepEqual(errors,[]);
    const review=await browser.newPage();

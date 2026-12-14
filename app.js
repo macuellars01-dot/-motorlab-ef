@@ -656,10 +656,33 @@ function toggleSessionSelection(id){if(sessionSelection.has(id))sessionSelection
 function finishAddingSelected(){sessionSelection.forEach(id=>addToSession(id));sessionAddMode=false;sessionSelection.clear();switchView('builder');renderSession();window.scrollTo({top:0,behavior:'smooth'})}
 function cancelAddingSelected(){sessionAddMode=false;sessionSelection.clear();renderGames()}
 function openLibraryForAdding(){sessionAddMode=true;sessionSelection.clear();switchView('library');renderGames();window.scrollTo({top:0,behavior:'smooth'})}
+let activeUnitFilter=null;
+function revealSection(target){
+  if(!target)return;
+  target.style.scrollMarginTop=(($('.topbar')?.getBoundingClientRect().height||0)+12)+'px';
+  target.scrollIntoView({block:'start',behavior:'instant'});
+}
 function renderSaved(){
   const el=$('#savedList');
-  el.innerHTML=savedSessions.length?'':'<p class="muted">Aún no hay sesiones guardadas.</p>';
-  savedSessions.forEach((s,i)=>{
+  const unit=units.find(u=>u.id===activeUnitFilter);
+  if(!unit)activeUnitFilter=null;
+  const rows=unit?orderedSessions(unit):savedSessions;
+  el.replaceChildren();
+  if(unit){
+    const header=document.createElement('div'),title=document.createElement('h3');
+    header.dataset.unitSessions='';title.textContent=unit.name+' · '+rows.length+' sesiones';
+    const reset=document.createElement('button');
+    reset.type='button';reset.className='ghost';reset.textContent='Ver todas las sesiones';
+    reset.onclick=()=>{activeUnitFilter=null;renderSaved();revealSection(el)};
+    header.append(title,reset);el.append(header);
+  }
+  if(!rows.length){
+    const empty=document.createElement('p');empty.className='muted';
+    empty.textContent=unit?'Esta unidad aún no tiene sesiones.':'Aún no hay sesiones guardadas.';
+    el.append(empty);
+  }
+  rows.forEach(s=>{
+    const i=savedSessions.indexOf(s);
     const d=document.createElement('div');
     d.className='saved-card';
     const u=units.find(x=>x.id===s.unitId);
@@ -674,7 +697,7 @@ function renderSaved(){
   })
 }
 let editingSnapshot=null;
-function loadSession(i){const s=savedSessions[i];editingSnapshot=JSON.stringify(stable(s));$('#editingSessionId').value=s.id||'';session=structuredClone(s.games||[]).map(x=>typeof x==='string'?{id:x,phase:'Sin asignar',minutes:'',grouping:s.grouping||'Gran grupo',note:''}:x);fillSessionMeta(s);renderSession();$('#sessionCount').textContent=session.length;switchView('builder');const target=$('#builderView .builder-title');if(target){target.style.scrollMarginTop=(($('.topbar')?.getBoundingClientRect().height||0)+12)+'px';target.scrollIntoView({block:'start',behavior:'instant'})}}
+function loadSession(i){const s=savedSessions[i];editingSnapshot=JSON.stringify(stable(s));$('#editingSessionId').value=s.id||'';session=structuredClone(s.games||[]).map(x=>typeof x==='string'?{id:x,phase:'Sin asignar',minutes:'',grouping:s.grouping||'Gran grupo',note:''}:x);fillSessionMeta(s);renderSession();$('#sessionCount').textContent=session.length;switchView('builder');revealSection($('#builderView .builder-title'))}
 function fillSessionMeta(s){$('#sessionName').value=s.name||'';$('#sessionDate').value=s.date||'';$('#sessionGroup').value=s.group||'';if($('#studentCount'))$('#studentCount').value=s.students||'';if($('#sessionDuration'))$('#sessionDuration').value=s.duration||'';if($('#sessionGrouping'))$('#sessionGrouping').value=s.grouping||'Gran grupo';if($('#sessionUnit'))$('#sessionUnit').value=s.unitId||'';if($('#sessionObjectives'))$('#sessionObjectives').value=s.objectives||'';if($('#sessionCompetencies'))$('#sessionCompetencies').value=s.competencies||'';if($('#sessionObservations'))$('#sessionObservations').value=s.observations||''}
 function checkSavedPlan(draft,allSessions=savedSessions,allUnits=units){
   if(draft.planningVersion!==1)return;
@@ -826,20 +849,9 @@ function deleteUnit(i){const u=units[i];if(!u||!confirm(`¿Eliminar la unidad "$
 function filterSessionsByUnit(unitId){
   const unit=units.find(u=>u.id===unitId);
   if(!unit)return;
+  activeUnitFilter=unit.id;
   switchView('builder');renderSaved();
-  const list=$('#savedList'),cards=[...list.querySelectorAll('.saved-card')];
-  const reset=document.createElement('button');
-  reset.type='button';reset.className='ghost';reset.textContent='Ver todas las sesiones';
-  reset.onclick=renderSaved;
-  for(const card of cards)card.hidden=true;
-  const rows=orderedSessions(unit);
-  for(const s of rows){
-    const card=cards[savedSessions.indexOf(s)];
-    card.hidden=false;list.append(card);
-  }
-  list.prepend(reset);
-  if(!rows.length)list.append(document.createTextNode('Esta unidad aún no tiene sesiones.'));
-  list.scrollIntoView({block:'center'});
+  revealSection($('#savedList [data-unit-sessions]'));
 }
 function renderSources(){$('#sourcesList').innerHTML=sources.map(s=>`<div class="source-row"><strong>${esc(s.display)}</strong><small>${esc(s.name)} · ${s.pages} páginas · ${s.type}${s.loaded_games?` · ${s.loaded_games} juegos extraídos`:''}</small></div>`).join('')}
 function switchView(v){$('#studioView').classList.toggle('hidden',v!=='studio');$('#homeView').classList.toggle('hidden',v!=='home');if(v==='home')renderHome();$$('.tab').forEach(x=>x.classList.toggle('active',x.dataset.view===v));$('#libraryView').classList.toggle('hidden',v!=='library');$('#builderView').classList.toggle('hidden',v!=='builder');$('#unitsView')?.classList.toggle('hidden',v!=='units');if(v==='units')renderUnits()}
