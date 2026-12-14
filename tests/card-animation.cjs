@@ -32,7 +32,10 @@ module.exports=async function cardAnimation(page,peer){
     await studio.locator('[data-ai-status]').getByText(/estática/).waitFor({timeout:5000});
     assert.ok(await apply.isDisabled());
     await generate.click();
-    await apply.click();
+    await studio.locator('[data-ai-status]').getByText(/Propuesta abierta/).waitFor();
+    assert.ok(await apply.isDisabled());
+    assert.equal(await studio.locator('[data-object]').count(),2);
+    assert.ok(await studio.locator('[data-update]').isDisabled());
     const sent=await page.evaluate(()=>window.animationRequest);
     assert.equal(sent.animated,true);
     assert.deepEqual(sent.catalog.map(g=>g.id),[id]);
