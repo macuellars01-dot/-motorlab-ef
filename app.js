@@ -231,7 +231,7 @@ function sourceKey(v){
 function groupingValues(g){return Array.isArray(g.groupings)&&g.groupings.length?g.groupings:['No especificado']}
 function objectiveValues(g){return Array.isArray(g.objectives)&&g.objectives.length?g.objectives:['No especificado']}
 function buildFilters(){
-  const sources=uniqSorted([...games.map(sourceLabel),'Creación propia']);
+  const sources=uniqSorted([...games.map(sourceLabel),'Creación propia','Creación original mediante IA','Propuesta de ChatGPT revisada en LUDOMUNDO']);
   const configs=[
     ['ageFilters',['Infantil','1.º-2.º Primaria','3.º-4.º Primaria','5.º-6.º Primaria','Primaria','No especificada']],
     ['materialFilters',['Sin material','Balones/pelotas','Aros','Conos','Cuerdas/combas','Picas','Pañuelos/petos','Colchonetas','Raquetas','Tizas','Globos','Tarjetas','Bancos/vallas','Material variado','Otros']],
@@ -246,46 +246,77 @@ function buildFilters(){
     const a=$('#'+id), b=$('#'+id+'Dialog');
     if(a)a.innerHTML=html; if(b)b.innerHTML=html;
   }
-  $$('#filters input[type="checkbox"], #filterDialog input[type="checkbox"]').forEach(x=>x.addEventListener('change',syncFilterControls));
-  console.info('[MotorLab] Filtros v14.2:',configs.map(([id,opts])=>[id,opts.length]));
+  const courseOptions=Array.from({length:6},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'.º de Primaria</option>').join('');
+  for(const suffix of ['','Dialog']){
+    const age=$('#ageFilters'+suffix).parentElement;
+    const block=document.createElement('div');
+    block.className='filter-group field-filters';
+    block.innerHTML='<label>Curso indicado<select data-field="course"><option value="">Todos los cursos</option>'+courseOptions+'</select></label>'+
+      '<label>Tipo de juego<input data-field="type" type="search" placeholder="Ej. cooperativo"></label>'+
+      '<label>Descripción<input data-field="description" type="search" placeholder="Ej. saltar aros"></label>';
+    age.after(block);
+  }
+  $('#filters').addEventListener('input',renderGames);
 }
-function syncFilterControls(e){
-  const el=e?.target;
-  if(el?.id==='ocrOnly'||el?.id==='ocrOnlyDialog'){const other=el.id==='ocrOnly'?$('#ocrOnlyDialog'):$('#ocrOnly');if(other)other.checked=el.checked}
-  const id=el?.closest('[id]')?.id;
-  if(!id)return;
-  const map={ageFilters:'ageFiltersDialog',materialFilters:'materialFiltersDialog',spaceFilters:'spaceFiltersDialog',intensityFilters:'intensityFiltersDialog',sourceFilters:'sourceFiltersDialog',groupingFilters:'groupingFiltersDialog',objectiveFilters:'objectiveFiltersDialog'};
-  const pair=map[id]||Object.keys(map).find(k=>map[k]===id);
-  if(!pair)return;
-  const a=id.startsWith('age')||id.endsWith('Filters')?$('#'+id):null;
-  const base=id.endsWith('Dialog')?pair:id; const otherId=id.endsWith('Dialog')?pair:id+'Dialog';
-  const other=$('#'+otherId); if(other)other.querySelectorAll('input').forEach(x=>x.checked=el.value===x.value?el.checked:x.checked);
-  // En el panel lateral, aplicar el filtro inmediatamente. En el diálogo móvil
-  // se mantiene el botón «Aplicar filtros» como confirmación explícita.
-  if(el.closest('#filters')) renderGames();
+// Mobile controls are a draft until the user applies them.
+function copyFilters(from,to){
+  for(const key of filterGroups){
+    const checked=new Set(selected('#'+key+from));
+    for(const input of $$('#'+key+to+' input'))input.checked=checked.has(input.value);
+  }
+  $('#ocrOnly'+to).checked=$('#ocrOnly'+from).checked;
+  const source=from?'#filterDialog':'#filters',dest=to?'#filterDialog':'#filters';
+  for(const input of $$(source+' [data-field]'))$(dest+' [data-field="'+input.dataset.field+'"]').value=input.value;
 }
 function clearAllFilters(){
   $$('#filters input[type="checkbox"], #filterDialog input[type="checkbox"]').forEach(x=>x.checked=false);
-  $('#favoritesOnly').checked=false;$('#search').value=''; renderGames();
+  $$('#filters [data-field], #filterDialog [data-field]').forEach(x=>x.value='');
+  $('#favoritesOnly').checked=false;$('#search').value='';renderGames();
 }
-
+const filterGroups=['ageFilters','materialFilters','spaceFilters','intensityFilters','sourceFilters','groupingFilters','objectiveFilters'];
 function selected(sel){return $$(sel+' input:checked').map(x=>x.value)}
-function matches(g){
-  if($('#favoritesOnly').checked&&!g.favorite)return false;
-  const q=normalize($('#search').value).trim().split(/\s+/).filter(Boolean);
-  const text=normalize([g.id,g.title,g.description,g.material,g.age,g.source,g.space,g.intensity,g.type,...groupingValues(g),...objectiveValues(g)].join(' '));
-  if(!q.every(term=>text.includes(term)))return false;
-  const ages=selected('#ageFilters'),mats=selected('#materialFilters'),spaces=selected('#spaceFilters'),ints=selected('#intensityFilters'),srcs=selected('#sourceFilters'),groups=selected('#groupingFilters'),objs=selected('#objectiveFilters');
-  return(!ages.length||ages.includes(ageBucket(g)))
-    &&(!mats.length||mats.some(v=>materialTags(g.material).includes(v)))
-    &&(!spaces.length||spaces.includes(spaceBucket(g)))
-    &&(!ints.length||ints.includes(intensityBucket(g)))
-    &&(!srcs.length||srcs.some(v=>sourceKey(v)===sourceKey(sourceLabel(g))))
-    &&(!groups.length||groups.some(v=>groupingValues(g).includes(v)))
-    &&(!objs.length||objs.some(v=>objectiveValues(g).includes(v)))
-    &&(!$('#ocrOnly')?.checked||g.needsReview)
+function includesCourse(g,number){
+  const age=normalize(g.age);
+  // Never interpret ages such as “6-8 años” as school years.
+  let value=normalize(g.course).trim();
+  if(!value&&/(º|\bcurso|\bprimer|\bsegundo|\btercer|\bcuarto|\bquinto|\bsexto)/.test(age))value=age;
+  if(!value||/\banos\b|\bciclo/.test(value))return false;
+  const words=['primer','segundo','tercer','cuarto','quinto','sexto'];
+  value=value.replace(/\b(primero?|segundo|tercero?|cuarto|quinto|sexto)\b/g,word=>String(1+words.findIndex(w=>word.startsWith(w))))
+    .replace(/([1-6])\s*\.?[º°o]/g,'$1');
+  for(const range of value.matchAll(/\b([1-6])\s*(?:-|–|—|a|al|hasta)\s*([1-6])\b/g)){
+    if(+range[1]<=number&&number<=+range[2])return true;
+  }
+  return (value.match(/\b[1-6]\b/g)||[]).includes(number);
 }
-function updateActiveFilterCount(){const el=$('#activeFilterCount');if(!el)return;const count=['#ageFilters','#materialFilters','#spaceFilters','#intensityFilters','#sourceFilters','#groupingFilters','#objectiveFilters'].reduce((n,id)=>n+selected(id).length,0)+($('#ocrOnly')?.checked?1:0);el.textContent=count?(count+' filtro'+(count===1?'':'s')+' activo'+(count===1?'':'s')):'Sin filtros'}
+function catalogMatcher(){
+  const words=v=>normalize(v).trim().split(/\s+/).filter(Boolean);
+  const fields=Object.fromEntries($$('#filters [data-field]').map(el=>[el.dataset.field,el.value.trim()]));
+  const q=words($('#search').value),types=words(fields.type),descriptions=words(fields.description);
+  const favorites=$('#favoritesOnly').checked,review=$('#ocrOnly').checked;
+  const groupsChecked=filterGroups.map(key=>selected('#'+key));
+  const [ages,mats,spaces,ints,srcs,groups,objs]=groupsChecked;
+  const total=groupsChecked.flat().length+Object.values(fields).filter(Boolean).length+Number(favorites)+Number(review);
+  $('#activeFilterCount').textContent=total?total+' filtro'+(total===1?' activo':'s activos'):'Sin filtros';
+  $('#filterToggle').textContent='☰ Filtrar juegos'+(total?' ('+total+')':'');
+  return g=>{
+    if((favorites&&!g.favorite)||(review&&!g.needsReview))return false;
+    if(fields.course&&!includesCourse(g,fields.course))return false;
+    if(!types.every(word=>normalize(g.type).includes(word)))return false;
+    if(!descriptions.every(word=>normalize(g.description).includes(word)))return false;
+    if(q.length){
+      const text=normalize([g.id,g.title,g.description,g.material,g.age,g.course,g.source,g.space,g.intensity,g.type,g.rules,g.development,...groupingValues(g),...objectiveValues(g)].join(' '));
+      if(!q.every(term=>text.includes(term)))return false;
+    }
+    return (!ages.length||ages.includes(ageBucket(g)))
+      &&(!mats.length||mats.some(v=>materialTags(g.material).includes(v)))
+      &&(!spaces.length||spaces.includes(spaceBucket(g)))
+      &&(!ints.length||ints.includes(intensityBucket(g)))
+      &&(!srcs.length||srcs.some(v=>sourceKey(v)===sourceKey(sourceLabel(g))))
+      &&(!groups.length||groups.some(v=>groupingValues(g).includes(v)))
+      &&(!objs.length||objs.some(v=>objectiveValues(g).includes(v)));
+  };
+}
 function youtubeVideoId(url){
  try{
    const u=new URL(url);
@@ -494,7 +525,7 @@ function renderVideoFrame(container,url){
   });
   video.load();
 }
-function renderGames(){const visibleCatalog=games.filter(g=>g.kind!=='page-review'&&g.kind!=='fragment-review'&&g.visibility!=='review'&&g.visibility!=='reference');let list=visibleCatalog.filter(matches);const sort=$('#sort').value;if(sort==='az')list.sort((a,b)=>a.title.localeCompare(b.title,'es'));if(sort==='za')list.sort((a,b)=>b.title.localeCompare(a.title,'es'));$('#resultSummary').textContent=list.length+' juego'+(list.length===1?'':'s')+' encontrados';const grid=$('#gameGrid');grid.innerHTML='';const tpl=$('#gameCardTemplate');list.forEach(g=>{const n=tpl.content.cloneNode(true),card=n.querySelector('.game-card');card.dataset.id=g.id;
+function renderGames(){$('#totalGames').textContent=games.length;const visibleCatalog=games.filter(g=>g.kind!=='page-review'&&g.kind!=='fragment-review'&&g.visibility!=='review'&&g.visibility!=='reference');let list=visibleCatalog.filter(catalogMatcher());const sort=$('#sort').value;if(sort==='az')list.sort((a,b)=>a.title.localeCompare(b.title,'es'));if(sort==='za')list.sort((a,b)=>b.title.localeCompare(a.title,'es'));$('#resultSummary').textContent=list.length+' juego'+(list.length===1?'':'s')+' encontrados';const grid=$('#gameGrid');grid.innerHTML='';const tpl=$('#gameCardTemplate');list.forEach(g=>{const n=tpl.content.cloneNode(true),card=n.querySelector('.game-card');card.dataset.id=g.id;
 const favorite=document.createElement('button');
 favorite.className='favorite';favorite.type='button';
 favorite.textContent=g.favorite?'★':'☆';favorite.setAttribute('aria-label','Favorito · '+g.title);
@@ -1264,7 +1295,7 @@ async function importChatImportData(){
   }catch(e){status.textContent='No se ha importado nada: '+String(e.message||e)}
 }
 
-$('#favoritesOnly').onchange=renderGames;$('#search').addEventListener('input',renderGames);$('#sort').addEventListener('change',renderGames);$('#filterToggle').onclick=()=>{if($('#filterDialog')?.showModal)$('#filterDialog').showModal();else $('#filters').classList.toggle('open')};$('#clearFilters').onclick=clearAllFilters;$('#clearFiltersDialog').onclick=clearAllFilters;$('#applyFiltersDialog').onclick=()=>{renderGames();filterDialog.close()};$('#closeFilterDialog').onclick=()=>filterDialog.close();$$('.tab').forEach(x=>x.onclick=()=>switchView(x.dataset.view));
+$('#favoritesOnly').onchange=renderGames;$('#search').addEventListener('input',renderGames);$('#sort').addEventListener('change',renderGames);$('#filterToggle').onclick=()=>{if($('#filterDialog')?.showModal){copyFilters('','Dialog');$('#filterDialog').showModal();}else $('#filters').classList.toggle('open')};$('#clearFilters').onclick=clearAllFilters;$('#clearFiltersDialog').onclick=clearAllFilters;$('#applyFiltersDialog').onclick=()=>{copyFilters('Dialog','');renderGames();filterDialog.close()};$('#closeFilterDialog').onclick=()=>filterDialog.close();$$('.tab').forEach(x=>x.onclick=()=>switchView(x.dataset.view));
 $('#newSessionBtn').onclick=()=>{switchView('builder');session=[];$('#editingSessionId').value='';$('#sessionName').value='';$('#sessionGroup').value='';$('#sessionDate').value=new Date().toISOString().slice(0,10);if($('#sessionUnit'))$('#sessionUnit').value='';if($('#studentCount'))$('#studentCount').value='';if($('#sessionDuration'))$('#sessionDuration').value='';if($('#sessionGrouping'))$('#sessionGrouping').value='Gran grupo';if($('#sessionObjectives'))$('#sessionObjectives').value='';if($('#sessionCompetencies'))$('#sessionCompetencies').value='';if($('#sessionObservations'))$('#sessionObservations').value='';renderSession();$('#sessionCount').textContent=0};
 $('#sessionAddConfirm').onclick=finishAddingSelected;$('#sessionAddCancel').onclick=cancelAddingSelected;$('#saveSession').onclick=saveCurrentSession;$('#printSession').onclick=()=>window.print();$('#autoPhaseBtn').onclick=autoPhase;$('#clearSessionBtn')?.addEventListener('click',clearCurrentSession);$('#addGamesBtn')?.addEventListener('click',openLibraryForAdding);$('#newUnitFromSession')?.addEventListener('click',createUnit);$('#sessionDuration')?.addEventListener('input',()=>{updateTotals();updatePhasePctStatus();if(phasePercentages().total===100)redistributePhaseTimes()});$('#phaseWarmPct')?.addEventListener('input',()=>{updatePhasePctStatus();if(phasePercentages().total===100)redistributePhaseTimes()});$('#phaseMainPct')?.addEventListener('input',()=>{updatePhasePctStatus();if(phasePercentages().total===100)redistributePhaseTimes()});$('#phaseCoolPct')?.addEventListener('input',()=>{updatePhasePctStatus();if(phasePercentages().total===100)redistributePhaseTimes()});$('#sourcesBtn').onclick=()=>sourcesDialog.showModal();$('#newGameBtn').onclick=()=>openGameEditor();$('#newUnitBtn').onclick=createUnit;$('#syncBtn').onclick=()=>syncNow();$('#syncSettingsBtn').onclick=openSyncDialog;
 $('#dataToolsBtn').onclick=()=>{$('#dataToolsStatus').textContent='';$('#dataToolsDialog').showModal()};

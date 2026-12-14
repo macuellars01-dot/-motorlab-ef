@@ -254,3 +254,6 @@ Se añade intercambio manual de texto para ChatGPT Plus con códigos temporales 
 ### Respuestas incompletas y presupuesto
 GitHub Actions 49226008985 confirmó Chromium, WebKit y el instalador con datos sintéticos. Se reforzó la lectura de respuestas de Gemini y GPT para identificar bloqueos, truncamiento y datos de consumo incorrectos. La primera prueba de contadores usaba por error la función simulada de la clase de presupuestos. Tras aislarla, 95 pruebas Python superadas en local. Ninguna petición a proveedores reales.
 Integración 151438480431 superada. El segundo cliente recuperó la animación vinculada al juego nuevo desde PostgreSQL y verificó la reproducción. Sin despliegue físico.
+
+### Filtros de la biblioteca
+La revisión del apartado 5 detectó filtros ausentes. Se han añadido curso explícito, tipo y descripción combinables. Se leen los controles una vez por búsqueda. El diálogo móvil descarta cambios sin aplicar al cerrar. Chromium local superó la prueba de 390 y 1440 px, la selección por rango y texto, la cancelación, la limpieza, el intercambio con ChatGPT por texto y la reproducción de la animación sintética. La edad en años no se emplea para deducir un curso.

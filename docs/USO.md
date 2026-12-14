@@ -139,3 +139,7 @@ En LUDO IA, abre **Usar ChatGPT Plus con texto**. No requiere conectar el NAS a 
 ### De una ficha a una animación
 
 Pulsa **Crear animación** al guardar una ficha o al abrirla desde la biblioteca. Studio selecciona el juego por su identificador. Guarda primero los cambios pendientes en la pizarra anterior. Ajusta el número de participantes, equipos y material. Puedes usar las herramientas manuales sin proveedor. Para generar con IA necesitas un proveedor configurado en el servidor, independiente de ChatGPT Plus. Con «Pedir animación con desplazamientos» activado se rechazan propuestas estáticas. Revisa las trayectorias y pulsa **Aplicar a una nueva pizarra**. Edita, reproduce y guarda con **Guardar nueva**. Espera la confirmación de sincronización antes de abrir la representación desde otra pantalla.
+
+## Filtrar juegos por curso, tipo y descripción
+
+En Biblioteca pulsa **Filtrar juegos**. Curso indicado selecciona cursos concretos, incluidos intervalos como «2.º a 4.º». Si la ficha solo contiene «6 a 8 años», no se interpreta como sexto curso. Para buscar también entre registros sin curso indicado, deja el selector en «Todos los cursos». Puedes combinar palabras del tipo y la descripción sin tildes y en cualquier orden. En el móvil, **Aplicar filtros** confirma la selección y cerrar descarta los cambios sin aplicar. **Limpiar filtros** restablece la búsqueda.
