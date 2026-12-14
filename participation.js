@@ -19,6 +19,18 @@ function canonicalStock(stock){
   }
   return result;
 }
+/* Heuristic indicators, not a safety certification. */
+function planningRisk(game){
+  return /\belimin(?:a(?:do[as]?|cion|r|n)?|e[n]?)\b|\bqueda(?:n)? fuera\b|\bse sienta(?:n)?\b|\bcastigos?\b/.test(
+    materialClean([game.description,game.rules,game.organization].join(" ")));
+}
+function phaseIntensityAllowed(level,phase,effort){
+  if(!effort)return true;
+  if(phase==="Calentamiento")return ["Baja","Media"].includes(level);
+  if(phase==="Parte principal")return level===effort;
+  if(phase==="Vuelta a la calma")return level==="Baja";
+  return false;
+}
 /* Explicit ratios in Spanish rules. Unknown requirements remain for teacher review. */
 function participationPlan(game, students, stock) {
   const clean=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -80,4 +92,6 @@ if(typeof module!=='undefined'){
   module.exports=participationPlan;
   module.exports.materialKey=materialKey;
   module.exports.canonicalStock=canonicalStock;
+  module.exports.planningRisk=planningRisk;
+  module.exports.phaseIntensityAllowed=phaseIntensityAllowed;
 }

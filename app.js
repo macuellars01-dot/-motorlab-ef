@@ -708,6 +708,8 @@ function checkSavedPlan(draft,allSessions=savedSessions,allUnits=units){
     used.add(id);
     const counts=window.sessionEquipment(game,students,draft.stock,draft.space);
     if(!counts)throw Error('Revisa el material y el espacio de '+game.title);
+    if(draft.pedagogy?.avoidElimination&&planningRisk(game))throw Error('Revisa los indicios de eliminación de '+game.title);
+    if(!phaseIntensityAllowed(intensityBucket(game),entry.phase,draft.pedagogy?.effort))throw Error('Revisa la intensidad de '+game.title+' en '+entry.phase);
     for(const [kind,count] of Object.entries(counts))if(count>0)covered.add(kind);
     const index=phases.indexOf(entry.phase),minutes=Number(entry.minutes);
     if(index<0||index<previous||!Number.isInteger(minutes)||minutes<1)

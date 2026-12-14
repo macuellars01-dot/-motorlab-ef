@@ -34,3 +34,13 @@ test('proporciones de material ampliado y aliases antiguos',()=>{
  assert.equal(check('Una raqueta por pareja',20,{raqueta:10}).counts.raqueta,10);
  assert.equal(check('Una cuerda por alumno',20,{cuerdas:20,cuerda:19}).feasible,false);
 });
+
+test('preferencias de intensidad e indicios de exclusión',()=>{
+ const {planningRisk,phaseIntensityAllowed}=plan;
+ assert.equal(planningRisk({rules:"Quien pierde queda fuera"}),true);
+ assert.equal(planningRisk({description:"Todos realizan pases"}),false);
+ assert.equal(phaseIntensityAllowed("Alta","Calentamiento","Alta"),false);
+ assert.equal(phaseIntensityAllowed("Alta","Parte principal","Alta"),true);
+ assert.equal(phaseIntensityAllowed("Media","Vuelta a la calma","Media"),false);
+ assert.equal(phaseIntensityAllowed("Baja","Parte principal",""),true);
+});

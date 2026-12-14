@@ -126,3 +126,22 @@ class SessionConstraints(unittest.TestCase):
         check_unit_materials(resources,["cono","cuerda","pica"],[],2,3)
         with self.assertRaises(ValueError):
             check_unit_materials(resources,["cono","cuerda","pica"],["0","3"],2,3)
+
+    def test_pedagogical_preferences_and_phase_intensity(self):
+        prefs=dict(effort="Media",grouping="Parejas",age=9,contents="Equilibrio",
+                   adaptations="Evitar esperas",avoidElimination=True)
+        for g,level in zip(self.payload["catalog"],["Media","Alta","Baja","Media"]):
+            g.update(intensityLevel=level,participationRisk=False)
+        self.entries[1]["id"]="3"
+        payload=dict(self.payload,pedagogy=prefs)
+        self.assertEqual(chat(payload)["proposal"]["sessions"][0]["pedagogy"],prefs)
+        self.entries[0]["id"]="1"
+        with self.assertRaisesRegex(ValueError,"Intensidad"):
+            chat(payload)
+        self.generate.reset_mock()
+        self.payload["catalog"][0]["participationRisk"]=True
+        with self.assertRaisesRegex(ValueError,"eliminación"):
+            chat(payload)
+        self.generate.assert_not_called()
+        with self.assertRaises(ValueError):
+            chat(dict(payload,pedagogy=dict(prefs,age=True)))

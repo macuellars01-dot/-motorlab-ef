@@ -154,6 +154,29 @@ def check_unit_materials(resources, required, mandatory, number, count):
         raise ValueError("No hay suficientes juegos distintos para incluir el material obligatorio en cada sesión.")
 
 
+def planning_preferences(value):
+    """Optional guided preferences; older requests retain their original contract."""
+    if value is None:
+        return None
+    if not isinstance(value, dict) or set(value) != {"effort","grouping","age","contents","adaptations","avoidElimination"}:
+        raise ValueError("Preferencias pedagógicas no válidas.")
+    if (value["effort"] not in ("","Baja","Media","Alta")
+            or value["grouping"] not in ("","Individual","Parejas","Pequeños grupos","Gran grupo")
+            or (value["age"] is not None and (type(value["age"]) is not int or not 5<=value["age"]<=14))
+            or type(value["avoidElimination"]) is not bool
+            or any(not isinstance(value[k],str) or len(value[k])>limit
+                   for k,limit in (("contents",300),("adaptations",600)))):
+        raise ValueError("Preferencias pedagógicas no válidas.")
+    return value
+
+
+def phase_intensity_allowed(level, phase, effort):
+    if not effort:
+        return True
+    return level in {"Calentamiento":("Baja","Media"),"Parte principal":(effort,),
+                     "Vuelta a la calma":("Baja",)}.get(phase,())
+
+
 def validate_chat_session(session):
     """Reject malformed generated plans without changing the legacy file importer."""
     phases = ("Calentamiento", "Parte principal", "Vuelta a la calma")
@@ -214,6 +237,14 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
     structured = payload.get("operation") == "generate_session"
     if structured:
         resources=session_candidates(payload,catalog)
+        pedagogy=planning_preferences(payload.get("pedagogy"))
+        candidate_index={str(g["id"]):g for g in catalog}
+        if pedagogy:
+            if any(g.get("intensityLevel") not in ("Baja","Media","Alta") or
+                   type(g.get("participationRisk")) is not bool for g in catalog):
+                raise ValueError("Faltan datos pedagógicos de los candidatos.")
+            if pedagogy["avoidElimination"] and any(g["participationRisk"] for g in catalog):
+                raise ValueError("Hay candidatos con indicios de eliminación.")
         number = payload.get("sessionCount", 1)
         repeat = payload.get("allowRepeat", False)
         if (type(number) != int or not 1 <= number <= 8 or type(repeat) != bool
@@ -221,6 +252,17 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
                 or (not repeat and number * payload["count"] > len(resources))):
             raise ValueError("Número de sesiones o juegos no viable.")
         mandatory = payload.get("requiredIds", [])
+        if pedagogy and pedagogy["effort"]:
+            for phase in payload["phases"]:
+                if sum(phase_intensity_allowed(g["intensityLevel"],phase,pedagogy["effort"])
+                       for g in catalog) < (1 if repeat else number):
+                    raise ValueError("No hay candidatos de intensidad compatible para cada fase.")
+            if any(not any(phase_intensity_allowed(candidate_index[gid]["intensityLevel"],phase,pedagogy["effort"])
+                           for phase in payload["phases"]) for gid in mandatory):
+                raise ValueError("Un juego obligatorio no encaja en las fases.")
+        if pedagogy:
+            prompt += "\nPreferencias pedagógicas: " + json.dumps(pedagogy, ensure_ascii=False)
+            prompt += "\nSi se fija intensidad principal, respeta Baja/Media en calentamiento, la intensidad indicada en la parte principal y Baja en la calma. La edad orientativa y el agrupamiento son preferencias; no inventes una adaptación como regla original. Distingue las adaptaciones y señala las dudas."
         if not repeat:
             check_unit_materials(resources, payload["required_materials"], mandatory,
                                  number, payload["count"])
@@ -327,6 +369,8 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
                     raise ValueError("Fases desordenadas.")
                 previous=position
                 gid=str(entry["id"])
+                if pedagogy and not phase_intensity_allowed(candidate_index[gid]["intensityLevel"],entry["phase"],pedagogy["effort"]):
+                    raise ValueError("Intensidad incompatible con la fase.")
                 seen.add(gid)
                 covered.update(resources[gid])
                 totals[entry["phase"]] += minutes
@@ -342,5 +386,8 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
                 raise ValueError("La propuesta no incluye el material obligatorio.")
             session.update(students=payload["students"],duration=payload["duration"],
                                space=payload["space"],stock=payload["stock"],grade=payload["grade"])
+            if pedagogy:
+                session["pedagogy"]=dict(pedagogy)
+                session.update(age=pedagogy["age"],contents=pedagogy["contents"],observations=pedagogy["adaptations"])
         output["validation"]={"valid":True,"warnings":validation["warnings"]}
     return output
