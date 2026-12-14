@@ -95,3 +95,18 @@ class SessionConstraints(unittest.TestCase):
             with self.assertRaises(ValueError):
                 chat(dict(self.payload,**inputs))
         self.generate.assert_not_called()
+
+    def test_insufficient_distinct_material_before_provider(self):
+        payload = dict(self.payload, sessionCount=2, catalog=self.payload["catalog"]+
+                       [dict(id="4",equipment={}),dict(id="5",equipment={})])
+        with self.assertRaisesRegex(ValueError,"material obligatorio en cada sesión"):
+            chat(payload)
+        self.generate.assert_not_called()
+
+    def test_mandatory_games_can_consume_scarce_material(self):
+        from ludo_ai import check_unit_materials
+        resources = {"a":{"aro","pelota"}, "b":{"aro"}, "c":set(),
+                     "d":set(), "e":{"pelota"}, "f":set()}
+        check_unit_materials(resources, ["aro","pelota"], ["c","d"], 2, 3)
+        with self.assertRaises(ValueError):
+            check_unit_materials(resources, ["aro","pelota"], ["a","b"], 2, 3)

@@ -39,7 +39,7 @@ function candidates(query,grade,config,searchAll=false){
    const score=terms.reduce((s,t)=>s+(title.includes(t)?10:text.includes(t)?1:0),0);
    return {g,score:score+(config?.requiredIds.includes(String(g.id))?1000000:0)+(config?.required.some(k=>equipment?.[k])?100:0),equipment};
  }).filter(row=>row.equipment!==null).sort((a,b)=>b.score-a.score);
- const chosen=grade?['Baja','Media','Alta'].flatMap(level=>rows.filter(({g})=>intensityBucket(g)===level&&['Primaria',grade<=2?'1.º-2.º Primaria':grade<=4?'3.º-4.º Primaria':'5.º-6.º Primaria'].includes(ageBucket(g))).slice(0,12)):searchAll?rows:rows.slice(0,36);
+ const chosen=grade?['Baja','Media','Alta'].flatMap(level=>rows.filter(({g})=>intensityBucket(g)===level&&['Primaria',grade<=2?'1.º-2.º Primaria':grade<=4?'3.º-4.º Primaria':'5.º-6.º Primaria'].includes(ageBucket(g))).slice(0,16)):searchAll?rows:rows.slice(0,36);
  return chosen.map(({g,equipment})=>({id:g.id,equipment,title:g.title,age:g.age,material:g.material,space:g.space,intensity:g.intensity,type:g.type,description:String(g.description||'').slice(0,900)}));
 }
 const connect=document.createElement('button');connect.textContent='Configurar acceso al NAS';connect.onclick=openSyncDialog;panel.prepend(connect);
@@ -278,9 +278,9 @@ form.onsubmit=async e=>{e.preventDefault();const prompt=input.value.trim();if(!p
 try{const catalog=candidates([focus?.title,prompt].join(' '));
 const pinned=new Set([focus?.gameId,...(focus?.sessions||[]).flatMap(s=>s.games),...(lastDraft?.sessions||[]).flatMap(s=>s.games.map(g=>g.id)),lastDraft?.gameId]);
 if(panel.querySelector('#ludoAiContext').checked)session.forEach(g=>pinned.add(g.id));
-for(const id of [...pinned].slice(0,24)){
- const g=games.find(x=>x.id===id);
- if(g&&!catalog.some(x=>x.id===id))catalog.unshift({id:g.id,title:g.title,description:String(g.description).slice(0,900),material:g.material,age:g.age});
+for(const id of [...pinned].filter(id=>id!=null).map(String).slice(0,24)){
+ const g=games.find(x=>String(x.id)===id&&!['page-review','fragment-review'].includes(x.kind)&&!['review','reference'].includes(x.visibility));
+ if(g&&!catalog.some(x=>String(x.id)===id))catalog.unshift({id:g.id,title:g.title,description:String(g.description).slice(0,900),material:g.material,age:g.age});
 }
 catalog.length=Math.min(48,catalog.length);const response=await fetch(settings.url.replace(/\/$/,'')+'/ai/chat',{method:'POST',headers:{'Content-Type':'application/json','X-MotorLab-Token':settings.token},body:JSON.stringify({provider:provider(),prompt,history:history.slice(-6),catalog,sourceUrl:prompt.startsWith('Prepara una ficha a partir de estas reglas aportadas por el usuario.')?panel.querySelector('#ludoSourceUrl').value.trim():null,context:{focus,lastDraft,session:panel.querySelector('#ludoAiContext').checked?{games:session,name:document.querySelector('#sessionName').value}:null}})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Error del servidor');if(data.fallbackReason)line('Sistema',data.fallbackReason);line(aiProviderLabel(data),data.reply);history.push({role:'user',content:prompt},{role:'assistant',content:data.reply});if(data.proposal){lastDraft=data.proposal;if(data.proposal.format==="ludomundo-diagram-v1"){window.reviewStudioDiagram(data.proposal);return}if(data.proposal.format==="ludomundo-games-import-v1"){const result=validateGamesImport(data.proposal);proposal=data.proposal;line("Juegos propuestos",result.games.map(g=>g.title+" — "+g.description+"\nFuente: "+g.source).join("\n\n"));for(const g of result.games){const matches=similarGames(g);if(matches.length)line("Posibles coincidencias de "+g.title,matches.map(m=>m.game.title+" — similitud orientativa "+Math.round(m.score*100)+"%").join("\n"))}line("Revisión",result.skipped+" duplicados exactos omitidos. Comprueba las reglas y fuentes antes de importar.");importBtn.hidden=false;return}const valid=validateChatImport(data.proposal);proposal=data.proposal;line('Propuesta',valid.sessions.map(s=>s.name+' — '+s.games.map(g=>games.find(x=>String(x.id)===String(g.id))?.title+' ('+g.minutes+' min)').join(', ')).join('\n'));importBtn.hidden=false}input.value=''}catch(err){line('Sistema',String(err.message||err))}finally{button.disabled=false;usage()}};
 function reviewPlan(draft,onSaved){

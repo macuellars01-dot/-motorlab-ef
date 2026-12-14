@@ -27,11 +27,30 @@ class AdapterTests(unittest.TestCase):
             self.run_proposal({"format":"ludomundo-chat-import-v1","units":[],"sessions":[{"name":"EF","games":[{"id":"unknown"}]}]})
     def test_unit_links(self):
         plan = dict(format="ludomundo-chat-import-v1", units=[dict(id="u", name="EF")],
-                    sessions=[dict(name="S", unitId="u", games=[dict(id="fixture-game")])])
+                    sessions=[dict(name="S", unitId="u", games=[
+                        dict(id="fixture-game", phase=phase, minutes=minutes)
+                        for phase, minutes in (("Calentamiento",10),("Parte principal",30),("Vuelta a la calma",5))])])
         self.assertEqual(self.run_proposal(plan)["proposal"], plan)
         plan["sessions"][0]["unitId"] = "otra"
         with self.assertRaises(ValueError):
             self.run_proposal(plan)
+
+    def test_chat_plan_requires_ordered_phases_and_exact_time(self):
+        from copy import deepcopy
+        activities = [dict(id="fixture-game",phase=phase,minutes=minutes)
+                      for phase,minutes in (("Calentamiento",10),("Parte principal",30),("Vuelta a la calma",5))]
+        session = dict(name="EF",duration=45,games=activities)
+        def plan(*sessions):
+            return dict(format="ludomundo-chat-import-v1",units=[],sessions=list(sessions))
+        self.assertEqual(self.run_proposal(plan(session))["proposal"],plan(session))
+        for invalid in (dict(session,duration=44),dict(session,duration="45"),
+                        dict(session,games=activities[:2]),dict(session,games=activities[::-1]),
+                        dict(session,games=[dict(activities[0],minutes=True),*activities[1:]]),
+                        dict(session,games=[dict(activities[0],minutes=181),*activities[1:]])):
+            with self.assertRaises(ValueError):
+                self.run_proposal(plan(invalid))
+        with self.assertRaises(ValueError):
+            self.run_proposal(plan(dict(session,id="duplicate"),dict(deepcopy(session),id="duplicate")))
 
     def test_empty_unit(self):
         with self.assertRaises(ValueError):

@@ -108,6 +108,66 @@ def session_candidates(payload, catalog):
     return resources
 
 
+def check_unit_materials(resources, required, mandatory, number, count):
+    """Check a non-repeating unit before spending a provider request.
+
+    At most two required material kinds are supported by this planner.
+    Reserve the mandatory games for the first session; try each minimal way
+    to cover its remaining kinds, leaving enough distinct games for the rest.
+    """
+    required = set(required)
+    if not required or number <= 1:
+        return
+    mandatory = set(mandatory)
+    missing = required - set().union(*(resources[i] for i in mandatory))
+    remaining = {i: kinds for i, kinds in resources.items() if i not in mandatory}
+    slots = count - len(mandatory)
+    from collections import Counter
+    groups = Counter(frozenset(kinds & required) for kinds in remaining.values())
+
+    def possible(uncovered, available_slots):
+        if not uncovered:
+            return all(sum(n for kinds, n in groups.items() if k in kinds) >= number-1
+                       for k in required)
+        if not available_slots:
+            return False
+        kind = next(iter(uncovered))
+        for kinds in list(groups):
+            if groups[kinds] and kind in kinds:
+                groups[kinds] -= 1
+                ok = possible(uncovered - kinds, available_slots-1)
+                groups[kinds] += 1
+                if ok:
+                    return True
+        return False
+
+    if not possible(missing, slots):
+        raise ValueError("No hay suficientes juegos distintos para incluir el material obligatorio en cada sesión.")
+
+
+def validate_chat_session(session):
+    """Reject malformed generated plans without changing the legacy file importer."""
+    phases = ("Calentamiento", "Parte principal", "Vuelta a la calma")
+    games = session["games"]
+    if not 3 <= len(games) <= 100:
+        raise ValueError("La sesión necesita actividades en las tres fases.")
+    total, previous, seen = 0, -1, set()
+    for entry in games:
+        if not isinstance(entry, dict) or entry.get("phase") not in phases:
+            raise ValueError("Se requieren juegos con fase y duración.")
+        minutes = entry.get("minutes")
+        rank = phases.index(entry["phase"])
+        if type(minutes) is not int or not 1 <= minutes <= 180 or rank < previous:
+            raise ValueError("Fases desordenadas o minutos incorrectos.")
+        total += minutes
+        previous = rank
+        seen.add(rank)
+    if len(seen) != 3 or total > 180:
+        raise ValueError("Faltan fases o la duración supera 180 minutos.")
+    if "duration" in session and (type(session["duration"]) is not int or session["duration"] != total):
+        raise ValueError("La duración no coincide con los minutos de los juegos.")
+
+
 def chat(payload):
     if payload.get("operation") == "read_reference":
         from game_search import read_reference
@@ -152,6 +212,9 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
                 or (not repeat and number * payload["count"] > len(resources))):
             raise ValueError("Número de sesiones o juegos no viable.")
         mandatory = payload.get("requiredIds", [])
+        if not repeat:
+            check_unit_materials(resources, payload["required_materials"], mandatory,
+                                 number, payload["count"])
         if number > 1:
             prompt += f"\nGenera una unidad con id y name y exactamente {number} sesiones con unitId. Describe la progresión en las notas, de exploración a aplicación. Los juegos obligatorios deben aparecer en la primera sesión."
             prompt += " Permite repetir entre sesiones." if repeat else " No repitas juegos en toda la unidad."
@@ -178,13 +241,21 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
             if not proposal["sessions"] or any(not isinstance(ref, str) or not ref.strip() for ref in refs):
                 raise ValueError("Faltan sesiones o referencias de unidad.")
             used = set()
+            session_ids = set()
             for session in proposal["sessions"]:
+                sid = session.get("id")
+                if sid is not None:
+                    if not isinstance(sid, str) or not sid.strip() or sid in session_ids:
+                        raise ValueError("Identificador de sesión no válido o repetido.")
+                    session_ids.add(sid)
                 ref = session.get("unitId")
                 if refs or ref:
                     if ref not in refs:
                         raise ValueError("La sesión referencia una unidad desconocida.")
                     used.add(ref)
-                if not session["games"] or any(not isinstance(entry, dict) for entry in session["games"]):
+                if not structured:
+                    validate_chat_session(session)
+                elif not session["games"] or any(not isinstance(entry, dict) for entry in session["games"]):
                     raise ValueError("Se requieren juegos con fase y duración.")
             if used != refs:
                 raise ValueError("Hay una unidad sin sesiones.")
