@@ -257,3 +257,6 @@ Integración 151438480431 superada. El segundo cliente recuperó la animación v
 
 ### Filtros de la biblioteca
 La revisión del apartado 5 detectó filtros ausentes. Se han añadido curso explícito, tipo y descripción combinables. Se leen los controles una vez por búsqueda. El diálogo móvil descarta cambios sin aplicar al cerrar. Chromium local superó la prueba de 390 y 1440 px, la selección por rango y texto, la cancelación, la limpieza, el intercambio con ChatGPT por texto y la reproducción de la animación sintética. La edad en años no se emplea para deducir un curso.
+
+## Continuación de cierre · 14 de diciembre de 2026
+Se conserva el contrato SPEC.md y el PR 16 en borrador. Los tres flujos del commit 3845d83e fueron consultados en GitHub Actions y constaban como correctos (49226743300, 49226743311, 49226743413). Se corrige el alcance de búsqueda MCP (curso, descripción, objetivos y agrupamiento) y el recuento de bajas históricas pendientes de revisión. Se añaden casos de regresión; la ejecución de los nuevos casos en CI está pendiente de comprobar. El instalador sigue cargando Alpha en un proyecto independiente y no fusiona MotorLab/Beta; ningún informe con pendientes acredita migración integral. No se ha accedido al NAS ni a proveedores de pago.

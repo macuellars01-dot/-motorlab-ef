@@ -12,10 +12,17 @@ class Sources(TestCase):
                         row("old"),row("shared"),row("deleted",deleted=True)])
         beta=dict(items=[row("shared"),row("beta"),row("same")])
         r=compare(alpha,old,beta)
-        self.assertEqual(r["pendientes"],5)
+        self.assertEqual(r["pendientes"],6)
         self.assertEqual([r[k] for k in ("soloAlpha","soloMotorLab","soloBeta","coincidencias",
                          "bajasSinActivo","variantes","bajasEnConflicto","adicionalCompartido")],[1]*8)
         self.assertNotIn("secret",json.dumps(r))
+
+    def test_only_historical_deletion_requires_review(self):
+        alpha = dict(games=[], sessions=[], units=[])
+        deleted = dict(type="session", id="old-session", data=None, deleted=True)
+        report = compare(alpha, dict(items=[deleted]), dict(items=[deleted]))
+        self.assertEqual(report["bajasSinActivo"], 1)
+        self.assertEqual(report["pendientes"], 1)
 
     def test_empty_and_duplicate(self):
         empty=dict(items=[])

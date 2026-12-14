@@ -53,4 +53,4 @@ En la carpeta respaldo, comparacion.json contiene únicamente recuentos. Se gene
 - soloMotorLab, soloBeta y adicionalCompartido cuentan registros activos que Alpha no incluye.
 - variantes cuenta registros con el mismo identificador y contenido distinto.
 - bajasEnConflicto indica registros activos en una copia y eliminados en otra. bajasSinActivo cuenta bajas sin versión activa.
-- pendientes suma los registros adicionales, las variantes y las bajas en conflicto una sola vez por identificador y tipo. Si supera cero, se puede probar Alpha, pero conserva las instalaciones previas y revisa las diferencias antes de un cambio definitivo. No se aplica ninguna baja ni se sobrescribe Alpha.
+- pendientes suma los registros adicionales, las variantes y todas las bajas, incluidas las bajas sin versión activa, una sola vez por identificador y tipo. Las bajas históricas también requieren cotejo antes de declarar la migración completa. Si supera cero, se puede probar Alpha, pero conserva las instalaciones previas y revisa las diferencias antes de un cambio definitivo. No se aplica ninguna baja ni se sobrescribe Alpha.

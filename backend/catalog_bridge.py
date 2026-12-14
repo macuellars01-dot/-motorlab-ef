@@ -15,7 +15,7 @@ def search_catalog(records, query="", filters=None, limit=20):
     if type(limit) is not int or not 1<=limit<=50:
         raise ValueError("Límite no válido")
     filters=filters or {}
-    fields=("age","material","space","intensity","type","source")
+    fields=("age","course","material","space","intensity","type","source","description","objectives","groupings")
     if not isinstance(filters,dict) or any(k not in fields or not isinstance(v,str) or len(v)>200 for k,v in filters.items()):
         raise ValueError("Filtros no válidos")
     terms=re.findall(r"\w+",normalize(query))
@@ -28,11 +28,11 @@ def search_catalog(records, query="", filters=None, limit=20):
         if any(normalize(v) not in normalize(g.get(k,"")) for k,v in filters.items()):
             continue
         title=normalize(g["title"])
-        hay=normalize(" ".join(str(g.get(k,"")) for k in ("id","title","description","groupings","objectives",*fields)))
+        hay=normalize(" ".join(str(g.get(k,"")) for k in ("id","title",*fields)))
         if not all(t in hay for t in terms):
             continue
         score=sum(3 if t in title else 1 for t in terms)
-        results.append((score,{k:g[k] for k in ("id","title","description","needsReview",*fields) if k in g}))
+        results.append((score,{k:g[k] for k in ("id","title","needsReview",*fields) if k in g}))
     results.sort(key=lambda pair:(-pair[0],normalize(pair[1]["title"])))
     return [g for _,g in results[:limit]]
 

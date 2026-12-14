@@ -12,7 +12,8 @@ async def run():
     with TemporaryDirectory() as directory:
         path = Path(directory) / "catalog.json"
         game = dict(id="ef-01", title="Coordinación en parejas", description="Pases de balón",
-                    material="Pelota", videoUrl="https://private.invalid", token="private-token",
+                    material="Pelota", course="Tercero", objectives=["Coordinación"], groupings=["Parejas"],
+                    videoUrl="https://private.invalid", token="private-token",
                     rules="Alternar turnos", custom={"private":"value"})
         data = json.dumps(dict(format="ludomundo-games-import-v1",games=[game]))
         path.write_text(data,encoding="utf-8")
@@ -24,6 +25,10 @@ async def run():
             assert {tool.name for tool in tools.tools} == {"buscar_juegos","consultar_juego","validar_planificacion"}
             result = await client.call_tool("buscar_juegos",dict(consulta="balon coordinacion",material="pelota"))
             assert not result.isError and "ef-01" in str(result.content)
+            filtered = await client.call_tool("buscar_juegos",dict(curso="tercero",descripcion="pases",objetivos="coordinacion",agrupamiento="parejas"))
+            assert not filtered.isError and "ef-01" in str(filtered.content)
+            missing = await client.call_tool("buscar_juegos",dict(curso="quinto"))
+            assert not missing.isError and "ef-01" not in str(missing.content)
             result = await client.call_tool("consultar_juego",dict(identificador="ef-01"))
             assert not result.isError and "Alternar turnos" in str(result.content)
             assert "private" not in str(result)

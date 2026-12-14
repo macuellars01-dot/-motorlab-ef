@@ -67,12 +67,12 @@ def live(operation, **fields):
 
 
 @mcp.tool()
-def buscar_juegos(consulta: str = "", edad: str = "", material: str = "", espacio: str = "", intensidad: str = "", tipo: str = "", fuente: str = "", limite: int = 20, query: str = "") -> list[dict]:
+def buscar_juegos(consulta: str = "", edad: str = "", material: str = "", espacio: str = "", intensidad: str = "", tipo: str = "", fuente: str = "", limite: int = 20, query: str = "", curso: str = "", descripcion: str = "", objetivos: str = "", agrupamiento: str = "") -> list[dict]:
     """Busca juegos existentes y devuelve sus identificadores originales. No modifica datos."""
     if consulta and query and consulta!=query:
         raise ValueError("Consultas distintas")
     consulta=consulta or query
-    filters = {k:v for k,v in {"age":edad,"material":material,"space":espacio,"intensity":intensidad,"type":tipo,"source":fuente}.items() if v}
+    filters = {k:v for k,v in {"age":edad,"material":material,"space":espacio,"intensity":intensidad,"type":tipo,"source":fuente,"course":curso,"description":descripcion,"objectives":objetivos,"groupings":agrupamiento}.items() if v}
     if os.getenv("LUDOMUNDO_READ_URL"):
         return live("search",query=consulta,filters=filters,limit=limite)
     return search_catalog(load_catalog(), consulta, filters, limite)

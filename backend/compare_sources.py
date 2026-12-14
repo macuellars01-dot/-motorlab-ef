@@ -40,7 +40,7 @@ def compare(alpha, original, beta):
             category = "soloMotorLab" if key in first else "soloBeta"
         report[category] += 1
     report["pendientes"] = sum(report[k] for k in (
-        "soloMotorLab", "soloBeta", "adicionalCompartido", "variantes", "bajasEnConflicto"))
+        "soloMotorLab", "soloBeta", "adicionalCompartido", "variantes", "bajasEnConflicto", "bajasSinActivo"))
     return report
 
 

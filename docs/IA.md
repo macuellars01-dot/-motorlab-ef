@@ -71,7 +71,7 @@ El servidor mantiene stdio como transporte predeterminado. Para un cliente local
 
 El cliente debe enviar la clave como Bearer a http://127.0.0.1:8000/mcp. Guarda el secreto en el almacén privado del cliente. Mantén separadas las claves de MCP, lectura y sincronización. No reenvíes el puerto ni publiques el endpoint. Este transporte solo se inicia al ejecutar el módulo opcional y no implementa OAuth. No acredita acceso a ChatGPT Plus. La aplicación del NAS no necesita el Mac para funcionar.
 
-Se aceptan los nombres anteriores query e id, además de consulta e identificador. Los planes estructurados deben incluir identificadores únicos, unidades referenciadas, fases ordenadas, minutos enteros y duración coincidente. En el formato simple de listas de juegos se indica explícitamente el alcance limitado de la validación.
+Se aceptan los nombres anteriores query e id, además de consulta e identificador. La búsqueda MCP admite también curso, descripcion, objetivos y agrupamiento como filtros de texto combinables, sin distinguir tildes; no deduce cursos a partir de la edad. Los planes estructurados deben incluir identificadores únicos, unidades referenciadas, fases ordenadas, minutos enteros y duración coincidente. En el formato simple de listas de juegos se indica explícitamente el alcance limitado de la validación.
 
 ## Intercambio con Plus
 

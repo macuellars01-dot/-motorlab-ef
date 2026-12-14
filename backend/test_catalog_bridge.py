@@ -7,6 +7,17 @@ class CatalogTests(unittest.TestCase):
         self.games = [{"id":"test-a","title":"Coordinación","material":"Aros","description":"Saltos cooperativos"},{"id":"test-b","title":"Coordinación","visibility":"review"},{"id":"test-c","title":"Equilibrio","needsReview":True}]
     def test_search(self):
         self.assertEqual([g["id"] for g in search_catalog(self.games,"coordinacion",{"material":"aros"})],["test-a"])
+    def test_combined_pedagogical_fields(self):
+        game = dict(self.games[0], course="Tercero", objectives=["Coordinación"], groupings=["Parejas"])
+        filters = dict(course="tercero", description="saltos", objectives="coordinacion", groupings="parejas")
+        result = search_catalog([game, self.games[2]], "tercero", filters)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["id"], "test-a")
+        self.assertEqual(result[0]["objectives"], ["Coordinación"])
+        self.assertEqual(result[0]["groupings"], ["Parejas"])
+        self.assertEqual(result[0]["course"], "Tercero")
+        self.assertEqual(search_catalog([game], "", dict(filters, course="quinto")), [])
+
     def test_hidden(self):
         self.assertNotIn("test-b",[g["id"] for g in search_catalog(self.games)])
     def test_unknown(self):
