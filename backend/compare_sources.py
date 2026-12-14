@@ -1,7 +1,7 @@
 """Offline cross-check of Alpha and two read-only MotorLab exports."""
 import json
 import sys
-from migrate import equivalent, load_snapshot
+from migrate import equivalent, load_snapshot, motorlab, prepare
 
 
 def compare(alpha, original, beta):
@@ -42,6 +42,38 @@ def compare(alpha, original, beta):
     report["pendientes"] = sum(report[k] for k in (
         "soloMotorLab", "soloBeta", "adicionalCompartido", "variantes", "bajasEnConflicto", "bajasSinActivo"))
     return report
+
+
+def select_supplement(alpha, original, beta):
+    """Select active, unambiguous records not present in Alpha; never resolve conflicts."""
+    comparison = compare(alpha, original, beta)
+    alpha_keys = {(kind, entry["id"]) for kind in ("game", "session", "unit")
+                  for entry in alpha[kind+"s"]}
+    sources = []
+    for source in (original, beta):
+        # Normalize the historical envelope before comparing the two copies.
+        rows = motorlab(source)["items"]
+        normalized = prepare({"items": rows}) if rows else []
+        sources.append({(r["type"], r["id"]): r for r in normalized})
+    first, second = sources
+    selected = []
+    different_envelopes = 0
+    original_data = [{(r["type"], r["id"]): r["data"] for r in source["items"]}
+                     for source in (original, beta)]
+    for key in sorted((first.keys() | second.keys()) - alpha_keys):
+        rows = [source[key] for source in sources if key in source]
+        if any(row["deleted"] for row in rows):
+            continue
+        if len(rows) == 2 and not equivalent(rows[0], rows[1]):
+            # Different source timestamps are not grounds for selecting a winner.
+            if equivalent(original_data[0][key], original_data[1][key]):
+                different_envelopes += 1
+            continue
+        selected.append(rows[0])
+    report = dict(historicosSeleccionados=len(selected),
+                  fechasOMetadatosDistintos=different_envelopes,
+                  pendientesRevision=comparison["pendientes"] - len(selected))
+    return report, selected
 
 
 if __name__ == "__main__":

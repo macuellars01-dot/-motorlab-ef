@@ -218,10 +218,23 @@ def run():
     parser.add_argument("--reviewed-variants", action="store_true")
     parser.add_argument("--motorlab", action="store_true")
     parser.add_argument("--pair", action="store_true")
+    parser.add_argument("--joint", action="store_true",
+                        help="Alpha + MotorLab + Beta; solo altas históricas inequívocas")
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--media", nargs=3, metavar=("URL", "SOURCE", "COPY"))
     args = parser.parse_args()
     snapshot = load_snapshot(sys.stdin)
+    supplement = []
+    if args.joint:
+        if args.games or args.rc45 or args.motorlab or args.pair or args.media:
+            raise ValueError("El cotejo conjunto requiere tres fuentes y una auditoría multimedia aparte.")
+        if not isinstance(snapshot, list) or len(snapshot) != 3:
+            raise ValueError("Se requieren Alpha, MotorLab y Beta, en ese orden.")
+        from compare_sources import select_supplement
+        report, supplement = select_supplement(*snapshot)
+        print(json.dumps(report), flush=True)
+        snapshot = snapshot[0]
+        args.rc45 = True
     if args.games:
         if args.rc45 or args.reviewed_variants or not isinstance(snapshot, list) or not snapshot:
             raise ValueError("Se requiere una lista de juegos original.")
@@ -233,6 +246,10 @@ def run():
         original_games = snapshot["games"]
         stats, snapshot = rc45(snapshot, ROOT / "data")
         print(json.dumps(stats), flush=True)
+        if args.joint:
+            if stats["base_only"]:
+                raise ValueError("Alpha no cubre el catálogo integrado.")
+            snapshot["items"].extend(supplement)
         if args.games and args.apply and (stats["base_only"] or
                 any(row["data"].get("manual") is not True for row in snapshot["items"])):
             raise ValueError("Catálogo incompleto o alta no manual.")

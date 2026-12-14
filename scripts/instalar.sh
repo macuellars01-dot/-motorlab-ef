@@ -43,7 +43,8 @@ echo 'Comparación privada de Alpha, MotorLab y Beta'
   printf ','
   cat "$dest/ludomundo-ia-beta-db-beta-1/items.json"
   printf ']'
-} | docker run --rm -i --network none --read-only --cap-drop ALL "$image" python -B compare_sources.py > "$dest/comparacion.json"
+} > "$dest/fuentes.json"
+docker run --rm -i --network none --read-only --cap-drop ALL "$image" python -B compare_sources.py < "$dest/fuentes.json" > "$dest/comparacion.json"
 cat "$dest/comparacion.json"
 if ! grep -q '"pendientes": 0}' "$dest/comparacion.json"; then
   echo 'Hay diferencias. Se conservan las tres fuentes. Revisa comparacion.json antes de retirar instalaciones antiguas.'
@@ -70,25 +71,28 @@ print(" ".join(sorted(bases)))
 ' < "$dest/alpha.json")
 printf '\nCOMPOSE_FILE=compose.yaml:compose.media.yaml\nLUDO_MEDIA_DIR=%s\nLUDO_LEGACY_MEDIA="%s"\n' "$media" "$bases" >>.env
 cp .env "$dest/configuracion.env"
-echo '4/5 · Inicio independiente e importación de Alpha'
+echo '4/5 · Inicio independiente e importación conjunta sin sobrescrituras'
 docker compose up -d --no-build --wait --wait-timeout 180
 docker compose exec -T app python -IB -c 'import os
 for path in ("/srv/media/images","/srv/media/videos"):
     if not os.access(path,os.R_OK|os.X_OK) or os.access(path,os.W_OK): raise SystemExit("Revisa el montaje de solo lectura.")'
-migrate_alpha(){
- docker compose exec -T app python -B migrate.py --rc45 "$@" < "$dest/alpha.json"
+migrate_joint(){
+ docker compose exec -T app python -B migrate.py --joint "$@" < "$dest/fuentes.json"
 }
-migrate_alpha > "$dest/previo.txt"
+migrate_joint > "$dest/previo.txt"
 cat "$dest/previo.txt"
 grep -q '"base_only": 0,' "$dest/previo.txt" || fail 'La instantánea no cubre el catálogo base.'
-migrate_alpha --apply
-migrate_alpha > "$dest/posterior.txt"
-grep -q '"new": 0,' "$dest/posterior.txt" || fail 'Quedan registros pendientes.'
+migrate_joint --apply
+migrate_joint > "$dest/posterior.txt"
+grep -q '"new": 0,' "$dest/posterior.txt" || fail 'Quedan registros seleccionados sin importar.'
 echo '5/5 · Copia del proyecto nuevo y verificación de lectura'
 dump=$(sh scripts/backup.sh "$dest")
 sh scripts/verify-restore.sh "$dump" > "$dest/restauracion.txt"
 target=$(awk '/^Base independiente creada /{print $NF}' "$dest/restauracion.txt")
 sh scripts/check-restored.sh "$target"
 docker compose exec -T app python -B healthcheck.py
-echo 'Alpha importada en el proyecto independiente. Acceso local en 127.0.0.1:18766.'
-echo 'MotorLab y Beta se han respaldado por separado. Sus datos no se han mezclado. Falta validar acceso privado y dispositivos.'
+echo 'Alpha y altas históricas inequívocas importadas en el proyecto independiente. Acceso local en 127.0.0.1:18766.'
+if ! grep -q '"pendientesRevision": 0}' "$dest/posterior.txt"; then
+  echo 'Migración parcial: quedan variantes, bajas o metadatos históricos por revisar. No retirar los originales.'
+fi
+echo 'Falta validar medios históricos, acceso privado y dispositivos. No se ha aprobado el cambio definitivo.'
