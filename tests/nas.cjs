@@ -19,6 +19,10 @@ async function send(items,secret=token,known=[]){
    body:JSON.stringify({prompt:'Prueba',catalog:[{id:'unknown-'+id,title:'Inventado'}]})});
  assert.equal(fake.status,409);
  assert.match((await fake.json()).error,/Sincroniza/);
+ const invalidPlan=await fetch(url+'/api/ai/chat',{method:'POST',headers:{'X-MotorLab-Token':token,'Content-Type':'application/json'},
+   body:JSON.stringify({operation:'generate_session',grade:0,students:24,catalog:[]})});
+ assert.equal(invalidPlan.status,400);
+ assert.equal((await invalidPlan.json()).error,'Configuración de sesión no válida.');
  assert.equal((await send([{...entry,id:'wrong'}])).status,400);
  assert.equal((await send([{...entry,type:'unit',data:{...entry.data,sessionOrder:['same','same']}}])).status,400);
  for(let i=0;i<2;i++){

@@ -18,6 +18,17 @@ class SessionConstraints(unittest.TestCase):
         self.generate=mock.start()
         self.addCleanup(mock.stop)
 
+    def test_safe_messages_for_invalid_proposals(self):
+        from ludo_ai import AIValidationError
+        self.entries[1]["id"]="3"
+        self.entries[0]["minutes"]=9
+        with self.assertRaisesRegex(AIValidationError,"Tiempos incorrectos"):
+            chat(self.payload)
+        self.entries[0]["id"]="unknown-private-provider-output"
+        with self.assertRaisesRegex(AIValidationError,"referencias o datos no válidos") as error:
+            chat(self.payload)
+        self.assertNotIn("unknown-private-provider-output",str(error.exception))
+
     def test_inventory_rejected_before_provider(self):
         self.payload["stock"]["aro"]=2
         with self.assertRaises(ValueError):

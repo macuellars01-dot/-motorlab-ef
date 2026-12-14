@@ -13,7 +13,7 @@ from psycopg.types.json import Jsonb
 import providers
 import private_media
 from migrate import MissingReferences, prepare
-from ludo_ai import chat, validate_diagram_items
+from ludo_ai import AIValidationError, chat, validate_diagram_items
 from catalog_bridge import CatalogMismatch, ai_catalog, current_catalog
 
 ROOT = Path(__file__).parent / "public"
@@ -375,7 +375,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(404, {})
         except CatalogMismatch as exc:
             return self.send(409, {"error":str(exc)})
-        except providers.ProviderNotice as exc:
+        except (providers.ProviderNotice, AIValidationError) as exc:
             return self.send(400, {"error":str(exc)})
         except MissingReferences:
             return self.send(422, {"error":"Faltan registros vinculados."})
