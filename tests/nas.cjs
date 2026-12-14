@@ -443,7 +443,7 @@ async function send(items,secret=token,known=[]){
    p.once('dialog',d=>d.accept());
    await draft.getByText('Guardar fichas revisadas').click();
    await draft.getByText('Confirmado por el NAS').waitFor({timeout:6000});
-   await draft.getByText('Cerrar',{exact:true}).click();
+   await require('./card-animation.cjs')(p,pages[1]);
    assert.ok(await p.evaluate(()=>lastAiRequest.provider==='gemini'&&lastAiRequest.catalog.length<=48));
    assert.ok(await pages[1].evaluate(()=>syncNow()));
    assert.equal(await pages[1].evaluate(id=>games.find(g=>g.title==='Prueba IA '+id)?.safety,id),'Revisado');

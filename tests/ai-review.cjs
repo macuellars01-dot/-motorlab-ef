@@ -25,5 +25,7 @@ module.exports=async page=>{
   await draft.getByText(/Pendiente del NAS/).waitFor();
   assert.ok(await draft.locator('[name=title]').evaluate(t=>t.readOnly));
   assert.ok(await page.locator('#ludoAiImport').isHidden());
+  await page.evaluate(()=>sessionStorage.setItem(KEYS.settings,'synthetic'));
+  await require('./card-animation.cjs')(page);
   await page.close();
 };

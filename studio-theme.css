@@ -133,3 +133,9 @@ button[aria-label="Abrir LUDO IA"]{box-shadow:0 5px 16px #13274842;border:2px so
 .nas-trash{margin:18px 0;border-top:1px solid #d5dfec;overflow-wrap:anywhere}
 .nas-trash>div{max-height:40vh;overflow:auto}
 .nas-trash>div p{padding:10px;background:#f2f7fc;border-radius:12px}
+#chatgptText{border:1px solid #c7d7e9;background:#f5f9ff;border-radius:16px;padding:14px;min-width:0;overflow-wrap:anywhere}
+#chatgptText [data-options]{max-height:240px;overflow:auto}
+#chatgptText :is(textarea,select){min-width:0;max-width:100%;font-size:16px}
+#chatgptText button{margin:4px 8px 4px 0}
+#chatgptText [hidden]{display:none}
+dialog [data-create-animation]{white-space:normal;overflow-wrap:anywhere;max-width:100%;margin:6px 0}

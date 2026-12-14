@@ -125,3 +125,17 @@ En «Distribución y movimientos» puedes seleccionar al alumnado completo y apl
 
 ### Repetir una importación de planificación
 Con identificadores estables, la aplicación omite sesiones y unidades idénticas aunque cambie la fecha de edición del archivo. Si faltan identificadores se generan nuevos y no se garantiza reconocer una repetición. Cuando falte una unidad o una sesión vinculada, recupera el conjunto completo antes de reintentar. No borres las referencias del original.
+
+## Trabajar con ChatGPT Plus sin una clave de API
+
+En LUDO IA, abre **Usar ChatGPT Plus con texto**. No requiere conectar el NAS a Internet ni publicar el catálogo. No hay acceso directo de ChatGPT a la aplicación. Mantén LUDOMUNDO abierto mientras consultas ChatGPT.
+
+1. Elige fichas nuevas, una sesión o una unidad y describe tu clase sin nombres ni datos personales. Por ejemplo, pide tres juegos de equilibrio para 24 alumnos de tercero, seis aros y una pista.
+2. Para sesiones o unidades busca y marca entre 3 y 24 juegos. Pulsa **Preparar petición**. Solo se incluyen los títulos elegidos y referencias temporales, salvo que actives los extractos. Revisa la petición completa y evita compartir datos privados.
+3. Pulsa **Copiar petición**, abre ChatGPT y pega el texto. Copia la respuesta y pégala en LUDOMUNDO. Mantén los códigos y los separadores tal como aparecen en la petición. Si cambias la selección o recargas la página, prepara otra petición.
+4. Pulsa **Revisar antes de guardar**. Corrige las fichas, comprueba los posibles duplicados y revisa la seguridad. Marca las que quieras habilitar para el planificador. También puedes habilitarlas después en **Editar ficha**. Para una sesión comprueba las tres fases, los tiempos, los grupos y el material. La revisión de texto no garantiza la viabilidad pedagógica.
+5. Guarda. Si aparece «Pendiente del NAS», solo se ha registrado la copia local. Entra en sincronización y comprueba la confirmación antes de usar otro dispositivo.
+
+### De una ficha a una animación
+
+Pulsa **Crear animación** al guardar una ficha o al abrirla desde la biblioteca. Studio selecciona el juego por su identificador. Guarda primero los cambios pendientes en la pizarra anterior. Ajusta el número de participantes, equipos y material. Puedes usar las herramientas manuales sin proveedor. Para generar con IA necesitas un proveedor configurado en el servidor, independiente de ChatGPT Plus. Con «Pedir animación con desplazamientos» activado se rechazan propuestas estáticas. Revisa las trayectorias y pulsa **Aplicar a una nueva pizarra**. Edita, reproduce y guarda con **Guardar nueva**. Espera la confirmación de sincronización antes de abrir la representación desde otra pantalla.

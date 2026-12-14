@@ -44,11 +44,22 @@ class AdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.run_proposal({"format":"ludomundo-diagram-v1","gameId":"fixture-game","items":[{"kind":"blue","x":60,"y":100,"tx":500}]})
     def test_original_game_review(self):
-        g=self.run_proposal({"format":"ludomundo-games-import-v1","games":[{"id":"invented","title":"fixture","video":"invented","videoSource":"invented"}]})["proposal"]["games"][0]
+        g=self.run_proposal({"format":"ludomundo-games-import-v1","games":[{"id":"invented","title":"fixture","description":"Descripción","video":"invented","videoSource":"invented"}]})["proposal"]["games"][0]
         self.assertNotIn("id",g)
         self.assertNotIn("video",g)
         self.assertNotIn("videoSource",g)
         self.assertTrue(g["needsReview"])
+    def test_game_fields(self):
+        for invalid in [None, [], ["bad"], [{"title":"Sin descripción"}],
+                        [{"title":"X","description":{"bad":1}}], [{"title":"X","description":"Y"}]*11]:
+            with self.assertRaises(ValueError):
+                self.run_proposal(dict(format="ludomundo-games-import-v1", games=invalid))
+        valid = dict(title="X", description="Y", rules=["Turnos","Pases"],
+                     id="invented", source="invented", autor="invented", page="42", needsReview=False)
+        result = self.run_proposal(dict(format="ludomundo-games-import-v1", games=[valid]))
+        self.assertEqual(result["proposal"]["games"],[dict(title="X", description="Y",
+            rules="Turnos; Pases", source="Creación original mediante IA", needsReview=True)])
+
     def test_quota_no_fallback(self):
         with patch("urllib.request.urlopen",side_effect=HTTPError("https://example.invalid",429,"quota",{},None)) as mock:
             with self.assertRaisesRegex(ValueError,"límite de solicitudes.*desactivado"):

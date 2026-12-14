@@ -38,3 +38,20 @@ class DiagramLimits(unittest.TestCase):
         self.items.pop()
         with patch("providers.generate",return_value=self.response),self.assertRaises(ValueError):
             chat(self.payload)
+
+    def test_animated_ball_and_still_students(self):
+        request = dict(self.payload, animated=True, counts=dict(moving=0, ball=1))
+        self.items[0].pop("path")
+        ball = dict(kind="ball", x=75, y=75, tx=75, ty=75)
+        self.items.append(ball)
+        with patch("providers.generate",return_value=self.response):
+            with self.assertRaisesRegex(ValueError, "movimiento real"):
+                chat(request)
+            ball["tx"]=160
+            self.assertEqual(chat(request),self.response)
+
+    @patch("providers.generate")
+    def test_invalid_animation_type(self, generate):
+        with self.assertRaises(ValueError):
+            chat(dict(self.payload,animated="false"))
+        generate.assert_not_called()

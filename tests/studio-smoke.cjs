@@ -163,6 +163,7 @@ const assert = require('node:assert/strict');
    await review.goto('http://127.0.0.1:8765/');
    await review.waitForFunction(()=>window.catalogReady&&document.querySelector('#ludoAiInput'));
    await review.evaluate(()=>switchView('ai'));
+   await require('./chatgpt-text.cjs')(review);
    await require('./ai-review.cjs')(review);
    console.log(engine.name()+': smoke checks passed');
   }finally{await browser.close()}

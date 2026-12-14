@@ -25,16 +25,19 @@ def diagram_limits(payload):
     return {"students":students, **counts}
 
 
-def verify_counts(items, expected):
+def verify_counts(items, expected, animated=False):
     from collections import Counter
     counts = Counter(o["kind"] for o in items)
     counts["students"] = counts["blue"] + counts["red"]
+    motion = False
     for obj in items:
-        if obj["kind"] not in ("blue","red"):
-            continue
         dest = [{"x":obj["tx"],"y":obj["ty"]}] if "tx" in obj else obj.get("path", [])
         if any((p["x"],p["y"]) != (obj["x"],obj["y"]) for p in dest):
-            counts["moving"] += 1
+            motion = True
+            if obj["kind"] in ("blue", "red"):
+                counts["moving"] += 1
+    if animated and not motion:
+        raise ValueError("La animación necesita una trayectoria con movimiento real.")
     if any(counts[key] != n for key,n in expected.items()):
         raise ValueError("La representación no respeta las cantidades solicitadas.")
 
@@ -130,6 +133,11 @@ Para sesiones usa format ludomundo-chat-import-v1, units y sessions; cada sesió
 Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items (máximo 100) con kind blue, red, cone, hoop, ball, stick, rope, bench, mat, racket o goal, x entre 15 y 585, y entre 15 y 345. Usa opcionalmente path con hasta 12 puntos {x,y} dentro de esos límites, o tx,ty como destino, nunca ambos. Representa una organización ilustrativa coherente con las reglas. Para crear juegos usa format ludomundo-games-import-v1 y games con title, description, age, material, space, intensity, objectives, groupings, course, type, organization, development, rules, variants, adaptations, safety, source y needsReview=true. No asignes IDs nuevos. Marca fuente Creación original mediante IA. No inventes fuentes web ni afirmes haber buscado Internet. Evita actividades peligrosas. No guardes nada automáticamente."""
     diagram = payload.get("operation") == "generate_diagram"
     if diagram:
+        animated = payload.get("animated", False)
+        if type(animated) is not bool:
+            raise ValueError("Tipo de animación no válido.")
+        if animated:
+            prompt += "\nGenera una animación editable. Incluye al menos una trayectoria con desplazamiento real de alumnado o material."
         limits = diagram_limits(payload)
         if len(catalog) != 1 or len(ids) != 1:
             raise ValueError("Selecciona un único juego.")
@@ -185,11 +193,29 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
                 raise ValueError("Juego del esquema inexistente.")
             validate_diagram_items(proposal.get("items"))
             if diagram:
-                verify_counts(proposal["items"], limits)
+                verify_counts(proposal["items"], limits, animated)
         elif proposal.get("format")=="ludomundo-games-import-v1":
-            for game in proposal["games"]:
-                for field in ("id","video","videoSource","videoUrl","video_url","urlVideo","imageUrls","images","image","imageUrl","imagen","imagenes","imágenes","videoFilename","videoFile","nombreVideo"):
-                    game.pop(field,None)
+            cards = proposal.get("games")
+            if not isinstance(cards, list) or not 1 <= len(cards) <= 10:
+                raise ValueError("Se esperaban entre una y diez fichas.")
+            fields = {"title", "description", "age", "material", "space", "intensity",
+                      "objectives", "groupings", "course", "type", "organization",
+                      "development", "rules", "variants", "adaptations", "safety"}
+            for game in cards:
+                if not isinstance(game, dict):
+                    raise ValueError("Ficha no válida.")
+                for field in list(game):
+                    if field not in fields:
+                        del game[field]
+                        continue
+                    value = game[field]
+                    if isinstance(value, list) and all(isinstance(v, str) for v in value):
+                        value = "; ".join(value)
+                    if not isinstance(value, str) or len(value) > 6000:
+                        raise ValueError("Campo de ficha no válido.")
+                    game[field] = value.strip()
+                if not game.get("title") or not game.get("description"):
+                    raise ValueError("Cada ficha necesita nombre y descripción.")
                 game["needsReview"]=True
                 source = source_url
                 if isinstance(source,str) and len(source)<=2000 and urlsplit(source).scheme in ("http","https") and urlsplit(source).hostname:

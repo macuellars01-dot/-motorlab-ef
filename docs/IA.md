@@ -72,3 +72,7 @@ El servidor mantiene stdio como transporte predeterminado. Para un cliente local
 El cliente debe enviar la clave como Bearer a http://127.0.0.1:8000/mcp. Guarda el secreto en el almacén privado del cliente. Mantén separadas las claves de MCP, lectura y sincronización. No reenvíes el puerto ni publiques el endpoint. Este transporte solo se inicia al ejecutar el módulo opcional y no implementa OAuth. No acredita acceso a ChatGPT Plus. La aplicación del NAS no necesita el Mac para funcionar.
 
 Se aceptan los nombres anteriores query e id, además de consulta e identificador. Los planes estructurados deben incluir identificadores únicos, unidades referenciadas, fases ordenadas, minutos enteros y duración coincidente. En el formato simple de listas de juegos se indica explícitamente el alcance limitado de la validación.
+
+## Intercambio con Plus
+
+Se contrastó la sección de disponibilidad de la [guía oficial](https://help.openai.com/en/articles/12584461). Enumera Business y Enterprise/Edu en la web para conexiones personalizadas y soporte completo. No se verificó acceso MCP en la cuenta Plus. La opción de texto descrita en USO.md funciona sin MCP. LUDOMUNDO no envía la selección a ChatGPT, no lee el portapapeles y no utiliza la API para este intercambio. Las referencias temporales solo se resuelven en la página que preparó la petición. Los datos se comparten con ChatGPT únicamente si el usuario los pega allí. La generación de animaciones desde Studio por API sigue los controles del servidor.

@@ -231,7 +231,10 @@ window.studioForGame=(id,container)=>{
    q("[data-game-search]").value="";q("[data-name]").value="";q("[data-update]").disabled=true;
    gameOptions(String(id));gameDialog.close();switchView("studio");render();stage.scrollIntoView({block:"start"});
  };
- section.append(add);container.append(section);
+ const animate=document.createElement('button');
+ animate.textContent='Crear animación';animate.className='ghost';
+ animate.onclick=()=>window.prepareGameAnimation(id,gameDialog);
+ section.append(add,animate);container.append(section);
 };
 function listRecords(){const list=q("[data-list]");list.replaceChildren();const terms=norm(q("[data-find]").value).trim().split(/\s+/).filter(Boolean);const filtered=records.filter(r=>terms.every(t=>norm(r.name+" "+r.title+" "+r.gameId).includes(t))).sort((a,b)=>String(b.updated).localeCompare(String(a.updated)));if(!filtered.length)list.textContent="No hay representaciones que coincidan.";for(const r of filtered){const row=document.createElement("div");row.className="studio-recent-item";const label=document.createElement("strong");label.textContent=r.name+" · "+r.title;row.append(label);for(const [title,action] of [["Abrir",()=>openRecord(r)],["Renombrar",()=>{
  const name=prompt("Nombre de la representación",r.name)?.trim();
@@ -245,7 +248,7 @@ function save(update){const g=catalog().find(g=>String(g.id)===q("[data-game]").
 q("[data-save]").onclick=()=>save(false);q("[data-update]").onclick=()=>save(true);q("[data-new]").onclick=()=>{if(!confirm("¿Vaciar la pizarra? Los cambios sin guardar se perderán."))return;reset();objects=[];selected=null;group.clear();history=[];redo=[];opened=null;q("[data-name]").value="";q("[data-update]").disabled=true;render()};q("[data-game-search]").oninput=()=>gameOptions("");q("[data-game]").onfocus=()=>gameOptions();q("[data-find]").oninput=listRecords;
 new MutationObserver(()=>{if(!root.classList.contains("hidden")){gameOptions();listRecords()}}).observe(root,{attributes:true,attributeFilter:["class"]});listRecords();
 
-const aiBox=document.createElement("fieldset");aiBox.innerHTML='<legend>Generar representación con IA</legend><label>Alumnos <input type="number" min="1" max="60" value="25" data-ai-students></label><label>Material y organización <textarea maxlength="1000" data-ai-notes placeholder="Ej.: 5 grupos, 5 aros"></textarea></label><button type="button" class="primary" data-ai-generate>Generar propuesta</button><button type="button" data-ai-apply disabled>Aplicar a una nueva pizarra</button><p role="status" data-ai-status></p>';library.insertBefore(aiBox,q("[data-save]"));
+const aiBox=document.createElement("fieldset");aiBox.innerHTML='<legend>Generar representación con IA</legend><label><input type="checkbox" data-animated> Pedir animación con desplazamientos</label><label>Alumnos <input type="number" min="1" max="60" value="25" data-ai-students></label><label>Material y organización <textarea maxlength="1000" data-ai-notes placeholder="Ej.: 5 grupos, 5 aros"></textarea></label><button type="button" class="primary" data-ai-generate>Generar propuesta</button><button type="button" data-ai-apply disabled>Aplicar a una nueva pizarra</button><p role="status" data-ai-status></p>';library.insertBefore(aiBox,q("[data-save]"));
 const aq=s=>aiBox.querySelector(s),aiStatus=s=>aq("[data-ai-status]").textContent=s;let draft=null;
 const diagramLabels={blue:'Equipo azul',red:'Equipo rojo',moving:'Alumnado en movimiento',
  ball:'Balones',hoop:'Aros',cone:'Conos',stick:'Picas',rope:'Cuerdas',bench:'Bancos',
@@ -293,6 +296,18 @@ window.reviewStudioDiagram=p=>{
  document.querySelector("[data-view=studio]").click();
  aiBox.scrollIntoView();
 };
+window.prepareGameAnimation=(gameId,dialog)=>{
+ const id=String(gameId),g=catalog().find(game=>String(game.id)===id);
+ if(!g){alert('No se encuentra la ficha actual. Vuelve a abrir la biblioteca.');return}
+ if(objects.length&&!confirm('¿Preparar una pizarra nueva? Guarda antes los cambios que quieras conservar.'))return;
+ dialog.close();
+ changedDiagramRequest();loadDraft(id,[],('Animación · '+g.title).slice(0,120));
+ for(const input of quantities.querySelectorAll('input'))input.value='';
+ aq('[data-animated]').checked=true;
+ aq('[data-ai-notes]').value=[g.material,...[g.groupings].flat(),g.organization].filter(Boolean).join(' · ').slice(0,1000);
+ aiStatus('Revisa el número de alumnos y el material. Puedes dibujar a mano o solicitar una propuesta editable.');
+ switchView('studio');aiBox.scrollIntoView({block:'center'});
+};
 let diagramRevision=0;
 function changedDiagramRequest(){
  diagramRevision++;
@@ -305,7 +320,9 @@ function changedDiagramRequest(){
 aiBox.addEventListener("input",changedDiagramRequest);
 q("[data-game]").addEventListener("change",changedDiagramRequest);
 q("[data-game-search]").addEventListener("input",changedDiagramRequest);
-aq("[data-ai-generate]").onclick=async()=>{const revision=diagramRevision;const id=q("[data-game]").value,g=catalog().find(g=>String(g.id)===id),students=Number(aq("[data-ai-students]").value);if(!g||!Number.isInteger(students)||students<1||students>60){aiStatus("Selecciona un juego y un número válido de alumnos.");return}let counts;try{counts=requestedCounts(students)}catch(err){aiStatus(err.message);return}let cfg;try{cfg=getSettings();const u=new URL(cfg.url);if(u.origin!==location.origin||!cfg.token)throw Error()}catch{aiStatus("Configura primero el acceso al NAS en LUDO IA.");return}if(!confirm("¿Solicitar una representación al proveedor seleccionado? Se aplican los límites del NAS."))return;const button=aq("[data-ai-generate]");button.disabled=true;aq("[data-ai-apply]").disabled=true;draft=null;aiStatus("Generando propuesta…");try{const response=await fetch(cfg.url.replace(/\/$/,"")+"/ai/chat",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({operation:"generate_diagram",students,counts,provider:document.querySelector("#aiProvider")?.value||"auto",prompt:"Genera exclusivamente una propuesta ludomundo-diagram-v1 para el juego "+id+". Representa "+students+" alumnos, respetando las reglas. Material y organización: "+aq("[data-ai-notes]").value.trim(),catalog:[{id:g.id,title:g.title,description:g.description,rules:g.rules,organization:g.organization,development:g.development,material:g.material,space:g.space,age:g.age}]})});const data=await response.json();if(!response.ok)throw Error(data.error||"Error del servidor");if(revision!==diagramRevision||q("[data-game]").value!==id)throw Error("La solicitud cambió durante la generación.");const decoded=decodeDiagram(data.proposal,id);checkDiagramCounts(data.proposal.items,counts);const count=decoded.filter(o=>o.kind==="alumno").length;if(count!==students)throw Error("El número de participantes no coincide. Revisa la solicitud.");draft={id,objects:decoded,generated:true};aq("[data-ai-apply]").disabled=false;aiStatus(aiProviderLabel(data)+" · "+(data.fallbackReason?data.fallbackReason+" ":"")+"Propuesta: "+count+" alumnos de "+students+" solicitados, "+decoded.length+" objetos. "+(count!==students?"Revisa la diferencia de alumnado. ":"")+"Comprueba materiales y trayectorias antes de guardar.")}catch(e){aiStatus(e.message)}finally{button.disabled=false}};
+aq("[data-ai-generate]").onclick=async()=>{const revision=diagramRevision;const id=q("[data-game]").value,g=catalog().find(g=>String(g.id)===id),students=Number(aq("[data-ai-students]").value);if(!g||!Number.isInteger(students)||students<1||students>60){aiStatus("Selecciona un juego y un número válido de alumnos.");return}let counts;try{counts=requestedCounts(students)}catch(err){aiStatus(err.message);return}let cfg;try{cfg=getSettings();const u=new URL(cfg.url);if(u.origin!==location.origin||!cfg.token)throw Error()}catch{aiStatus("Configura primero el acceso al NAS en LUDO IA.");return}if(!confirm("¿Solicitar una representación al proveedor seleccionado? Se aplican los límites del NAS."))return;const button=aq("[data-ai-generate]");button.disabled=true;aq("[data-ai-apply]").disabled=true;draft=null;aiStatus("Generando propuesta…");try{const response=await fetch(cfg.url.replace(/\/$/,"")+"/ai/chat",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({operation:"generate_diagram",students,counts,animated:aq("[data-animated]").checked,provider:document.querySelector("#aiProvider")?.value||"auto",prompt:"Genera exclusivamente una propuesta ludomundo-diagram-v1 para el juego "+id+". Representa "+students+" alumnos, respetando las reglas. Material y organización: "+aq("[data-ai-notes]").value.trim(),catalog:[{id:g.id,title:g.title,description:g.description,rules:g.rules,organization:g.organization,development:g.development,material:g.material,space:g.space,age:g.age}]})});const data=await response.json();if(!response.ok)throw Error(data.error||"Error del servidor");if(revision!==diagramRevision||q("[data-game]").value!==id)throw Error("La solicitud cambió durante la generación.");const decoded=decodeDiagram(data.proposal,id);checkDiagramCounts(data.proposal.items,counts);
+if(aq('[data-animated]').checked&&!decoded.some(o=>o.path.some(p=>p.x!==o.x||p.y!==o.y)))throw Error('La propuesta es estática. Pide una trayectoria con movimiento.');
+const count=decoded.filter(o=>o.kind==="alumno").length;if(count!==students)throw Error("El número de participantes no coincide. Revisa la solicitud.");draft={id,objects:decoded,generated:true};aq("[data-ai-apply]").disabled=false;aiStatus(aiProviderLabel(data)+" · "+(data.fallbackReason?data.fallbackReason+" ":"")+"Propuesta: "+count+" alumnos de "+students+" solicitados, "+decoded.length+" objetos. "+(count!==students?"Revisa la diferencia de alumnado. ":"")+"Comprueba materiales y trayectorias antes de guardar.")}catch(e){aiStatus(e.message)}finally{button.disabled=false}};
 const extraMaterials={pica:{label:"Pica",color:"#fde047",shape:"M-17 0H17"},cuerda:{label:"Cuerda",color:"#f472b6",shape:"M-16 0Q-8 -15 0 0T16 0"},banco:{label:"Banco",color:"#d97706",shape:"M-18 -6H18V6H-18Z"},colchoneta:{label:"Colchoneta",color:"#60a5fa",shape:"M-18 -12H18V12H-18Z"},raqueta:{label:"Raqueta",color:"#c084fc",shape:"M0 4V18M0 4C-15 4 -15 -17 0 -17S15 4 0 4Z"}};
 // Distribución orientativa: solo agrupaciones explícitas y verificables.
 function layoutGroups(n, grouping){
@@ -463,7 +480,11 @@ function loadDraft(id,items,name){
 }
 aq("[data-ai-apply]").onclick=()=>{
  if(!draft||!catalog().some(g=>String(g.id)===draft.id))return;
- if(confirm("¿Cargar la propuesta en una nueva pizarra? Los cambios actuales sin guardar se perderán."))loadDraft(draft.id,draft.objects,"Propuesta IA");
+ if(confirm("¿Cargar la propuesta en una nueva pizarra? Los cambios actuales sin guardar se perderán.")){
+   const game=catalog().find(g=>String(g.id)===draft.id);
+   const name=draft.objects.some(o=>o.path.length)?'Animación · '+game.title:'Propuesta IA';
+   loadDraft(draft.id,draft.objects,name.slice(0,120));stage.scrollIntoView({block:'start'});
+ }
 };
 
 const syncBox=document.createElement("section");syncBox.innerHTML='<button type="button" class="primary" data-studio-sync>Sincronizar representaciones con el NAS</button><p role="status"></p>';library.append(syncBox);
