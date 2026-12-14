@@ -39,6 +39,9 @@ test('preferencias de intensidad e indicios de exclusión',()=>{
  const {planningRisk,phaseIntensityAllowed}=plan;
  assert.equal(planningRisk({rules:"Quien pierde queda fuera"}),true);
  assert.equal(planningRisk({description:"Todos realizan pases"}),false);
+ assert.equal(planningRisk({description:"Si te da, tienes que sentarte. Podrás levantarte cuando consigas coger un balón"}),true);
+ assert.equal(planningRisk({description:"El niño que ha perdido se sale del camino y empieza el siguiente"}),true);
+ assert.equal(planningRisk({rules:"Todos sentados en círculo para relajarse"}),false);
  assert.equal(phaseIntensityAllowed("Alta","Calentamiento","Alta"),false);
  assert.equal(phaseIntensityAllowed("Alta","Parte principal","Alta"),true);
  assert.equal(phaseIntensityAllowed("Media","Vuelta a la calma","Media"),false);

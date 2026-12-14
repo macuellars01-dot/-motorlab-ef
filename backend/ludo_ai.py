@@ -272,6 +272,9 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
         if pedagogy:
             prompt += "\nPreferencias pedagógicas: " + json.dumps(pedagogy, ensure_ascii=False)
             prompt += "\nSi se fija intensidad principal, respeta Baja/Media en calentamiento, la intensidad indicada en la parte principal y Baja en la calma. La edad orientativa y el agrupamiento son preferencias; no inventes una adaptación como regla original. Distingue las adaptaciones y señala las dudas."
+        prompt += "\nPrioriza un calentamiento con movimiento progresivo de todo el alumnado, no una actividad sentada. En la parte principal busca práctica motriz simultánea y evita filas largas y esperas. Para la vuelta a la calma elige actividad suave. Las actividades de oposición no son cooperativas por sí mismas: explica el objetivo y las adaptaciones concretas, sin alterar las reglas originales de forma implícita."
+        if pedagogy and pedagogy["avoidElimination"]:
+            prompt += "\nNo elijas juegos en que un alumno deba sentarse, abandonar el recorrido o esperar por perder o ser tocado, aunque pueda reincorporarse posteriormente. Prioriza participación continua."
         if not repeat:
             check_unit_materials(resources, payload["required_materials"], mandatory,
                                  number, payload["count"])

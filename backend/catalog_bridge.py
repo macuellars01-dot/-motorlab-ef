@@ -137,7 +137,7 @@ def ai_catalog(payload, index):
             compact["intensityLevel"] = level
             rules = normalize(" ".join(str(card.get(k,"")) for k in ("description","rules","organization")))
             compact["participationRisk"] = bool(re.search(
-                r"\belimin(?:a(?:do[as]?|cion|r|n)?|e[n]?)\b|\bqueda(?:n)? fuera\b|\bse sienta(?:n)?\b|\bcastigos?\b",rules))
+                r"\belimin(?:a(?:do[as]?|cion|r|n)?|e[n]?)\b|\bqueda(?:n)? fuera\b|\bse sienta(?:n)?\b|\bcastigos?\b|\b(?:tien(?:e|en|es)|hay) que sentar(?:se|te)\b|\bdeb(?:e|en|es|era|eran|eras) sentar(?:se|te)\b|\b(?:queda(?:n)?|quedara(?:n)?) sentad[oa]s?\b|\b(?:pierde|perdido|perdedores?)\b.{0,60}\b(?:sale[n]? del (?:juego|camino)|se sienta[n]?)\b",rules))
             if payload.get("pedagogy") is not None and (
                     supplied.get("intensityLevel") != level or
                     supplied.get("participationRisk") != compact["participationRisk"]):

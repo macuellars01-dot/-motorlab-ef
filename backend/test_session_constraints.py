@@ -44,6 +44,7 @@ class SessionConstraints(unittest.TestCase):
         self.assertIn("exactamente UNA sesión independiente",prompt)
         self.assertIn("units debe ser []",prompt)
         self.assertIn("exactamente 3 juegos",prompt)
+        self.assertIn("calentamiento con movimiento progresivo",prompt)
 
     def test_wrong_session_count_never_truncated(self):
         from copy import deepcopy

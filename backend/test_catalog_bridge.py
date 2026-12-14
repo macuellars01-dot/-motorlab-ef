@@ -93,6 +93,19 @@ class AiCatalog(unittest.TestCase):
                 ai_catalog(dict(catalog=[dict(id=i) for i in ids]),self.index)
         with self.assertRaises(CatalogMismatch):
             ai_catalog(dict(operation="generate_session",catalog=[dict(id="b")]),self.index)
+    def test_temporary_exclusion_and_seated_cooldown(self):
+        from catalog_bridge import ai_catalog, CatalogMismatch
+        for rules,risk in (
+                ("Si te da, tienes que sentarte. Podrás levantarte cuando cojas un balón",True),
+                ("El niño que ha perdido se sale del camino y empieza el siguiente",True),
+                ("Todos sentados en círculo para relajarse",False)):
+            card=dict(self.index["a"],description="Actividad",rules=rules)
+            supplied=dict(id="a",age="Primaria",material="Aros",space="Exterior",
+                          intensity="Media",equipment={"aro":2},intensityLevel="Media",
+                          participationRisk=risk)
+            result=ai_catalog(dict(operation="generate_session",catalog=[supplied],pedagogy={}),{"a":card})
+            self.assertEqual(result["catalog"][0]["participationRisk"],risk)
+
     def test_stale_inputs_and_derived_pedagogy(self):
         from catalog_bridge import ai_catalog, CatalogMismatch
         g=dict(id="a",age="Primaria",material="Aros",space="Exterior",intensity="Media",
