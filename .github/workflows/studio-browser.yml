@@ -75,3 +75,32 @@ jobs:
           unzip -q "$RUNNER_TEMP"/ludomundo-integracion-*.zip -d "$RUNNER_TEMP"
           cd "$RUNNER_TEMP/ludomundo"
           env -i PATH="$PATH" HOME="$HOME" GITHUB_ACTIONS=true RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" sh "$GITHUB_WORKSPACE/tests/instalar.sh"
+
+  package:
+    if: github.ref_name == 'ludomundo-2-final'
+    needs: [browser, nas, install]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python3 -B -m unittest discover -s backend -p 'test_*.py'
+          for file in app.js participation.js recovery.js video-poster.js video-card.js studio-editor.js ludo-ai.js studio-local-planner.js sw.js; do node --check "$file"; done
+          node --test tests/participation.cjs
+          sh scripts/package.sh "$RUNNER_TEMP/entrega"
+          cd "$RUNNER_TEMP/entrega"
+          sha256sum -c *.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LUDOMUNDO-2-candidato-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/entrega/ludomundo-integracion-*.zip
+            ${{ runner.temp }}/entrega/ludomundo-integracion-*.zip.sha256
+          if-no-files-found: error
+          retention-days: 30

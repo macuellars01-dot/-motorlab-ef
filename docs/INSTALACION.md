@@ -207,3 +207,6 @@ sh scripts/check-restored.sh restore_20260101090000_123
 ```
 
 El comando ejecuta el lector del servidor en modo de solo lectura sobre la base del simulacro. Comprueba los identificadores, las revisiones, la estructura de los registros y las referencias de las actividades. Busca «Lectura y referencias verificadas» y contrasta el número con records del inventario, incluidas las bajas. Si falla, conserva la copia y la base de origen sin activar la restauración. Los medios se verifican por separado.
+
+## Paquete candidato y límites de recursos
+Consulta ACEPTACION.md antes de utilizar el ZIP. El workflow de entrega conserva el archivo y la suma SHA-256 como artefacto de revisión si las pruebas del mismo commit pasan. Se fijan límites iniciales de 1 GiB de RAM y 1,5 CPU para PostgreSQL y 1,5 GiB y 2 CPU para la aplicación (256 PID por servicio). No son una medición de consumo del DXP2800; comprueba el espacio, la carga y los servicios previos antes de autorizar un arranque. Los medios originales siguen en solo lectura. No se autoriza el cambio de producción mediante la descarga del paquete.
