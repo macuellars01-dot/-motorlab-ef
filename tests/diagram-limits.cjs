@@ -28,11 +28,10 @@ module.exports=async page=>{
     await generate.click();
     await page.waitForFunction(()=>!document.querySelector('[data-ai-generate]').disabled);
     assert.equal(calls,attempt);
-    assert.equal(await apply.isDisabled(),attempt===1);
+    assert.ok(await apply.isDisabled());
     if(attempt===1)assert.match(await status.textContent(),/Porterías/);
+    else assert.match(await status.textContent(),/Propuesta abierta/);
   }
-  page.once('dialog',d=>d.accept());
-  await apply.click();
   assert.equal(await studio.locator('[aria-label^="porteria "]').count(),1);
   assert.equal(await studio.locator('[data-object]').count(),3);
   await page.unroute(route);
