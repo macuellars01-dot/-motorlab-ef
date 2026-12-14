@@ -69,3 +69,36 @@ class Planning45(unittest.TestCase):
         games[0]["visibility"]="reference"
         with self.assertRaises(ValueError):
             check(session)
+
+
+class AiCatalog(unittest.TestCase):
+    def setUp(self):
+        self.index = {"a":dict(id="a",title="Original",description="Texto real",age="Primaria",
+                               material="Aros",space="Exterior",intensity="Media",
+                               rules="Quien pierde queda fuera",imageUrls=["https://private.invalid/a.jpg"]),
+                      "b":dict(id="b",title="Pendiente",needsReview=True)}
+    def test_authoritative_fields_and_no_private_media(self):
+        from catalog_bridge import ai_catalog
+        result=ai_catalog(dict(catalog=[dict(id="a",title="Falso",description="Inventado",
+                                             source="https://fake.invalid")]),self.index)
+        self.assertEqual(result["catalog"][0]["title"],"Original")
+        self.assertEqual(result["catalog"][0]["description"],"Texto real")
+        self.assertNotIn("imageUrls",result["catalog"][0])
+        self.assertNotIn("fake.invalid",str(result))
+        self.assertTrue(ai_catalog(dict(catalog=[dict(id="b")]),self.index)["catalog"][0]["needsReview"])
+    def test_unknown_duplicate_and_pending(self):
+        from catalog_bridge import ai_catalog, CatalogMismatch
+        for ids in (["missing"],["a","a"],["a"]*49):
+            with self.assertRaises(CatalogMismatch):
+                ai_catalog(dict(catalog=[dict(id=i) for i in ids]),self.index)
+        with self.assertRaises(CatalogMismatch):
+            ai_catalog(dict(operation="generate_session",catalog=[dict(id="b")]),self.index)
+    def test_stale_inputs_and_derived_pedagogy(self):
+        from catalog_bridge import ai_catalog, CatalogMismatch
+        g=dict(id="a",age="Primaria",material="Aros",space="Exterior",intensity="Media",
+               equipment={"aro":2},intensityLevel="Media",participationRisk=True)
+        payload=dict(operation="generate_session",catalog=[g],pedagogy={})
+        self.assertEqual(ai_catalog(payload,self.index)["catalog"][0]["equipment"],{"aro":2})
+        for change in (dict(material="Sin material"),dict(intensityLevel="Baja"),dict(participationRisk=False)):
+            with self.assertRaises(CatalogMismatch):
+                ai_catalog(dict(payload,catalog=[dict(g,**change)]),self.index)

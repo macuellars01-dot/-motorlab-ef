@@ -71,6 +71,9 @@ function reviewGames(draft,onSaved){
  const fields={title:'Nombre',description:'Descripción',objectives:'Objetivos',age:'Edad',groupings:'Agrupamientos',material:'Material',space:'Espacio',intensity:'Intensidad',...fichaFields};
  for(const game of edited.games){
    const section=document.createElement('fieldset');section.className='form-grid';
+   const provenance=document.createElement('p');
+   provenance.className='full';provenance.textContent='Procedencia: '+(game.source||'Creación original pendiente de revisión');
+   section.append(provenance);
    for(const [key,label] of Object.entries(fields)){
      const control=document.createElement('label'),value=document.createElement('textarea');
      control.textContent=label;value.value=Array.isArray(game[key])?game[key].join('; '):game[key]||'';
@@ -101,6 +104,13 @@ function reviewGames(draft,onSaved){
    approval.innerHTML='<input type="checkbox" data-approve> He revisado las reglas y la seguridad. Usar en el planificador.';
    game.needsReview=true;
    approval.firstElementChild.onchange=e=>game.needsReview=!e.target.checked;
+   section.addEventListener('input',()=>{
+     // A change after approval must be reviewed again.
+     if(approval.firstElementChild.checked){
+       approval.firstElementChild.checked=false;
+       game.needsReview=true;
+     }
+   });
    proposalForm.append(section,matches,approval);
  }
  const save=document.createElement('button'),cancel=document.createElement('button'),out=document.createElement('p');
@@ -109,7 +119,8 @@ function reviewGames(draft,onSaved){
  save.onclick=async()=>{
    try{
      if(edited.games.some(g=>!g.title?.trim()||!g.description?.trim()))throw Error('Completa el nombre y la descripción de cada juego.');
-     if(edited.games.some(g=>!g.needsReview&&(!g.rules||!g.safety)))throw Error('Completa las reglas y la seguridad para usar la ficha en el planificador.');
+     if(edited.games.some(g=>Object.keys(fields).some(k=>String(g[k]||'').length>6000)))throw Error('Hay un campo de ficha superior a 6000 caracteres.');
+     if(edited.games.some(g=>!g.needsReview&&['age','material','space','intensity','rules','safety'].some(k=>!String(g[k]||'').trim())))throw Error('Completa edad, material, espacio, intensidad, reglas y seguridad para usar la ficha en el planificador.');
      const created=importGamesPayload(edited);
      if(!created){out.textContent='Sin cambios. Comprueba si hay duplicados.';return}
      save.disabled=true;

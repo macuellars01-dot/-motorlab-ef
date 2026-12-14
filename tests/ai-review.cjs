@@ -14,7 +14,9 @@ module.exports=async page=>{
   await page.locator('#ludoAiForm button').click();
   await page.locator('#ludoAiImport').click();
   const draft=page.locator('dialog[open]');
+  await draft.locator('[data-approve]').check();
   await draft.locator('[name=title]').fill('Orbitas violetas');
+  assert.equal(await draft.locator('[data-approve]').isChecked(),false);
   await draft.getByText('Órbitas violetas',{exact:true}).click();
   await draft.getByText('Transportar cometas lilas',{exact:true}).waitFor();
   await draft.locator('[name=title]').fill('Meteoritos blancos');

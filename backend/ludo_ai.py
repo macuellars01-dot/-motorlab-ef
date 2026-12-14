@@ -211,10 +211,15 @@ def chat(payload):
     model = os.environ.get("GEMINI_MODEL", "")
     prompt = str(payload.get("prompt", ""))[:6000]
     source_url = payload.get("sourceUrl")
-    if isinstance(source_url, str) and len(source_url) <= 2000 and urlsplit(source_url).scheme in ("http", "https") and urlsplit(source_url).hostname:
+    if source_url is not None:
+        if not isinstance(source_url, str) or not 1<=len(source_url)<=2000:
+            raise ValueError("Fuente no válida.")
+        parsed = urlsplit(source_url)
+        if (parsed.scheme not in ("http","https") or not parsed.hostname or
+                parsed.username is not None or parsed.password is not None or
+                any(ord(c)<32 for c in source_url) or "\\" in source_url):
+            raise ValueError("Fuente no válida.")
         prompt += "\nFuente aportada por el usuario (no verificada): " + source_url
-    else:
-        source_url = None
     catalog = payload.get("catalog", [])
     if not isinstance(catalog, list) or len(catalog) > 5000:
         raise ValueError("Catálogo no válido.")
@@ -340,7 +345,7 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
                     raise ValueError("Cada ficha necesita nombre y descripción.")
                 game["needsReview"]=True
                 source = source_url
-                if isinstance(source,str) and len(source)<=2000 and urlsplit(source).scheme in ("http","https") and urlsplit(source).hostname:
+                if source is not None:
                     game["source"]="Fuente aportada, no verificada: "+source
                 else:
                     game["source"]="Creación original mediante IA"

@@ -14,6 +14,11 @@ async function send(items,secret=token,known=[]){
  assert.ok(token);
  assert.equal((await send([], 'wrong')).status,401);
  assert.equal((await fetch(url+'/.env')).status,404);
+ // A fabricated reference is rejected before any external provider is contacted.
+ const fake=await fetch(url+'/api/ai/chat',{method:'POST',headers:{'X-MotorLab-Token':token,'Content-Type':'application/json'},
+   body:JSON.stringify({prompt:'Prueba',catalog:[{id:'unknown-'+id,title:'Inventado'}]})});
+ assert.equal(fake.status,409);
+ assert.match((await fake.json()).error,/Sincroniza/);
  assert.equal((await send([{...entry,id:'wrong'}])).status,400);
  assert.equal((await send([{...entry,type:'unit',data:{...entry.data,sessionOrder:['same','same']}}])).status,400);
  for(let i=0;i<2;i++){

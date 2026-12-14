@@ -79,6 +79,12 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(result["proposal"]["games"],[dict(title="X", description="Y",
             rules="Turnos; Pases", source="Creación original mediante IA", needsReview=True)])
 
+    def test_source_credentials_rejected_before_provider(self):
+        for url in ("https://user:pass@example.invalid/rules", "file:///etc/passwd"):
+            with patch("providers.generate") as generate, self.assertRaises(ValueError):
+                chat(dict(self.payload,sourceUrl=url))
+            generate.assert_not_called()
+
     def test_quota_no_fallback(self):
         with patch("urllib.request.urlopen",side_effect=HTTPError("https://example.invalid",429,"quota",{},None)) as mock:
             with self.assertRaisesRegex(ValueError,"límite de solicitudes.*desactivado"):

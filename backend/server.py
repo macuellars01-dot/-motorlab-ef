@@ -14,6 +14,7 @@ import providers
 import private_media
 from migrate import MissingReferences, prepare
 from ludo_ai import chat, validate_diagram_items
+from catalog_bridge import CatalogMismatch, ai_catalog, current_catalog
 
 ROOT = Path(__file__).parent / "public"
 TOKEN = os.environ["MOTORLAB_TOKEN"].encode()
@@ -353,9 +354,18 @@ class Handler(BaseHTTPRequestHandler):
                 from game_search import search_videos
                 result = {"videos": search_videos(payload["query"])}
             elif path == "/api/ai/chat":
+                if self.command != "POST":
+                    return self.send(405, {})
+                if payload.get("operation") not in ("read_reference","search_games"):
+                    with psycopg.connect() as db:
+                        db.execute("SET TRANSACTION READ ONLY")
+                        overrides=db.execute("SELECT body FROM records WHERE kind='game'").fetchall()
+                        payload=ai_catalog(payload,current_catalog(ROOT/"data",(r[0] for r in overrides)))
                 result = chat(payload)
             else:
                 return self.send(404, {})
+        except CatalogMismatch as exc:
+            return self.send(409, {"error":str(exc)})
         except providers.ProviderNotice as exc:
             return self.send(400, {"error":str(exc)})
         except MissingReferences:

@@ -73,12 +73,81 @@ def packaged_catalog(folder):
     return {k:public_card(g) for k,g in full_catalog(folder).items()}
 
 
-def read_operation(payload, folder, overrides):
+def current_catalog(folder, overrides):
     index=packaged_catalog(folder).copy()
     for row in overrides:
         if not row["deleted"]:
             index[row["id"]]=public_card(row["data"])
-    index={k:g for k,g in index.items() if visible(g)}
+    return {k:g for k,g in index.items() if visible(g)}
+
+
+class CatalogMismatch(ValueError):
+    pass
+
+
+def ai_catalog(payload, index):
+    """Use the synchronized catalog, never client-supplied descriptions or metadata.
+
+    The browser still computes estimated equipment counts; these are checked
+    against stock in ludo_ai and rechecked against local rules before saving.
+    """
+    operation = payload.get("operation")
+    if operation in ("read_reference", "search_games"):
+        return payload
+    requested = payload.get("catalog", [])
+    if not isinstance(requested, list) or len(requested) > 48:
+        raise CatalogMismatch("La consulta admite hasta 48 fichas. Reduce la selección.")
+    structured = operation == "generate_session"
+    diagram = operation == "generate_diagram"
+    selected, seen = [], set()
+    for supplied in requested:
+        if not isinstance(supplied, dict) or type(supplied.get("id")) not in (str,int):
+            raise CatalogMismatch("Referencia de juego no válida.")
+        gid = str(supplied["id"])
+        card = index.get(gid)
+        if not card or gid in seen:
+            raise CatalogMismatch("Hay fichas no sincronizadas, ocultas o repetidas. Sincroniza el catálogo y repite la consulta.")
+        seen.add(gid)
+        if structured and card.get("needsReview"):
+            raise CatalogMismatch("Una ficha aún necesita revisión. Sincroniza y revisa la selección.")
+        # Detect stale inputs that affect the client's calculation before using it.
+        if structured and any(supplied.get(k) != card.get(k) for k in ("age","material","space","intensity")):
+            raise CatalogMismatch("Han cambiado fichas del catálogo. Sincroniza y genera de nuevo.")
+        compact = {"id":gid}
+        caps = {"title":240,"description":2000 if diagram else 900,"age":120,
+                "course":120,"material":220,"space":120,"intensity":120,
+                "type":120,"objectives":180,"groupings":180,"organization":300,
+                "rules":700 if diagram else 320,"development":700 if diagram else 240,
+                "variants":180,"adaptations":180,"safety":180,"source":160}
+        for field, cap in caps.items():
+            value = card.get(field)
+            if isinstance(value, list):
+                value = "; ".join(value)
+            if isinstance(value, str):
+                compact[field] = value[:cap]
+        if card.get("needsReview"):
+            compact["needsReview"] = True
+        if structured:
+            compact["equipment"] = supplied.get("equipment")
+            # Derive the same classifications used by the browser from stored fields.
+            intensity = normalize(card.get("intensity",""))
+            level = ("Baja" if re.search(r"muy\s*baja|baja|suave|ligera",intensity)
+                     else "Alta" if re.search(r"muy\s*alta|alta|intensa|elevada",intensity)
+                     else "Media" if re.search(r"media|moderada",intensity) else "No especificada")
+            compact["intensityLevel"] = level
+            rules = normalize(" ".join(str(card.get(k,"")) for k in ("description","rules","organization")))
+            compact["participationRisk"] = bool(re.search(
+                r"\belimin(?:a(?:do[as]?|cion|r|n)?|e[n]?)\b|\bqueda(?:n)? fuera\b|\bse sienta(?:n)?\b|\bcastigos?\b",rules))
+            if payload.get("pedagogy") is not None and (
+                    supplied.get("intensityLevel") != level or
+                    supplied.get("participationRisk") != compact["participationRisk"]):
+                raise CatalogMismatch("Han cambiado las reglas o la intensidad. Sincroniza y genera de nuevo.")
+        selected.append(compact)
+    return dict(payload, catalog=selected)
+
+
+def read_operation(payload, folder, overrides):
+    index=current_catalog(folder, overrides)
     action=payload["operation"]
     if action=="get":
         return index.get(payload["id"],{"error":"Juego no encontrado"})
