@@ -998,7 +998,8 @@ function mergeRemote(remote){
     if(r.type==='game'){
       if(r.deleted)return;
       const idx=games.findIndex(x=>x.id===r.id);
-      if(idx<0&&!r.data?.manual)return;
+      // Historical catalog imports need not be marked as manual.
+      if(!r.data||r.data.id!==r.id||typeof r.data.title!=='string'||!r.data.title.trim())return;
       const g={...r.data,updatedAt:r.data?.updatedAt||r.updatedAt};
       if(idx>=0)games[idx]=g;else games.push(g);
       override[g.id]=g;

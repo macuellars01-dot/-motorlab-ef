@@ -168,8 +168,17 @@ def sync(batch, *, insert_only=False, known=()):
                 if equivalent(old, record):
                     continue
                 raise Conflict(dict(old, version=rev))
-            if old == record and item["version"] in (rev, rev-1):
-                continue
+            if old is not None and item["version"] in (rev, rev-1):
+                from migrate import equivalent
+                # A browser materializes a missing legacy date from the envelope.
+                # A replay of that same record is not an edit or a new revision.
+                def normalized(body):
+                    if body["deleted"]:
+                        return body
+                    field = "updated" if body["type"] == "studio-representation" else "updatedAt"
+                    return dict(body, data={field: body["updatedAt"], **body["data"]})
+                if equivalent(normalized(old), normalized(record)):
+                    continue
             if rev != item["version"] or (old and old["deleted"] and not record["deleted"]):
                 raise Conflict(dict(old,version=rev) if old else None)
             if old:
