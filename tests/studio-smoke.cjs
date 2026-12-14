@@ -205,6 +205,23 @@ const assert = require('node:assert/strict');
    assert.match(checks[2],/Sin cambios/);
    assert.match(checks[3],/otra unidad/);
    assert.deepEqual(checks.slice(4),[1,true,'alpha-u']);
+   // Opening a session must bring its editor into view, including on narrow screens.
+   await page.setViewportSize({width:390,height:844});
+   await page.locator('[data-view=home]').click();
+   await page.locator('#homeRecent').getByRole('button',{name:'Sesión',exact:true}).click();
+   assert.equal(await page.locator('#sessionName').inputValue(),'Sesión');
+   await page.waitForFunction(()=>{
+     const title=document.querySelector('#builderView .builder-title').getBoundingClientRect();
+     const top=document.querySelector('.topbar').getBoundingClientRect().bottom;
+     return title.top>=top-2&&title.top<top+80;
+   });
+   await page.locator('#savedList .saved-card').filter({hasText:'Sesión'}).getByRole('button',{name:'Abrir',exact:true}).click();
+   await page.waitForFunction(()=>{
+     const title=document.querySelector('#builderView .builder-title').getBoundingClientRect();
+     const top=document.querySelector('.topbar').getBoundingClientRect().bottom;
+     return title.top>=top-2&&title.top<top+80;
+   });
+   await page.setViewportSize({width:1280,height:900});
    assert.deepEqual(errors,[]);
    const review=await browser.newPage();
    await review.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:8765/')?r.continue():r.abort());
