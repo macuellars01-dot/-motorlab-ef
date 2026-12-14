@@ -24,3 +24,13 @@ test('el material más limitado determina el reparto común',()=>{
  assert.deepEqual(plan.counts,{aro:6,pelota:3});
  assert.equal(check('Cuatro equipos. Dos aros y una pelota por equipo',25,{aro:6,pelota:4}).feasible,false);
 });
+
+test('proporciones de material ampliado y aliases antiguos',()=>{
+ assert.equal(check('Cada alumno lleva una cuerda',24,{cuerdas:23}).feasible,false);
+ assert.equal(check('Una comba por alumno',24,{cuerda:24}).counts.cuerda,24);
+ const result=check('Cuatro equipos. Dos conos y una pica por equipo',24,{conos:8,picas:4});
+ assert.deepEqual(result.counts,{cono:8,pica:4});
+ assert.equal(check('Dos colchonetas por pareja',20,{colchonetas:19}).feasible,false);
+ assert.equal(check('Una raqueta por pareja',20,{raqueta:10}).counts.raqueta,10);
+ assert.equal(check('Una cuerda por alumno',20,{cuerdas:20,cuerda:19}).feasible,false);
+});

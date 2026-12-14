@@ -77,7 +77,9 @@ def session_candidates(payload, catalog):
             or sum(phases.values())!=payload["duration"] or payload["count"]>payload["duration"]):
         raise ValueError("Duración o fases incompatibles.")
     stock=payload.get("stock")
-    if (not isinstance(stock,dict) or set(stock)!={"aro","pelota"}
+    supported={"aro","pelota","cono","pica","cuerda","colchoneta","banco","raqueta",
+               "panuelo","globo","peto","tiza","porteria","valla","red"}
+    if (not isinstance(stock,dict) or not {"aro","pelota"}<=set(stock) or not set(stock)<=supported
             or any(type(n) is not int or not 0<=n<=100 for n in stock.values())
             or payload.get("space") not in ("Interior","Exterior")):
         raise ValueError("Espacio o inventario no válido.")
@@ -111,9 +113,10 @@ def session_candidates(payload, catalog):
 def check_unit_materials(resources, required, mandatory, number, count):
     """Check a non-repeating unit before spending a provider request.
 
-    At most two required material kinds are supported by this planner.
-    Reserve the mandatory games for the first session; try each minimal way
-    to cover its remaining kinds, leaving enough distinct games for the rest.
+    Reserve mandatory games for the first session and try minimal ways to
+    cover the remaining kinds. This is a necessary check, not a proof of
+    complete unit feasibility. Bound the search; an inconclusive search
+    must not reject an otherwise valid request.
     """
     required = set(required)
     if not required or number <= 1:
@@ -125,13 +128,19 @@ def check_unit_materials(resources, required, mandatory, number, count):
     from collections import Counter
     groups = Counter(frozenset(kinds & required) for kinds in remaining.values())
 
+    visits = 0
+
     def possible(uncovered, available_slots):
+        nonlocal visits
+        visits += 1
+        if visits > 10000:
+            return True
         if not uncovered:
             return all(sum(n for kinds, n in groups.items() if k in kinds) >= number-1
                        for k in required)
         if not available_slots:
             return False
-        kind = next(iter(uncovered))
+        kind = min(uncovered, key=lambda k: sum(n for kinds,n in groups.items() if k in kinds))
         for kinds in list(groups):
             if groups[kinds] and kind in kinds:
                 groups[kinds] -= 1

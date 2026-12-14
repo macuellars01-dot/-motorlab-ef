@@ -716,7 +716,7 @@ function checkSavedPlan(draft,allSessions=savedSessions,allUnits=units){
     times[entry.phase]+=minutes;
   }
   if(draft.requiredGameIds.some(id=>!used.has(id)))throw Error('Falta un juego obligatorio.');
-  if(draft.requiredMaterials.some(kind=>!covered.has(kind)))throw Error('Falta material obligatorio.');
+  if(draft.requiredMaterials.some(kind=>!covered.has(materialKey(kind))))throw Error('Falta material obligatorio.');
   if(Object.values(times).some(n=>!n)||Object.values(times).reduce((a,b)=>a+b,0)!==duration)
     throw Error('Revisa las tres fases y la duración total.');
   Object.assign(draft,{duration,students,phaseMinutes:times});

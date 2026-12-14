@@ -1,3 +1,24 @@
+/* Shared inventory aliases. Keep unknown catalog labels distinct. */
+const MATERIAL_ALIASES={
+  aro:"aros?",pelota:"(?:pelotas?|balon(?:es)?)",cono:"conos?",pica:"picas?",
+  cuerda:"(?:cuerdas?|combas?)",colchoneta:"colchonetas?",banco:"bancos?(?: suecos?)?",
+  raqueta:"raquetas?",panuelo:"panuelos?",globo:"globos?",peto:"petos?",
+  tiza:"tizas?",porteria:"porterias?",valla:"vallas?",red:"red(?:es)?"
+};
+const materialClean=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+function materialKey(value){
+  const key=materialClean(value).replace(/[.]+$/,'').trim();
+  return Object.keys(MATERIAL_ALIASES).find(k=>new RegExp('^'+MATERIAL_ALIASES[k]+'$').test(key))||key;
+}
+function canonicalStock(stock){
+  const result=Object.create(null);
+  for(const [label,n] of Object.entries(stock||{})){
+    const kind=materialKey(label);
+    if(Object.hasOwn(result,kind)&&result[kind]!==n)return null;
+    result[kind]=n;
+  }
+  return result;
+}
 /* Explicit ratios in Spanish rules. Unknown requirements remain for teacher review. */
 function participationPlan(game, students, stock) {
   const clean=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -5,7 +26,9 @@ function participationPlan(game, students, stock) {
   const numbers={un:1,una:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10};
   const quantity='(?:[1-9]\\d?|'+Object.keys(numbers).join('|')+')';
   const unit='(?:alumn[oa]|jugador(?:a)?|participante|persona|nin[oa]|pareja|trio|equipo|grupo)';
-  const equipment='(?:aros?|pelotas?|balon(?:es)?)';
+  const equipment='(?:'+Object.values(MATERIAL_ALIASES).join('|')+')';
+  stock=canonicalStock(stock);
+  if(!stock)return {feasible:false,reason:'Existencias contradictorias para el mismo material.'};
   const parse=n=>numbers[n]||Number(n);
   const fixed=text.match(new RegExp('\\b('+quantity+') (?:grupos|equipos)\\b'));
   const size=text.match(new RegExp('\\b(?:grupos|equipos) de ('+quantity+')\\b'));
@@ -23,7 +46,7 @@ function participationPlan(game, students, stock) {
   for(const [i,re] of patterns.entries()){
     for(const match of clarified.matchAll(re)){
       const [amount,material,who]=i?[match[2],match[3],match[1]]:match.slice(1);
-      const kind=material.startsWith('aro')?'aro':'pelota';
+      const kind=materialKey(material);
       const n=parse(amount);
       let sets=students;
       if(who==='pareja'||who==='trio'){
@@ -53,4 +76,8 @@ function participationPlan(game, students, stock) {
   const note=required.map(([kind,n])=>n+' '+kind+(n===1?'':'s')+' para '+students+' participantes').join('. ');
   return {feasible:true,counts,grouping,note:note+(review?' · Revisa el reparto antes de usarlo.':'')};
 }
-if(typeof module!=='undefined')module.exports=participationPlan;
+if(typeof module!=='undefined'){
+  module.exports=participationPlan;
+  module.exports.materialKey=materialKey;
+  module.exports.canonicalStock=canonicalStock;
+}

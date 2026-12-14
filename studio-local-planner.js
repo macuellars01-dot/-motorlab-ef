@@ -9,22 +9,42 @@ const inventory=document.createElement("fieldset");inventory.innerHTML='<legend>
 const stock=new Map();
 function studioMaterialPlan(game,entry,context){
  const m=materials(game);if(!m||!context)return {items:[],pending:true};
- const note=normalize(entry.note),items=[];let pending=false;
- for(const {kind} of m){const aliases={aro:"aros?",pelota:"(?:pelotas?|balon(?:es)?)",cono:"conos?",pica:"picas?",cuerda:"(?:cuerdas?|combas?)",banco:"bancos?",colchoneta:"colchonetas?",raqueta:"raquetas?"};if(!Object.hasOwn(aliases,kind)){pending=true;continue}if(kind==="banco"&&/\bvallas?\b/.test(normalize(game.material))){pending=true;continue}const matches=[...note.matchAll(new RegExp("(?:^|[^\\w])(\\d+)\\s+"+aliases[kind]+"\\b","g"))].map(x=>Number(x[1]));const counts=[...new Set(matches)];if(counts.length!==1||counts[0]<1||counts[0]>Math.min(100,context.stock[kind]||0)){pending=true;continue}items.push({kind:kind==="pelota"?"balon":kind,n:counts[0]});}
+ const note=normalize(entry.note),items=[],stock=canonicalStock(context.stock);let pending=false;
+ if(!stock)return {items:[],pending:true};
+ for(const {kind} of m){const aliases={aro:"aros?",pelota:"(?:pelotas?|balon(?:es)?)",cono:"conos?",pica:"picas?",cuerda:"(?:cuerdas?|combas?)",banco:"bancos?(?: suecos?)?",colchoneta:"colchonetas?",raqueta:"raquetas?",porteria:"porterias?"};if(!Object.hasOwn(aliases,kind)){pending=true;continue}if(kind==="banco"&&/\bvallas?\b/.test(normalize(game.material))){pending=true;continue}const matches=[...note.matchAll(new RegExp("(?:^|[^\\w])(\\d+)\\s+"+aliases[kind]+"\\b","g"))].map(x=>Number(x[1]));const counts=[...new Set(matches)];if(counts.length!==1||counts[0]<1||counts[0]>Math.min(100,stock[kind]||0)){pending=true;continue}items.push({kind:kind==="pelota"?"balon":kind,n:counts[0]});}
  return {items,pending};
 }
-function materials(g){const raw=Array.isArray(g.material)?g.material.join(";"):String(g.material||"");const s=normalize(raw).trim();if(/^(sin material|ninguno|ninguna)$/.test(s))return [];if(!s||/no especific|desconoc|opcional|materiales variados|\bo\b/.test(s))return null;const out=new Map();for(const p of s.split(/[,;+/]|\s+y\s+/).map(x=>x.trim())){const m=p.match(/^(?:(\d+|un[ao]?|dos|tres|cuatro|cinco|seis|varios|varias)\s+)?(.+)$/);if(!m||m[2].length>70||!/^[a-z0-9 -]+$/.test(m[2]))return null;const kind=/^aros?$/.test(m[2])?"aro":/^(?:pelotas?|balon(?:es)?)$/.test(m[2])?"pelota":m[2];const n=({un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6})[m[1]]||Number(m[1])||1;out.set(kind,(out.get(kind)||0)+n)}return [...out].map(([kind,n])=>({kind,n}))}
+function materials(g){
+ const raw=Array.isArray(g.material)?g.material.join(";"):String(g.material||"");
+ const s=normalize(raw).replace(/[.]+$/,'').trim();
+ if(/^(sin material|ninguno|ninguna)$/.test(s))return [];
+ if(!s||/no especific|desconoc|opcional|materiales variados|\bo\b/.test(s))return null;
+ const out=new Map(),numbers={un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10};
+ // A slash between two equivalent names means a single family; explicit separate quantities remain additive.
+ const text=s.replace(/\b(?:balon(?:es)?\s*\/\s*pelotas?|pelotas?\s*\/\s*balon(?:es)?)\b/g,"pelota")
+             .replace(/\b(?:cuerdas?\s*\/\s*combas?|combas?\s*\/\s*cuerdas?)\b/g,"cuerda");
+ for(const p of text.split(/[,;+/]|\s+y\s+/).map(x=>x.trim())){
+   const m=p.match(/^(?:(\d+|un[ao]?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|varios|varias)\s+)?(.+)$/);
+   if(!m||m[2].length>70||!/^[a-z0-9 -]+$/.test(m[2]))return null;
+   const kind=materialKey(m[2]),n=m[1]&&/^\d+$/.test(m[1])?Number(m[1]):numbers[m[1]]||1;
+   if(!kind||!Number.isSafeInteger(n)||n<1||n>100)return null;
+   out.set(kind,(out.get(kind)||0)+n);
+ }
+ return [...out].map(([kind,n])=>({kind,n}));
+}
 function refreshMaterials(){const list=inventory.querySelector("[data-material-list]"),query=normalize(inventory.querySelector("[data-material-search]").value);const names=[...new Set(games.flatMap(g=>(materials(g)||[]).map(x=>x.kind)))].filter(x=>!["aro","pelota"].includes(x)&&x.includes(query)).sort();list.replaceChildren();for(const name of names.slice(0,100)){const row=document.createElement("label"),num=document.createElement("input"),req=document.createElement("input");num.type="number";num.min=0;num.max=100;num.value=stock.get(name)?.n||0;req.type="checkbox";req.checked=stock.get(name)?.required||false;const change=()=>stock.set(name,{n:Number(num.value)||0,required:req.checked});num.oninput=req.onchange=change;row.append(name," ",num," Obligatorio ",req);list.append(row)}if(names.length>100)list.append("Acota la búsqueda para ver más materiales.")}
 inventory.querySelector("[data-material-search]").oninput=refreshMaterials;
 new MutationObserver(()=>{if(!panel.closest("#ludoAiView").classList.contains("hidden"))refreshMaterials()}).observe(panel.closest("#ludoAiView"),{attributes:true,attributeFilter:["class"]});
 function compatibleSpace(g,wanted){const x=normalize(g.space);if(!x||/acuatic|piscina|agua/.test(x))return false;const indoor=/aula|clase|interior|cerrado|gimnasio/.test(x),outdoor=/patio|pista|cancha|exterior|aire libre/.test(x);return wanted==="Exterior"?outdoor:wanted==="Interior"?indoor:false}
 window.sessionEquipment=(game,students,stock,space)=>{
+ stock=canonicalStock(stock);
  const parts=materials(game);
- if(!parts||!compatibleSpace(game,space)||parts.some(p=>!Object.hasOwn(stock,p.kind)||p.n>stock[p.kind]))return null;
+ if(!stock||!parts||!compatibleSpace(game,space)||parts.some(p=>!Object.hasOwn(stock,p.kind)||p.n>stock[p.kind]))return null;
  const plan=participationPlan(game,students,stock);
  if(!plan.feasible)return null;
  const counts={...plan.counts};
  for(const p of parts)counts[p.kind]=Math.max(counts[p.kind]||0,p.n);
+ if(Object.entries(counts).some(([kind,n])=>!Number.isInteger(stock[kind])||n>stock[kind]))return null;
  return counts;
 };
 function organize(x,c){if(x.plan.grouping)return {grouping:x.plan.grouping,note:x.plan.note};const d=normalize(x.g.description),tags=normalize((x.g.groupings||[]).join(" "));const text=tags+" "+d;const n=c.students;const perGroup=/cada (?:grupo|equipo).{0,45}(?:un |una |1 )(?:aro|pelota|balon)|(?:un |una |1 )(?:aro|pelota|balon).{0,30}por (?:grupo|equipo)/.test(d);const groupRule=/grupos|equipos/.test(text)&&!/dos equipos|2 equipos|dos grupos|2 grupos/.test(d);if(perGroup&&groupRule&&x.m.length===1&&x.m[0].n===1){const kind=x.m[0].kind,k=Math.min(Math.ceil(n/5),c.stock[kind]||0,n);if(k>=2){const small=Math.floor(n/k),extra=n%k;return {grouping:k+" grupos: "+(extra?extra+" de "+(small+1)+" y "+(k-extra)+" de "+small:k+" de "+small),note:"Propuesta de adaptación: un "+kind+" por grupo ("+k+" en total). Confirmar que las reglas admiten grupos independientes."}}}if(n>=2&&/por parejas|en parejas/.test(d)&&!/equipos|grupos/.test(d)&&x.m.length===0){return {grouping:Math.max(0,Math.floor(n/2)-(n%2))+" parejas"+(n%2?" y un trío":""),note:"Si hay un trío, alternar roles sin excluir participantes."}}return {grouping:"Revisar organización original para "+n+" alumnos",note:"No se ha inferido un reparto fiable de alumnos y materiales; consultar las reglas originales."}}

@@ -110,3 +110,19 @@ class SessionConstraints(unittest.TestCase):
         check_unit_materials(resources, ["aro","pelota"], ["c","d"], 2, 3)
         with self.assertRaises(ValueError):
             check_unit_materials(resources, ["aro","pelota"], ["a","b"], 2, 3)
+
+    def test_extended_inventory_and_three_required_kinds(self):
+        from ludo_ai import session_candidates, check_unit_materials
+        payload = dict(self.payload, stock={"aro":0,"pelota":0,"cono":8,"cuerda":12,"pica":6},
+                       materials=["cono","cuerda","pica"],required_materials=["cono","cuerda","pica"])
+        catalog = [dict(id="1",equipment={"cono":4}),dict(id="2",equipment={"cuerda":12}),
+                   dict(id="3",equipment={"pica":6})]
+        self.assertEqual(len(session_candidates(payload,catalog)),3)
+        with self.assertRaises(ValueError):
+            session_candidates(payload,[dict(id="1",equipment={"cono":9}),*catalog[1:]])
+        with self.assertRaises(ValueError):
+            session_candidates(dict(payload,stock=dict(payload["stock"],unknown=1)),catalog)
+        resources = {str(i):{k} for i,k in enumerate(["cono","cuerda","pica","cono","cuerda","pica"])}
+        check_unit_materials(resources,["cono","cuerda","pica"],[],2,3)
+        with self.assertRaises(ValueError):
+            check_unit_materials(resources,["cono","cuerda","pica"],["0","3"],2,3)

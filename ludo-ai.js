@@ -209,7 +209,9 @@ sessionForm.innerHTML=`<fieldset><legend>Sesiones y unidades con IA</legend>
 <p>Material obligatorio</p>
 <label><input type="checkbox" name="required" value="aro"> Aros</label>
 <label><input type="checkbox" name="required" value="pelota"> Pelotas</label>
-<p>También pueden seleccionarse juegos sin material.</p>
+<details><summary>Otros materiales disponibles y obligatorios</summary>
+${Object.entries({cono:'conos',pica:'picas',cuerda:'cuerdas/combas',colchoneta:'colchonetas',banco:'bancos',raqueta:'raquetas',panuelo:'pañuelos',globo:'globos',peto:'petos',tiza:'tizas',porteria:'porterías',valla:'vallas',red:'redes'}).map(([k,label])=>'<label>Cantidad de '+label+' <input type="number" min="0" max="100" step="1" value="0" data-ai-material="'+k+'" aria-label="Cantidad de '+label+'"></label><label><input type="checkbox" name="required" value="'+k+'"> Exigir '+label+'</label>').join('')}
+</details><p>También pueden seleccionarse juegos sin material. Comprueba las cantidades que no estén especificadas en las reglas.</p>
 <label>Calentamiento <input name="warm" type="number" min="1" value="10" required></label>
 <label>Parte principal <input name="main" type="number" min="1" value="30" required></label>
 <label>Vuelta a la calma <input name="cool" type="number" min="1" value="5" required></label>
@@ -241,11 +243,16 @@ sessionForm.onsubmit=async e=>{
  if(sessionCount*count>48){sessionStatus.textContent='Reduce la unidad a un máximo de 48 juegos en total.';return}
  const phases={'Calentamiento':Number(fd.get('warm')),'Parte principal':Number(fd.get('main')),'Vuelta a la calma':Number(fd.get('cool'))};
  if(Object.values(phases).reduce((a,b)=>a+b,0)!==duration){sessionStatus.textContent='Los tiempos de las fases deben sumar la duración total.';return}
+ for(const field of sessionForm.querySelectorAll('[data-ai-material]')){
+   if(!Number.isInteger(field.valueAsNumber)||field.valueAsNumber<0||field.valueAsNumber>100){sessionStatus.textContent='Revisa las cantidades de material.';return}
+   if(field.valueAsNumber>0)materials.push(field.dataset.aiMaterial);
+ }
  if(count>duration||required.some(m=>!materials.includes(m))){sessionStatus.textContent='Revisa el número de juegos y los materiales obligatorios.';return}
  const config={required,students:Number(fd.get('students')),space:fd.get('space'),stock:{
    aro:materials.includes('aro')?Number(fd.get('hoops')):0,
    pelota:materials.includes('pelota')?Number(fd.get('balls')):0
  }};
+ for(const field of sessionForm.querySelectorAll('[data-ai-material]'))if(field.valueAsNumber>0)config.stock[field.dataset.aiMaterial]=field.valueAsNumber;
  if(materials.some(k=>!config.stock[k])){sessionStatus.textContent='Desmarca el material sin existencias o actualiza su cantidad.';return}
  if(!window.sessionEquipment){sessionStatus.textContent='Espera a que se cargue el planificador.';return}
  try{

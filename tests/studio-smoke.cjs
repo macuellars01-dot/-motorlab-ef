@@ -17,6 +17,25 @@ const assert = require('node:assert/strict');
    await page.locator('[data-home-view=ai]').click();
    await page.locator('#ludoAiView').waitFor({state:'visible'});
    const planner=page.locator('#ludoAiView .studio-recent').filter({has:page.locator('[name=grade]')});
+   // Extended inventory, legacy aliases and explicit quantities in both browsers.
+   assert.deepEqual(await page.evaluate(()=>{
+     const game={material:"Cuerdas.",space:"Exterior",description:"Una comba por alumno"};
+     const counts=(g,n,s)=>window.sessionEquipment(g,n,s,"Exterior");
+     return [
+       counts(game,24,{cuerdas:24}),
+       counts(game,24,{cuerdas:23}),
+       counts({material:"Balón / pelota",space:"Exterior"},24,{pelota:1}),
+       counts({material:"dos conos y tres conos",space:"Exterior"},24,{cono:4})
+     ];
+   }),[{cuerda:24},null,{pelota:1},null]);
+   const guided=page.locator('#ludoStructuredSession');
+   await guided.locator('summary').click();
+   await guided.locator('[name=prompt]').fill('Saltos');
+   await guided.locator('[name=required][value=cuerda]').check();
+   await guided.locator('button[type=submit]').click();
+   assert.match(await guided.locator('[role=status]').textContent(),/materiales obligatorios/);
+   await guided.locator('[name=required][value=cuerda]').uncheck();
+   await guided.locator('summary').click();
    await planner.locator('[name=grade]').selectOption('5');
    await planner.locator('[name=objectives]').fill('Coordinación, agilidad, saltos y cooperación');
    await planner.locator('[name=requireHoops]').check();
