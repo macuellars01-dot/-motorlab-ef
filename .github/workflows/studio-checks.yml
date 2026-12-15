@@ -21,6 +21,7 @@ jobs:
           node --check video-card.js
           node --check studio-editor.js
           node --check ludo-ai.js
+          node --check video-ai.js
           node --check studio-local-planner.js
           node --test tests/participation.cjs
       - run: |

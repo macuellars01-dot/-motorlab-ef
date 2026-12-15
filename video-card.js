@@ -14,6 +14,7 @@
       const frame=document.createElement('iframe');
       frame.src='https://www.youtube.com/embed/'+encodeURIComponent(yt)+'?autoplay=1&rel=0';
       frame.title='Vídeo del juego';
+      frame.referrerPolicy='strict-origin-when-cross-origin';
       frame.allow='autoplay; encrypted-media; picture-in-picture';
       frame.allowFullscreen=true;
       frame.style.width='100%';

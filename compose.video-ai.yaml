@@ -1,0 +1,16 @@
+# Optional: only new import directories are writable, not the legacy media library.
+services:
+  app:
+    environment:
+      LUDO_VIDEO_ARCHIVE: "yes"
+    volumes:
+      - type: bind
+        source: ${LUDO_MEDIA_DIR:?Indica el directorio privado de medios}/videos/ludo-importados
+        target: /srv/media/videos/ludo-importados
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${LUDO_MEDIA_DIR:?Indica el directorio privado de medios}/images/ludo-importados
+        target: /srv/media/images/ludo-importados
+        bind:
+          create_host_path: false

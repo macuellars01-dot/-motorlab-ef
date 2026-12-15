@@ -362,6 +362,31 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/videos/search":
                 from game_search import search_videos
                 result = {"videos": search_videos(payload["query"])}
+            elif path in ("/api/video-ai/analyze", "/api/video-ai/commit", "/api/video-ai/preview"):
+                if self.command != "POST":
+                    return self.send(405, {})
+                import video_ai
+                if not video_ai.LOCK.acquire(blocking=False):
+                    return self.send(409, {"error":"Hay otra importación de vídeo en curso."})
+                try:
+                    if path.endswith("/preview"):
+                        ticket=video_ai.verify(payload.get("ticket"),TOKEN)
+                        result={"objects":video_ai.scene(payload.get("plan"),ticket["students"])}
+                    else:
+                        from catalog_bridge import full_catalog
+                        with psycopg.connect() as db:
+                            db.execute("SET TRANSACTION READ ONLY")
+                            rows=db.execute("SELECT body FROM records WHERE kind='game'").fetchall()
+                        existing=full_catalog(ROOT/"data").copy()
+                        for (row,) in rows:
+                            if not row["deleted"]:
+                                existing[row["id"]]=row["data"]
+                        if path.endswith("/analyze"):
+                            result=video_ai.analyze(payload,TOKEN,existing.values())
+                        else:
+                            result=video_ai.commit(payload,TOKEN,existing.values(),sync)
+                finally:
+                    video_ai.LOCK.release()
             elif path == "/api/ai/chat":
                 if self.command != "POST":
                     return self.send(405, {})
