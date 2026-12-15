@@ -73,3 +73,34 @@ class VideoAI(unittest.TestCase):
             with self.assertRaises(ValueError):
                 v.commit(dict(req,file=base64.b64encode(raw+b"changed").decode()),self.secret,[],sync)
             self.assertEqual(archive.call_count,1)
+
+    def test_real_mp4_archive(self):
+        import hashlib, subprocess
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        try:
+            from imageio_ffmpeg import get_ffmpeg_exe
+        except ImportError:
+            self.skipTest("FFmpeg no instalado")
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            videos,images=root/"videos",root/"images"
+            videos.mkdir();images.mkdir()
+            src=root/"synthetic.mp4"
+            subprocess.run([get_ffmpeg_exe(),"-hide_banner","-v","error","-f","lavfi","-i",
+                            "color=c=red:s=160x120:d=1:r=12","-c:v","libx264","-pix_fmt","yuv420p",
+                            str(src)],check=True,timeout=15)
+            raw=src.read_bytes()
+            v.verify_file(raw)
+            sha=hashlib.sha256(raw).hexdigest()
+            with patch.object(v,"archive_paths",return_value=(videos,images)):
+                url,poster=v.archive(raw,dict(sha=sha))
+                self.assertEqual(url,"/media/videos/ludo-importados/"+sha+".mp4")
+                self.assertEqual(poster,"/media/images/ludo-importados/"+sha+"-poster.jpg")
+                result=videos/(sha+".mp4")
+                picture=images/(sha+"-poster.jpg")
+                self.assertEqual(v.duration(result),1)
+                self.assertTrue(picture.read_bytes().startswith(b"\xff\xd8"))
+                self.assertEqual(v.archive(raw,dict(sha=sha)),(url,poster))
+                self.assertEqual(len(list(videos.iterdir())),1)
+                self.assertEqual(len(list(images.iterdir())),1)
