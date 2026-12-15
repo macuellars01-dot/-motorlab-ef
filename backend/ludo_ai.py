@@ -251,6 +251,7 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
         if len(catalog) != 1 or len(ids) != 1:
             raise AIValidationError("Selecciona un único juego.")
         prompt += "\nCantidades exactas. students es el total de blue y red. moving cuenta alumnos con desplazamiento real. " + json.dumps(limits)
+        prompt += "\nUsa exclusivamente el formato de representación del esquema de respuesta. Cada objeto contiene kind, x, y y path. Cada punto de path es un objeto con x e y numéricos; x entre 15 y 585, y entre 15 y 345, incluso durante giros. No uses tx ni ty en esta solicitud. Usa de uno a tres puntos para los objetos móviles y [] para los inmóviles. Distribuye los grupos por la pista con espacio suficiente. Revisa las cantidades y coordenadas de todos los objetos antes de responder."
     structured = payload.get("operation") == "generate_session"
     if structured:
         resources=session_candidates(payload,catalog)
@@ -310,6 +311,22 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
                     "games":{"type":"array","minItems":1,"maxItems":10,
                         "items":{"type":"object","required":list(fields),
                                  "properties":{field:{"type":"string"} for field in fields}}}}}}}
+    if diagram:
+        # Keep the existing wire format and strict validation. Constrain Gemini
+        # at generation time, rather than clipping or silently altering motion.
+        coordinates = {"x":{"type":"number","minimum":15,"maximum":585},
+                       "y":{"type":"number","minimum":15,"maximum":345}}
+        point = {"type":"object","required":["x","y"],"properties":coordinates}
+        item = {"type":"object","required":["kind","x","y","path"],
+                "properties":{"kind":{"type":"string","enum":list(DIAGRAM_KINDS)},
+                              **coordinates,"path":{"type":"array","maxItems":3,"items":point}}}
+        body["generationConfig"]["responseJsonSchema"] = {
+            "type":"object","required":["reply","proposal"],
+            "properties":{"reply":{"type":"string"},"proposal":{
+                "type":"object","required":["format","gameId","items"],
+                "properties":{"format":{"type":"string","enum":["ludomundo-diagram-v1"]},
+                              "gameId":{"type":"string","enum":[next(iter(ids))]},
+                              "items":{"type":"array","minItems":1,"maxItems":100,"items":item}}}}}
     from providers import generate
     output = generate(payload.get("provider","auto"),body,model,key)
     if not isinstance(output,dict) or not isinstance(output.get("reply"),str):

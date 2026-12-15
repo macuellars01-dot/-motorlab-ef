@@ -22,6 +22,38 @@ class AdapterTests(unittest.TestCase):
     def test_valid_diagram(self):
         p={"format":"ludomundo-diagram-v1","gameId":"fixture-game","items":[{"kind":"blue","x":60,"y":100,"tx":500,"ty":100}]}
         self.assertEqual(self.run_proposal(p)["proposal"],p)
+    def test_diagram_generation_schema_and_exact_counts(self):
+        request=dict(self.payload,operation="generate_diagram",animated=True,students=24,
+                     counts=dict(blue=12,red=12,moving=24,ball=6,hoop=12))
+        players=[dict(kind="blue" if i<12 else "red",x=30+(i%12)*40,y=80 if i<12 else 200,
+                      path=[dict(x=30+(i%12)*40,y=110 if i<12 else 230)])
+                 for i in range(24)]
+        items=players+[dict(kind="ball",x=40+i*70,y=150,path=[]) for i in range(6)]
+        items += [dict(kind="hoop",x=30+i*40,y=300,path=[]) for i in range(12)]
+        proposal=dict(format="ludomundo-diagram-v1",gameId="fixture-game",items=items)
+        with patch("providers.generate",return_value=dict(reply="Representación",proposal=proposal)) as generate:
+            self.assertEqual(len(chat(request)["proposal"]["items"]),42)
+            schema=generate.call_args.args[1]["generationConfig"]["responseJsonSchema"]
+            props=schema["properties"]["proposal"]["properties"]
+            self.assertEqual(props["gameId"]["enum"],["fixture-game"])
+            route=props["items"]["items"]["properties"]["path"]
+            self.assertEqual(route["maxItems"],3)
+            self.assertEqual(route["items"]["properties"]["y"]["maximum"],345)
+            self.assertEqual(route["items"]["properties"]["x"]["minimum"],15)
+            self.assertEqual(generate.call_count,1)
+        from copy import deepcopy
+        for invalid in (dict(x=30,y=346),dict(x=14,y=80),dict(x="30",y=80),[30,80],dict(x=30)):
+            bad=deepcopy(proposal)
+            bad["items"][0]["path"]=[invalid]
+            with patch("providers.generate",return_value=dict(reply="Representación",proposal=bad)) as generate:
+                with self.assertRaisesRegex(ValueError,"Punto de trayectoria no válido"):
+                    chat(request)
+                self.assertEqual(generate.call_count,1)
+        bad=deepcopy(proposal)
+        bad["items"].pop()
+        with patch("providers.generate",return_value=dict(reply="Representación",proposal=bad)), self.assertRaisesRegex(ValueError,"cantidades"):
+            chat(request)
+
     def test_unknown_game(self):
         with self.assertRaises(ValueError):
             self.run_proposal({"format":"ludomundo-chat-import-v1","units":[],"sessions":[{"name":"EF","games":[{"id":"unknown"}]}]})
