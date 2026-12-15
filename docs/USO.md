@@ -160,3 +160,5 @@ Abre LUDO Vídeo IA desde la pestaña principal. Pega un enlace público de YouT
 
 ### Redes sociales
 El formulario detecta enlaces de Facebook, Instagram y TikTok al pegarlos. Para publicaciones de terceros sin acceso audiovisual autorizado, adjunta el MP4 ofrecido por la plataforma o el autor y conserva automáticamente su enlace original en la ficha. Para vídeos de cuentas autorizadas, el administrador puede configurar LUDO_FACEBOOK_READ_TOKEN y LUDO_INSTAGRAM_READ_TOKEN en el entorno del servidor (requieren permisos oficiales Meta; no incluidos ni habilitados por defecto). Facebook admite identificador numérico directo; los enlaces share/r y fb.watch necesitan copia autorizada. Instagram busca las primeras 100 publicaciones de la cuenta autorizada; TikTok requiere copia. No se extraen URL ocultas ni cookies. El límite actual es 8 MiB y 180 segundos.
+
+Los tokens opcionales se pasan al contenedor desde el archivo privado .env mediante compose.video-ai.yaml; déjalos vacíos si no administras cuentas autorizadas. No se necesitan para adjuntar un archivo. La detección y la búsqueda de una ficha ya importada por su enlace no consumen cuota de IA.

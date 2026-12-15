@@ -27,7 +27,15 @@ module.exports=async function(p,peer,url,token){
  try{
    await p.locator('[data-view=video-ai]').click();
    const form=p.locator('#videoAiForm');
+   for(const link of ['https://www.facebook.com/share/r/1dVigQa3VJ/','https://www.instagram.com/reel/Abc123/','https://vm.tiktok.com/Zxyz/']){
+     await form.locator('[name=url]').fill(link);
+     assert.equal(await form.locator('[name=kind]').inputValue(),'social');
+     assert.ok(await form.locator('[name=file]').isVisible());
+     assert.ok(await form.locator('[name=authorized]').isVisible());
+   }
    await form.locator('[name=url]').fill('https://youtu.be/'+key);
+   assert.equal(await form.locator('[name=kind]').inputValue(),'youtube');
+   assert.equal(await form.locator('[name=file]').isVisible(),false);
    await form.locator('[name=consent]').check();
    await form.getByRole('button',{name:'Analizar vídeo y crear juego'}).click();
    const dialog=p.locator('dialog.video-ai-review');

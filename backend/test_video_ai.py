@@ -119,6 +119,7 @@ class VideoAI(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"enlace reconocido"):
                 v.analyze(req,self.secret,[])
             provider.assert_not_called()
+            self.assertEqual(v.analyze(req,self.secret,[dict(id="saved-social",title="Guardado",videoSource=req["url"])])["existing"]["id"],"saved-social")
     def test_social_file_commit(self):
         import base64
         raw=b"\x00\x00\x00\x18ftyp"+b"x"*20

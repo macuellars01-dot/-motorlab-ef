@@ -16,7 +16,7 @@
    form.querySelector('[data-source]').hidden=!commons;
    for(const node of form.querySelectorAll('[data-rights]'))node.hidden=yt;
    e.url.required=!file;e.file.required=file;e.sourcePage.required=commons;e.attribution.required=!yt;e.authorized.required=!yt;
-   form.querySelector('[data-info]').textContent=social?'Red social reconocida. Si el vídeo tiene acceso autorizado mediante Meta, se recuperará automáticamente; de lo contrario, adjunta el MP4 obtenido de forma autorizada. TikTok necesita el archivo. Se guardará el vídeo y el enlace original.':yt?'YouTube: se guarda el enlace y no una copia. Fragmento de hasta 180 segundos.':'MP4 de hasta 8 MiB y 3 minutos. Tras la revisión se archiva una copia compatible y una miniatura en el NAS.';
+   form.querySelector('[data-info]').textContent=social?'Red social reconocida. Adjunta el MP4 si el autor o la plataforma permiten descargarlo. Solo si se ha configurado acceso oficial a una cuenta Meta autorizada se puede recuperar sin archivo. TikTok requiere una copia. Se guardarán el MP4 y la publicación original.':yt?'YouTube: se guarda el enlace y no una copia. Fragmento de hasta 180 segundos.':'MP4 de hasta 8 MiB y 3 minutos. Tras la revisión se archiva una copia compatible y una miniatura en el NAS.';
  };
  function detect(){
    try{

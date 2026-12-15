@@ -67,13 +67,13 @@ def social_link(url):
                 return ("facebook","https://fb.watch"+p)
             if re.fullmatch(r"/(?:share/(?:r|v)|reel|reels|videos)/[A-Za-z0-9_-]+",p) or re.fullmatch(r"/[A-Za-z0-9_.-]+/videos/\d+",p):
                 return ("facebook","https://www.facebook.com"+p)
-            if p=="/watch":
+            if p in ("/watch","/video.php"):
                 key=parse_qs(u.query).get("v",[""])[0]
                 if re.fullmatch(r"\d+",key):
                     return ("facebook","https://www.facebook.com/watch?v="+key)
         if h in ("instagram.com","www.instagram.com","m.instagram.com") and re.fullmatch(r"/(?:reel|reels|p|tv)/[A-Za-z0-9_-]+",p):
             return ("instagram","https://www.instagram.com"+p.replace("/reels/","/reel/"))
-        if h in ("tiktok.com","www.tiktok.com","m.tiktok.com") and re.fullmatch(r"/@[A-Za-z0-9_.-]+/video/\d+",p):
+        if h in ("tiktok.com","www.tiktok.com","m.tiktok.com") and re.fullmatch(r"/(?:@[A-Za-z0-9_.-]+/video/\d+|t/[A-Za-z0-9_-]+)",p):
             return ("tiktok","https://www.tiktok.com"+p)
         if h in ("vm.tiktok.com","vt.tiktok.com") and re.fullmatch(r"/[A-Za-z0-9_-]+",p):
             return ("tiktok","https://"+h+p)
@@ -376,6 +376,13 @@ def analyze(payload,secret,existing):
     students=payload.get("students")
     if type(students)!=int or not 1<=students<=60:
         fail("Indica entre 1 y 60 alumnos.")
+    existing=list(existing)
+    if payload.get("kind")=="social" and payload.get("consent") is True:
+        link=social_link(payload.get("url"))
+        if link:
+            for game in existing:
+                if social_link(game.get("videoSource"))==link:
+                    return dict(existing=dict(id=game["id"],title=game["title"]))
     descriptor,data=source(payload)
     prior=duplicate(descriptor,existing)
     if prior:
