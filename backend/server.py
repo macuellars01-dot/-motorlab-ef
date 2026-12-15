@@ -362,6 +362,14 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/videos/search":
                 from game_search import search_videos
                 result = {"videos": search_videos(payload["query"])}
+            elif path == "/api/video-ai/metadata" and self.command == "POST":
+                import video_ai
+                if not video_ai.LOCK.acquire(blocking=False):
+                    return self.send(409, {"error":"Hay otra consulta de vídeo en curso."})
+                try:
+                    result=video_ai.metadata(payload)
+                finally:
+                    video_ai.LOCK.release()
             elif path in ("/api/video-ai/analyze", "/api/video-ai/commit", "/api/video-ai/preview"):
                 if self.command != "POST":
                     return self.send(405, {})

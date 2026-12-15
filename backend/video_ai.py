@@ -15,7 +15,9 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from threading import BoundedSemaphore
-from urllib.parse import urlsplit, parse_qs, unquote
+from urllib.parse import urlsplit, parse_qs, unquote, urlencode
+from html import unescape
+from html.parser import HTMLParser
 import urllib.request
 from ludo_ai import AIValidationError
 
@@ -148,6 +150,89 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
         return None
 
+class TextOnly(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts=[]
+    def handle_data(self,data):
+        self.parts.append(data)
+
+def metadata_text(value):
+    if not isinstance(value,str):
+        return ""
+    parser=TextOnly()
+    parser.feed(value[:6000])
+    return " ".join(" ".join(parser.parts).split())[:300]
+
+def metadata_json(endpoint,params,token=""):
+    # Call only fixed official endpoints; never follow redirects or render embed HTML.
+    headers={"User-Agent":"LUDOMUNDO/2.0 (educational source attribution)"}
+    if token:
+        headers["Authorization"]="Bearer "+token
+    req=urllib.request.Request(endpoint+"?"+urlencode(params),headers=headers)
+    with urllib.request.build_opener(NoRedirect()).open(req,timeout=6) as res:
+        data=json.loads(res.read(512000))
+    return data if isinstance(data,dict) else {}
+
+def metadata(payload):
+    kind=payload.get("kind")
+    url=payload.get("url","")
+    result=dict(platform="",url="",author="",license="",note="")
+    key=youtube_id(url) if kind=="youtube" else None
+    link=social_link(url) if kind=="social" else None
+    if key:
+        result.update(platform="YouTube",url="https://www.youtube.com/watch?v="+key)
+    elif link:
+        result.update(platform=SOCIAL_NAMES[link[0]],url=link[1])
+    elif kind=="commons":
+        try:
+            u=urlsplit(payload.get("sourcePage",""))
+            if u.scheme!="https" or u.netloc!="commons.wikimedia.org" or not u.path.startswith("/wiki/File:") or u.query or u.fragment:
+                fail("Indica la página del archivo de Wikimedia Commons.")
+            result.update(platform="Wikimedia Commons",url="https://commons.wikimedia.org"+u.path)
+        except (ValueError,TypeError):
+            fail("Indica la página del archivo de Wikimedia Commons.")
+    else:
+        fail("No se reconoce la fuente del vídeo.")
+    try:
+        if key:
+            d=metadata_json("https://www.youtube.com/oembed",{"url":result["url"],"format":"json"})
+            result["author"]=metadata_text(d.get("author_name"))
+        elif link and link[0]=="tiktok":
+            d=metadata_json("https://www.tiktok.com/oembed",{"url":result["url"]})
+            result["author"]=metadata_text(d.get("author_name"))
+        elif link and link[0]=="facebook":
+            # Meta removed author_name from public oEmbed. Only use an authorized graph node.
+            token=os.getenv("LUDO_FACEBOOK_READ_TOKEN","")
+            match=re.search(r"/(?:reel|reels|videos)/(\d+)$",link[1]) or re.search(r"\?v=(\d+)$",link[1])
+            version=os.getenv("LUDO_META_API_VERSION","v27.0")
+            if token and match and re.fullmatch(r"v\d{1,2}\.\d",version):
+                d=metadata_json("https://graph.facebook.com/"+version+"/"+match.group(1),{"fields":"id,from"},token)
+                if str(d.get("id"))==match.group(1) and isinstance(d.get("from"),dict):
+                    result["author"]=metadata_text(d["from"].get("name"))
+        elif link and link[0]=="instagram":
+            token=os.getenv("LUDO_INSTAGRAM_READ_TOKEN","")
+            if token:
+                d=metadata_json("https://graph.instagram.com/me/media",{"fields":"id,username,permalink,media_type","limit":100},token)
+                for item in d.get("data",[])[:100]:
+                    if isinstance(item,dict) and item.get("media_type")=="VIDEO" and social_link(item.get("permalink"))==link:
+                        result["author"]=metadata_text(item.get("username"))
+                        break
+        elif kind=="commons":
+            d=metadata_json("https://commons.wikimedia.org/w/api.php",{"action":"query","titles":unquote(u.path[len("/wiki/"):]),"format":"json","prop":"imageinfo","iiprop":"extmetadata","iiextmetadatafilter":"Artist|LicenseShortName"})
+            for page in d.get("query",{}).get("pages",{}).values():
+                info=page.get("imageinfo",[])
+                if info:
+                    ext=info[0].get("extmetadata",{})
+                    result["author"]=metadata_text(ext.get("Artist",{}).get("value"))
+                    result["license"]=metadata_text(ext.get("LicenseShortName",{}).get("value"))
+                    break
+    except (OSError,ValueError,TypeError,AttributeError,KeyError):
+        result["note"]="La plataforma no facilitó todos los datos."
+    if not result["author"] or not result["license"]:
+        result["note"]="Los datos no disponibles no se presuponen. La autoría no equivale a un permiso de copia."
+    return result
+
 def commons_video(url, attribution):
     if not isinstance(url,str) or not isinstance(attribution,str) or len(url)>2000 or len(attribution)>2000:
         fail("Enlace o atribución no válidos.")
@@ -226,13 +311,20 @@ def source(payload):
         start,end=payload.get("start",0),payload.get("end",60)
         if type(start)!=int or type(end)!=int or not 0<=start<end<=86400 or end-start>180:
             fail("El fragmento debe durar entre 1 y 180 segundos.")
-        return dict(kind=kind,url="https://www.youtube.com/watch?v="+key,start=start,end=end),None
+        attribution=payload.get("attribution","")
+        if not isinstance(attribution,str) or len(attribution)>2000:
+            fail("Datos de procedencia no válidos.")
+        return dict(kind=kind,url="https://www.youtube.com/watch?v="+key,start=start,end=end,attribution=attribution.strip()),None
     if kind not in ("file","commons","social") or payload.get("authorized") is not True:
         fail("Confirma que tienes permiso para guardar y analizar una copia.")
     archive_paths()
     attribution=payload.get("attribution","")
-    if not isinstance(attribution,str) or not 1<=len(attribution.strip())<=2000:
-        fail("Indica la autoría y autorización o la licencia del archivo.")
+    if not isinstance(attribution,str) or len(attribution)>2000:
+        fail("Datos de procedencia no válidos.")
+    if not attribution.strip():
+        if kind!="social":
+            fail("Indica la autoría y autorización o la licencia del archivo.")
+        attribution="Autoría y licencia no facilitadas; permiso de copia declarado por el usuario."
     link=social_link(payload.get("url")) if kind=="social" else None
     if kind=="social" and not link:
         fail("Pega un enlace de publicación de Facebook, Instagram o TikTok válido.")
@@ -471,7 +563,7 @@ def commit(payload,secret,existing,sync):
     game.update(id=key,manual=True,needsReview=True,favorite=False,page="",updatedAt=stamp,imageUrls=[])
     if descriptor["kind"]=="youtube":
         game.update(videoUrl=descriptor["url"],videoSource=descriptor["url"],
-                    source="YouTube · análisis IA pendiente de aprobación docente · fragmento "+str(descriptor["start"])+"–"+str(descriptor["end"])+" s · "+descriptor["url"])
+                    source="YouTube · análisis IA pendiente de aprobación docente · fragmento "+str(descriptor["start"])+"–"+str(descriptor["end"])+" s · "+descriptor["url"]+(" · "+descriptor.get("attribution","") if descriptor.get("attribution") else ""))
     else:
         if payload.get("authorized") is not True:
             fail("Confirma nuevamente la autorización de copia.")

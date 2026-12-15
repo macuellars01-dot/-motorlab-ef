@@ -138,3 +138,35 @@ class VideoAI(unittest.TestCase):
             self.assertEqual(v.social_source({},("facebook","https://www.facebook.com/reel/123")),raw)
         with self.assertRaises(ValueError):
             v.meta_download("https://127.0.0.1/video.mp4")
+
+    def test_metadata_public_and_unknown(self):
+        with patch.object(v,"metadata_json",return_value={"author_name":"Canal <b>EF</b>","license":"Inventada"}) as call:
+            m=v.metadata(dict(kind="youtube",url=self.url))
+            self.assertEqual(m["author"],"Canal EF")
+            self.assertEqual(m["license"],"")
+            self.assertEqual(call.call_args.args[0],"https://www.youtube.com/oembed")
+        with patch.dict("os.environ",{"LUDO_FACEBOOK_READ_TOKEN":""}),patch.object(v,"metadata_json") as call:
+            m=v.metadata(dict(kind="social",url="https://www.facebook.com/share/r/abc/"))
+            self.assertEqual(m["platform"],"Facebook")
+            self.assertEqual(m["author"],"")
+            self.assertEqual(m["license"],"")
+            call.assert_not_called()
+        with patch.object(v,"metadata_json",side_effect=OSError):
+            self.assertEqual(v.metadata(dict(kind="social",url="https://vm.tiktok.com/Zxyz/"))["author"],"")
+        with self.assertRaises(ValueError):
+            v.metadata(dict(kind="youtube",url="https://127.0.0.1/"))
+    def test_commons_metadata(self):
+        data={"query":{"pages":{"1":{"imageinfo":[{"extmetadata":{"Artist":{"value":"<a>Docente</a>"},"LicenseShortName":{"value":"CC BY 4.0"}}}]}}}}
+        with patch.object(v,"metadata_json",return_value=data):
+            m=v.metadata(dict(kind="commons",sourcePage="https://commons.wikimedia.org/wiki/File:Video.mp4"))
+            self.assertEqual(m["author"],"Docente")
+            self.assertEqual(m["license"],"CC BY 4.0")
+    def test_social_empty_attribution_requires_permission(self):
+        import base64
+        raw=b"\x00\x00\x00\x18ftyp"+b"x"*20
+        req=dict(kind="social",url="https://www.instagram.com/reel/Abc123/",consent=True,authorized=True,students=24,file=base64.b64encode(raw).decode())
+        with patch.object(v,"archive_paths"),patch.object(v,"verify_file"):
+            descriptor,_=v.source(req)
+            self.assertIn("permiso de copia declarado",descriptor["attribution"])
+            with self.assertRaises(ValueError):
+                v.source(dict(req,authorized=False))

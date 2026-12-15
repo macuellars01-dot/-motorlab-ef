@@ -18,6 +18,8 @@ module.exports=async function(p,peer,url,token){
  assert.equal(unauth.status,401);
  let called=0;
  const pattern='**/api/video-ai/analyze';
+ const metadataPattern='**/api/video-ai/metadata';
+ await p.route(metadataPattern,async route=>route.fulfill({json:{platform:'YouTube',author:'Canal de prueba',license:'',note:''}}));
  await p.route(pattern,async route=>{
    called++;
    const req=route.request().postDataJSON();
@@ -36,6 +38,8 @@ module.exports=async function(p,peer,url,token){
    await form.locator('[name=url]').fill('https://youtu.be/'+key);
    assert.equal(await form.locator('[name=kind]').inputValue(),'youtube');
    assert.equal(await form.locator('[name=file]').isVisible(),false);
+   await form.locator('[data-metadata]').getByText(/Canal de prueba/).waitFor();
+   assert.match(await form.locator('[name=attribution]').inputValue(),/Canal de prueba/);
    await form.locator('[name=consent]').check();
    await form.getByRole('button',{name:'Analizar vídeo y crear juego'}).click();
    const dialog=p.locator('dialog.video-ai-review');
@@ -55,5 +59,5 @@ module.exports=async function(p,peer,url,token){
    assert.deepEqual(saved.game.groupings,['Parejas']);
    assert.equal(saved.scene.data.objects.length,42);
    console.log('OK video AI simulated analysis, review, real atomic commit and peer sync');
- }finally{await p.unroute(pattern)}
+ }finally{await p.unroute(pattern);await p.unroute(metadataPattern)}
 };

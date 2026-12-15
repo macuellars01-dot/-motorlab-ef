@@ -327,3 +327,5 @@ Refuerzo de LUDO Vídeo IA: prueba de navegador con análisis simulado y guardad
 La prueba local de FFmpeg con vídeo sintético de 1 segundo conservó la duración, convirtió a MP4 y generó JPEG. Se incorpora una prueba automatizada con archivo real y reutilización por hash. Se incluyen módulo, overlay y JavaScript en el paquete de instalación. Sin llamadas reales al proveedor ni despliegue NAS desde esta conversación.
 
 Ampliación de redes sociales: detección de enlaces, copia autorizada asociada a la publicación original, recuperación opcional por API Meta para cuentas autorizadas. No se garantiza el análisis por enlace de terceros ni se han configurado credenciales Meta. Pruebas simuladas pendientes de CI; sin despliegue NAS.
+
+Procedencia automática al pegar enlaces, consulta oficial sin Gemini, atribución opcional en redes sociales con permiso expreso, metadatos Wikimedia Commons y conservación de atribución YouTube. Pendientes CI y pruebas con servicios reales; no instalado en NAS.
