@@ -201,7 +201,7 @@ svg.addEventListener("pointerdown",e=>{if(e.button!==0)return;const handle=e.tar
    render();if(progress>0)preview();svg.focus({preventScroll:true});return;
  }
  if(!option("multiple").checked&&!e.shiftKey)group.clear();
- selected=id;if(progress>0){render();preview();svg.focus({preventScroll:true});return}if(mode==="move"){snapshot();const p=point(e),o=current();drag={id:e.pointerId,dx:o.x-p.x,dy:o.y-p.y};svg.setPointerCapture(e.pointerId)}render()}else if(mode==="path"&&current()&&current().path.length<500){snapshot();addPoint(current(),point(e));render()}});
+ selected=id;if(progress>0){render();preview();svg.focus({preventScroll:true});return}if(mode==="move"){snapshot();const p=point(e),o=current();drag={id:e.pointerId,dx:o.x-p.x,dy:o.y-p.y};svg.setPointerCapture(e.pointerId)}render();svg.focus({preventScroll:true})}else if(mode==="path"&&current()&&current().path.length<500){snapshot();addPoint(current(),point(e));render()}});
 svg.addEventListener("pointermove",e=>{if(!drag||drag.id!==e.pointerId||!current())return;const p=point(e),o=current();if(drag.waypoint!==undefined){if(drag.waypoint===o.path.length-1)delete o.passLink;o.path[drag.waypoint]=p;render();return}const members=selection(),all=members.flatMap(v=>[v,...(members.length>1?v.path:[])]);
  let dx=p.x+drag.dx-o.x,dy=p.y+drag.dy-o.y;
  for(const v of all){
