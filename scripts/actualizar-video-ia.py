@@ -12,8 +12,8 @@ import tempfile
 import urllib.request
 
 REPO = "macuellars01-dot/-motorlab-ef"
-RELEASE = "4d15cbdabd300034d9fd97a8886c1e12e49b24da"
-RUNS = (49594804388, 49594803870, 49594803877)
+RELEASE = "6b0ef4e3b01aee5d79d3a80e3bbc84d574f95f32"
+RUNS = (49595251330, 49595251237, 49595251312)
 FILES = {
     "backend/server.py": "98bc4c7f0c577c2ad2c99120100ad85b734a38d0",
     "backend/ludo_ai.py": "dbb16fd9179141c4870a59b87e9a897aec2a366e",
