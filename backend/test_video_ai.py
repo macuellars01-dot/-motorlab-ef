@@ -170,3 +170,31 @@ class VideoAI(unittest.TestCase):
             self.assertIn("permiso de copia declarado",descriptor["attribution"])
             with self.assertRaises(ValueError):
                 v.source(dict(req,authorized=False))
+
+    def test_auto_social_pending_commit(self):
+        import hashlib
+        raw=b"\x00\x00\x00\x18ftyp"+b"x"*20
+        req=dict(kind="social",url="https://www.facebook.com/share/r/abc/",consent=True,authorized=True,autoAuthorized=True,students=24)
+        with patch.dict("os.environ",{"LUDO_SOCIAL_AUTO":"yes"}),patch.object(v,"archive_paths"),patch.object(v,"verify_file"),patch("media_engine.fetch",return_value=(raw,"Canal EF")) as fetch,patch("providers.generate",return_value=dict(game=self.game,plan=self.plan)) as provider:
+            with self.assertRaises(ValueError):
+                v.analyze(dict(req,authorized=False),self.secret,[])
+            fetch.assert_not_called()
+            result=v.analyze(req,self.secret,[])
+            self.assertIn("Canal EF",result["source"]["attribution"])
+            self.assertEqual(result["source"]["pending"],hashlib.sha256(raw).hexdigest())
+            self.assertIn("inlineData",provider.call_args.args[1]["contents"][0]["parts"][1])
+            with patch.object(v,"archive",return_value=("/media/videos/a.mp4","/media/images/a.jpg")) as archive:
+                sync=Mock()
+                saved=v.commit(dict(ticket=result["ticket"],game=self.game,plan=self.plan,reviewed=True,authorized=True),self.secret,[],sync)
+                self.assertTrue(saved["localVideo"])
+                self.assertEqual(archive.call_args.args[0],raw)
+                self.assertEqual(fetch.call_count,1)
+                self.assertNotIn(result["source"]["pending"],v.PENDING)
+    def test_social_network_guard(self):
+        import media_engine as m
+        self.assertTrue(m.allowed_host("video.xx.fbcdn.net","facebook"))
+        for host in ("facebook.com.evil.example","localhost","127.0.0.1","metadata.google.internal","instagram.com"):
+            self.assertFalse(m.allowed_host(host,"facebook"))
+        with patch("socket.getaddrinfo",return_value=[(2,1,6,"",("192.168.0.1",443))]):
+            with self.assertRaises(ValueError):
+                m.public_addresses("www.facebook.com","facebook")

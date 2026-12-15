@@ -31,6 +31,24 @@ MATERIALS = {"ball":("balon","#ffffff"),"hoop":("aro","#fbbf24"),
 LAYOUTS = ("circle","pairs","rows","teams","spread")
 MOVEMENTS = ("none","short","forward","circle","relay","pass")
 LOCK = BoundedSemaphore(1)
+# Temporary compressed proposals, never persisted before review. Max 24 MiB.
+PENDING = {}
+
+def pending_put(data):
+    now=time.monotonic()
+    for key,(stamp,_) in list(PENDING.items()):
+        if now-stamp>7200: PENDING.pop(key,None)
+    while len(PENDING)>=3: PENDING.pop(next(iter(PENDING)))
+    key=hashlib.sha256(data).hexdigest()
+    PENDING[key]=(now,data)
+    return key
+
+def pending_get(key):
+    item=PENDING.get(key)
+    if not item or time.monotonic()-item[0]>7200:
+        PENDING.pop(key,None)
+        fail('La copia temporal ha caducado. Vuelve a analizar el enlace.')
+    return item[1]
 
 def fail(message):
     raise AIValidationError(message)
@@ -327,8 +345,17 @@ def source(payload):
     link=social_link(payload.get("url")) if kind=="social" else None
     if kind=="social" and not link:
         fail("Pega un enlace de publicación de Facebook, Instagram o TikTok válido.")
+    automatic=False
     if kind=="social":
-        data=social_source(payload,link)
+        if not payload.get("file") and payload.get("autoAuthorized") is True and os.getenv("LUDO_SOCIAL_AUTO")=="yes":
+            from media_engine import fetch
+            data,author=fetch(*link)
+            automatic=True
+            if author:
+                attribution=("Cuenta publicada: "+author+" · "+attribution)[:2000]
+            attribution=(attribution+" · Obtención automatizada autorizada según declaración del usuario.")[:2000]
+        else:
+            data=social_source(payload,link)
     else:
         data=uploaded(payload) if kind=="file" else commons_video(payload.get("url"),payload.get("sourcePage"))
     verify_file(data)
@@ -337,6 +364,8 @@ def source(payload):
         descriptor.update(url=payload["url"],sourcePage=payload["sourcePage"])
     if link:
         descriptor.update(platform=link[0],sourcePage=link[1],uploaded=bool(payload.get("file")))
+        if automatic:
+            descriptor["pending"]=pending_put(data)
     return descriptor,data
 
 def clean_game(game):
@@ -567,9 +596,12 @@ def commit(payload,secret,existing,sync):
         if payload.get("authorized") is not True:
             fail("Confirma nuevamente la autorización de copia.")
         if descriptor["kind"]=="social":
-            if descriptor["uploaded"] and not payload.get("file"):
-                fail("Adjunta la misma copia autorizada.")
-            data=social_source(payload,(descriptor["platform"],descriptor["sourcePage"]))
+            if descriptor.get("pending"):
+                data=pending_get(descriptor["pending"])
+            else:
+                if descriptor["uploaded"] and not payload.get("file"):
+                    fail("Adjunta la misma copia autorizada.")
+                data=social_source(payload,(descriptor["platform"],descriptor["sourcePage"]))
         else:
             data=uploaded(payload) if descriptor["kind"]=="file" else commons_video(descriptor["url"],descriptor["sourcePage"])
         if hashlib.sha256(data).hexdigest()!=descriptor["sha"]:
@@ -584,5 +616,6 @@ def commit(payload,secret,existing,sync):
         return dict(type=kind,id=id,data=data,updatedAt=stamp,deleted=False,version=0)
     # Both linked records are committed in one database transaction.
     sync([row("game",key,game),row("studio-representation","studio:"+scene_id,record)],insert_only=True)
+    if descriptor.get("pending"): PENDING.pop(descriptor["pending"],None)
     return dict(saved=True,id=key,title=game["title"],representation=scene_id,
                 localVideo=descriptor["kind"]!="youtube",objects=len(objects))

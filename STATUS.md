@@ -329,3 +329,5 @@ La prueba local de FFmpeg con vídeo sintético de 1 segundo conservó la duraci
 Ampliación de redes sociales: detección de enlaces, copia autorizada asociada a la publicación original, recuperación opcional por API Meta para cuentas autorizadas. No se garantiza el análisis por enlace de terceros ni se han configurado credenciales Meta. Pruebas simuladas pendientes de CI; sin despliegue NAS.
 
 Procedencia automática al pegar enlaces, consulta oficial sin Gemini, atribución opcional en redes sociales con permiso expreso, metadatos Wikimedia Commons y conservación de atribución YouTube. Pendientes CI y pruebas con servicios reales; no instalado en NAS.
+
+LUDO Media Engine: implementación experimental de obtención automatizada autorizada, restricción de red, compresión y copia temporal reutilizada al guardar. Prueba real previa en NAS: Facebook 12,74 MiB → 1,7 MiB, decodificación correcta. Nueva integración pendiente de CI y prueba real; no instalada.
