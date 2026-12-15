@@ -16,6 +16,14 @@ module.exports=async function(p,peer,url,token){
  assert.equal(objects.length,42);
  const unauth=await fetch(url+'/api/video-ai/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket,plan})});
  assert.equal(unauth.status,401);
+ const circuitPlan={layout:'rows',movement:'slalom',lanes:2,materials:{cone:10,ball:2,stick:2,goal:2}};
+ const circuitResponse=await fetch(url+'/api/video-ai/circuit',{method:'POST',headers:{'X-MotorLab-Token':token,'Content-Type':'application/json'},body:JSON.stringify({plan:circuitPlan,students:24})});
+ assert.equal(circuitResponse.status,200);
+ const circuit=await circuitResponse.json();
+ assert.equal(circuit.objects.length,40);
+ assert.equal(circuit.objects.filter(o=>o.kind==='alumno'&&o.path.length).length,2);
+ const circuitUnauth=await fetch(url+'/api/video-ai/circuit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan:circuitPlan,students:24})});
+ assert.equal(circuitUnauth.status,401);
  let called=0;
  const pattern='**/api/video-ai/analyze';
  const metadataPattern='**/api/video-ai/metadata';
@@ -51,6 +59,13 @@ module.exports=async function(p,peer,url,token){
    await p.locator('#gameDialog').waitFor({state:'visible',timeout:15000});
    assert.ok((await p.locator('#gameDialog').textContent()).includes(title));
    assert.ok((await p.locator('#gameDialog').textContent()).includes('LUDO Studio · 1 representaciones'));
+   await p.locator('#gameDialog').getByRole('button',{name:'Crear circuito sin IA'}).click();
+   const circuitDialog=p.locator('dialog.video-ai-review').filter({hasText:'Circuito editable sin IA'});
+   await circuitDialog.waitFor();
+   assert.equal(await circuitDialog.locator('[name=students]').inputValue(),'24');
+   assert.equal(await circuitDialog.locator('[name=ball]').inputValue(),'6');
+   await circuitDialog.getByRole('button',{name:'Cancelar',exact:true}).click();
+   await circuitDialog.waitFor({state:'detached'});
    await p.evaluate(()=>gameDialog.close());
    assert.equal(called,1);
    assert.ok(await peer.evaluate(()=>syncNow()));

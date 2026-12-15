@@ -230,6 +230,46 @@ function openRecord(r){
  if(!confirm("¿Abrir esta representación? Los cambios sin guardar se perderán."))return;reset();controls.querySelector("[data-duration]").value=r.duration||6;controls.querySelector("[data-speed]").value=String(r.speed||1);controls.querySelector("[data-loop]").checked=r.loop===true;objects=JSON.parse(JSON.stringify(r.objects));serial=Math.max(serial,...objects.map(o=>o.id),0);selected=null;group.clear();history=[];redo=[];opened=r.id;openedStamp=r.updated;q("[data-name]").value=r.name;q("[data-game-search]").value="";gameOptions(r.gameId);q("[data-update]").disabled=false;render();msg("Representación abierta.")
  switchView("studio");stage.scrollIntoView({block:"start"});
 }
+function openCircuitDialog(id){
+ const g=catalog().find(game=>String(game.id)===String(id));
+ if(!g)return;
+ const recent=records.filter(r=>r.gameId===String(id)).sort((a,b)=>String(b.updated).localeCompare(String(a.updated)))[0];
+ const counts={};
+ for(const o of recent?.objects||[])counts[o.kind]=(counts[o.kind]||0)+1;
+ const dialog=document.createElement("dialog");dialog.className="video-ai-review";
+ const form=document.createElement("form");form.className="form-grid";
+ form.innerHTML='<h2 class="full">Circuito editable sin IA</h2><p class="full">Conserva las representaciones anteriores. Ajusta la primera ronda del circuito antes de abrir una pizarra nueva. No consume Gemini ni descarga el vídeo.</p><label>Movimiento<select name="movement"><option value="slalom">Slalom</option><option value="relay">Relevos por calles</option></select></label><label>Alumnos<input name="students" type="number" min="1" max="60" required></label><label>Calles<input name="lanes" type="number" min="1" max="6" required></label>';
+ const students=Math.max(1,Math.min(60,counts.alumno||24));
+ form.elements.students.value=students;form.elements.lanes.value=Math.max(2,Math.ceil(students/12));
+ if(!/slalom|zig.?zag|eslalon/i.test(g.title+" "+g.description))form.elements.movement.value="relay";
+ const types={ball:["Balones","balon"],hoop:["Aros","aro"],cone:["Conos","cono"],stick:["Picas / bastones","pica"],rope:["Cuerdas","cuerda"],bench:["Bancos","banco"],mat:["Colchonetas","colchoneta"],racket:["Raquetas","raqueta"],goal:["Porterías","porteria"]};
+ for(const [kind,[label,symbol]] of Object.entries(types)){
+   const l=document.createElement("label"),n=document.createElement("input");l.textContent=label;n.type="number";n.name=kind;n.min=0;n.max=100;n.required=true;n.value=counts[symbol]||0;l.append(n);form.append(l);
+ }
+ const message=document.createElement("p");message.className="full";message.setAttribute("role","status");
+ const create=document.createElement("button");create.type="submit";create.className="primary";create.textContent="Abrir circuito en LUDO Studio";
+ const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Cancelar";cancel.onclick=()=>dialog.close();
+ form.append(message,create,cancel);dialog.append(form);document.body.append(dialog);
+ dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+ dialog.addEventListener("cancel",e=>{if(create.disabled)e.preventDefault()});
+ form.onsubmit=async e=>{
+   e.preventDefault();if(create.disabled)return;
+   if(objects.length&&!confirm("¿Abrir una pizarra nueva? Guarda antes los cambios que quieras conservar."))return;
+   create.disabled=cancel.disabled=true;
+   try{
+     const cfg=getSettings();if(!cfg.token)throw Error("Conecta primero con el NAS.");
+     const plan={layout:"rows",movement:form.elements.movement.value,lanes:Number(form.elements.lanes.value),materials:Object.fromEntries(Object.keys(types).map(k=>[k,Number(form.elements[k].value)]))};
+     const r=await fetch(cfg.url+"/video-ai/circuit",{method:"POST",headers:{"X-MotorLab-Token":cfg.token,"Content-Type":"application/json"},body:JSON.stringify({plan,students:Number(form.elements.students.value)}),signal:AbortSignal.timeout(15000)});
+     const data=await r.json();if(!r.ok||!Array.isArray(data.objects))throw Error(data.error||"Circuito no disponible.");
+     dialog.close();if(gameDialog.open)gameDialog.close();
+     loadDraft(String(id),data.objects,("Circuito · "+g.title).slice(0,120));
+     controls.querySelector("[data-duration]").value=data.duration;
+     controls.querySelector("[data-speed]").value="1";controls.querySelector("[data-loop]").checked=false;
+     switchView("studio");stage.scrollIntoView({block:"start"});msg("Circuito preparado. Reproduce y pulsa Guarda nueva para conservarlo sin sustituir el original.");
+   }catch(err){message.textContent=err.message;create.disabled=cancel.disabled=false}
+ };
+ dialog.showModal();
+}
 window.studioForGame=(id,container)=>{
  const matches=records.filter(r=>r.gameId===String(id));
  const section=document.createElement("section"),title=document.createElement("h3");
@@ -265,7 +305,12 @@ window.studioForGame=(id,container)=>{
  const animate=document.createElement('button');
  animate.textContent='Crear animación';animate.className='ghost';
  animate.onclick=()=>window.prepareGameAnimation(id,gameDialog);
- section.append(add,animate);container.append(section);
+ section.append(add,animate);
+ if(String(id).startsWith("video-")){
+   const circuit=document.createElement("button");circuit.type="button";circuit.className="ghost";circuit.textContent="Crear circuito sin IA";
+   circuit.onclick=()=>openCircuitDialog(id);section.append(circuit);
+ }
+ container.append(section);
 };
 function listRecords(){const list=q("[data-list]");list.replaceChildren();const terms=norm(q("[data-find]").value).trim().split(/\s+/).filter(Boolean);const filtered=records.filter(r=>terms.every(t=>norm(r.name+" "+r.title+" "+r.gameId).includes(t))).sort((a,b)=>String(b.updated).localeCompare(String(a.updated)));if(!filtered.length)list.textContent="No hay representaciones que coincidan.";for(const r of filtered){const row=document.createElement("div");row.className="studio-recent-item";const label=document.createElement("strong");label.textContent=r.name+" · "+r.title;row.append(label);for(const [title,action] of [["Abrir",()=>openRecord(r)],["Renombrar",()=>{
  const name=prompt("Nombre de la representación",r.name)?.trim();

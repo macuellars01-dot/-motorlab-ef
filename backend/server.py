@@ -362,6 +362,12 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/videos/search":
                 from game_search import search_videos
                 result = {"videos": search_videos(payload["query"])}
+            elif path == "/api/video-ai/circuit" and self.command == "POST":
+                import video_ai
+                plan=payload.get("plan")
+                if not isinstance(plan,dict) or plan.get("movement") not in ("slalom","relay"):
+                    raise AIValidationError("Selecciona slalom o relevos.")
+                result={"objects":video_ai.scene(plan,payload.get("students")),"duration":12}
             elif path == "/api/video-ai/metadata" and self.command == "POST":
                 import video_ai
                 if not video_ai.LOCK.acquire(blocking=False):
