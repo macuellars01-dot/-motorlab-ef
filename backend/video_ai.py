@@ -53,6 +53,97 @@ def youtube_id(url):
     except (ValueError,TypeError):
         return None
 
+def social_link(url):
+    """Recognize publication URLs only; never fetch arbitrary social HTML."""
+    if not isinstance(url,str) or len(url)>2000 or any(ord(c)<32 for c in url):
+        return None
+    try:
+        u=urlsplit(url)
+        if u.scheme!="https" or u.username is not None or u.port is not None:
+            return None
+        h,p=u.hostname,u.path.rstrip("/")
+        if h in ("facebook.com","www.facebook.com","m.facebook.com","web.facebook.com","fb.watch"):
+            if h=="fb.watch" and re.fullmatch(r"/[A-Za-z0-9_-]+",p):
+                return ("facebook","https://fb.watch"+p)
+            if re.fullmatch(r"/(?:share/(?:r|v)|reel|reels|videos)/[A-Za-z0-9_-]+",p) or re.fullmatch(r"/[A-Za-z0-9_.-]+/videos/\d+",p):
+                return ("facebook","https://www.facebook.com"+p)
+            if p=="/watch":
+                key=parse_qs(u.query).get("v",[""])[0]
+                if re.fullmatch(r"\d+",key):
+                    return ("facebook","https://www.facebook.com/watch?v="+key)
+        if h in ("instagram.com","www.instagram.com","m.instagram.com") and re.fullmatch(r"/(?:reel|reels|p|tv)/[A-Za-z0-9_-]+",p):
+            return ("instagram","https://www.instagram.com"+p.replace("/reels/","/reel/"))
+        if h in ("tiktok.com","www.tiktok.com","m.tiktok.com") and re.fullmatch(r"/@[A-Za-z0-9_.-]+/video/\d+",p):
+            return ("tiktok","https://www.tiktok.com"+p)
+        if h in ("vm.tiktok.com","vt.tiktok.com") and re.fullmatch(r"/[A-Za-z0-9_-]+",p):
+            return ("tiktok","https://"+h+p)
+    except ValueError:
+        pass
+    return None
+
+SOCIAL_NAMES={"facebook":"Facebook","instagram":"Instagram","tiktok":"TikTok"}
+
+def social_source(payload,link):
+    """Use only a supplied authorized copy or a configured official Meta API.
+    No cookies, scraping, hidden video URLs, login or access-control bypass."""
+    platform,url=link
+    if payload.get("file"):
+        return uploaded(payload)
+    if platform=="facebook":
+        token=os.getenv("LUDO_FACEBOOK_READ_TOKEN","")
+        match=re.search(r"/(?:reel|reels|videos)/(\d+)$",url) or re.search(r"\?v=(\d+)$",url)
+        if token and match:
+            return meta_video("facebook",match.group(1),token)
+    if platform=="instagram":
+        token=os.getenv("LUDO_INSTAGRAM_READ_TOKEN","")
+        if token:
+            return instagram_video(url,token)
+    fail(SOCIAL_NAMES[platform]+": enlace reconocido. Para analizar las imágenes reales necesitamos el MP4 obtenido mediante la descarga oficial o facilitado por el autor. Adjunta esa copia autorizada en este formulario. No se ha consumido cuota de Gemini.")
+
+def meta_json(host,path,token):
+    try:
+        req=urllib.request.Request("https://"+host+path,headers={"Authorization":"Bearer "+token})
+        with urllib.request.build_opener(NoRedirect()).open(req,timeout=12) as res:
+            return json.loads(res.read(512000))
+    except (OSError,ValueError):
+        fail("Meta no autorizó el acceso a ese vídeo. Adjunta una copia autorizada.")
+
+def meta_download(url):
+    # Only official media hosts returned by Meta; never forward the API token.
+    if not isinstance(url,str) or len(url)>8000:
+        fail("Meta no proporcionó un archivo de vídeo autorizado.")
+    try:
+        u=urlsplit(url)
+        host=u.hostname or ""
+        if u.scheme!="https" or u.username is not None or u.port is not None or not any(host.endswith("."+s) for s in ("fbcdn.net","cdninstagram.com")):
+            fail("Meta no proporcionó una dirección multimedia válida.")
+        with urllib.request.build_opener(NoRedirect()).open(urllib.request.Request(url),timeout=15) as res:
+            if res.headers.get_content_type() not in ("video/mp4","application/octet-stream"):
+                fail("El archivo autorizado no es MP4.")
+            return check_mp4(res.read(MAX_VIDEO+1))
+    except (OSError,ValueError):
+        fail("No se pudo recuperar el MP4 autorizado de Meta.")
+
+def meta_video(platform,key,token):
+    # Explicit, opt-in credentials; only the node returned by the official API.
+    if not re.fullmatch(r"\d{1,32}",key):
+        fail("Identificador de vídeo no válido.")
+    version=os.getenv("LUDO_META_API_VERSION","v27.0")
+    if not re.fullmatch(r"v\d{1,2}\.\d",version):
+        fail("Versión de API Meta no válida.")
+    data=meta_json("graph.facebook.com","/"+version+"/"+key+"?fields=id,source",token)
+    if str(data.get("id"))!=key:
+        fail("No se pudo confirmar el vídeo solicitado.")
+    return meta_download(data.get("source"))
+
+def instagram_video(url,token):
+    # Only the authorized account's media, bounded to the first 100 entries.
+    data=meta_json("graph.instagram.com","/me/media?fields=id,media_type,media_url,permalink&limit=100",token)
+    for item in data.get("data",[])[:100]:
+        if item.get("media_type")=="VIDEO" and social_link(item.get("permalink"))==social_link(url):
+            return meta_download(item.get("media_url"))
+    fail("La publicación no figura entre los vídeos autorizados de la cuenta de Instagram. Adjunta una copia autorizada.")
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
         return None
@@ -136,17 +227,25 @@ def source(payload):
         if type(start)!=int or type(end)!=int or not 0<=start<end<=86400 or end-start>180:
             fail("El fragmento debe durar entre 1 y 180 segundos.")
         return dict(kind=kind,url="https://www.youtube.com/watch?v="+key,start=start,end=end),None
-    if kind not in ("file","commons") or payload.get("authorized") is not True:
+    if kind not in ("file","commons","social") or payload.get("authorized") is not True:
         fail("Confirma que tienes permiso para guardar y analizar una copia.")
     archive_paths()
     attribution=payload.get("attribution","")
     if not isinstance(attribution,str) or not 1<=len(attribution.strip())<=2000:
         fail("Indica la autoría y autorización o la licencia del archivo.")
-    data=uploaded(payload) if kind=="file" else commons_video(payload.get("url"),payload.get("sourcePage"))
+    link=social_link(payload.get("url")) if kind=="social" else None
+    if kind=="social" and not link:
+        fail("Pega un enlace de publicación de Facebook, Instagram o TikTok válido.")
+    if kind=="social":
+        data=social_source(payload,link)
+    else:
+        data=uploaded(payload) if kind=="file" else commons_video(payload.get("url"),payload.get("sourcePage"))
     verify_file(data)
     descriptor=dict(kind=kind,sha=hashlib.sha256(data).hexdigest(),attribution=attribution.strip())
     if kind=="commons":
         descriptor.update(url=payload["url"],sourcePage=payload["sourcePage"])
+    if link:
+        descriptor.update(platform=link[0],sourcePage=link[1],uploaded=bool(payload.get("file")))
     return descriptor,data
 
 def clean_game(game):
@@ -269,6 +368,8 @@ def duplicate(descriptor,existing):
             key=youtube_id(descriptor["url"])
             if any(youtube_id(game.get(k))==key for k in ("videoUrl","videoSource")):
                 return game
+        elif descriptor["kind"]=="social" and social_link(game.get("videoSource"))==social_link(descriptor["sourcePage"]):
+            return game
     return None
 
 def analyze(payload,secret,existing):
@@ -367,12 +468,17 @@ def commit(payload,secret,existing,sync):
     else:
         if payload.get("authorized") is not True:
             fail("Confirma nuevamente la autorización de copia.")
-        data=uploaded(payload) if descriptor["kind"]=="file" else commons_video(descriptor["url"],descriptor["sourcePage"])
+        if descriptor["kind"]=="social":
+            if descriptor["uploaded"] and not payload.get("file"):
+                fail("Adjunta la misma copia autorizada.")
+            data=social_source(payload,(descriptor["platform"],descriptor["sourcePage"]))
+        else:
+            data=uploaded(payload) if descriptor["kind"]=="file" else commons_video(descriptor["url"],descriptor["sourcePage"])
         if hashlib.sha256(data).hexdigest()!=descriptor["sha"]:
             fail("El archivo ha cambiado desde el análisis. No se guardó.")
         video,poster=archive(data,descriptor)
         game.update(videoUrl=video,videoSource=descriptor.get("sourcePage",""),
-                    source="Vídeo autorizado · "+descriptor["attribution"],imageUrls=[poster])
+                    source=(SOCIAL_NAMES[descriptor["platform"]]+" · " if descriptor["kind"]=="social" else "")+"Vídeo autorizado · "+descriptor["attribution"],imageUrls=[poster])
     scene_id=key+"-studio"
     record=dict(id=scene_id,gameId=key,title=game["title"],name="Representación ilustrativa · "+game["title"][:90],
                 duration=6,speed=1,loop=False,objects=objects,updated=stamp)

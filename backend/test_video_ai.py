@@ -104,3 +104,36 @@ class VideoAI(unittest.TestCase):
                 self.assertEqual(v.archive(raw,dict(sha=sha)),(url,poster))
                 self.assertEqual(len(list(videos.iterdir())),1)
                 self.assertEqual(len(list(images.iterdir())),1)
+
+    def test_social_links_and_missing_file(self):
+        for url,platform in (
+            ("https://www.facebook.com/share/r/1dVigQa3VJ/?mibextid=x","facebook"),
+            ("https://www.instagram.com/reel/Cabc123/?igsh=x","instagram"),
+            ("https://vm.tiktok.com/Zxyz/","tiktok"),
+            ("https://www.tiktok.com/@teacher/video/1234","tiktok")):
+            self.assertEqual(v.social_link(url)[0],platform)
+        for url in ("https://facebook.com.evil/share/r/abc","https://facebook.com@evil.com/reel/12","https://instagram.com/","http://vm.tiktok.com/x"):
+            self.assertIsNone(v.social_link(url))
+        req=dict(kind="social",url="https://www.facebook.com/share/r/1dVigQa3VJ/",consent=True,authorized=True,attribution="Autor",students=24)
+        with patch.object(v,"archive_paths"),patch("providers.generate") as provider:
+            with self.assertRaisesRegex(ValueError,"enlace reconocido"):
+                v.analyze(req,self.secret,[])
+            provider.assert_not_called()
+    def test_social_file_commit(self):
+        import base64
+        raw=b"\x00\x00\x00\x18ftyp"+b"x"*20
+        req=dict(kind="social",url="https://www.instagram.com/reel/Abc123/?igsh=x",consent=True,authorized=True,attribution="Copia del autor",students=24,file=base64.b64encode(raw).decode())
+        with patch.object(v,"archive_paths"),patch.object(v,"verify_file"),patch("providers.generate",return_value=dict(game=self.game,plan=self.plan)) as provider:
+            result=v.analyze(req,self.secret,[])
+            self.assertIn("inlineData",provider.call_args.args[1]["contents"][0]["parts"][1])
+        with patch.object(v,"archive",return_value=("/media/videos/a.mp4","/media/images/a.jpg")):
+            sync=Mock()
+            saved=v.commit(dict(ticket=result["ticket"],game=self.game,plan=self.plan,reviewed=True,authorized=True,file=req["file"]),self.secret,[],sync)
+            self.assertTrue(saved["localVideo"])
+            self.assertEqual(sync.call_args.args[0][0]["data"]["videoSource"],"https://www.instagram.com/reel/Abc123")
+    def test_meta_authorized(self):
+        raw=b"\x00\x00\x00\x18ftyp"+b"x"*20
+        with patch.dict("os.environ",{"LUDO_FACEBOOK_READ_TOKEN":"fixture"}),patch.object(v,"meta_json",return_value={"id":"123","source":"https://video.fbcdn.net/example.mp4"}),patch.object(v,"meta_download",return_value=raw):
+            self.assertEqual(v.social_source({},("facebook","https://www.facebook.com/reel/123")),raw)
+        with self.assertRaises(ValueError):
+            v.meta_download("https://127.0.0.1/video.mp4")

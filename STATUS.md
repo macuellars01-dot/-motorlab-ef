@@ -325,3 +325,5 @@ Nueva primera versión independiente: análisis audiovisual real mediante entrad
 Refuerzo de LUDO Vídeo IA: prueba de navegador con análisis simulado y guardado real transaccional, sincronización entre dos clientes, permisos y comprobación de 42 objetos; etiquetas y miniaturas de los nuevos archivos; controles de revisión y referrer explícito para incrustación. Pendiente resultado CI y proveedor real.
 
 La prueba local de FFmpeg con vídeo sintético de 1 segundo conservó la duración, convirtió a MP4 y generó JPEG. Se incorpora una prueba automatizada con archivo real y reutilización por hash. Se incluyen módulo, overlay y JavaScript en el paquete de instalación. Sin llamadas reales al proveedor ni despliegue NAS desde esta conversación.
+
+Ampliación de redes sociales: detección de enlaces, copia autorizada asociada a la publicación original, recuperación opcional por API Meta para cuentas autorizadas. No se garantiza el análisis por enlace de terceros ni se han configurado credenciales Meta. Pruebas simuladas pendientes de CI; sin despliegue NAS.

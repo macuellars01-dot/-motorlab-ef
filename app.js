@@ -550,6 +550,9 @@ if(videoUrl&&/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/.test(g.videoSourc
  const a=document.createElement('a');a.textContent='Autor y licencia del vídeo · Wikimedia Commons';
  a.href=g.videoSource;a.target='_blank';a.rel='noopener noreferrer';$('#dialogContent').append(a);
 }
+if(g.videoSource&&/^https:\/\/(?:www\.facebook\.com|fb\.watch|www\.instagram\.com|www\.tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)\//.test(g.videoSource)){
+ const a=document.createElement('a');a.textContent='Ver publicación original en la red social';a.href=g.videoSource;a.target='_blank';a.rel='noopener noreferrer';$('#dialogContent').append(a);
+}
 $('#dialogContent').append(consult);window.studioForGame?.(g.id,$('#dialogContent'));gameDialog.showModal()}
 let NAS_BASE_URL=localStorage.getItem('ludomundo_final_media')||location.origin+'/motorlab/media';
 function buildNasUrl(kind,filename){

@@ -1,7 +1,7 @@
 /* LUDO Vídeo IA: one reviewed import, one atomic server commit. */
 (function(){
  const root=document.createElement('section');root.id='videoAiView';root.className='view hidden';
- root.innerHTML='<h2>LUDO Vídeo IA</h2><p>Analiza un vídeo y crea una ficha y una representación editable. Una revisión antes de guardar en el NAS.</p><form id="videoAiForm"><fieldset class="form-grid"><legend>Vídeo de origen</legend><label>Origen<select name="kind"><option value="youtube">YouTube / Shorts (enlace)</option><option value="file">MP4 propio o autorizado (hasta 8 MiB)</option><option value="commons">MP4 autorizado de Wikimedia Commons</option></select></label><label>Alumnado para la representación<input name="students" type="number" min="1" max="60" value="24" required></label><label class="full" data-url>Enlace del vídeo<input name="url" type="url" maxlength="2000" placeholder="https://www.youtube.com/shorts/…"></label><label data-time>Inicio del fragmento (segundos)<input name="start" type="number" min="0" value="0"></label><label data-time>Fin del fragmento (segundos)<input name="end" type="number" min="1" value="60"></label><label class="full" data-file hidden>Archivo MP4<input name="file" type="file" accept="video/mp4,.mp4"></label><label class="full" data-source hidden>Página de autoría de Wikimedia Commons<input name="sourcePage" type="url"></label><label class="full" data-rights hidden>Autoría y licencia o permiso<textarea name="attribution" maxlength="2000" rows="2"></textarea></label><label class="full" data-rights hidden><input name="authorized" type="checkbox"> Dispongo de permiso para almacenar una copia y usarla en esta biblioteca.</label><label class="full"><input name="consent" type="checkbox" required> Autorizo enviar el vídeo a Gemini para analizarlo. No incluyo material privado de menores sin autorización.</label><p class="full" data-info>Los enlaces de YouTube se conservan y reproducen en la ficha; no se descargan. Analizamos un fragmento de hasta 180 segundos.</p><button class="primary" type="submit">Analizar vídeo y crear juego</button></fieldset></form><p data-video-status role="status" aria-live="polite"></p>';
+ root.innerHTML='<h2>LUDO Vídeo IA</h2><p>Analiza un vídeo y crea una ficha y una representación editable. Una revisión antes de guardar en el NAS.</p><form id="videoAiForm"><fieldset class="form-grid"><legend>Vídeo de origen</legend><label>Origen<select name="kind"><option value="youtube">YouTube / Shorts (enlace)</option><option value="social">Facebook / Instagram / TikTok</option><option value="file">MP4 propio o autorizado (hasta 8 MiB)</option><option value="commons">MP4 autorizado de Wikimedia Commons</option></select></label><label>Alumnado para la representación<input name="students" type="number" min="1" max="60" value="24" required></label><label class="full" data-url>Enlace del vídeo<input name="url" type="url" maxlength="2000" placeholder="Pega un enlace de YouTube, Facebook, Instagram o TikTok"></label><label data-time>Inicio del fragmento (segundos)<input name="start" type="number" min="0" value="0"></label><label data-time>Fin del fragmento (segundos)<input name="end" type="number" min="1" value="60"></label><label class="full" data-file hidden>Copia MP4 autorizada<input name="file" type="file" accept="video/mp4,.mp4"></label><label class="full" data-source hidden>Página de autoría de Wikimedia Commons<input name="sourcePage" type="url"></label><label class="full" data-rights hidden>Autoría y licencia o permiso<textarea name="attribution" maxlength="2000" rows="2"></textarea></label><label class="full" data-rights hidden><input name="authorized" type="checkbox"> Dispongo de permiso para almacenar una copia y usarla en esta biblioteca.</label><label class="full"><input name="consent" type="checkbox" required> Autorizo enviar el vídeo a Gemini para analizarlo. No incluyo material privado de menores sin autorización.</label><p class="full" data-info>Los enlaces de YouTube se conservan y reproducen en la ficha; no se descargan. Analizamos un fragmento de hasta 180 segundos.</p><button class="primary" type="submit">Analizar vídeo y crear juego</button></fieldset></form><p data-video-status role="status" aria-live="polite"></p>';
  document.querySelector('#unitsView').after(root);
  const tab=document.createElement('button');tab.className='tab';tab.dataset.view='video-ai';tab.textContent='LUDO Vídeo IA';document.querySelector('.tabs').append(tab);
  const tile=document.createElement('button');tile.className='studio-tile tile-library';tile.innerHTML='LUDO Vídeo IA<strong>▶</strong>Crear desde vídeo →';document.querySelector('.studio-dashboard').append(tile);
@@ -10,14 +10,24 @@
  tile.onclick=tab.onclick=()=>switchView('video-ai');
  const form=root.querySelector('form'),e=form.elements,out=root.querySelector('[data-video-status]'),button=form.querySelector('button');
  const update=()=>{
-   const yt=e.kind.value==='youtube',file=e.kind.value==='file',commons=e.kind.value==='commons';
+   const yt=e.kind.value==='youtube',file=e.kind.value==='file',commons=e.kind.value==='commons',social=e.kind.value==='social';
    for(const node of form.querySelectorAll('[data-time]'))node.hidden=!yt;
-   form.querySelector('[data-url]').hidden=file;form.querySelector('[data-file]').hidden=!file;
+   form.querySelector('[data-url]').hidden=file;form.querySelector('[data-file]').hidden=!(file||social);
    form.querySelector('[data-source]').hidden=!commons;
    for(const node of form.querySelectorAll('[data-rights]'))node.hidden=yt;
    e.url.required=!file;e.file.required=file;e.sourcePage.required=commons;e.attribution.required=!yt;e.authorized.required=!yt;
-   form.querySelector('[data-info]').textContent=yt?'YouTube: se guarda el enlace y no una copia. Fragmento de hasta 180 segundos.':'MP4 de hasta 8 MiB y 3 minutos. Tras la revisión se archiva una copia compatible y una miniatura en el NAS.';
+   form.querySelector('[data-info]').textContent=social?'Red social reconocida. Si el vídeo tiene acceso autorizado mediante Meta, se recuperará automáticamente; de lo contrario, adjunta el MP4 obtenido de forma autorizada. TikTok necesita el archivo. Se guardará el vídeo y el enlace original.':yt?'YouTube: se guarda el enlace y no una copia. Fragmento de hasta 180 segundos.':'MP4 de hasta 8 MiB y 3 minutos. Tras la revisión se archiva una copia compatible y una miniatura en el NAS.';
  };
+ function detect(){
+   try{
+     const u=new URL(e.url.value.trim()),h=u.hostname;
+     if(u.protocol!=='https:'||u.username||u.password||u.port)return;
+     const social=['facebook.com','www.facebook.com','m.facebook.com','web.facebook.com','fb.watch','instagram.com','www.instagram.com','m.instagram.com','tiktok.com','www.tiktok.com','m.tiktok.com','vm.tiktok.com','vt.tiktok.com'];
+     if(social.includes(h)){e.kind.value='social';update()}
+     else if(['youtube.com','www.youtube.com','m.youtube.com','youtu.be','www.youtube-nocookie.com'].includes(h)){e.kind.value='youtube';update()}
+   }catch(_){}
+ }
+ e.url.addEventListener('input',detect);
  e.kind.onchange=update;update();
  async function api(op,body){
    const cfg=getSettings();if(!cfg.token)throw Error('Configura primero la sincronización con el NAS.');
@@ -41,7 +51,7 @@
    try{
      const req={kind:e.kind.value,url:e.url.value,students:Number(e.students.value),start:Number(e.start.value),end:Number(e.end.value),
        consent:e.consent.checked,authorized:e.authorized.checked,attribution:e.attribution.value,sourcePage:e.sourcePage.value};
-     if(req.kind==='file')req.file=await fileBase64(e.file.files[0]);
+     if(req.kind==='file'||(req.kind==='social'&&e.file.files[0]))req.file=await fileBase64(e.file.files[0]);
      const result=await api('analyze',req);
      if(result.existing){await showExisting(result.existing);return}
      if(!result.game||!result.plan||!result.ticket)throw Error('No se recibió una ficha válida.');
