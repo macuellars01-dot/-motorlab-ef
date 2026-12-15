@@ -1,0 +1,51 @@
+const assert=require('node:assert/strict');
+const crypto=require('node:crypto');
+module.exports=async function(p,peer,url,token){
+ const key=crypto.randomBytes(6).toString('hex').slice(0,11);
+ const title='Vídeo IA prueba '+key;
+ const source={kind:'youtube',url:'https://www.youtube.com/watch?v='+key,start:0,end:60};
+ const raw=Buffer.from(JSON.stringify({source,students:24,issued:Math.floor(Date.now()/1000)}));
+ const ticket=raw.toString('base64').replace(/\+/g,'-').replace(/\//g,'_')+'.'+crypto.createHmac('sha256',token).update(raw).digest('hex');
+ const fields=['title','description','age','material','space','intensity','objectives','groupings','course','type','organization','development','rules','variants','adaptations','safety'];
+ const game=Object.fromEntries(fields.map(k=>[k,'Texto observado o propuesto']));
+ Object.assign(game,{title,age:'10-11 años',material:'6 pelotas y 12 aros',objectives:'Coordinación; Cooperación',groupings:'Parejas',intensity:'Media'});
+ const plan={layout:'pairs',movement:'short',materials:{ball:6,hoop:12}};
+ const res=await fetch(url+'/api/video-ai/preview',{method:'POST',headers:{'X-MotorLab-Token':token,'Content-Type':'application/json'},body:JSON.stringify({ticket,plan})});
+ assert.equal(res.status,200);
+ const objects=(await res.json()).objects;
+ assert.equal(objects.length,42);
+ const unauth=await fetch(url+'/api/video-ai/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket,plan})});
+ assert.equal(unauth.status,401);
+ let called=0;
+ const pattern='**/api/video-ai/analyze';
+ await p.route(pattern,async route=>{
+   called++;
+   const req=route.request().postDataJSON();
+   assert.equal(req.kind,'youtube');assert.equal(req.students,24);assert.equal(req.consent,true);
+   await route.fulfill({json:{ticket,game,plan,objects,students:24,reply:'Propuesta de prueba',warning:'',source,providerUsed:'gemini'}});
+ });
+ try{
+   await p.locator('[data-view=video-ai]').click();
+   const form=p.locator('#videoAiForm');
+   await form.locator('[name=url]').fill('https://youtu.be/'+key);
+   await form.locator('[name=consent]').check();
+   await form.getByRole('button',{name:'Analizar vídeo y crear juego'}).click();
+   const dialog=p.locator('dialog.video-ai-review');
+   await dialog.waitFor();
+   await dialog.getByText('Guardar juego, vídeo y representación',{exact:true}).click();
+   await dialog.getByText('Revisa la ficha y la vista previa antes de guardar.').waitFor();
+   await dialog.locator('input[type=checkbox]').check();
+   await dialog.getByText('Guardar juego, vídeo y representación',{exact:true}).click();
+   await p.locator('#gameDialog').waitFor({state:'visible',timeout:15000});
+   assert.ok((await p.locator('#gameDialog').textContent()).includes(title));
+   assert.ok((await p.locator('#gameDialog').textContent()).includes('LUDO Studio · 1 representaciones'));
+   await p.evaluate(()=>gameDialog.close());
+   assert.equal(called,1);
+   assert.ok(await peer.evaluate(()=>syncNow()));
+   const saved=await peer.evaluate(id=>({game:games.find(g=>g.id===id),scene:window.studioSync.collect().find(r=>r.data?.gameId===id)}),'video-'+key);
+   assert.equal(saved.game.videoUrl,source.url);assert.equal(saved.game.needsReview,true);
+   assert.deepEqual(saved.game.groupings,['Parejas']);
+   assert.equal(saved.scene.data.objects.length,42);
+   console.log('OK video AI simulated analysis, review, real atomic commit and peer sync');
+ }finally{await p.unroute(pattern)}
+};

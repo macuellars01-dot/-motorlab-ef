@@ -212,7 +212,6 @@ def scene(plan,students):
             dx=step if x<400 else -step
             route=[(x+dx,y),(x,y)]
         add("alumno","#38bdf8" if i%2==0 else "#fb7185",x,y,route)
-    total=sum(plan["materials"].values())
     j=0
     for key,n in plan["materials"].items():
         kind,color=MATERIALS[key]
@@ -221,6 +220,13 @@ def scene(plan,students):
             y=38 if (j//20)%2==0 else 442
             y+=20*(j//40) if y<100 else -20*(j//40)
             route=[]
+            if layout=="circle" and key in ("hoop","cone","ball") and n<=students:
+                angle=2*math.pi*k/max(1,n)
+                x,y=400+200*math.cos(angle),240+105*math.sin(angle)
+            elif layout=="pairs" and key in ("hoop","ball") and n<=math.ceil(students/2):
+                first=positions[2*k]
+                second=positions[min(2*k+1,students-1)]
+                x,y=(first[0]+second[0])/2+18,(first[1]+second[1])/2
             if key=="ball" and movement=="pass" and students>=2:
                 p=positions[(k*2)%students]; q=positions[(k*2+1)%students]
                 x,y=p
@@ -352,6 +358,8 @@ def commit(payload,secret,existing,sync):
     objects=scene(plan,students)
     key=identity(descriptor)
     stamp=datetime.now(timezone.utc).isoformat()
+    for field in ("objectives","groupings"):
+        game[field]=[s.strip() for s in re.split(r"[;,|]",game[field]) if s.strip()]
     game.update(id=key,manual=True,needsReview=True,favorite=False,page="",updatedAt=stamp,imageUrls=[])
     if descriptor["kind"]=="youtube":
         game.update(videoUrl=descriptor["url"],videoSource=descriptor["url"],

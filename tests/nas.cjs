@@ -56,7 +56,8 @@ async function send(items,secret=token,known=[]){
      await p.route('**/*',r=>new URL(r.request().url()).origin===url?r.continue():r.abort());
      await p.goto(url);
      await p.waitForFunction(()=>window.studioSync&&window.catalogReady&&document.querySelector('.studio-recent'));
-     for(const view of ['library','studio','ai','builder','units','home']){
+     await p.waitForSelector('[data-view=video-ai]');
+     for(const view of ['library','studio','ai','builder','units','video-ai','home']){
        await p.locator('[data-view='+view+']').click();
        assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1), 'overflow '+view+' '+width);
      }
@@ -68,6 +69,7 @@ async function send(items,secret=token,known=[]){
      assert.match(state,/Confirmado/);
    }
    await checkLegacy(pages);
+   await require('./video-ai.cjs')(pages[0],pages[1],url,token);
    await require('./trash.cjs')(send,url,token,id,pages[0],pages[1]);
    await require('./catalog-roundtrip.cjs').transfer(pages[0],pages[1],id);
    await require('./sync-retry.cjs')(pages[0],pages[1],id);

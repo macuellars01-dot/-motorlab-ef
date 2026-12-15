@@ -87,10 +87,10 @@
    const approveLabel=document.createElement('label');approveLabel.append(approval,' He revisado la propuesta y quiero guardar el juego y la representación en el NAS.');
    const save=document.createElement('button');save.type='button';save.className='primary';save.textContent='Guardar juego, vídeo y representación';
    const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cerrar';cancel.onclick=()=>dialog.close();
-   let previewFresh=true;
+   let previewFresh=!result.warning;
    const updatePlan=()=>{plan.layout=settings.querySelector('[data-layout]').value;plan.movement=settings.querySelector('[data-move]').value;for(const n of settings.querySelectorAll('[data-material]')){if(!n.checkValidity()||n.value==='')throw Error('Revisa las cantidades.');plan.materials[n.dataset.material]=Number(n.value)}};
    settings.oninput=()=>{previewFresh=false;approval.checked=false;status.textContent='Actualiza la vista previa después de cambiar la organización.'};
-   preview.onclick=async()=>{preview.disabled=true;try{updatePlan();draw((await api('preview',{ticket:result.ticket,plan})).objects);previewFresh=true;approval.checked=false;status.textContent='Vista previa actualizada.'}catch(err){status.textContent=err.message}finally{preview.disabled=false}};
+   preview.onclick=async()=>{preview.disabled=true;const snapshot=()=>JSON.stringify([settings.querySelector('[data-layout]').value,settings.querySelector('[data-move]').value,...[...settings.querySelectorAll('[data-material]')].map(n=>n.value)]);try{const before=snapshot();updatePlan();const updated=await api('preview',{ticket:result.ticket,plan});if(before!==snapshot()){previewFresh=false;status.textContent='La organización cambió. Actualiza de nuevo.';return}draw(updated.objects);previewFresh=true;approval.checked=false;status.textContent='Vista previa actualizada.'}catch(err){status.textContent=err.message}finally{preview.disabled=false}};
    save.onclick=async()=>{
      if(!approval.checked||!previewFresh){status.textContent='Revisa la ficha y la vista previa antes de guardar.';return}
      save.disabled=cancel.disabled=preview.disabled=true;status.textContent='Guardando en el NAS…';

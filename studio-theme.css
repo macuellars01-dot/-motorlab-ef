@@ -150,3 +150,13 @@ dialog [data-create-animation]{white-space:normal;overflow-wrap:anywhere;max-wid
 .ai-game-review.form-grid textarea{display:block;width:100%;min-width:0;font-size:16px;font-weight:400;line-height:1.5;resize:vertical;box-sizing:border-box;overflow-wrap:anywhere}
 .ai-game-review .full{grid-column:1/-1}
 @media(max-width:600px){.ai-game-review.form-grid{grid-template-columns:minmax(0,1fr);padding:10px}}
+
+#videoAiView [hidden]{display:none!important}
+#videoAiView fieldset,.video-ai-review fieldset{min-width:0;max-width:100%;box-sizing:border-box}
+#videoAiView label,.video-ai-review label{min-width:0;overflow-wrap:anywhere}
+#videoAiView :is(input:not([type=checkbox]),textarea,select),.video-ai-review :is(input:not([type=checkbox]),select,textarea){min-width:0;max-width:100%;box-sizing:border-box}
+#videoAiView label:has(input[type=checkbox]),.video-ai-review label:has(input[type=checkbox]){display:flex;align-items:flex-start;gap:8px;line-height:1.5}
+#videoAiView input[type=checkbox],.video-ai-review input[type=checkbox]{width:20px;height:20px;flex:none}
+.video-ai-review{width:min(850px,calc(100% - 24px));max-height:90dvh;overflow:auto;box-sizing:border-box}
+.video-ai-review button{max-width:100%;white-space:normal;margin:6px 4px 6px 0}
+.video-ai-review p{overflow-wrap:anywhere}
