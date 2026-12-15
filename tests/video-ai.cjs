@@ -70,6 +70,15 @@ module.exports=async function(p,peer,url,token){
    assert.equal(classification.label,'Facebook');
    assert.equal(classification.book,'Manual de juegos');
    for(const name of ['Facebook','Instagram','TikTok','YouTube'])assert.ok(classification.options.includes(name));
+   const buckets=await p.evaluate(()=>{
+     const g={id:'video-classify',age:'8 a 10 años',course:'3.º a 5.º de Primaria',material:'2 pelotas, 10 conos y 2 picas',space:'gimnasio o patio',groupings:['Filas por equipos'],objectives:['Coordinación óculo-manual y conducción de balón']};
+     return {materials:materialTags(g.material),ages:ageBuckets(g),space:spaceBuckets(g),groups:groupingValues(g),objectives:objectiveValues(g)};
+   });
+   assert.deepEqual(buckets.materials,['Balones/pelotas','Conos','Picas']);
+   assert.deepEqual(buckets.ages,['3.º-4.º Primaria','5.º-6.º Primaria']);
+   assert.deepEqual(buckets.space,['Interior','Exterior']);
+   assert.deepEqual(buckets.groups,['Pequeños grupos']);
+   assert.deepEqual(buckets.objectives,['Coordinación','Conducción y manejo']);
    await p.evaluate(()=>clearAllFilters());
    console.log('OK video AI simulated analysis, review, real atomic commit, peer sync and source filters');
  }finally{await p.unroute(pattern);await p.unroute(metadataPattern)}

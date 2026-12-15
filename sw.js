@@ -1,4 +1,4 @@
-const CACHE='ludomundo-final-v8';
+const CACHE='ludomundo-final-v9';
 const shell=['./','./index.html','./styles.css','./studio-theme.css','./app.js','./studio-editor.js',
  './recovery.js','./participation.js','./studio-local-planner.js','./ludo-ai.js','./video-ai.js','./video-card.js','./video-poster.js','./manifest.webmanifest',
  './apple-touch-icon.png','./icon-192.png','./icon-512.png','./ludomundo-icon.jpg'];

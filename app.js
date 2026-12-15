@@ -215,7 +215,43 @@ function spaceBucket(g){
   if(/media|moderada/.test(x))return'Media';
   return'No especificada';
 }
-function materialTags(m){return [materialTag(m)]}
+function materialTags(m){
+  const x=normalize(m);
+  const patterns=[
+    ['Balones/pelotas',/\b(?:pelotas?|balon(?:es)?)\b/],['Aros',/\baros?\b/],['Conos',/\bconos?\b/],
+    ['Cuerdas/combas',/\b(?:cuerdas?|combas?)\b/],['Picas',/\b(?:picas?|bastones?|baston|palos?)\b/],
+    ['Pañuelos/petos',/\b(?:panuelos?|petos?|chalecos?)\b/],['Colchonetas',/\bcolchonetas?\b/],
+    ['Raquetas',/\braquetas?\b/],['Tizas',/\b(?:tizas?|yeso)\b/],['Globos',/\bglobos?\b/],
+    ['Tarjetas',/\b(?:tarjetas?|cartulinas?|cartas?)\b/],['Bancos/vallas',/\b(?:bancos?|vallas?)\b/],
+    ['Porterías',/\bporterias?\b/]
+  ];
+  const tags=patterns.filter(([,pattern])=>pattern.test(x)).map(([label])=>label);
+  return tags.length?tags:[materialTag(m)];
+}
+function ageBuckets(g){
+  const age=normalize(g.age),course=normalize(g.course);
+  const cycles=['1.º-2.º Primaria','3.º-4.º Primaria','5.º-6.º Primaria'];
+  if(String(g.id||'').startsWith('video-')){
+    const found=cycles.filter((_,i)=>includesCourse(g,String(2*i+1))||includesCourse(g,String(2*i+2)));
+    if(found.length)return found;
+    const match=age.match(/(\d{1,2})\s*(?:(?:-|–|—|a|hasta)\s*(\d{1,2}))?\s*anos/);
+    if(match){
+      const low=Number(match[1]),high=Number(match[2]||match[1]),out=[];
+      if(low<=5&&high>=3)out.push('Infantil');
+      for(let i=0;i<3;i++)if(low<=7+2*i&&high>=6+2*i)out.push(cycles[i]);
+      if(out.length)return out;
+    }
+  }
+  return [ageBucket(g)];
+}
+function spaceBuckets(g){
+  const x=normalize(g.space),out=[];
+  if(/aula|clase|interior|cerrado|gimnasio/.test(x))out.push('Interior');
+  if(/patio|pista|cancha|exterior|aire libre/.test(x))out.push('Exterior');
+  if(/agua|piscina/.test(x))out.push('Acuático');
+  return out.length?out:[spaceBucket(g)];
+}
+function ageCompatible(g,cycle){const ages=ageBuckets(g);return ages.includes('Primaria')||ages.includes(cycle)}
 function inferIntensity(g){
   const v=normalize(g?.intensity);
   if(v.includes('baja'))return'Baja';
@@ -260,13 +296,32 @@ function refreshSourceFilters(){
 function sourceKey(v){
   return normalize(String(v||'').split('/').pop().trim());
 }
-function groupingValues(g){return Array.isArray(g.groupings)&&g.groupings.length?g.groupings:['No especificado']}
-function objectiveValues(g){return Array.isArray(g.objectives)&&g.objectives.length?g.objectives:['No especificado']}
+function rawGroupings(g){return Array.isArray(g.groupings)&&g.groupings.length?g.groupings:['No especificado']}
+function rawObjectives(g){return Array.isArray(g.objectives)&&g.objectives.length?g.objectives:['No especificado']}
+function normalizedLabels(values,patterns){
+  const text=normalize(values.join(' '));
+  const labels=patterns.filter(([,regex])=>regex.test(text)).map(([label])=>label);
+  return labels.length?labels:['No especificado'];
+}
+function groupingValues(g){
+  const raw=rawGroupings(g);
+  return String(g.id||'').startsWith('video-')?normalizedLabels(raw,[
+    ['Individual',/individual|uno a uno|por turnos/],['Parejas',/pareja|duo/],
+    ['Pequeños grupos',/equipos?|grupos? pequenos|pequenos grupos|trios|filas|relevos/],['Gran grupo',/gran grupo|grupo clase|todo el grupo|colectivo/]]):raw;
+}
+function objectiveValues(g){
+  const raw=rawObjectives(g);
+  return String(g.id||'').startsWith('video-')?normalizedLabels(raw,[
+    ['Lanzamiento',/lanz|recepci/],['Saltos',/salt/],['Giros',/giro|rotaci/],['Desplazamientos y carrera',/desplaz|carrera|velocidad|agilidad/],
+    ['Equilibrio',/equilib/],['Coordinación',/coordin|oculo|visomotr/],['Conducción y manejo',/conducc|manejo|control (?:de |del )?(?:balon|pelota)|manipul/],
+    ['Percepción y atención',/percep|atenci|reacci|orientaci/],['Ritmo y expresión',/ritmo|expresi/],['Cooperación',/cooper|colabor|trabajo en equipo/],
+    ['Oposición y persecución',/oposici|persecuci/],['Predeporte',/predeport/],['Relajación y vuelta a la calma',/relaja|calma/]]):raw;
+}
 function buildFilters(){
   const sources=sourceOptions();
   const configs=[
     ['ageFilters',['Infantil','1.º-2.º Primaria','3.º-4.º Primaria','5.º-6.º Primaria','Primaria','No especificada']],
-    ['materialFilters',['Sin material','Balones/pelotas','Aros','Conos','Cuerdas/combas','Picas','Pañuelos/petos','Colchonetas','Raquetas','Tizas','Globos','Tarjetas','Bancos/vallas','Material variado','Otros']],
+    ['materialFilters',['Sin material','Balones/pelotas','Aros','Conos','Cuerdas/combas','Picas','Pañuelos/petos','Colchonetas','Raquetas','Tizas','Globos','Tarjetas','Bancos/vallas','Porterías','Material variado','Otros']],
     ['spaceFilters',['Interior','Exterior','Acuático','No especificado']],
     ['intensityFilters',['Baja','Media','Alta','No especificada']],
     ['sourceFilters',sources],
@@ -285,7 +340,8 @@ function buildFilters(){
     block.className='filter-group field-filters';
     block.innerHTML='<label>Curso indicado<select data-field="course"><option value="">Todos los cursos</option>'+courseOptions+'</select></label>'+
       '<label>Tipo de juego<input data-field="type" type="search" placeholder="Ej. cooperativo"></label>'+
-      '<label>Descripción<input data-field="description" type="search" placeholder="Ej. saltar aros"></label>';
+      '<label>Descripción<input data-field="description" type="search" placeholder="Ej. saltar aros"></label>'+
+      '<label>Origen de creación<select data-field="creation"><option value="">Todos</option><option value="video">LUDO Vídeo IA</option></select></label>';
     age.after(block);
   }
   $('#filters').addEventListener('input',renderGames);
@@ -333,16 +389,17 @@ function catalogMatcher(){
   $('#filterToggle').textContent='☰ Filtrar juegos'+(total?' ('+total+')':'');
   return g=>{
     if((favorites&&!g.favorite)||(review&&!g.needsReview))return false;
-    if(fields.course&&!includesCourse(g,fields.course))return false;
+    if(fields.creation==='video'&&!String(g.id||'').startsWith('video-'))return false;
+    if(fields.course&&!includesCourse(g,fields.course)&&!(String(g.id||'').startsWith('video-')&&!g.course&&ageCompatible(g,Number(fields.course)<=2?'1.º-2.º Primaria':Number(fields.course)<=4?'3.º-4.º Primaria':'5.º-6.º Primaria')))return false;
     if(!types.every(word=>normalize(g.type).includes(word)))return false;
     if(!descriptions.every(word=>normalize(g.description).includes(word)))return false;
     if(q.length){
-      const text=normalize([g.id,g.title,g.description,g.material,g.age,g.course,g.source,g.space,g.intensity,g.type,g.rules,g.development,...groupingValues(g),...objectiveValues(g)].join(' '));
+      const text=normalize([g.id,g.title,g.description,g.material,g.age,g.course,g.source,g.space,g.intensity,g.type,g.rules,g.development,...groupingValues(g),...objectiveValues(g),...rawGroupings(g),...rawObjectives(g)].join(' '));
       if(!q.every(term=>text.includes(term)))return false;
     }
-    return (!ages.length||ages.includes(ageBucket(g)))
+    return (!ages.length||ages.some(v=>ageBuckets(g).includes(v)))
       &&(!mats.length||mats.some(v=>materialTags(g.material).includes(v)))
-      &&(!spaces.length||spaces.includes(spaceBucket(g)))
+      &&(!spaces.length||spaces.some(v=>spaceBuckets(g).includes(v)))
       &&(!ints.length||ints.includes(intensityBucket(g)))
       &&(!srcs.length||srcs.some(v=>sourceKey(v)===sourceKey(sourceLabel(g))))
       &&(!groups.length||groups.some(v=>groupingValues(g).includes(v)))
@@ -560,14 +617,14 @@ function renderVideoFrame(container,url){
   });
   video.load();
 }
-function renderGames(){refreshSourceFilters();$('#totalGames').textContent=games.length;const visibleCatalog=games.filter(g=>g.kind!=='page-review'&&g.kind!=='fragment-review'&&g.visibility!=='review'&&g.visibility!=='reference');let list=visibleCatalog.filter(catalogMatcher());const sort=$('#sort').value;if(sort==='az')list.sort((a,b)=>a.title.localeCompare(b.title,'es'));if(sort==='za')list.sort((a,b)=>b.title.localeCompare(a.title,'es'));$('#resultSummary').textContent=list.length+' juego'+(list.length===1?'':'s')+' encontrados';const grid=$('#gameGrid');grid.innerHTML='';const tpl=$('#gameCardTemplate');list.forEach(g=>{const n=tpl.content.cloneNode(true),card=n.querySelector('.game-card');card.dataset.id=g.id;
+function renderGames(){refreshSourceFilters();$('#totalGames').textContent=games.length;const visibleCatalog=games.filter(g=>g.kind!=='page-review'&&g.kind!=='fragment-review'&&g.visibility!=='review'&&g.visibility!=='reference');let list=visibleCatalog.filter(catalogMatcher());const sort=$('#sort').value;if(sort==='az')list.sort((a,b)=>a.title.localeCompare(b.title,'es'));if(sort==='za')list.sort((a,b)=>b.title.localeCompare(a.title,'es'));if(sort==='recent')list.sort((a,b)=>(Date.parse(b.createdAt||(b.manual?b.updatedAt:''))||0)-(Date.parse(a.createdAt||(a.manual?a.updatedAt:''))||0));$('#resultSummary').textContent=list.length+' juego'+(list.length===1?'':'s')+' encontrados';const grid=$('#gameGrid');grid.innerHTML='';const tpl=$('#gameCardTemplate');list.forEach(g=>{const n=tpl.content.cloneNode(true),card=n.querySelector('.game-card');card.dataset.id=g.id;
 const favorite=document.createElement('button');
 favorite.className='favorite';favorite.type='button';
 favorite.textContent=g.favorite?'★':'☆';favorite.setAttribute('aria-label','Favorito · '+g.title);
 favorite.setAttribute('aria-pressed',String(!!g.favorite));
 favorite.onclick=e=>{e.stopPropagation();g.favorite=!g.favorite;g.updatedAt=now();persistGame(g);renderGames()};
 card.querySelector('.card-foot').prepend(favorite);
-card.querySelector('.age').textContent=g.age||'Edad variable';card.querySelector('.ocr-badge').classList.toggle('hidden',!g.needsReview);card.querySelector('.custom-badge').classList.toggle('hidden',!g.manual);card.querySelector('h3').textContent=g.title;card.querySelector('.desc').textContent=g.description;card.querySelector('.material').textContent=materialTag(g.material);card.querySelector('.space').textContent=g.space||'No especificado';card.querySelector('.intensity').textContent=inferIntensity(g);card.querySelector('.source').textContent=sourceLabel(g)+' · pág. '+(g.page||'—');card.querySelector('.chips').insertAdjacentHTML('beforeend',groupingValues(g).slice(0,1).map(v=>'<span class="chip grouping-chip">'+esc(v)+'</span>').join(''));card.querySelector('.chips').insertAdjacentHTML('beforeend',objectiveValues(g).slice(0,2).map(v=>'<span class="chip objective-chip">'+esc(v)+'</span>').join(''));if(g.videoUrl){card.querySelector('h3').insertAdjacentHTML('beforebegin',videoThumbMarkup(g.videoUrl));hydrateVideoThumbnail(card.querySelector('.video-thumb'),g.videoUrl)}else{const imageMarkup=imageCardMarkup(g.imageUrls,'card-images');if(imageMarkup)card.querySelector('h3').insertAdjacentHTML('beforebegin',imageMarkup)}const addBtn=card.querySelector('.add-btn');addBtn.textContent=sessionAddMode?(sessionSelection.has(g.id)?'✓':'＋'):'＋';addBtn.classList.toggle('selected',sessionAddMode&&sessionSelection.has(g.id));addBtn.onclick=e=>{e.stopPropagation();sessionAddMode?toggleSessionSelection(g.id):addToSession(g.id)};card.classList.toggle('session-selected',sessionAddMode&&sessionSelection.has(g.id));card.querySelector('.details').onclick=e=>{e.stopPropagation();openGame(g.id)};card.onclick=()=>openGame(g.id);card.ondragstart=e=>e.dataTransfer.setData('text/plain',g.id);grid.appendChild(n)});$('#empty').classList.toggle('hidden',list.length>0);$('#totalGames').textContent=visibleCatalog.length;updateSessionAddBar()}
+card.querySelector('.age').textContent=g.age||'Edad variable';card.querySelector('.ocr-badge').classList.toggle('hidden',!g.needsReview);card.querySelector('.custom-badge').classList.toggle('hidden',!g.manual);card.querySelector('h3').textContent=g.title;card.querySelector('.desc').textContent=g.description;card.querySelector('.material').textContent=materialTags(g.material).join(' · ');card.querySelector('.space').textContent=g.space||'No especificado';card.querySelector('.intensity').textContent=inferIntensity(g);card.querySelector('.source').textContent=sourceLabel(g)+' · pág. '+(g.page||'—');card.querySelector('.chips').insertAdjacentHTML('beforeend',groupingValues(g).slice(0,1).map(v=>'<span class="chip grouping-chip">'+esc(v)+'</span>').join(''));card.querySelector('.chips').insertAdjacentHTML('beforeend',objectiveValues(g).slice(0,2).map(v=>'<span class="chip objective-chip">'+esc(v)+'</span>').join(''));if(g.videoUrl){card.querySelector('h3').insertAdjacentHTML('beforebegin',videoThumbMarkup(g.videoUrl));hydrateVideoThumbnail(card.querySelector('.video-thumb'),g.videoUrl)}else{const imageMarkup=imageCardMarkup(g.imageUrls,'card-images');if(imageMarkup)card.querySelector('h3').insertAdjacentHTML('beforebegin',imageMarkup)}const addBtn=card.querySelector('.add-btn');addBtn.textContent=sessionAddMode?(sessionSelection.has(g.id)?'✓':'＋'):'＋';addBtn.classList.toggle('selected',sessionAddMode&&sessionSelection.has(g.id));addBtn.onclick=e=>{e.stopPropagation();sessionAddMode?toggleSessionSelection(g.id):addToSession(g.id)};card.classList.toggle('session-selected',sessionAddMode&&sessionSelection.has(g.id));card.querySelector('.details').onclick=e=>{e.stopPropagation();openGame(g.id)};card.onclick=()=>openGame(g.id);card.ondragstart=e=>e.dataTransfer.setData('text/plain',g.id);grid.appendChild(n)});$('#empty').classList.toggle('hidden',list.length>0);$('#totalGames').textContent=visibleCatalog.length;updateSessionAddBar()}
 
 const fichaFields={course:'Curso',type:'Tipo de juego',organization:'Organización inicial',development:'Desarrollo',rules:'Reglas',variants:'Variantes',adaptations:'Adaptaciones',safety:'Seguridad'};
 function fichaExtras(g,edit){
@@ -764,7 +821,7 @@ function checkSavedPlan(draft,allSessions=savedSessions,allUnits=units){
     const id=String(entry.id),game=games.find(g=>String(g.id)===id);
     if(!game||game.needsReview)throw Error('Revisa la ficha de cada juego.');
     const cycle=draft.grade<=2?'1.º-2.º Primaria':draft.grade<=4?'3.º-4.º Primaria':'5.º-6.º Primaria';
-    if(!['Primaria',cycle].includes(ageBucket(game)))throw Error('Revisa el curso de '+game.title);
+    if(!ageCompatible(game,cycle))throw Error('Revisa el curso de '+game.title);
     if(excluded.has(id)||used.has(id)||(coolOnly.has(id)&&entry.phase!=='Vuelta a la calma'))throw Error('Juego excluido o repetido en la planificación. Revisa '+game.title);
     used.add(id);
     const counts=window.sessionEquipment(game,students,draft.stock,draft.space);

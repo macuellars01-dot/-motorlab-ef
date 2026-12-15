@@ -229,3 +229,23 @@ class VideoAI(unittest.TestCase):
             v.verify_file(data)
             with self.assertRaises(ValueError):
                 m.fetch("facebook","https://127.0.0.1/")
+
+    def test_slalom_first_turn(self):
+        plan=dict(layout="rows",movement="slalom",lanes=2,materials=dict(cone=10,ball=2,stick=2,goal=2))
+        objects=v.scene(plan,24)
+        self.assertEqual(len(objects),40)
+        pupils=[o for o in objects if o["kind"]=="alumno"]
+        self.assertEqual(len(pupils),24)
+        active=[o for o in pupils if o["path"]]
+        self.assertEqual(len(active),2)
+        cones=[o for o in objects if o["kind"]=="cono"]
+        self.assertEqual(len({o["y"] for o in cones}),2)
+        for player,ball in zip(active,[o for o in objects if o["kind"]=="balon"]):
+            self.assertEqual(len(player["path"]),len(ball["path"]))
+            self.assertTrue(all(b["x"]-p["x"]==12 and b["y"]==p["y"] for p,b in zip(player["path"],ball["path"])))
+        self.assertTrue(all(o["x"]>690 for o in objects if o["kind"]=="porteria"))
+        for o in objects:
+            for p in [o,*o["path"]]:
+                self.assertTrue(20<=p["x"]<=780 and 20<=p["y"]<=460)
+        with self.assertRaises(ValueError):
+            v.scene(dict(plan,lanes=1),24)

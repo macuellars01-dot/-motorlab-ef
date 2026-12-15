@@ -29,7 +29,7 @@ MATERIALS = {"ball":("balon","#ffffff"),"hoop":("aro","#fbbf24"),
              "mat":("colchoneta","#93c5fd"),"racket":("raqueta","#86efac"),
              "goal":("porteria","#ffffff")}
 LAYOUTS = ("circle","pairs","rows","teams","spread")
-MOVEMENTS = ("none","short","forward","circle","relay","pass")
+MOVEMENTS = ("none","short","forward","circle","relay","pass","slalom")
 LOCK = BoundedSemaphore(1)
 # Temporary compressed proposals, never persisted before review. Max 24 MiB.
 PENDING = {}
@@ -391,12 +391,73 @@ def clean_plan(plan,students):
     materials={k:plan["materials"].get(k,0) for k in MATERIALS}
     if any(type(n)!=int or not 0<=n<=100 for n in materials.values()) or students+sum(materials.values())>100:
         fail("Máximo 100 elementos, incluyendo los alumnos.")
-    return dict(layout=plan["layout"],movement=plan["movement"],materials=materials)
+    lanes=plan.get("lanes",max(2,math.ceil(students/12)))
+    if type(lanes)!=int or not 1<=lanes<=6:
+        fail("Selecciona entre uno y seis circuitos.")
+    if plan["movement"] in ("slalom","relay") and math.ceil(students/lanes)>12:
+        fail("Máximo 12 alumnos por fila; aumenta el número de circuitos.")
+    return dict(layout=plan["layout"],movement=plan["movement"],materials=materials,lanes=lanes)
+
+def circuit_scene(plan,students):
+    """First turn of parallel lanes, with waiting students and linked equipment.
+    Deterministic bounded coordinates and exact object counts; not video tracking."""
+    n=plan["lanes"]
+    materials=plan["materials"]
+    objects=[]
+    palette=("#38bdf8","#fb7185","#a3e635","#c084fc","#22d3ee","#f97316")
+    def add(kind,color,x,y,path=()):
+        p=lambda a,b:{"x":round(a,2),"y":round(b,2)}
+        o=dict(id=len(objects)+1,kind=kind,color=color,**p(x,y),path=[p(*q) for q in path])
+        if path:o.update(start=0,end=100)
+        objects.append(o)
+    def split(count,i):
+        return count//n+int(i<count%n)
+    lane_height=400/n
+    routes=[]
+    for i in range(n):
+        y=40+(i+.5)*lane_height
+        offset=min(26,lane_height*.22)
+        cones=split(materials["cone"],i)
+        xs=[280+(k+1)*365/(cones+1) for k in range(cones)]
+        route=[(255,y)]
+        if plan["movement"]=="slalom":
+            route += [(x,y+offset*(-1 if k%2 else 1)) for k,x in enumerate(xs)]
+        route += [(690,y)]
+        # First participant in each lane moves; the rest wait for the next turn.
+        count=split(students,i)
+        start=(220,y)
+        for j in range(count):
+            if j==0:add("alumno",palette[i],*start,route)
+            else:
+                col=(j-1)%5;row=(j-1)//5
+                add("alumno",palette[i],182-col*29,y+(row-1)*min(21,lane_height*.24))
+        routes.append((start,route,count))
+        for x in xs:add("cono",MATERIALS["cone"][1],x,y)
+        for k in range(split(materials["goal"],i)):
+            add("porteria",MATERIALS["goal"][1],735,y+(k-(split(materials["goal"],i)-1)/2)*min(16, lane_height/max(1,split(materials["goal"],i))))
+    for key,count in materials.items():
+        if key in ("cone","goal"):continue
+        kind,color=MATERIALS[key]
+        for i in range(n):
+            (x,y),route,players=routes[i]
+            for k in range(split(count,i)):
+                if key in ("ball","stick") and k==0 and players:
+                    dx,dy=(12,0) if key=="ball" else (-5,12)
+                    add(kind,color,x+dx,y+dy,[(a+dx,b+dy) for a,b in route])
+                elif key=="hoop":
+                    total=split(count,i)
+                    add(kind,color,270+(k+1)*390/(total+1),y)
+                else:
+                    # Spare equipment parked behind the lane, outside the route.
+                    add(kind,color,35+(k%7)*24,y+min(30,lane_height*.38)-(k//7)*8)
+    return objects
 
 def scene(plan,students):
     """Illustrative templates; never accept model-generated coordinates."""
     plan=clean_plan(plan,students)
     layout,movement=plan["layout"],plan["movement"]
+    if movement in ("slalom","relay"):
+        return circuit_scene(plan,students)
     objects=[]
     def point(x,y):
         return dict(x=round(x,2),y=round(y,2))
@@ -520,9 +581,10 @@ def analyze(payload,secret,existing):
         "En description describe lo observado; en development y rules separa lo observado de lo propuesto. "
         "Edad, curso, objetivos, adaptaciones, variantes y seguridad son propuestas docentes revisables. "
         "Devuelve JSON con reply, game (todos estos campos de texto no vacíos: "+", ".join(FIELDS)+"), "
-        "y plan: layout (circle, pairs, rows, teams, spread), movement (none, short, forward, circle, relay, pass), "
+        "y plan: layout (circle, pairs, rows, teams, spread), movement (none, short, forward, circle, relay, pass, slalom), lanes (entero de 1 a 6 para circuitos), "
         "materials (objeto de cantidades enteras para "+", ".join(MATERIALS)+"). "
-        "La representación es una adaptación ilustrativa para "+str(students)+" alumnos, no una copia exacta. "
+        "Para conducción en zigzag con conos usa slalom, para relevos por calles usa relay. Ajusta lanes para no superar 12 alumnos por fila. Estas plantillas representan un primer turno: un alumno activo por calle, compañeros esperando, balón/pica acompañando al participante y porterías al final. "
+        "Usa el movimiento específico solo cuando lo justifique el vídeo. La representación es una adaptación ilustrativa para "+str(students)+" alumnos, no una copia exacta. "
         "No inventes material observado; si las cantidades no son visibles, propón cantidades y acláralo. "
         "Incluye marcas de tiempo aproximadas en reply, si son verificables. El texto debe estar en español.")
     body={"systemInstruction":{"parts":[{"text":instruction}]},
@@ -590,7 +652,7 @@ def commit(payload,secret,existing,sync):
     stamp=datetime.now(timezone.utc).isoformat()
     for field in ("objectives","groupings"):
         game[field]=[s.strip() for s in re.split(r"[;,|]",game[field]) if s.strip()]
-    game.update(id=key,manual=True,needsReview=True,favorite=False,page="",updatedAt=stamp,imageUrls=[])
+    game.update(id=key,manual=True,needsReview=True,favorite=False,page="",createdAt=stamp,updatedAt=stamp,imageUrls=[])
     if descriptor["kind"]=="youtube":
         game.update(videoUrl=descriptor["url"],videoSource=descriptor["url"],
                     source="YouTube · análisis IA pendiente de aprobación docente · fragmento "+str(descriptor["start"])+"–"+str(descriptor["end"])+" s · "+descriptor["url"]+(" · "+descriptor.get("attribution","") if descriptor.get("attribution") else ""))
@@ -613,7 +675,7 @@ def commit(payload,secret,existing,sync):
                     source=(SOCIAL_NAMES[descriptor["platform"]]+" · " if descriptor["kind"]=="social" else "")+"Vídeo autorizado · "+descriptor["attribution"],imageUrls=[poster])
     scene_id=key+"-studio"
     record=dict(id=scene_id,gameId=key,title=game["title"],name="Representación ilustrativa · "+game["title"][:90],
-                duration=6,speed=1,loop=False,objects=objects,updated=stamp)
+                duration=12 if plan["movement"] in ("slalom","relay") else 6,speed=1,loop=False,objects=objects,updated=stamp)
     def row(kind,id,data):
         return dict(type=kind,id=id,data=data,updatedAt=stamp,deleted=False,version=0)
     # Both linked records are committed in one database transaction.
