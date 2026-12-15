@@ -111,7 +111,7 @@ def fetch(platform,url):
                 code="import resource,runpy; resource.setrlimit(resource.RLIMIT_FSIZE,(33554432,33554432)); runpy.run_module('yt_dlp',run_name='__main__')"
                 args=[sys.executable,"-I","-c",code,
                     "--ignore-config","--no-plugin-dirs","--no-cache-dir","--no-playlist",
-                    "--no-cookies","--no-cookies-from-browser","--no-warnings","--quiet",
+                    "--no-cookies","--no-cookies-from-browser","--no-js-runtimes","--no-remote-components","--no-warnings","--quiet",
                     "--proxy","http://127.0.0.1:"+str(proxy.server_address[1]),
                     "--socket-timeout","12","--retries","1","--extractor-retries","1",
                     "--max-filesize","32M","--match-filters","duration <= 180",

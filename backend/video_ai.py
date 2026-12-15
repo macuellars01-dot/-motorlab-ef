@@ -352,6 +352,8 @@ def source(payload):
             data,author=fetch(*link)
             automatic=True
             if author:
+                if attribution=="Autoría y licencia no facilitadas; permiso de copia declarado por el usuario.":
+                    attribution="Licencia no facilitada; permiso de copia declarado por el usuario."
                 attribution=("Cuenta publicada: "+author+" · "+attribution)[:2000]
             attribution=(attribution+" · Obtención automatizada autorizada según declaración del usuario.")[:2000]
         else:

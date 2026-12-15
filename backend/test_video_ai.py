@@ -198,3 +198,34 @@ class VideoAI(unittest.TestCase):
         with patch("socket.getaddrinfo",return_value=[(2,1,6,"",("192.168.0.1",443))]):
             with self.assertRaises(ValueError):
                 m.public_addresses("www.facebook.com","facebook")
+
+    def test_engine_compression_fixture(self):
+        import subprocess
+        import media_engine as m
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        try:
+            from imageio_ffmpeg import get_ffmpeg_exe
+        except ImportError:
+            self.skipTest("FFmpeg no instalado")
+        with TemporaryDirectory() as tmp:
+            src=Path(tmp)/"source.mp4"
+            subprocess.run([get_ffmpeg_exe(),"-hide_banner","-v","error","-f","lavfi","-i",
+                            "color=c=red:s=160x120:d=1:r=12","-c:v","libx264","-pix_fmt","yuv420p",
+                            str(src)],check=True,timeout=15)
+            raw=src.read_bytes()
+            def fake(args,**kwargs):
+                self.assertIn("--no-cookies-from-browser",args)
+                self.assertIn("--no-plugin-dirs",args)
+                self.assertIn("--proxy",args)
+                self.assertNotIn("GEMINI_API_KEY",kwargs["env"])
+                Path(args[args.index("-o")+1]).write_bytes(raw)
+                return subprocess.CompletedProcess(args,0,stdout=b'"Cuenta EF"\n',stderr=b'')
+            shim=Mock(run=fake,SubprocessError=subprocess.SubprocessError)
+            with patch.dict("os.environ",{"LUDO_SOCIAL_AUTO":"yes"}),patch.object(m,"subprocess",shim):
+                data,author=m.fetch("facebook","https://www.facebook.com/share/r/abc")
+            self.assertEqual(author,"Cuenta EF")
+            self.assertLess(len(data),v.MAX_VIDEO)
+            v.verify_file(data)
+            with self.assertRaises(ValueError):
+                m.fetch("facebook","https://127.0.0.1/")
