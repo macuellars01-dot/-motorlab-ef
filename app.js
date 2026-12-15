@@ -177,6 +177,7 @@ function materialTag(m){
   if(!x||x==='no especificado'||x==='ninguno'||x.includes('sin material')||x.includes('sin materiales')||x.includes('ningun material'))return'Sin material';
   if(/pelot|balon|balones/.test(x))return'Balones/pelotas';
   if(x.includes('aro'))return'Aros';
+  if(/\b(?:chinos?|conos? (?:bajos?|planos?)|setas?)\b/.test(x))return'Chinos';
   if(x.includes('cono'))return'Conos';
   if(/cuerda|comba/.test(x))return'Cuerdas/combas';
   if(/pica|picas/.test(x))return'Picas';
@@ -218,7 +219,7 @@ function spaceBucket(g){
 function materialTags(m){
   const x=normalize(m);
   const patterns=[
-    ['Balones/pelotas',/\b(?:pelotas?|balon(?:es)?)\b/],['Aros',/\baros?\b/],['Conos',/\bconos?\b/],
+    ['Balones/pelotas',/\b(?:pelotas?|balon(?:es)?)\b/],['Aros',/\baros?\b/],['Conos',/\bconos?\b(?!\s+(?:chinos?|bajos?|planos?)\b)/],['Chinos',/\b(?:chinos?|conos? (?:bajos?|planos?)|setas?)\b/],
     ['Cuerdas/combas',/\b(?:cuerdas?|combas?)\b/],['Picas',/\b(?:picas?|bastones?|baston|palos?)\b/],
     ['Pañuelos/petos',/\b(?:panuelos?|petos?|chalecos?)\b/],['Colchonetas',/\bcolchonetas?\b/],
     ['Raquetas',/\braquetas?\b/],['Tizas',/\b(?:tizas?|yeso)\b/],['Globos',/\bglobos?\b/],
@@ -321,7 +322,7 @@ function buildFilters(){
   const sources=sourceOptions();
   const configs=[
     ['ageFilters',['Infantil','1.º-2.º Primaria','3.º-4.º Primaria','5.º-6.º Primaria','Primaria','No especificada']],
-    ['materialFilters',['Sin material','Balones/pelotas','Aros','Conos','Cuerdas/combas','Picas','Pañuelos/petos','Colchonetas','Raquetas','Tizas','Globos','Tarjetas','Bancos/vallas','Porterías','Material variado','Otros']],
+    ['materialFilters',['Sin material','Balones/pelotas','Aros','Conos','Chinos','Cuerdas/combas','Picas','Pañuelos/petos','Colchonetas','Raquetas','Tizas','Globos','Tarjetas','Bancos/vallas','Porterías','Material variado','Otros']],
     ['spaceFilters',['Interior','Exterior','Acuático','No especificado']],
     ['intensityFilters',['Baja','Media','Alta','No especificada']],
     ['sourceFilters',sources],
@@ -1097,7 +1098,7 @@ function mergeRemote(remote){
   remote.forEach(r=>{
     if(r.type==='diagram'){
       const d=r.data;
-      if(r.deleted||!d||r.id!=='diagram:'+d.gameId||!Array.isArray(d.items)||d.items.length>100||!d.items.every(v=>v&&['blue','red','cone','hoop','ball','stick','rope','bench','mat','racket','goal'].includes(v.kind)&&['x','y','tx','ty'].every(k=>((k==='tx'||k==='ty')&&!(k in v))||(typeof v[k]==='number'&&v[k]>=15&&v[k]<=(k.endsWith('x')?585:345)))&&(('tx' in v)===('ty' in v))))return;
+      if(r.deleted||!d||r.id!=='diagram:'+d.gameId||!Array.isArray(d.items)||d.items.length>100||!d.items.every(v=>v&&['blue','red','cone','disc','hoop','ball','stick','rope','bench','mat','racket','goal'].includes(v.kind)&&['x','y','tx','ty'].every(k=>((k==='tx'||k==='ty')&&!(k in v))||(typeof v[k]==='number'&&v[k]>=15&&v[k]<=(k.endsWith('x')?585:345)))&&(('tx' in v)===('ty' in v))))return;
       const all=read('ludomundo_final_diagrams',{});
       all[d.gameId]={...d,updatedAt:r.updatedAt};write('ludomundo_final_diagrams',all);
       return;

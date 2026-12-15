@@ -16,11 +16,13 @@ module.exports=async function(p,peer,url,token){
  assert.equal(objects.length,42);
  const unauth=await fetch(url+'/api/video-ai/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket,plan})});
  assert.equal(unauth.status,401);
- const circuitPlan={layout:'rows',movement:'slalom',lanes:2,materials:{cone:10,ball:2,stick:2,goal:2}};
+ const circuitPlan={layout:'rows',movement:'slalom',lanes:2,materials:{cone:4,disc:6,ball:2,stick:2,goal:2}};
  const circuitResponse=await fetch(url+'/api/video-ai/circuit',{method:'POST',headers:{'X-MotorLab-Token':token,'Content-Type':'application/json'},body:JSON.stringify({plan:circuitPlan,students:24})});
  assert.equal(circuitResponse.status,200);
  const circuit=await circuitResponse.json();
  assert.equal(circuit.objects.length,40);
+ assert.equal(circuit.objects.filter(o=>o.kind==='chino').length,6);
+ assert.equal(circuit.objects.filter(o=>o.kind==='cono').length,4);
  assert.equal(circuit.objects.filter(o=>o.kind==='alumno'&&o.path.length).length,2);
  const circuitUnauth=await fetch(url+'/api/video-ai/circuit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan:circuitPlan,students:24})});
  assert.equal(circuitUnauth.status,401);
@@ -64,6 +66,7 @@ module.exports=async function(p,peer,url,token){
    await circuitDialog.waitFor();
    assert.equal(await circuitDialog.locator('[name=students]').inputValue(),'24');
    assert.equal(await circuitDialog.locator('[name=ball]').inputValue(),'6');
+   assert.equal(await circuitDialog.locator('[name=disc]').inputValue(),'0');
    await circuitDialog.getByRole('button',{name:'Cancelar',exact:true}).click();
    await circuitDialog.waitFor({state:'detached'});
    await p.evaluate(()=>gameDialog.close());
@@ -90,6 +93,9 @@ module.exports=async function(p,peer,url,token){
      return {materials:materialTags(g.material),ages:ageBuckets(g),space:spaceBuckets(g),groups:groupingValues(g),objectives:objectiveValues(g)};
    });
    assert.deepEqual(buckets.materials,['Balones/pelotas','Conos','Picas']);
+   assert.deepEqual(await p.evaluate(()=>materialTags('10 conos chinos, 4 conos, 2 pelotas')),['Balones/pelotas','Conos','Chinos']);
+   assert.deepEqual(await p.evaluate(()=>materialTags('10 conos bajos')),['Chinos']);
+   assert.equal(await p.locator('[data-add=chino]').count(),1);
    assert.deepEqual(buckets.ages,['3.º-4.º Primaria','5.º-6.º Primaria']);
    assert.deepEqual(buckets.space,['Interior','Exterior']);
    assert.deepEqual(buckets.groups,['Pequeños grupos']);

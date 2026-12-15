@@ -24,7 +24,7 @@ MAX_VIDEO = 8 * 1024 * 1024
 FIELDS = ("title","description","age","material","space","intensity","objectives",
           "groupings","course","type","organization","development","rules","variants","adaptations","safety")
 MATERIALS = {"ball":("balon","#ffffff"),"hoop":("aro","#fbbf24"),
-             "cone":("cono","#fb923c"),"stick":("pica","#fef08a"),
+             "cone":("cono","#fb923c"),"disc":("chino","#facc15"),"stick":("pica","#fef08a"),
              "rope":("cuerda","#fda4af"),"bench":("banco","#fed7aa"),
              "mat":("colchoneta","#93c5fd"),"racket":("raqueta","#86efac"),
              "goal":("porteria","#ffffff")}
@@ -418,7 +418,9 @@ def circuit_scene(plan,students):
         y=40+(i+.5)*lane_height
         offset=min(26,lane_height*.22)
         cones=split(materials["cone"],i)
-        xs=[280+(k+1)*365/(cones+1) for k in range(cones)]
+        discs=split(materials["disc"],i)
+        markers=["cone"]*cones+["disc"]*discs
+        xs=[280+(k+1)*365/(len(markers)+1) for k in range(len(markers))]
         route=[(255,y)]
         if plan["movement"]=="slalom":
             route += [(x,y+offset*(-1 if k%2 else 1)) for k,x in enumerate(xs)]
@@ -432,11 +434,13 @@ def circuit_scene(plan,students):
                 col=(j-1)%5;row=(j-1)//5
                 add("alumno",palette[i],182-col*29,y+(row-1)*min(21,lane_height*.24))
         routes.append((start,route,count))
-        for x in xs:add("cono",MATERIALS["cone"][1],x,y)
+        for x,key in zip(xs,markers):
+            kind,color=MATERIALS[key]
+            add(kind,color,x,y)
         for k in range(split(materials["goal"],i)):
             add("porteria",MATERIALS["goal"][1],735,y+(k-(split(materials["goal"],i)-1)/2)*min(16, lane_height/max(1,split(materials["goal"],i))))
     for key,count in materials.items():
-        if key in ("cone","goal"):continue
+        if key in ("cone","disc","goal"):continue
         kind,color=MATERIALS[key]
         for i in range(n):
             (x,y),route,players=routes[i]
@@ -502,7 +506,7 @@ def scene(plan,students):
             y=38 if (j//20)%2==0 else 442
             y+=20*(j//40) if y<100 else -20*(j//40)
             route=[]
-            if layout=="circle" and key in ("hoop","cone","ball") and n<=students:
+            if layout=="circle" and key in ("hoop","cone","disc","ball") and n<=students:
                 angle=2*math.pi*k/max(1,n)
                 x,y=400+200*math.cos(angle),240+105*math.sin(angle)
             elif layout=="pairs" and key in ("hoop","ball") and n<=math.ceil(students/2):
@@ -583,7 +587,7 @@ def analyze(payload,secret,existing):
         "Devuelve JSON con reply, game (todos estos campos de texto no vacíos: "+", ".join(FIELDS)+"), "
         "y plan: layout (circle, pairs, rows, teams, spread), movement (none, short, forward, circle, relay, pass, slalom), lanes (entero de 1 a 6 para circuitos), "
         "materials (objeto de cantidades enteras para "+", ".join(MATERIALS)+"). "
-        "Para conducción en zigzag con conos usa slalom, para relevos por calles usa relay. Ajusta lanes para no superar 12 alumnos por fila. Estas plantillas representan un primer turno: un alumno activo por calle, compañeros esperando, balón/pica acompañando al participante y porterías al final. "
+        "Distingue disc (chinos, conos bajos flexibles o setas) de cone (conos altos). Para conducción en zigzag con conos o chinos usa slalom, para relevos por calles usa relay. Ajusta lanes para no superar 12 alumnos por fila. Estas plantillas representan un primer turno: un alumno activo por calle, compañeros esperando, balón/pica acompañando al participante y porterías al final. "
         "Usa el movimiento específico solo cuando lo justifique el vídeo. La representación es una adaptación ilustrativa para "+str(students)+" alumnos, no una copia exacta. "
         "No inventes material observado; si las cantidades no son visibles, propón cantidades y acláralo. "
         "Incluye marcas de tiempo aproximadas en reply, si son verificables. El texto debe estar en español.")

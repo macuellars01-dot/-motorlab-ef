@@ -47,7 +47,7 @@ def validate_scene(data):
         if type(obj["id"]) != int or obj["id"] in ids:
             raise ValueError
         ids.add(obj["id"])
-        if obj["kind"] not in ("alumno","aro","balon","cono","pica","cuerda","banco","colchoneta","raqueta","porteria"):
+        if obj["kind"] not in ("alumno","aro","balon","cono","chino","pica","cuerda","banco","colchoneta","raqueta","porteria"):
             raise ValueError
         if not re.fullmatch("#[0-9a-fA-F]{6}",obj["color"]):
             raise ValueError

@@ -10,6 +10,7 @@ let redo=[];
 function snapshot(){redo=[];history.push(JSON.stringify(objects));if(history.length>60)history.shift()}
 function point(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return {x:Math.max(20,Math.min(780,q.x)),y:Math.max(20,Math.min(460,q.y))}}
 const symbols={
+ chino:"M-13 3 Q-12 0 -7 -1 L-4 -5 H4 L7 -1 Q12 0 13 3 Q13 7 0 7 Q-13 7 -13 3Z M-4 -5 Q0 -7 4 -5",
  pica:"M-16 -14L16 14", cuerda:"M-18 6 Q-9 -16 0 0 T18 -6",
  banco:"M-19 -5H19V5H-19Z M-14 5V10 M14 5V10",
  colchoneta:"M-17 -11H17V11H-17Z M-11 -7V7 M-5 -7V7 M1 -7V7 M7 -7V7",
@@ -17,7 +18,7 @@ const symbols={
  porteria:"M-19 10V-10H19V10 M-12 8V-10 M-6 8V-10 M0 8V-10 M6 8V-10 M12 8V-10"
 };
 for(const kind of Object.keys(symbols)){
- const b=document.createElement("button");b.type="button";b.dataset.add=kind;b.textContent="＋ "+kind;
+ const b=document.createElement("button");b.type="button";b.dataset.add=kind;b.textContent="＋ "+(kind==="chino"?"Chino":kind);
  root.querySelector("[data-add=cono]").parentNode.append(b);
 }
 const group=new Set();
@@ -171,8 +172,8 @@ function addPoint(o,p){
  if(o.passLink)o.path.splice(-1,0,p);
  else o.path.push(p);
 }
-function render(){refreshPassLinks();layer.replaceChildren();paths.replaceChildren();for(const o of objects){if(o.path.length){const line=el("polyline",{points:points(o).map(p=>p.x+","+p.y).join(" "),fill:"none",stroke:o.color,"stroke-width":3,"stroke-dasharray":"7 5","marker-end":"url(#studioArrow)"});paths.append(line)}const g=el("g",{transform:transform(o),"data-object":o.id,tabindex:0,role:"button","aria-label":o.kind+" "+o.id});g.append(el("circle",{r:22,fill:"transparent",stroke:o.id===selected||group.has(o.id)?"#fde047":"transparent","stroke-width":3}));if(Object.hasOwn(symbols,o.kind))g.append(el("path",{d:symbols[o.kind],stroke:o.color,"stroke-width":3,fill:"none","stroke-linecap":"round"}));else if(o.kind==="aro")g.append(el("circle",{r:15,fill:"none",stroke:o.color,"stroke-width":5}));else if(o.kind==="cono")g.append(el("path",{d:"M0 -15 L-12 12 H12 Z",fill:o.color,stroke:"#fff"}));else if(o.kind==="balon")g.append(el("circle",{r:9,fill:o.color,stroke:"#fff","stroke-width":2}));else{g.append(el("circle",{cy:-10,r:6,fill:o.color,stroke:"#fff"}));g.append(el("path",{d:"M0 -3 V9 M-10 2 L0 -1 L10 2 M-7 19 L0 9 L7 19",fill:"none",stroke:o.color,"stroke-width":5,"stroke-linecap":"round"}))}layer.append(g)}status.textContent=current()?current().kind+" seleccionado · "+mode:"Selecciona o añade un objeto";root.querySelector("[data-act=color]").value=current()?.color||"#38bdf8";refreshInspector();renderHandles()}
-root.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{if(objects.length>=500){status.textContent="La escena ha alcanzado el límite de objetos.";return}reset();snapshot();const kind=b.dataset.add;const colors={alumno:"#38bdf8",balon:"#ffffff",aro:"#fbbf24",cono:"#fb923c"};const o={id:++serial,kind,x:100+(objects.length%8)*75,y:90+(Math.floor(objects.length/8)%5)*70,color:colors[kind]||"#fef08a",path:[]};objects.push(o);group.clear();selected=o.id;mode="move";render()});
+function render(){refreshPassLinks();layer.replaceChildren();paths.replaceChildren();for(const o of objects){if(o.path.length){const line=el("polyline",{points:points(o).map(p=>p.x+","+p.y).join(" "),fill:"none",stroke:o.color,"stroke-width":3,"stroke-dasharray":"7 5","marker-end":"url(#studioArrow)"});paths.append(line)}const g=el("g",{transform:transform(o),"data-object":o.id,tabindex:0,role:"button","aria-label":o.kind+" "+o.id});g.append(el("circle",{r:22,fill:"transparent",stroke:o.id===selected||group.has(o.id)?"#fde047":"transparent","stroke-width":3}));if(o.kind==="chino")g.append(el("path",{d:symbols.chino,fill:o.color,stroke:"#fff","stroke-width":1.4}));else if(Object.hasOwn(symbols,o.kind))g.append(el("path",{d:symbols[o.kind],stroke:o.color,"stroke-width":3,fill:"none","stroke-linecap":"round"}));else if(o.kind==="aro")g.append(el("circle",{r:15,fill:"none",stroke:o.color,"stroke-width":5}));else if(o.kind==="cono")g.append(el("path",{d:"M0 -15 L-12 12 H12 Z",fill:o.color,stroke:"#fff"}));else if(o.kind==="balon")g.append(el("circle",{r:9,fill:o.color,stroke:"#fff","stroke-width":2}));else{g.append(el("circle",{cy:-10,r:6,fill:o.color,stroke:"#fff"}));g.append(el("path",{d:"M0 -3 V9 M-10 2 L0 -1 L10 2 M-7 19 L0 9 L7 19",fill:"none",stroke:o.color,"stroke-width":5,"stroke-linecap":"round"}))}layer.append(g)}status.textContent=current()?current().kind+" seleccionado · "+mode:"Selecciona o añade un objeto";root.querySelector("[data-act=color]").value=current()?.color||"#38bdf8";refreshInspector();renderHandles()}
+root.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{if(objects.length>=500){status.textContent="La escena ha alcanzado el límite de objetos.";return}reset();snapshot();const kind=b.dataset.add;const colors={alumno:"#38bdf8",balon:"#ffffff",aro:"#fbbf24",cono:"#fb923c",chino:"#facc15"};const o={id:++serial,kind,x:100+(objects.length%8)*75,y:90+(Math.floor(objects.length/8)%5)*70,color:colors[kind]||"#fef08a",path:[]};objects.push(o);group.clear();selected=o.id;mode="move";render()});
 root.querySelectorAll("[data-act]").forEach(b=>{if(b.dataset.act==="color"){b.onchange=()=>{if(current()){reset();snapshot();selection().forEach(o=>o.color=b.value);render()}};return}b.onclick=()=>{reset();const o=current();switch(b.dataset.act){case "move":mode="move";break;case "path":mode="path";break;case "delete":if(o){snapshot();objects=objects.filter(x=>x!==o&&!group.has(x.id));group.clear();selected=null}break;case "duplicate":if(o){
  const copies=structuredClone(selection());if(copies.length+objects.length>500)return;
  snapshot();group.clear();
@@ -242,7 +243,7 @@ function openCircuitDialog(id){
  const students=Math.max(1,Math.min(60,counts.alumno||24));
  form.elements.students.value=students;form.elements.lanes.value=Math.max(2,Math.ceil(students/12));
  if(!/slalom|zig.?zag|eslalon/i.test(g.title+" "+g.description))form.elements.movement.value="relay";
- const types={ball:["Balones","balon"],hoop:["Aros","aro"],cone:["Conos","cono"],stick:["Picas / bastones","pica"],rope:["Cuerdas","cuerda"],bench:["Bancos","banco"],mat:["Colchonetas","colchoneta"],racket:["Raquetas","raqueta"],goal:["Porterías","porteria"]};
+ const types={ball:["Balones","balon"],hoop:["Aros","aro"],cone:["Conos","cono"],disc:["Chinos (conos bajos)","chino"],stick:["Picas / bastones","pica"],rope:["Cuerdas","cuerda"],bench:["Bancos","banco"],mat:["Colchonetas","colchoneta"],racket:["Raquetas","raqueta"],goal:["Porterías","porteria"]};
  for(const [kind,[label,symbol]] of Object.entries(types)){
    const l=document.createElement("label"),n=document.createElement("input");l.textContent=label;n.type="number";n.name=kind;n.min=0;n.max=100;n.required=true;n.value=counts[symbol]||0;l.append(n);form.append(l);
  }
@@ -327,7 +328,7 @@ new MutationObserver(()=>{if(!root.classList.contains("hidden")){gameOptions();l
 const aiBox=document.createElement("fieldset");aiBox.innerHTML='<legend>Generar representación con IA</legend><label><input type="checkbox" data-animated> Pedir animación con desplazamientos</label><label>Alumnos <input type="number" min="1" max="60" value="25" data-ai-students></label><label>Material y organización <textarea maxlength="1000" data-ai-notes placeholder="Ej.: 5 grupos, 5 aros"></textarea></label><button type="button" class="primary" data-ai-generate>Generar propuesta</button><button type="button" data-ai-apply disabled>Aplicar a una nueva pizarra</button><p role="status" data-ai-status></p>';library.insertBefore(aiBox,q("[data-save]"));
 const aq=s=>aiBox.querySelector(s),aiStatus=s=>aq("[data-ai-status]").textContent=s;let draft=null;
 const diagramLabels={blue:'Equipo azul',red:'Equipo rojo',moving:'Alumnado en movimiento',
- ball:'Balones',hoop:'Aros',cone:'Conos',stick:'Picas',rope:'Cuerdas',bench:'Bancos',
+ ball:'Balones',hoop:'Aros',cone:'Conos',disc:'Chinos (conos bajos)',stick:'Picas',rope:'Cuerdas',bench:'Bancos',
  mat:'Colchonetas',racket:'Raquetas',goal:'Porterías'};
 const quantities=document.createElement('details');
 quantities.innerHTML='<summary>Equipos, movimientos y material</summary><p>Deja en blanco las cantidades libres. Escribe 0 para excluir un elemento. Máximo de 100 elementos en total.</p><div class="studio-counts"></div>';
@@ -362,7 +363,7 @@ function checkDiagramCounts(items,counts){
    if(actual!==expected)throw Error(diagramLabels[kind]+' · se pidieron '+expected+' y se recibieron '+actual+'.');
  }
 }
-function decodeDiagram(p,id){if(!p||p.format!=="ludomundo-diagram-v1"||String(p.gameId)!==id||!Array.isArray(p.items)||p.items.length<1||p.items.length>100)throw Error("Propuesta gráfica no válida.");const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=15&&x<=585&&y>=15&&y<=345;const map=(x,y)=>({x:20+(x-15)*760/570,y:20+(y-15)*440/330});const kinds={blue:["alumno","#38bdf8"],red:["alumno","#fb7185"],cone:["cono","#fb923c"],hoop:["aro","#fbbf24"],ball:["balon","#ffffff"],stick:["pica","#fef08a"],rope:["cuerda","#fda4af"],bench:["banco","#fed7aa"],mat:["colchoneta","#93c5fd"],racket:["raqueta","#86efac"],goal:["porteria","#ffffff"]};return p.items.map(item=>{if(!item||!Object.hasOwn(kinds,item.kind)||!valid(item.x,item.y))throw Error("Objeto o posición no válida.");const has=item.tx!==undefined||item.ty!==undefined;if(item.path!==undefined&&(has||!Array.isArray(item.path)||item.path.length>12||item.path.some(p=>!p||!valid(p.x,p.y))))throw Error("Trayectoria inválida");if(has&&!valid(item.tx,item.ty))throw Error("Destino no válido.");const [kind,color]=kinds[item.kind];return {kind,color,...map(item.x,item.y),path:has?[map(item.tx,item.ty)]:(item.path||[]).map(p=>map(p.x,p.y))}})}
+function decodeDiagram(p,id){if(!p||p.format!=="ludomundo-diagram-v1"||String(p.gameId)!==id||!Array.isArray(p.items)||p.items.length<1||p.items.length>100)throw Error("Propuesta gráfica no válida.");const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=15&&x<=585&&y>=15&&y<=345;const map=(x,y)=>({x:20+(x-15)*760/570,y:20+(y-15)*440/330});const kinds={blue:["alumno","#38bdf8"],red:["alumno","#fb7185"],cone:["cono","#fb923c"],disc:["chino","#facc15"],hoop:["aro","#fbbf24"],ball:["balon","#ffffff"],stick:["pica","#fef08a"],rope:["cuerda","#fda4af"],bench:["banco","#fed7aa"],mat:["colchoneta","#93c5fd"],racket:["raqueta","#86efac"],goal:["porteria","#ffffff"]};return p.items.map(item=>{if(!item||!Object.hasOwn(kinds,item.kind)||!valid(item.x,item.y))throw Error("Objeto o posición no válida.");const has=item.tx!==undefined||item.ty!==undefined;if(item.path!==undefined&&(has||!Array.isArray(item.path)||item.path.length>12||item.path.some(p=>!p||!valid(p.x,p.y))))throw Error("Trayectoria inválida");if(has&&!valid(item.tx,item.ty))throw Error("Destino no válido.");const [kind,color]=kinds[item.kind];return {kind,color,...map(item.x,item.y),path:has?[map(item.tx,item.ty)]:(item.path||[]).map(p=>map(p.x,p.y))}})}
 window.reviewStudioDiagram=p=>{
  const id=String(p.gameId);
  if(!catalog().some(g=>String(g.id)===id))throw Error("Juego no encontrado");
@@ -379,7 +380,7 @@ function cardDiagramDefaults(g){
  const unique=[...new Set(pupils)];
  const students=unique.length===1&&unique[0]>=1&&unique[0]<=60?unique[0]:null;
  const material=norm([g.material].flat().filter(Boolean).join(" ")).trim();
- const aliases={ball:"pelotas?|balon(?:es)?",hoop:"aros?",cone:"conos?",stick:"picas?",rope:"cuerdas?|combas?",bench:"bancos?",mat:"colchonetas?",racket:"raquetas?",goal:"porterias?"};
+ const aliases={ball:"pelotas?|balon(?:es)?",hoop:"aros?",cone:"conos?(?! (?:chinos?|bajos?|planos?))",disc:"(?:conos? (?:chinos?|bajos?|planos?)|chinos?|setas?)",stick:"picas?",rope:"cuerdas?|combas?",bench:"bancos?",mat:"colchonetas?",racket:"raquetas?",goal:"porterias?"};
  const counts={};
  if(/^(?:sin material(?:es)?|ninguno|ninguna)[. ]*$/.test(material)){
    for(const kind of Object.keys(aliases))counts[kind]=0;
@@ -428,7 +429,7 @@ if(previousBoard===boardSignature()&&!root.classList.contains("hidden")){
  applyDiagramDraft();aiStatus(aiProviderLabel(data)+" · "+count+" alumnos, "+decoded.length+" objetos. Propuesta abierta; aún no guardada.");
 }else aiStatus("Propuesta lista. La pizarra o la vista ha cambiado; pulsa Aplicar a una nueva pizarra cuando quieras abrirla.");
 }catch(e){aiStatus(e.message)}finally{button.disabled=false}};
-const extraMaterials={pica:{label:"Pica",color:"#fde047",shape:"M-17 0H17"},cuerda:{label:"Cuerda",color:"#f472b6",shape:"M-16 0Q-8 -15 0 0T16 0"},banco:{label:"Banco",color:"#d97706",shape:"M-18 -6H18V6H-18Z"},colchoneta:{label:"Colchoneta",color:"#60a5fa",shape:"M-18 -12H18V12H-18Z"},raqueta:{label:"Raqueta",color:"#c084fc",shape:"M0 4V18M0 4C-15 4 -15 -17 0 -17S15 4 0 4Z"}};
+const extraMaterials={chino:{label:"Chino",color:"#facc15",shape:symbols.chino},pica:{label:"Pica",color:"#fde047",shape:"M-17 0H17"},cuerda:{label:"Cuerda",color:"#f472b6",shape:"M-16 0Q-8 -15 0 0T16 0"},banco:{label:"Banco",color:"#d97706",shape:"M-18 -6H18V6H-18Z"},colchoneta:{label:"Colchoneta",color:"#60a5fa",shape:"M-18 -12H18V12H-18Z"},raqueta:{label:"Raqueta",color:"#c084fc",shape:"M0 4V18M0 4C-15 4 -15 -17 0 -17S15 4 0 4Z"}};
 // Distribución orientativa: solo agrupaciones explícitas y verificables.
 function layoutGroups(n, grouping){
  const t=norm(grouping);let sizes=[];
@@ -523,7 +524,7 @@ function distribute(id,n,grouping,plan){
  tool('layout-count').value=n;tool('layout-group').value=grouping;
  aq('[data-ai-students]').value=String(n);
  aq('[data-ai-notes]').value=[game.material,grouping,...(plan?.items||[]).map(item=>item.n+' '+item.kind)].filter(Boolean).join(' · ').slice(0,1000);
- const map={balon:'ball',aro:'hoop',cono:'cone',pica:'stick',cuerda:'rope',banco:'bench',colchoneta:'mat',raqueta:'racket',porteria:'goal'};
+ const map={balon:'ball',aro:'hoop',cono:'cone',chino:'disc',pica:'stick',cuerda:'rope',banco:'bench',colchoneta:'mat',raqueta:'racket',porteria:'goal'};
  for(const input of quantities.querySelectorAll('input')){
    const kind=input.dataset.quantity;
    input.value='';

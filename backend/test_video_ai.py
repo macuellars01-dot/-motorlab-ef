@@ -249,3 +249,14 @@ class VideoAI(unittest.TestCase):
                 self.assertTrue(20<=p["x"]<=780 and 20<=p["y"]<=460)
         with self.assertRaises(ValueError):
             v.scene(dict(plan,lanes=1),24)
+
+    def test_disc_distinct_from_cone(self):
+        plan=dict(layout="rows",movement="slalom",lanes=2,materials=dict(cone=4,disc=8,ball=2))
+        objects=v.scene(plan,24)
+        self.assertEqual(len(objects),38)
+        self.assertEqual(sum(o["kind"]=="chino" for o in objects),8)
+        self.assertEqual(sum(o["kind"]=="cono" for o in objects),4)
+        self.assertEqual(len({o["y"] for o in objects if o["kind"]=="chino"}),2)
+        from ludo_ai import validate_diagram_items,diagram_limits
+        validate_diagram_items([dict(kind="disc",x=100,y=100)])
+        self.assertEqual(diagram_limits(dict(students=24,counts=dict(disc=8)))["disc"],8)

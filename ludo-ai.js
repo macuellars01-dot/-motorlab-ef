@@ -241,7 +241,7 @@ sessionForm.innerHTML=`<fieldset><legend>Sesiones y unidades con IA</legend>
 <label><input type="checkbox" name="required" value="aro"> Aros</label>
 <label><input type="checkbox" name="required" value="pelota"> Pelotas</label>
 <details><summary>Otros materiales disponibles y obligatorios</summary>
-${Object.entries({cono:'conos',pica:'picas',cuerda:'cuerdas/combas',colchoneta:'colchonetas',banco:'bancos',raqueta:'raquetas',panuelo:'pañuelos',globo:'globos',peto:'petos',tiza:'tizas',porteria:'porterías',valla:'vallas',red:'redes'}).map(([k,label])=>'<label>Cantidad de '+label+' <input type="number" min="0" max="100" step="1" value="0" data-ai-material="'+k+'" aria-label="Cantidad de '+label+'"></label><label><input type="checkbox" name="required" value="'+k+'"> Exigir '+label+'</label>').join('')}
+${Object.entries({cono:'conos',chino:'chinos (conos bajos)',pica:'picas',cuerda:'cuerdas/combas',colchoneta:'colchonetas',banco:'bancos',raqueta:'raquetas',panuelo:'pañuelos',globo:'globos',peto:'petos',tiza:'tizas',porteria:'porterías',valla:'vallas',red:'redes'}).map(([k,label])=>'<label>Cantidad de '+label+' <input type="number" min="0" max="100" step="1" value="0" data-ai-material="'+k+'" aria-label="Cantidad de '+label+'"></label><label><input type="checkbox" name="required" value="'+k+'"> Exigir '+label+'</label>').join('')}
 </details><p>También pueden seleccionarse juegos sin material. Comprueba las cantidades que no estén especificadas en las reglas.</p>
 <label>Calentamiento <input name="warm" type="number" min="1" value="10" required></label>
 <label>Parte principal <input name="main" type="number" min="1" value="30" required></label>

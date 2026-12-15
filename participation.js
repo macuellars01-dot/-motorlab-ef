@@ -1,6 +1,6 @@
 /* Shared inventory aliases. Keep unknown catalog labels distinct. */
 const MATERIAL_ALIASES={
-  aro:"aros?",pelota:"(?:pelotas?|balon(?:es)?)",cono:"conos?",pica:"picas?",
+  aro:"aros?",pelota:"(?:pelotas?|balon(?:es)?)",cono:"conos?",chino:"(?:conos? (?:chinos?|bajos?|planos?)|chinos?|setas?)",pica:"picas?",
   cuerda:"(?:cuerdas?|combas?)",colchoneta:"colchonetas?",banco:"bancos?(?: suecos?)?",
   raqueta:"raquetas?",panuelo:"panuelos?",globo:"globos?",peto:"petos?",
   tiza:"tizas?",porteria:"porterias?",valla:"vallas?",red:"red(?:es)?"
