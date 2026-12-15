@@ -58,6 +58,19 @@ module.exports=async function(p,peer,url,token){
    assert.equal(saved.game.videoUrl,source.url);assert.equal(saved.game.needsReview,true);
    assert.deepEqual(saved.game.groupings,['Parejas']);
    assert.equal(saved.scene.data.objects.length,42);
-   console.log('OK video AI simulated analysis, review, real atomic commit and peer sync');
+   // A newly saved video is discoverable by its platform without restarting.
+   await p.locator('[data-view=library]').click();
+   await p.evaluate(({title})=>{clearAllFilters();document.querySelector('#sourceFilters input[value="YouTube"]').checked=true;document.querySelector('#search').value=title;renderGames()},{title});
+   assert.equal(await p.locator('#gameGrid .game-card').count(),1);
+   assert.equal(await p.locator('#gameGrid .game-card').getAttribute('data-id'),'video-'+key);
+   const classification=await p.evaluate(()=>{
+     const fixture={id:'video-fixture',source:'Facebook · Vídeo autorizado · Cuenta publicada: Danillo Mariano',videoSource:'https://www.facebook.com/share/r/abc'};
+     return {label:sourceLabel(fixture),options:sourceOptions(),book:sourceLabel({id:'book',source:'Manual de juegos',videoUrl:'https://youtu.be/AbCdEf12345'})}
+   });
+   assert.equal(classification.label,'Facebook');
+   assert.equal(classification.book,'Manual de juegos');
+   for(const name of ['Facebook','Instagram','TikTok','YouTube'])assert.ok(classification.options.includes(name));
+   await p.evaluate(()=>clearAllFilters());
+   console.log('OK video AI simulated analysis, review, real atomic commit, peer sync and source filters');
  }finally{await p.unroute(pattern);await p.unroute(metadataPattern)}
 };

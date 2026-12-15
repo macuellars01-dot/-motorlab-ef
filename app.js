@@ -224,14 +224,46 @@ function inferIntensity(g){
   return'No especificada';
 }
 function uniqSorted(values){return [...new Set(values.filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'es',{sensitivity:'base'}))}
-function sourceLabel(g){return g.source||'Fuente no especificada'}
+// Group imported videos by platform, not the individual author/license text.
+// Preserve bibliographic sources and the full original attribution in each ficha.
+const VIDEO_SOURCES=['Facebook','Instagram','TikTok','YouTube'];
+function sourceLabel(g){
+  const source=String(g.source||'').trim();
+  if(String(g.id||'').startsWith('video-')){
+    const prefix=source.split(' · ')[0].trim();
+    const platform=VIDEO_SOURCES.find(name=>normalize(name)===normalize(prefix));
+    if(platform)return platform;
+    try{
+      const u=new URL(g.videoSource||g.videoUrl),host=u.hostname.toLowerCase();
+      if(u.protocol==='https:'&&!u.username&&!u.password){
+        const groups=[['Facebook',['facebook.com','fb.watch']],['Instagram',['instagram.com']],['TikTok',['tiktok.com']],['YouTube',['youtube.com','youtu.be','youtube-nocookie.com']]];
+        for(const [name,domains] of groups)if(domains.some(domain=>host===domain||host.endsWith('.'+domain)))return name;
+      }
+    }catch(_){}
+  }
+  return source||'Fuente no especificada';
+}
+function sourceOptions(){
+  return uniqSorted([...games.map(sourceLabel),...VIDEO_SOURCES,'Creación propia','Creación original mediante IA','Propuesta de ChatGPT revisada en LUDOMUNDO']);
+}
+function refreshSourceFilters(){
+  const options=sourceOptions();
+  for(const suffix of ['','Dialog']){
+    const node=$('#sourceFilters'+suffix);
+    if(!node)continue;
+    const inputs=[...node.querySelectorAll('input')];
+    if(inputs.length===options.length&&inputs.every((input,i)=>input.value===options[i]))continue;
+    const checked=new Set(inputs.filter(input=>input.checked).map(input=>sourceKey(input.value)));
+    node.innerHTML=options.map(o=>'<label class="check"><input type="checkbox" value="'+esc(o)+'"'+(checked.has(sourceKey(o))?' checked':'')+'> '+esc(o)+'</label>').join('');
+  }
+}
 function sourceKey(v){
   return normalize(String(v||'').split('/').pop().trim());
 }
 function groupingValues(g){return Array.isArray(g.groupings)&&g.groupings.length?g.groupings:['No especificado']}
 function objectiveValues(g){return Array.isArray(g.objectives)&&g.objectives.length?g.objectives:['No especificado']}
 function buildFilters(){
-  const sources=uniqSorted([...games.map(sourceLabel),'Creación propia','Creación original mediante IA','Propuesta de ChatGPT revisada en LUDOMUNDO']);
+  const sources=sourceOptions();
   const configs=[
     ['ageFilters',['Infantil','1.º-2.º Primaria','3.º-4.º Primaria','5.º-6.º Primaria','Primaria','No especificada']],
     ['materialFilters',['Sin material','Balones/pelotas','Aros','Conos','Cuerdas/combas','Picas','Pañuelos/petos','Colchonetas','Raquetas','Tizas','Globos','Tarjetas','Bancos/vallas','Material variado','Otros']],
@@ -528,7 +560,7 @@ function renderVideoFrame(container,url){
   });
   video.load();
 }
-function renderGames(){$('#totalGames').textContent=games.length;const visibleCatalog=games.filter(g=>g.kind!=='page-review'&&g.kind!=='fragment-review'&&g.visibility!=='review'&&g.visibility!=='reference');let list=visibleCatalog.filter(catalogMatcher());const sort=$('#sort').value;if(sort==='az')list.sort((a,b)=>a.title.localeCompare(b.title,'es'));if(sort==='za')list.sort((a,b)=>b.title.localeCompare(a.title,'es'));$('#resultSummary').textContent=list.length+' juego'+(list.length===1?'':'s')+' encontrados';const grid=$('#gameGrid');grid.innerHTML='';const tpl=$('#gameCardTemplate');list.forEach(g=>{const n=tpl.content.cloneNode(true),card=n.querySelector('.game-card');card.dataset.id=g.id;
+function renderGames(){refreshSourceFilters();$('#totalGames').textContent=games.length;const visibleCatalog=games.filter(g=>g.kind!=='page-review'&&g.kind!=='fragment-review'&&g.visibility!=='review'&&g.visibility!=='reference');let list=visibleCatalog.filter(catalogMatcher());const sort=$('#sort').value;if(sort==='az')list.sort((a,b)=>a.title.localeCompare(b.title,'es'));if(sort==='za')list.sort((a,b)=>b.title.localeCompare(a.title,'es'));$('#resultSummary').textContent=list.length+' juego'+(list.length===1?'':'s')+' encontrados';const grid=$('#gameGrid');grid.innerHTML='';const tpl=$('#gameCardTemplate');list.forEach(g=>{const n=tpl.content.cloneNode(true),card=n.querySelector('.game-card');card.dataset.id=g.id;
 const favorite=document.createElement('button');
 favorite.className='favorite';favorite.type='button';
 favorite.textContent=g.favorite?'★':'☆';favorite.setAttribute('aria-label','Favorito · '+g.title);
