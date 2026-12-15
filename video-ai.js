@@ -29,18 +29,18 @@
    }catch(_){}
  }
  const metaStatus=form.querySelector('[data-metadata]');
- let lookupTimer,lookupVersion=0,lookupTask=Promise.resolve(),manualAttribution=false;
+ let lookupVersion=0,lookupTask=Promise.resolve(),manualAttribution=false;
  e.attribution.addEventListener('input',()=>{manualAttribution=true});
  function scheduleMetadata(){
-   clearTimeout(lookupTimer);
    const generation=++lookupVersion;
    manualAttribution=false;e.attribution.value='';e.authorized.checked=false;
    const kind=e.kind.value,url=e.url.value.trim(),sourcePage=e.sourcePage.value.trim();
    metaStatus.textContent='';
    if(kind==='file'||!(kind==='commons'?sourcePage:url))return;
    metaStatus.textContent='Consultando procedencia de la publicación…';
-   lookupTimer=setTimeout(()=>{
-     lookupTask=(async()=>{
+   lookupTask=lookupTask.then(async()=>{
+       await new Promise(resolve=>setTimeout(resolve,300));
+       if(generation!==lookupVersion)return;
        try{
          const m=await api('metadata',{kind,url,sourcePage});
          if(generation!==lookupVersion)return;
@@ -51,8 +51,7 @@
        }catch(_){
          if(generation===lookupVersion)metaStatus.textContent='No se pudo recuperar la autoría o licencia. No se inventarán datos.';
        }
-     })();
-   },600);
+   });
  }
  e.url.addEventListener('input',()=>{detect();scheduleMetadata()});
  e.sourcePage.addEventListener('input',scheduleMetadata);
@@ -77,7 +76,9 @@
  form.onsubmit=async ev=>{
    ev.preventDefault();if(button.disabled)return;button.disabled=true;out.textContent='Analizando el vídeo con Gemini… No se guardará nada hasta revisar.';
    try{
+     const version=lookupVersion;
      await lookupTask;
+     if(version!==lookupVersion)throw Error('El enlace cambió. Confirma los datos del nuevo vídeo y vuelve a pulsar.');
      const req={kind:e.kind.value,url:e.url.value,students:Number(e.students.value),start:Number(e.start.value),end:Number(e.end.value),
        consent:e.consent.checked,authorized:e.authorized.checked,attribution:e.attribution.value,sourcePage:e.sourcePage.value};
      if(req.kind==='file'||(req.kind==='social'&&e.file.files[0]))req.file=await fileBase64(e.file.files[0]);

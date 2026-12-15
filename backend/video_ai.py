@@ -16,7 +16,6 @@ import time
 from datetime import datetime, timezone
 from threading import BoundedSemaphore
 from urllib.parse import urlsplit, parse_qs, unquote, urlencode
-from html import unescape
 from html.parser import HTMLParser
 import urllib.request
 from ludo_ai import AIValidationError
@@ -187,7 +186,7 @@ def metadata(payload):
     elif kind=="commons":
         try:
             u=urlsplit(payload.get("sourcePage",""))
-            if u.scheme!="https" or u.netloc!="commons.wikimedia.org" or not u.path.startswith("/wiki/File:") or u.query or u.fragment:
+            if len(u.geturl())>2000 or u.scheme!="https" or u.netloc!="commons.wikimedia.org" or not u.path.startswith("/wiki/File:") or u.query or u.fragment:
                 fail("Indica la página del archivo de Wikimedia Commons.")
             result.update(platform="Wikimedia Commons",url="https://commons.wikimedia.org"+u.path)
         except (ValueError,TypeError):

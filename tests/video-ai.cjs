@@ -38,7 +38,7 @@ module.exports=async function(p,peer,url,token){
    await form.locator('[name=url]').fill('https://youtu.be/'+key);
    assert.equal(await form.locator('[name=kind]').inputValue(),'youtube');
    assert.equal(await form.locator('[name=file]').isVisible(),false);
-   await form.locator('[data-metadata]').getByText(/Canal de prueba/).waitFor();
+   await form.locator('[data-metadata]').filter({hasText:'Canal de prueba'}).waitFor();
    assert.match(await form.locator('[name=attribution]').inputValue(),/Canal de prueba/);
    await form.locator('[name=consent]').check();
    await form.getByRole('button',{name:'Analizar vídeo y crear juego'}).click();
