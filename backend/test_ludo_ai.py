@@ -35,11 +35,20 @@ class AdapterTests(unittest.TestCase):
             self.assertEqual(len(chat(request)["proposal"]["items"]),42)
             schema=generate.call_args.args[1]["generationConfig"]["responseJsonSchema"]
             props=schema["properties"]["proposal"]["properties"]
-            self.assertEqual(props["gameId"]["enum"],["fixture-game"])
+            self.assertEqual(props["gameId"],{"type":"string"})
             route=props["items"]["items"]["properties"]["path"]
-            self.assertEqual(route["maxItems"],3)
-            self.assertEqual(route["items"]["properties"]["y"]["maximum"],345)
-            self.assertEqual(route["items"]["properties"]["x"]["minimum"],15)
+            self.assertEqual(route["items"]["required"],["x","y"])
+            self.assertEqual(route["items"]["properties"]["y"],{"type":"number"})
+            self.assertEqual(route["items"]["properties"]["x"],{"type":"number"})
+            def check_schema(value):
+                if isinstance(value,dict):
+                    self.assertFalse(set(value)&{"minimum","maximum","minItems","maxItems","enum"})
+                    for v in value.values():
+                        check_schema(v)
+                elif isinstance(value,list):
+                    for v in value:
+                        check_schema(v)
+            check_schema(schema)
             self.assertEqual(generate.call_count,1)
         from copy import deepcopy
         for invalid in (dict(x=30,y=346),dict(x=14,y=80),dict(x="30",y=80),[30,80],dict(x=30)):
@@ -52,6 +61,15 @@ class AdapterTests(unittest.TestCase):
         bad=deepcopy(proposal)
         bad["items"].pop()
         with patch("providers.generate",return_value=dict(reply="Representación",proposal=bad)), self.assertRaisesRegex(ValueError,"cantidades"):
+            chat(request)
+        for key,value,message in (("x",586,"Coordenada"),("kind","unknown","Elemento"),("path",[dict(x=30,y=110)]*13,"Trayectoria")):
+            bad=deepcopy(proposal)
+            bad["items"][0][key]=value
+            with patch("providers.generate",return_value=dict(reply="Representación",proposal=bad)), self.assertRaisesRegex(ValueError,message):
+                chat(request)
+        bad=deepcopy(proposal)
+        bad["gameId"]="another-game"
+        with patch("providers.generate",return_value=dict(reply="Representación",proposal=bad)), self.assertRaisesRegex(ValueError,"inexistente"):
             chat(request)
 
     def test_unknown_game(self):

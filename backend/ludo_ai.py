@@ -312,21 +312,21 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
                         "items":{"type":"object","required":list(fields),
                                  "properties":{field:{"type":"string"} for field in fields}}}}}}}
     if diagram:
-        # Keep the existing wire format and strict validation. Constrain Gemini
-        # at generation time, rather than clipping or silently altering motion.
-        coordinates = {"x":{"type":"number","minimum":15,"maximum":585},
-                       "y":{"type":"number","minimum":15,"maximum":345}}
+        # Gemini rejected nested array limits and bounded numbers in the live
+        # NAS request (HTTP 400: constraint has too many states). Keep the
+        # provider schema structural; enforce all bounds and counts locally.
+        coordinates = {"x":{"type":"number"},"y":{"type":"number"}}
         point = {"type":"object","required":["x","y"],"properties":coordinates}
         item = {"type":"object","required":["kind","x","y","path"],
-                "properties":{"kind":{"type":"string","enum":list(DIAGRAM_KINDS)},
-                              **coordinates,"path":{"type":"array","maxItems":3,"items":point}}}
+                "properties":{"kind":{"type":"string"},
+                              **coordinates,"path":{"type":"array","items":point}}}
         body["generationConfig"]["responseJsonSchema"] = {
             "type":"object","required":["reply","proposal"],
             "properties":{"reply":{"type":"string"},"proposal":{
                 "type":"object","required":["format","gameId","items"],
-                "properties":{"format":{"type":"string","enum":["ludomundo-diagram-v1"]},
-                              "gameId":{"type":"string","enum":[next(iter(ids))]},
-                              "items":{"type":"array","minItems":1,"maxItems":100,"items":item}}}}}
+                "properties":{"format":{"type":"string"},
+                              "gameId":{"type":"string"},
+                              "items":{"type":"array","items":item}}}}}
     from providers import generate
     output = generate(payload.get("provider","auto"),body,model,key)
     if not isinstance(output,dict) or not isinstance(output.get("reply"),str):
