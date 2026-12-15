@@ -174,7 +174,16 @@ function addPoint(o,p){
 }
 function render(){refreshPassLinks();layer.replaceChildren();paths.replaceChildren();for(const o of objects){if(o.path.length){const line=el("polyline",{points:points(o).map(p=>p.x+","+p.y).join(" "),fill:"none",stroke:o.color,"stroke-width":3,"stroke-dasharray":"7 5","marker-end":"url(#studioArrow)"});paths.append(line)}const g=el("g",{transform:transform(o),"data-object":o.id,tabindex:0,role:"button","aria-label":o.kind+" "+o.id});g.append(el("circle",{r:22,fill:"transparent",stroke:o.id===selected||group.has(o.id)?"#fde047":"transparent","stroke-width":3}));if(o.kind==="chino")g.append(el("path",{d:symbols.chino,fill:o.color,stroke:"#fff","stroke-width":1.4}));else if(Object.hasOwn(symbols,o.kind))g.append(el("path",{d:symbols[o.kind],stroke:o.color,"stroke-width":3,fill:"none","stroke-linecap":"round"}));else if(o.kind==="aro")g.append(el("circle",{r:15,fill:"none",stroke:o.color,"stroke-width":5}));else if(o.kind==="cono")g.append(el("path",{d:"M0 -15 L-12 12 H12 Z",fill:o.color,stroke:"#fff"}));else if(o.kind==="balon")g.append(el("circle",{r:9,fill:o.color,stroke:"#fff","stroke-width":2}));else{g.append(el("circle",{cy:-10,r:6,fill:o.color,stroke:"#fff"}));g.append(el("path",{d:"M0 -3 V9 M-10 2 L0 -1 L10 2 M-7 19 L0 9 L7 19",fill:"none",stroke:o.color,"stroke-width":5,"stroke-linecap":"round"}))}layer.append(g)}status.textContent=current()?current().kind+" seleccionado · "+mode:"Selecciona o añade un objeto";root.querySelector("[data-act=color]").value=current()?.color||"#38bdf8";refreshInspector();renderHandles()}
 root.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{if(objects.length>=500){status.textContent="La escena ha alcanzado el límite de objetos.";return}reset();snapshot();const kind=b.dataset.add;const colors={alumno:"#38bdf8",balon:"#ffffff",aro:"#fbbf24",cono:"#fb923c",chino:"#facc15"};const o={id:++serial,kind,x:100+(objects.length%8)*75,y:90+(Math.floor(objects.length/8)%5)*70,color:colors[kind]||"#fef08a",path:[]};objects.push(o);group.clear();selected=o.id;mode="move";render()});
-root.querySelectorAll("[data-act]").forEach(b=>{if(b.dataset.act==="color"){b.onchange=()=>{if(current()){reset();snapshot();selection().forEach(o=>o.color=b.value);render()}};return}b.onclick=()=>{reset();const o=current();switch(b.dataset.act){case "move":mode="move";break;case "path":mode="path";break;case "delete":if(o){snapshot();objects=objects.filter(x=>x!==o&&!group.has(x.id));group.clear();selected=null}break;case "duplicate":if(o){
+function deleteSelected(){
+ const ids=new Set(selection().map(o=>o.id));
+ if(!ids.size){status.textContent="Selecciona el objeto que quieras eliminar.";return}
+ pause();snapshot();
+ if(drag){const pointer=drag.id;drag=null;if(svg.hasPointerCapture(pointer))svg.releasePointerCapture(pointer)}
+ objects=objects.filter(o=>!ids.has(o.id));group.clear();selected=null;
+ render();preview();
+ status.textContent=ids.size===1?"Objeto eliminado. Puedes deshacer y continuar la reproducción.":ids.size+" objetos eliminados. Puedes deshacer y continuar la reproducción.";
+}
+root.querySelectorAll("[data-act]").forEach(b=>{if(b.dataset.act==="color"){b.onchange=()=>{if(current()){reset();snapshot();selection().forEach(o=>o.color=b.value);render()}};return}b.onclick=()=>{const act=b.dataset.act;if(act==="delete"){deleteSelected();return}const historyAction=act==="undo"||act==="redo";if(historyAction)pause();else reset();const o=current();switch(act){case "move":mode="move";break;case "path":mode="path";break;case "duplicate":if(o){
  const copies=structuredClone(selection());if(copies.length+objects.length>500)return;
  snapshot();group.clear();
  for(const n of copies){
@@ -182,17 +191,17 @@ root.querySelectorAll("[data-act]").forEach(b=>{if(b.dataset.act==="color"){b.on
   for(const p of [n,...n.path]){p.x=Math.min(780,p.x+30);p.y=Math.min(460,p.y+30)}
   objects.push(n);selected=n.id;if(copies.length>1)group.add(n.id);
  }
-}break;case "redo":if(redo.length){history.push(JSON.stringify(objects));objects=JSON.parse(redo.pop());group.clear();selected=null}break;case "undo":if(history.length){redo.push(JSON.stringify(objects));objects=JSON.parse(history.pop());group.clear();selected=null}break;case "clearpath":if(o){snapshot();o.path=[];delete o.passLink;o.closed=false}break}render()}});
+}break;case "redo":if(redo.length){history.push(JSON.stringify(objects));objects=JSON.parse(redo.pop());group.clear();selected=null}break;case "undo":if(history.length){redo.push(JSON.stringify(objects));objects=JSON.parse(history.pop());group.clear();selected=null}break;case "clearpath":if(o){snapshot();o.path=[];delete o.passLink;o.closed=false}break}render();if(historyAction)preview()}});
 svg.addEventListener("pointerdown",e=>{if(e.button!==0)return;const handle=e.target.closest("[data-waypoint]");if(handle&&current()){snapshot();drag={id:e.pointerId,waypoint:Number(handle.dataset.waypoint)};svg.setPointerCapture(e.pointerId);return}const hit=e.target.closest("[data-object]");if(hit){
  const id=Number(hit.dataset.object);
  if(option('multiple').checked||e.shiftKey){
    if(selected!==null)group.add(selected);
    if(group.has(id)){group.delete(id);selected=[...group].at(-1)??null}
    else{group.add(id);selected=id}
-   render();return;
+   render();if(progress>0)preview();svg.focus({preventScroll:true});return;
  }
- if(!group.has(id))group.clear();
- selected=id;if(mode==="move"){snapshot();const p=point(e),o=current();drag={id:e.pointerId,dx:o.x-p.x,dy:o.y-p.y};svg.setPointerCapture(e.pointerId)}render()}else if(mode==="path"&&current()&&current().path.length<500){snapshot();addPoint(current(),point(e));render()}});
+ if(!option("multiple").checked&&!e.shiftKey)group.clear();
+ selected=id;if(progress>0){render();preview();svg.focus({preventScroll:true});return}if(mode==="move"){snapshot();const p=point(e),o=current();drag={id:e.pointerId,dx:o.x-p.x,dy:o.y-p.y};svg.setPointerCapture(e.pointerId)}render()}else if(mode==="path"&&current()&&current().path.length<500){snapshot();addPoint(current(),point(e));render()}});
 svg.addEventListener("pointermove",e=>{if(!drag||drag.id!==e.pointerId||!current())return;const p=point(e),o=current();if(drag.waypoint!==undefined){if(drag.waypoint===o.path.length-1)delete o.passLink;o.path[drag.waypoint]=p;render();return}const members=selection(),all=members.flatMap(v=>[v,...(members.length>1?v.path:[])]);
  let dx=p.x+drag.dx-o.x,dy=p.y+drag.dy-o.y;
  for(const v of all){
@@ -201,7 +210,9 @@ svg.addEventListener("pointermove",e=>{if(!drag||drag.id!==e.pointerId||!current
  if(members.length===1&&(dx||dy))delete o.passLink;
  for(const v of all){v.x+=dx;v.y+=dy}render()});
 for(const event of ["pointerup","pointercancel","lostpointercapture"])svg.addEventListener(event,()=>drag=null);
-svg.addEventListener("keydown",e=>{const hit=e.target.closest("[data-object]");if(hit&&(e.key==="Enter"||e.key===" ")){e.preventDefault();selected=Number(hit.dataset.object);render()}});
+svg.setAttribute("tabindex","0");
+svg.addEventListener("keydown",e=>{const hit=e.target.closest("[data-object]");if(hit&&(e.key==="Enter"||e.key===" ")){e.preventDefault();pause();group.clear();selected=Number(hit.dataset.object);render();preview();svg.focus({preventScroll:true})}});
+root.addEventListener("keydown",e=>{if(root.classList.contains("hidden")||e.defaultPrevented||!["Delete","Backspace"].includes(e.key)||e.target.closest("input,textarea,select,[contenteditable=true]")||e.ctrlKey||e.metaKey||e.altKey||!selection().length)return;e.preventDefault();deleteSelected();svg.focus({preventScroll:true})});
 let progress=0,playing=false,frame=0,last=null;
 const controls=document.createElement("div");controls.className="studio-tools";controls.innerHTML='<button type="button" data-play>▶ Reproducir</button><button type="button" data-reset>Reiniciar</button><label>Tiempo <input type="range" min="0" max="1000" value="0" data-time></label><label>Segundos <input type="number" min="1" max="180" value="6" data-duration></label><label>Velocidad <select data-speed><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label><label><input type="checkbox" data-loop> Repetir</label>';svg.after(controls);
 const time=controls.querySelector("[data-time]"),play=controls.querySelector("[data-play]");
@@ -212,9 +223,8 @@ function reset(){pause();progress=0;preview()}
 function tick(t){if(!playing)return;if(last!==null)progress+=Math.min(100,t-last)*Number(controls.querySelector("[data-speed]").value)/(1000*Math.max(1,Math.min(180,Number(controls.querySelector("[data-duration]").value)||6)));last=t;if(progress>=1){if(controls.querySelector("[data-loop]").checked)progress%=1;else{progress=1;preview();pause();return}}preview();frame=requestAnimationFrame(tick)}
 play.onclick=()=>{if(playing){pause();return}if(progress>=1)progress=0;playing=true;last=null;play.textContent="Ⅱ Pausar";frame=requestAnimationFrame(tick)};
 controls.querySelector("[data-reset]").onclick=reset;time.oninput=()=>{pause();progress=Number(time.value)/1000;preview()};
-root.querySelector(".studio-tools").addEventListener("pointerdown",reset,true);
-svg.addEventListener("pointerdown",reset,true);
-svg.addEventListener("keydown",reset,true);
+root.querySelector(".studio-tools").addEventListener("pointerdown",e=>{const act=e.target.closest("[data-act]")?.dataset.act;if(["delete","undo","redo"].includes(act))pause();else reset()},true);
+svg.addEventListener("pointerdown",e=>{if(e.target.closest("[data-object]")&&!e.target.closest("[data-waypoint]"))pause();else reset()},true);
 document.addEventListener("visibilitychange",()=>{if(document.hidden)pause()});
 new MutationObserver(()=>{if(root.classList.contains("hidden"))reset()}).observe(root,{attributes:true,attributeFilter:["class"]});
 
@@ -632,10 +642,11 @@ window.studioSync={
 };
 syncButton.onclick=async()=>{syncStatus.textContent=await syncNow()?'Confirmado por el NAS':'Consulta el estado de sincronización'};
 
-const inspector=document.createElement("section");inspector.className="studio-recent";inspector.innerHTML='<h3>Editar objeto y trayectoria</h3><label>Objeto <select data-object-picker></select></label><div data-object-fields hidden><label>Posición X <input type="number" min="20" max="780" data-pos-x></label><label>Posición Y <input type="number" min="20" max="460" data-pos-y></label><button type="button" data-pos-apply>Aplicar posición</button><div data-waypoints></div><button type="button" data-waypoint-add>Añadir punto</button></div>';svg.before(inspector);
+const inspector=document.createElement("section");inspector.className="studio-recent";inspector.innerHTML='<h3>Editar objeto y trayectoria</h3><label>Objeto <select data-object-picker></select></label><div data-object-fields hidden><label>Posición X <input type="number" min="20" max="780" data-pos-x></label><label>Posición Y <input type="number" min="20" max="460" data-pos-y></label><button type="button" data-pos-apply>Aplicar posición</button><button type="button" data-object-delete>Eliminar objeto seleccionado</button><div data-waypoints></div><button type="button" data-waypoint-add>Añadir punto</button></div>';svg.before(inspector);
 const iq=s=>inspector.querySelector(s);
 function refreshInspector(){const picker=iq("[data-object-picker]");picker.replaceChildren(new Option("Selecciona un objeto",""));for(const o of objects)picker.add(new Option(o.kind+" "+o.id,String(o.id)));picker.value=selected===null?"":String(selected);const o=current();iq("[data-object-fields]").hidden=!o;const list=iq("[data-waypoints]");list.replaceChildren();if(!o)return;iq("[data-pos-x]").value=Math.round(o.x);iq("[data-pos-y]").value=Math.round(o.y);o.path.forEach((p,i)=>{const row=document.createElement("div");row.className="studio-recent-item";const label=document.createElement("span");label.textContent="Punto "+(i+1);row.append(label);for(const axis of ["x","y"]){const input=document.createElement("input");input.type="number";input.min=20;input.max=axis==="x"?780:460;input.value=Math.round(p[axis]);input.setAttribute("aria-label","Punto "+(i+1)+" "+axis);input.onchange=()=>{if(input.value===""||!input.checkValidity())return;reset();snapshot();if(i===o.path.length-1)delete o.passLink;p[axis]=Number(input.value);render()};row.append(input)}const remove=document.createElement("button");remove.type="button";remove.textContent="Eliminar punto";remove.onclick=()=>{reset();snapshot();if(i===o.path.length-1)delete o.passLink;o.path.splice(i,1);render()};row.append(remove);list.append(row)})}
-iq("[data-object-picker]").onchange=()=>{reset();selected=iq("[data-object-picker]").value?Number(iq("[data-object-picker]").value):null;render()};
+iq("[data-object-picker]").onchange=()=>{pause();group.clear();selected=iq("[data-object-picker]").value?Number(iq("[data-object-picker]").value):null;render();preview()};
+iq("[data-object-delete]").onclick=()=>deleteSelected();
 iq("[data-pos-apply]").onclick=()=>{const o=current(),x=iq("[data-pos-x]"),y=iq("[data-pos-y]");if(!o||!x.value||!y.value||!x.checkValidity()||!y.checkValidity())return;reset();snapshot();delete o.passLink;o.x=Number(x.value);o.y=Number(y.value);render()};
 iq("[data-waypoint-add]").onclick=()=>{const o=current();if(!o||o.path.length>=500)return;reset();snapshot();const p=o.path.at(-1)||o;addPoint(o,{x:p.x>730?p.x-50:p.x+50,y:p.y});render()};
 
@@ -646,7 +657,7 @@ const toolbar=root.querySelector(".studio-tools");toolbar.classList.add("studio-
 const stage=document.createElement("div");stage.className="studio-stage";
 toolbar.before(workspace);workspace.append(toolbar,stage,inspector);stage.append(svg,controls,status,options);
 inspector.classList.add("studio-inspector");library.classList.add("studio-library");
-const help=Array.from(root.children).find(n=>n.tagName==="P"&&n.textContent.startsWith("Modo trayectoria:"));if(help)help.textContent="Selecciona Trayectoria para dibujar y arrastrar puntos. Guarda la representación para conservar los cambios.";
+const help=Array.from(root.children).find(n=>n.tagName==="P"&&n.textContent.startsWith("Modo trayectoria:"));if(help)help.textContent="Selecciona Trayectoria para dibujar y arrastrar puntos. Para borrar, selecciona un objeto y pulsa Eliminar o Supr; puedes deshacer y continuar desde el mismo momento. Pulsa Reiniciar para editar posiciones iniciales. Guarda la representación para conservar los cambios.";
 
 render();
 })();
