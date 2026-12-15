@@ -10,6 +10,7 @@ import stat
 import sys
 import subprocess
 import tempfile
+import time
 import urllib.request
 
 REPO = "macuellars01-dot/-motorlab-ef"
@@ -59,9 +60,13 @@ def main():
     if not media.is_absolute() or media.resolve()!=Path("/volume1/docker/ludomundo-final/medios"):
         raise SystemExit("No coincide la carpeta multimedia privada prevista.")
     for run in RUNS:
-        info=json.loads(download("https://api.github.com/repos/"+REPO+"/actions/runs/"+str(run)))
-        if info.get("head_sha")!=RELEASE or info.get("conclusion")!="success":
-            raise SystemExit("Pruebas pendientes o no superadas. No se ha modificado nada.")
+        url="https://api.github.com/repos/"+REPO+"/actions/runs/"+str(run)+"?ludo_check="+str(time.time_ns())
+        request=urllib.request.Request(url,headers={"Cache-Control":"no-cache, no-store, max-age=0","Pragma":"no-cache","Accept":"application/vnd.github+json","User-Agent":"LUDOMUNDO-Update/2.0"})
+        with urllib.request.urlopen(request,timeout=45) as response:
+            info=json.load(response)
+        print("CI",run,"estado:",info.get("status"),"resultado:",info.get("conclusion"),"version:",info.get("head_sha"),flush=True)
+        if info.get("head_sha")!=RELEASE or info.get("status")!="completed" or info.get("conclusion")!="success":
+            raise SystemExit("La respuesta de GitHub no confirma esta prueba. No se ha modificado nada.")
     print("PRUEBAS AUTOMÁTICAS SUPERADAS",flush=True)
     data={}
     for name,digest in FILES.items():
