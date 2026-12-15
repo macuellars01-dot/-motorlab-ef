@@ -327,16 +327,41 @@ window.reviewStudioDiagram=p=>{
  document.querySelector("[data-view=studio]").click();
  aiBox.scrollIntoView();
 };
+// Infer only explicit whole-class counts and unambiguous material quantities.
+function cardDiagramDefaults(g){
+ const text=norm([g.organization,g.description].flat().filter(Boolean).join(" "));
+ const pupils=[...text.matchAll(/\b(\d{1,2})\s+(?:alumnos?|alumnas?|participantes|escolares)\b/g)].map(m=>Number(m[1]));
+ const unique=[...new Set(pupils)];
+ const students=unique.length===1&&unique[0]>=1&&unique[0]<=60?unique[0]:null;
+ const material=norm([g.material].flat().filter(Boolean).join(" ")).trim();
+ const aliases={ball:"pelotas?|balon(?:es)?",hoop:"aros?",cone:"conos?",stick:"picas?",rope:"cuerdas?|combas?",bench:"bancos?",mat:"colchonetas?",racket:"raquetas?",goal:"porterias?"};
+ const counts={};
+ if(/^(?:sin material(?:es)?|ninguno|ninguna)[. ]*$/.test(material)){
+   for(const kind of Object.keys(aliases))counts[kind]=0;
+ }else if(!/\b(?:o|opcional(?:es)?|aproximad\w*|entre|hasta|por|cada|minimo|maximo)\b|\d\s*[-–/]\s*\d/.test(material)){
+   for(const [kind,words] of Object.entries(aliases)){
+     const matches=[...material.matchAll(new RegExp("\\b(\\d{1,3})\\s+(?:"+words+")\\b","g"))].map(m=>Number(m[1]));
+     if(matches.length===1&&matches[0]<=100)counts[kind]=matches[0];
+   }
+ }
+ return {students,counts};
+}
 window.prepareGameAnimation=(gameId,dialog)=>{
  const id=String(gameId),g=catalog().find(game=>String(game.id)===id);
  if(!g){alert('No se encuentra la ficha actual. Vuelve a abrir la biblioteca.');return}
  if(objects.length&&!confirm('¿Preparar una pizarra nueva? Guarda antes los cambios que quieras conservar.'))return;
  dialog.close();
  changedDiagramRequest();loadDraft(id,[],('Animación · '+g.title).slice(0,120));
- for(const input of quantities.querySelectorAll('input'))input.value='';
+ const defaults=cardDiagramDefaults(g);
+ aq('[data-ai-students]').value=defaults.students===null?'':String(defaults.students);
+ for(const input of quantities.querySelectorAll('input')){
+   const n=defaults.counts[input.dataset.quantity];
+   input.value=n===undefined?'':String(n);
+ }
+ quantities.open=Object.keys(defaults.counts).length>0;
  aq('[data-animated]').checked=true;
  aq('[data-ai-notes]').value=[g.material,...[g.groupings].flat(),g.organization].filter(Boolean).join(' · ').slice(0,1000);
- aiStatus('Revisa el número de alumnos y el material. Puedes dibujar a mano o solicitar una propuesta editable.');
+ aiStatus(defaults.students===null?'Indica el número total de alumnos y revisa el material.':'Participantes detectados: '+defaults.students+'. Revisa el número y las cantidades detectadas antes de generar.');
  switchView('studio');aiBox.scrollIntoView({block:'center'});
 };
 let diagramRevision=0;

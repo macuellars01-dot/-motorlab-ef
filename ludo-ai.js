@@ -70,14 +70,21 @@ function reviewGames(draft,onSaved){
  proposalForm.innerHTML='<h2>Revisar fichas</h2><p>Comprueba el material, la seguridad y las coincidencias antes de guardar.</p>';
  const fields={title:'Nombre',description:'Descripción',objectives:'Objetivos',age:'Edad',groupings:'Agrupamientos',material:'Material',space:'Espacio',intensity:'Intensidad',...fichaFields};
  for(const game of edited.games){
-   const section=document.createElement('fieldset');section.className='form-grid';
+   const section=document.createElement('fieldset');section.className='form-grid ai-game-review';
    const provenance=document.createElement('p');
    provenance.className='full';provenance.textContent='Procedencia: '+(game.source||'Creación original pendiente de revisión');
    section.append(provenance);
    for(const [key,label] of Object.entries(fields)){
      const control=document.createElement('label'),value=document.createElement('textarea');
      control.textContent=label;value.value=Array.isArray(game[key])?game[key].join('; '):game[key]||'';
-     value.name=key;value.oninput=()=>game[key]=value.value.trim();control.append(value);section.append(control);
+     const long=['title','description','objectives','organization','development','rules','variants','adaptations','safety'].includes(key);
+     if(long)control.classList.add('full');
+     value.rows=long&&key!=='title'?4:2;
+     value.name=key;value.maxLength=6000;
+     const resize=()=>{value.style.height='auto';value.style.height=Math.max(value.scrollHeight+2,48)+'px'};
+     value.oninput=()=>{game[key]=value.value.trim();resize()};
+     control.append(value);section.append(control);
+     requestAnimationFrame(resize);
    }
    const matches=document.createElement('details');
    matches.open=true;

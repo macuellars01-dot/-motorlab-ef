@@ -6,7 +6,7 @@ module.exports=async page=>{
     const native=window.fetch;
     window.fetch=(url,options)=>{
       if(!String(url).endsWith('/api/ai/chat'))return native(url,options);
-      const proposal={format:'ludomundo-games-import-v1',games:[{title:'Meteoritos blancos',description:'Saltar charcos',source:'Creación original'}]};
+      const proposal={format:'ludomundo-games-import-v1',games:[{title:'Meteoritos blancos',description:'Saltar charcos',organization:'Los 24 alumnos se distribuyen en parejas.',material:'6 pelotas y 12 aros',source:'Creación original'}]};
       return Promise.resolve(new Response(JSON.stringify({reply:'Ficha',proposal})));
     };
   });
@@ -14,6 +14,12 @@ module.exports=async page=>{
   await page.locator('#ludoAiForm button').click();
   await page.locator('#ludoAiImport').click();
   const draft=page.locator('dialog[open]');
+  const description=draft.locator('[name=description]');
+  assert.ok(await description.evaluate(t=>t.parentElement.classList.contains('full')));
+  await description.fill('Saltar charcos. '.repeat(60));
+  await page.waitForFunction(()=>{const t=document.querySelector('dialog[open] [name=description]');return t.clientHeight>=t.scrollHeight-2});
+  assert.equal(await description.evaluate(t=>getComputedStyle(t).fontWeight),'400');
+  await description.fill('Saltar charcos');
   await draft.locator('[data-approve]').check();
   await draft.locator('[name=title]').fill('Orbitas violetas');
   assert.equal(await draft.locator('[data-approve]').isChecked(),false);

@@ -26,6 +26,14 @@ module.exports=async function cardAnimation(page,peer){
     const studio=page.locator('#studioView');
     assert.equal(await studio.locator('[data-game]').inputValue(),id);
     assert.ok(await studio.locator('[data-animated]').isChecked());
+    if(title==='Meteoritos blancos'){
+      assert.equal(await studio.locator('[data-ai-students]').inputValue(),'24');
+      assert.equal(await studio.locator('[data-quantity=ball]').inputValue(),'6');
+      assert.equal(await studio.locator('[data-quantity=hoop]').inputValue(),'12');
+      assert.equal(await studio.locator('[data-quantity=blue]').inputValue(),'');
+      await studio.locator('[data-quantity=ball]').fill('');
+      await studio.locator('[data-quantity=hoop]').fill('');
+    }
     await studio.locator('[data-ai-students]').fill('2');
     const generate=studio.locator('[data-ai-generate]'),apply=studio.locator('[data-ai-apply]');
     await generate.click();
