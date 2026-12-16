@@ -40,6 +40,13 @@ const {chromium}=require('playwright');
   assert.equal(result.record.id,result.second);
   assert.equal(result.record.objects[2].carryCues[0].player,result.record.objects[0].id);
   assert.ok(result.unchanged);assert.ok(result.rejected);assert.match(result.status,/guardada en el NAS/);
+  await page.locator('[data-view=studio]').click();
+  const studio=page.locator('#studioView');
+  await studio.locator('[data-studio-simple]').click();
+  assert.ok(await studio.locator('.studio-creation').isHidden());
+  assert.ok(await studio.locator('[data-play]').isVisible());
+  await studio.locator('[data-studio-simple]').click();
+  assert.ok(await studio.locator('.studio-creation').isVisible());
   assert.deepEqual(errors,[]);
   console.log('Automatic 3D draft, explicit quantities, editor isolation, deduplication and review guard verified with simulated provider/sync.');
  }finally{await browser.close()}
