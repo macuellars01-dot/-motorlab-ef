@@ -176,3 +176,13 @@ LUDO Vídeo IA admite una plantilla de slalom y relevos por calles (1–6, máxi
 Para mejorar un juego de vídeo ya guardado, abre su ficha y pulsa «Crear circuito sin IA» en LUDO Studio. El formulario propone las cantidades de su última representación; comprueba y ajusta alumnos, calles y materiales. Abre el circuito, reprodúcelo y guarda como nueva representación; la original se conserva. No consume cuota ni cambia la ficha.
 
 Los chinos (conos bajos flexibles o setas) son un material independiente de los conos altos. LUDO Studio los representa con un símbolo bajo y ancho, permite añadirlos y editarlos, y los incluye en los circuitos y las propuestas gráficas. El filtro Chinos reconoce también «conos chinos», «conos bajos» y «setas». Se conservan las representaciones antiguas; para cambiar sus materiales, crea un circuito nuevo ajustando las cantidades.
+
+
+## LUDO Studio: reproducción 3D (experimental)
+- La pizarra SVG sigue siendo el editor de objetos, posiciones, colores, escalas, trayectorias y turnos. No se migra el formato de las escenas.
+- En **Reproducción**, selecciona **3D animado** (predeterminado) o **Pizarra 2D**. Pulsa Reproducir para abrir la vista animada. La selección de cámara y formato afecta a la visualización, no al juego.
+- **Volver a editar en 2D** conserva el punto de reproducción; **Reiniciar** vuelve al inicio editable. Los cambios de objetos continúan utilizando el editor original.
+- Los alumnos son figuras 3D procedurales articuladas. El movimiento de carrera sigue las trayectorias y turnos existentes; los pases vinculados tienen un arco visual. No se deducen automáticamente saltos, recogidas, gestos, narraciones, tanteos o acciones que no estén descritas por la escena.
+- El motor Three.js r160 (MIT) está incluido en el paquete y el caché PWA. No se necesitan credenciales ni un proveedor de vídeo. Si WebGL o el motor no están disponibles, se vuelve al SVG.
+- **Grabar vídeo 3D** captura la reproducción del lienzo desde el inicio. La grabación de una escena sin repetición termina al finalizar; para una escena con repetición pulsa Detener y descargar. MP4 o WebM según el navegador. No contiene audio ni elementos externos al lienzo. Comprueba el archivo antes de compartirlo.
+- Pendiente de comprobación en dispositivos físicos, carga de escenas numerosas, compatibilidad del vídeo y validación visual respecto a la referencia.
