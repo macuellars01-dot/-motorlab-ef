@@ -1,5 +1,5 @@
-const CACHE='ludomundo-final-v11';
-const shell=['./','./index.html','./styles.css','./studio-theme.css','./app.js','./studio-editor.js',
+const CACHE='ludomundo-final-v12-studio3d';
+const shell=['./','./index.html','./styles.css','./studio-theme.css','./app.js','./studio-editor.js','./three-r160.module.js',
  './recovery.js','./participation.js','./studio-local-planner.js','./ludo-ai.js','./video-ai.js','./video-card.js','./video-poster.js','./manifest.webmanifest',
  './apple-touch-icon.png','./icon-192.png','./icon-512.png','./ludomundo-icon.jpg'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
