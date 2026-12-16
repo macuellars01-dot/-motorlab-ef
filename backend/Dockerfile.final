@@ -1,5 +1,6 @@
 FROM python:3.12-slim
 WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends espeak-ng && rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir 'psycopg[binary]==3.2.13' 'imageio-ffmpeg==0.6.0' 'yt-dlp==2026.12.12'
 COPY backend/*.py ./
 COPY *.js *.css index.html *.png *.jpg manifest.webmanifest public/
