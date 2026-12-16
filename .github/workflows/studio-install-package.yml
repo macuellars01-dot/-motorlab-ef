@@ -11,6 +11,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Test isolated updater safety and rollback
+        run: python3 tests/test_studio_update.py
       - name: Build and verify archive
         run: |
           sh scripts/package.sh "$RUNNER_TEMP/ludo-package"
