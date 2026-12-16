@@ -1,0 +1,55 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+(async()=>{
+ const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ try{
+  const page=await browser.newPage({viewport:{width:1440,height:1000},deviceScaleFactor:1});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+  await page.goto('http://127.0.0.1:8765/');
+  await page.waitForFunction(()=>window.catalogReady&&window.reviewStudioDiagram);
+  await page.evaluate(()=>window.reviewStudioDiagram({
+   format:'ludomundo-diagram-v1',gameId:'120j-001',
+   items:[
+    {kind:'blue',x:120,y:140,path:[{x:210,y:140},{x:350,y:180}]},
+    {kind:'red',x:380,y:140,path:[{x:300,y:140}]},
+    {kind:'blue',x:200,y:200,path:[]},{kind:'red',x:390,y:200,path:[]},
+    {kind:'disc',x:120,y:140,path:[]},{kind:'cone',x:350,y:180,path:[]},
+    {kind:'hoop',x:250,y:160,path:[]},{kind:'ball',x:380,y:140,path:[]}
+   ],
+   actions:[{player:0,action:'pick',from:0,to:10},{player:0,action:'run',from:10,to:100},
+            {player:1,action:'jump',from:30,to:55}],
+   transports:[{item:4,player:0,from:0,to:75}]
+  }));
+  const studio=page.locator('#studioView');
+  await studio.locator('[data-ai-apply]').click();
+  await studio.locator('details:has([data-presentation-title]) summary').click();
+  await studio.locator('[data-presentation-title]').fill('LUDO Studio · demostración técnica');
+  await studio.locator('[data-presentation-text]').fill('Recogida y desplazamiento');
+  await studio.locator('[data-presentation-blue]').fill('0');
+  await studio.locator('[data-presentation-red]').fill('0');
+  await studio.locator('[data-presentation-add]').click();
+  await studio.locator('[data-presentation-at]').fill('75');
+  await studio.locator('[data-presentation-text]').fill('Entrega del material');
+  await studio.locator('[data-presentation-blue]').fill('1');
+  await studio.locator('[data-presentation-add]').click();
+  await studio.locator('[data-play]').click();
+  const panel=studio.locator('.studio-3d-panel');
+  const canvas=panel.locator('canvas');
+  await canvas.waitFor({state:'visible',timeout:15000});
+  assert.equal(await studio.locator('svg.studio-pitch').isVisible(),false);
+  fs.mkdirSync('studio-preview',{recursive:true});
+  async function snapshot(time,file,camera,format){
+   await studio.locator('[data-camera-3d]').selectOption(camera);
+   if(format)await studio.locator('[data-format-3d]').selectOption(format);
+   await studio.locator('[data-time]').evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}))},time);
+   await canvas.screenshot({path:'studio-preview/'+file+'.png'});
+  }
+  await snapshot(20,'01-recogida','wide','wide');
+  await snapshot(450,'02-transporte','follow','wide');
+  await snapshot(800,'03-entrega','orbit','portrait');
+  assert.deepEqual(errors,[]);
+  console.log('Verified WebGL canvas and captured three preview frames.');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
