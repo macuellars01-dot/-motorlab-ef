@@ -233,6 +233,23 @@ const assert = require('node:assert/strict');
    await page.locator('[data-view=studio]').click();
    assert.match(await page.locator('#studioView [data-list]').textContent(),/Smoke test/);
    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('motorlab_sessions'))[0].id),'production-sentinel');
+   // Generated choreography is reviewed, imported with fresh IDs, and saved.
+   await page.evaluate(()=>window.reviewStudioDiagram({
+    format:'ludomundo-diagram-v1',gameId:'120j-001',
+    items:[{kind:'blue',x:100,y:100,path:[{x:200,y:100}]},{kind:'disc',x:100,y:100,path:[]}],
+    actions:[{player:0,action:'pick',from:0,to:10},{player:0,action:'run',from:10,to:100}],
+    transports:[{item:1,player:0,from:0,to:50}]
+   }));
+   await studio.locator('[data-ai-apply]').click();
+   await studio.locator('[data-name]').fill('Coreografia 3D');
+   await studio.locator('[data-save]').click();
+   const generatedScene=await page.evaluate(()=>window.studioSync.collect().find(r=>r.data?.name==='Coreografia 3D')?.data);
+   assert.equal(generatedScene.objects.length,2);
+   assert.deepEqual(generatedScene.objects[0].motionCues.map(c=>c.action),['pick','run']);
+   assert.equal(generatedScene.objects[1].carryCues[0].player,generatedScene.objects[0].id);
+   assert.notEqual(generatedScene.objects[0].id,0);
+   await studio.locator('[data-object-picker]').selectOption(String(generatedScene.objects[1].id));
+   assert.match(await studio.locator('[data-carry-list]').textContent(),/0–50/);
    // RC45 layout, material quantities, timed relay and undo.
    await page.evaluate(()=>window.dispatchEvent(new CustomEvent('ludomundo:studio-layout',{detail:{
      gameId:'120j-001',students:6,grouping:'Parejas',materialPlan:{items:[{kind:'aro',n:3}],pending:false}
