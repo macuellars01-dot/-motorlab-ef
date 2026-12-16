@@ -2,13 +2,14 @@
 const root=document.getElementById("studioView"),svg=root.querySelector("svg"),ns="http://www.w3.org/2000/svg";
 const motionNames={walk:"Caminar",run:"Correr",jump:"Saltar",crouch:"Agacharse",pick:"Gesto de recoger",throw:"Gesto de lanzar",catch:"Gesto de recibir",arms:"Brazos arriba",turn:"Girar",idle:"Quieto"};
 const carryKinds=new Set(["balon","aro","cono","chino","pica","cuerda","raqueta"]);
-let objects=[],selected=null,mode="move",history=[],drag=null,serial=0,studio3D=null;
+let objects=[],selected=null,mode="move",history=[],drag=null,serial=0,studio3D=null,presentation={title:"",cues:[]};
 const handles=elPlaceholder();
 function elPlaceholder(){const g=document.createElementNS(ns,"g");g.setAttribute("class","studio-waypoint-handles");svg.append(g);return g}
 const el=(tag,attrs={})=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));return n};
 const layer=svg.querySelector(".objects"),paths=svg.querySelector(".paths"),status=root.querySelector(".studio-status");
 const current=()=>objects.find(o=>o.id===selected);
 let redo=[];
+function validPresentation(p){return p===undefined||(p&&Object.keys(p).length===2&&typeof p.title==="string"&&p.title.length<=100&&Array.isArray(p.cues)&&p.cues.length<=30&&p.cues.every((c,i,a)=>c&&Object.keys(c).length===4&&Number.isInteger(c.at)&&c.at>=0&&c.at<=100&&(!i||a[i-1].at<c.at)&&typeof c.text==="string"&&c.text.length<=150&&[c.blue,c.red].every(n=>n===null||Number.isInteger(n)&&n>=0&&n<=999)&&(c.blue===null)===(c.red===null)))}
 function snapshot(){redo=[];history.push(JSON.stringify(objects));if(history.length>60)history.shift()}
 function point(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return {x:Math.max(20,Math.min(780,q.x)),y:Math.max(20,Math.min(460,q.y))}}
 const symbols={
@@ -277,7 +278,7 @@ function gameOptions(keep=q("[data-game]").value){const select=q("[data-game]"),
 function persist(next){if(!storageOK){msg("Almacenamiento no disponible.");return false}try{localStorage.setItem(key,JSON.stringify(next));records=next;if(typeof markPending==="function"&&syncState!=="syncing")markPending();return true}catch(e){msg("No se pudo guardar: "+e.message);return false}}
 function openRecord(r){
  if(!validRecord(r)){msg("Representación no válida.");return}
- if(!confirm("¿Abrir esta representación? Los cambios sin guardar se perderán."))return;reset();controls.querySelector("[data-duration]").value=r.duration||6;controls.querySelector("[data-speed]").value=String(r.speed||1);controls.querySelector("[data-loop]").checked=r.loop===true;objects=JSON.parse(JSON.stringify(r.objects));serial=Math.max(serial,...objects.map(o=>o.id),0);selected=null;group.clear();history=[];redo=[];opened=r.id;openedStamp=r.updated;q("[data-name]").value=r.name;q("[data-game-search]").value="";gameOptions(r.gameId);q("[data-update]").disabled=false;render();msg("Representación abierta.")
+ if(!confirm("¿Abrir esta representación? Los cambios sin guardar se perderán."))return;reset();controls.querySelector("[data-duration]").value=r.duration||6;controls.querySelector("[data-speed]").value=String(r.speed||1);controls.querySelector("[data-loop]").checked=r.loop===true;objects=JSON.parse(JSON.stringify(r.objects));presentation=structuredClone(r.presentation||{title:"",cues:[]});studio3D?.refreshPresentation();serial=Math.max(serial,...objects.map(o=>o.id),0);selected=null;group.clear();history=[];redo=[];opened=r.id;openedStamp=r.updated;q("[data-name]").value=r.name;q("[data-game-search]").value="";gameOptions(r.gameId);q("[data-update]").disabled=false;render();msg("Representación abierta.")
  switchView("studio");stage.scrollIntoView({block:"start"});
 }
 function openCircuitDialog(id){
@@ -348,7 +349,7 @@ window.studioForGame=(id,container)=>{
  add.textContent="Nueva representación";add.className="primary";
  add.onclick=()=>{
    if(objects.length&&!confirm("¿Abrir una pizarra nueva? Guarda antes los cambios que quieras conservar."))return;
-   reset();objects=[];group.clear();selected=null;opened=null;history=[];redo=[];
+   reset();objects=[];presentation={title:"",cues:[]};studio3D?.refreshPresentation();group.clear();selected=null;opened=null;history=[];redo=[];
    q("[data-game-search]").value="";q("[data-name]").value="";q("[data-update]").disabled=true;
    gameOptions(String(id));gameDialog.close();switchView("studio");render();stage.scrollIntoView({block:"start"});
  };
@@ -370,8 +371,8 @@ function listRecords(){const list=q("[data-list]");list.replaceChildren();const 
    listRecords();msg("Cambio local pendiente de confirmación.");
  }
 }],["Eliminar",()=>{if(confirm("¿Eliminar "+r.name+"?")&&writeTombs({...tombs,[r.id]:new Date().toISOString()})&&persist(records.filter(x=>x.id!==r.id))){if(opened===r.id){opened=null;q("[data-update]").disabled=true}listRecords();msg("Eliminada en este dispositivo. Sincroniza para confirmar la baja en el NAS.")}}]]){const button=document.createElement("button");button.type="button";button.className="ghost";button.textContent=title;button.onclick=action;row.append(button)}list.append(row)}}
-function save(update){if(!validCarryBoard(objects)){msg("Revisa los transportes del material antes de guardar.");return}const g=catalog().find(g=>String(g.id)===q("[data-game]").value),name=q("[data-name]").value.trim();if(!g||!name||!objects.length){msg("Selecciona un juego, escribe un nombre y añade objetos.");return}if(update&&records.find(r=>r.id===opened)?.updated!==openedStamp){msg("El original cambió. Guarda una representación nueva o vuelve a abrirlo.");return}const record={id:update?opened:(globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random()),gameId:String(g.id),title:g.title,name,loop:controls.querySelector("[data-loop]").checked,speed:Number(controls.querySelector("[data-speed]").value),duration:Math.min(180,Math.max(1,Number(controls.querySelector("[data-duration]").value)||6)),objects:JSON.parse(JSON.stringify(objects)),updated:new Date().toISOString()};if(persist([...records.filter(r=>r.id!==record.id),record])){opened=record.id;openedStamp=record.updated;q("[data-update]").disabled=false;listRecords();msg("Guardada en este navegador.")}}
-q("[data-save]").onclick=()=>save(false);q("[data-update]").onclick=()=>save(true);q("[data-new]").onclick=()=>{if(!confirm("¿Vaciar la pizarra? Los cambios sin guardar se perderán."))return;reset();objects=[];selected=null;group.clear();history=[];redo=[];opened=null;q("[data-name]").value="";q("[data-update]").disabled=true;render()};q("[data-game-search]").oninput=()=>gameOptions("");q("[data-game]").onfocus=()=>gameOptions();q("[data-find]").oninput=listRecords;
+function save(update){if(!validPresentation(presentation)){msg("Revisa los textos y marcadores antes de guardar.");return}if(!validCarryBoard(objects)){msg("Revisa los transportes del material antes de guardar.");return}const g=catalog().find(g=>String(g.id)===q("[data-game]").value),name=q("[data-name]").value.trim();if(!g||!name||!objects.length){msg("Selecciona un juego, escribe un nombre y añade objetos.");return}if(update&&records.find(r=>r.id===opened)?.updated!==openedStamp){msg("El original cambió. Guarda una representación nueva o vuelve a abrirlo.");return}const record={id:update?opened:(globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random()),gameId:String(g.id),title:g.title,name,loop:controls.querySelector("[data-loop]").checked,speed:Number(controls.querySelector("[data-speed]").value),duration:Math.min(180,Math.max(1,Number(controls.querySelector("[data-duration]").value)||6)),objects:JSON.parse(JSON.stringify(objects)),...(presentation.title||presentation.cues.length?{presentation:structuredClone(presentation)}:{}),updated:new Date().toISOString()};if(persist([...records.filter(r=>r.id!==record.id),record])){opened=record.id;openedStamp=record.updated;q("[data-update]").disabled=false;listRecords();msg("Guardada en este navegador.")}}
+q("[data-save]").onclick=()=>save(false);q("[data-update]").onclick=()=>save(true);q("[data-new]").onclick=()=>{if(!confirm("¿Vaciar la pizarra? Los cambios sin guardar se perderán."))return;reset();objects=[];presentation={title:"",cues:[]};studio3D?.refreshPresentation();selected=null;group.clear();history=[];redo=[];opened=null;q("[data-name]").value="";q("[data-update]").disabled=true;render()};q("[data-game-search]").oninput=()=>gameOptions("");q("[data-game]").onfocus=()=>gameOptions();q("[data-find]").oninput=listRecords;
 new MutationObserver(()=>{if(!root.classList.contains("hidden")){gameOptions();listRecords()}}).observe(root,{attributes:true,attributeFilter:["class"]});listRecords();
 
 const aiBox=document.createElement("fieldset");aiBox.innerHTML='<legend>Generar representación con IA</legend><label><input type="checkbox" data-animated> Pedir animación con desplazamientos</label><label><input type="checkbox" data-choreography checked> Generar acciones y transportes 3D según las reglas (requiere animación)</label><label>Alumnos <input type="number" min="1" max="60" value="25" data-ai-students></label><label>Material y organización <textarea maxlength="1000" data-ai-notes placeholder="Ej.: 5 grupos, 5 aros"></textarea></label><button type="button" class="primary" data-ai-generate>Generar propuesta</button><button type="button" data-ai-apply disabled>Aplicar a una nueva pizarra</button><p role="status" data-ai-status></p>';library.insertBefore(aiBox,q("[data-save]"));
@@ -662,14 +663,14 @@ tool('template').onclick=()=>{
 };
 
 function loadDraft(id,items,name){
- reset();const ids=new Map(items.map((o,i)=>[o.id??i,++serial]));objects=items.map((o,i)=>({...structuredClone(o),id:ids.get(o.id??i),...(o.carryCues?{carryCues:o.carryCues.map(c=>({...c,player:ids.get(c.player)}))}:{})}));selected=null;group.clear();
+ reset();presentation={title:"",cues:[]};studio3D?.refreshPresentation();const ids=new Map(items.map((o,i)=>[o.id??i,++serial]));objects=items.map((o,i)=>({...structuredClone(o),id:ids.get(o.id??i),...(o.carryCues?{carryCues:o.carryCues.map(c=>({...c,player:ids.get(c.player)}))}:{})}));selected=null;group.clear();
  history=[];redo=[];opened=null;openedStamp=null;q("[data-update]").disabled=true;
  q("[data-name]").value=name;q("[data-game-search]").value="";gameOptions(id);
  mode="move";render();draft=null;aq("[data-ai-apply]").disabled=true;
  aiStatus("Propuesta cargada, editable y aún no guardada.");
 }
 function boardSignature(){
- return JSON.stringify([objects,opened,q("[data-name]").value,
+ return JSON.stringify([objects,presentation,opened,q("[data-name]").value,
    controls.querySelector("[data-duration]").value,controls.querySelector("[data-speed]").value,
    controls.querySelector("[data-loop]").checked]);
 }
@@ -693,7 +694,7 @@ aq("[data-ai-apply]").onclick=()=>{
 
 const syncBox=document.createElement("section");syncBox.innerHTML='<button type="button" class="primary" data-studio-sync>Sincronizar representaciones con el NAS</button><p role="status"></p>';library.append(syncBox);
 const syncButton=syncBox.querySelector("button"),syncStatus=syncBox.querySelector("p"),tombKey=key+"_deleted";let tombs={};try{tombs=JSON.parse(localStorage.getItem(tombKey)||"{}");if(!tombs||Array.isArray(tombs)||typeof tombs!=="object")throw Error()}catch{storageOK=false}
-function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&["alumno","aro","balon","cono",...Object.keys(symbols)].includes(o.kind)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint)&&validCues(o))&&validCarryBoard(r.objects)}
+function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&["alumno","aro","balon","cono",...Object.keys(symbols)].includes(o.kind)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint)&&validCues(o))&&validCarryBoard(r.objects)&&validPresentation(r.presentation)}
 function validPoint(p){return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=20&&p.x<=780&&p.y>=20&&p.y<=460}
 function writeTombs(next){try{localStorage.setItem(tombKey,JSON.stringify(next));tombs=next;return true}catch(e){msg("No se pudo registrar la eliminación.");return false}}
 function mergeStudio(items){if(!items.some(r=>r.type==="studio-representation"))return;const map=new Map(records.map(r=>[r.id,r])),deleted={...tombs};for(const item of items){if(item.type!=="studio-representation"||typeof item.id!=="string"||!item.id.startsWith("studio:")||!Number.isFinite(Date.parse(item.updatedAt)))continue;const id=item.id.slice(7),remote=Date.parse(item.updatedAt),local=Date.parse(map.get(id)?.updated||"")||0,tomb=Date.parse(deleted[id]||"")||0;if(item.deleted){map.delete(id);deleted[id]=item.updatedAt}else if(validRecord(item.data)&&item.data.id===id){map.set(id,{...item.data,updated:item.updatedAt});delete deleted[id]}}if(!writeTombs(deleted)||!persist([...map.values()]))throw Error("No se pudo guardar la sincronización local.");if(opened&&!records.some(r=>r.id===opened)){opened=null;q("[data-update]").disabled=true}listRecords()}
@@ -793,10 +794,59 @@ function setupStudio3D(){
  const settings=document.createElement('div');settings.className='studio-tools';
  settings.innerHTML='<label>Reproducción <select data-render-mode><option value="3d" selected>3D animado</option><option value="2d">Pizarra 2D</option></select></label><button type="button" data-edit-2d>Volver a editar en 2D</button><label>Cámara <select data-camera-3d><option value="wide">Perspectiva general</option><option value="vertical">Desde el fondo</option><option value="top">Vista aérea</option><option value="orbit">Giro cinematográfico</option><option value="follow">Seguir a un alumno</option></select></label><label data-follow-label hidden>Alumno <select data-follow-player></select></label><label>Formato <select data-format-3d><option value="wide">Horizontal</option><option value="portrait">Vertical 9:16</option></select></label><button type="button" data-record-3d disabled>Grabar vídeo 3D</button>';
  controls.before(settings);
+ const presentationEditor=document.createElement("details");presentationEditor.className="studio-recent";presentationEditor.innerHTML='<summary>Textos y marcador del vídeo</summary><p>Los textos y las puntuaciones son programados por el docente; no se calculan automáticamente.</p><label>Título del vídeo <input data-presentation-title maxlength="100" placeholder="Nombre del juego"></label><label>Momento (%) <input data-presentation-at type="number" min="0" max="100" value="0"></label><label>Texto explicativo <input data-presentation-text maxlength="150" placeholder="Ej.: empieza el relevo"></label><label>Azul <input data-presentation-blue type="number" min="0" max="999" placeholder="Sin cambio"></label><label>Rojo <input data-presentation-red type="number" min="0" max="999" placeholder="Sin cambio"></label><button type="button" data-presentation-add>Añadir momento</button><div data-presentation-list></div><p data-presentation-status role="status"></p>';settings.after(presentationEditor);
+ const pq=k=>presentationEditor.querySelector("[data-presentation-"+k+"]");
  const followPlayer=settings.querySelector("[data-follow-player]"),followLabel=settings.querySelector("[data-follow-label]");
  const mode3d=settings.querySelector('[data-render-mode]'),cameraChoice=settings.querySelector('[data-camera-3d]'),formatChoice=settings.querySelector('[data-format-3d]'),recordButton=settings.querySelector('[data-record-3d]');
  let T,renderer,scene,camera,loadPromise,active=false,requested=false,recorder=null,chunks=[],failed=false,generation=0,playPending=false,playToken=0;
+ let overlayScene,overlayCamera,overlayTexture,overlayCanvas,overlayKey="";
  const models=new Map();
+ function refreshPresentation(){
+  pq("title").value=presentation.title;
+  const list=pq("list");list.replaceChildren();
+  for(const cue of presentation.cues){
+   const row=document.createElement("div");row.className="studio-recent-item";
+   const label=document.createElement("span");label.textContent=cue.at+" % · "+(cue.text||"(sin texto)")+(cue.blue===null?"":" · "+cue.blue+" – "+cue.red);
+   const button=document.createElement("button");button.type="button";button.textContent="Eliminar momento";button.dataset.presentationRemove=String(cue.at);
+   button.onclick=()=>{presentation.cues=presentation.cues.filter(c=>c!==cue);refreshPresentation();draw()};
+   row.append(label,button);list.append(row);
+  }
+  overlayKey="";
+ }
+ pq("title").oninput=()=>{presentation.title=pq("title").value;draw()};
+ pq("add").onclick=()=>{
+  const at=pq("at").valueAsNumber,text=pq("text").value.trim(),blue=pq("blue").value===""?null:pq("blue").valueAsNumber,red=pq("red").value===""?null:pq("red").valueAsNumber;
+  const draft={...presentation,cues:[...presentation.cues.filter(c=>c.at!==at),{at,text,blue,red}].sort((a,b)=>a.at-b.at)};
+  if(!validPresentation(draft)){pq("status").textContent="Revisa el momento, las dos puntuaciones y el límite de 30 entradas.";return}
+  presentation=draft;refreshPresentation();draw();pq("status").textContent="Momento guardado en la pizarra. Guarda la representación para conservarlo.";
+ };
+ function overlayState(){
+  let text="",blue=null,red=null;
+  for(const cue of presentation.cues){if(cue.at>progress*100+1e-7)break;text=cue.text;if(cue.blue!==null){blue=cue.blue;red=cue.red}}
+  return {title:presentation.title,text,blue,red};
+ }
+ function drawOverlay(){
+  if(!overlayCanvas)return;
+  const state=overlayState(),w=renderer.domElement.width,h=renderer.domElement.height;
+  const key=JSON.stringify([state,w,h]);if(key===overlayKey)return;overlayKey=key;
+  overlayCanvas.width=w;overlayCanvas.height=h;
+  const ctx=overlayCanvas.getContext("2d"),scale=Math.min(w,h)/600,pad=18*scale;
+  const fit=(str,max,size)=>{ctx.font="600 "+size*scale+"px sans-serif";while(str.length>1&&ctx.measureText(str).width>max){str=str.slice(0,-2)+"…"}return str};
+  const bar=(str,y,size,fill)=>{if(!str)return;const value=fit(str,w-pad*4,size);const height=(size+22)*scale;ctx.fillStyle=fill;ctx.fillRect(pad,y,w-pad*2,height);ctx.fillStyle="#ffffff";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(value,w/2,y+height/2)};
+  bar(state.title,pad,25,"rgba(12,33,48,.85)");
+  if(state.blue!==null){
+   const y=state.title?pad+52*scale:pad,sw=122*scale,sh=40*scale;
+   ctx.fillStyle="#1866ba";ctx.fillRect(w/2-sw,y,sw,sh);ctx.fillStyle="#c63f50";ctx.fillRect(w/2,y,sw,sh);
+   ctx.font="bold "+22*scale+"px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#fff";ctx.fillText("AZUL "+state.blue,w/2-sw/2,y+sh/2);ctx.fillText(state.red+" ROJO",w/2+sw/2,y+sh/2);
+  }
+  bar(state.text,h-pad-50*scale,22,"rgba(12,33,48,.88)");
+  overlayTexture.needsUpdate=true;
+ }
+ function setupOverlay(){
+  overlayCanvas=document.createElement("canvas");overlayTexture=new T.CanvasTexture(overlayCanvas);overlayTexture.colorSpace=T.SRGBColorSpace;
+  overlayScene=new T.Scene();overlayCamera=new T.OrthographicCamera(-1,1,1,-1,.1,10);overlayCamera.position.z=2;
+  overlayScene.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:overlayTexture,transparent:true,depthWrite:false,depthTest:false,toneMapped:false})));
+ }
  function refreshPlayers(){
   const previous=followPlayer.value;followPlayer.replaceChildren(new Option('Primer alumno disponible',''));
   for(const p of objects.filter(p=>p.kind==='alumno'))followPlayer.add(new Option('Alumno '+p.id,String(p.id)));
@@ -982,7 +1032,8 @@ function setupStudio3D(){
    m.g.rotation.y=carrier.g.rotation.y;
   }
   if(["follow","orbit"].includes(cameraChoice.value))updateCamera();
-  renderer.render(scene,camera);
+  renderer.autoClear=true;renderer.render(scene,camera);
+  drawOverlay();if(overlayScene){renderer.autoClear=false;renderer.clearDepth();renderer.render(overlayScene,overlayCamera);renderer.autoClear=true}
   if(progress>=1&&recorder?.state==="recording"&&!controls.querySelector("[data-loop]").checked)recorder.stop();
  }
  async function start(){
@@ -1002,7 +1053,7 @@ function setupStudio3D(){
     renderer.domElement.setAttribute('aria-label','Pista deportiva animada en 3D');
     renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();stop();note('Se perdió el contexto 3D. Continúa en 2D y recarga para volver al 3D.');status.textContent=message.textContent;failed=true});
     panel.prepend(renderer.domElement);
-    scene=new T.Scene();camera=new T.OrthographicCamera(-12,12,8,-8,.1,100);court();
+    scene=new T.Scene();camera=new T.OrthographicCamera(-12,12,8,-8,.1,100);court();setupOverlay();
     }
    }
    if(!requested||requestGeneration!==generation)return false;
@@ -1051,8 +1102,8 @@ function setupStudio3D(){
  // Editing is always available, and the 3D scene is never the data source.
  root.addEventListener('click',e=>{if((active||playPending)&&e.target.closest('[data-add],[data-act],[data-object-delete],[data-new],[data-pos-apply],[data-waypoint-add],[data-cue-add],[data-cue-remove],[data-carry-add],[data-carry-remove]')){stop()}},true);
  new MutationObserver(()=>{if(root.classList.contains('hidden'))stop()}).observe(root,{attributes:true,attributeFilter:['class']});
- refreshPlayers();
- return {draw,stop,refreshPlayers};
+ refreshPresentation();refreshPlayers();
+ return {draw,stop,refreshPlayers,refreshPresentation};
 }
 studio3D=setupStudio3D();
 
