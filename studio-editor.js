@@ -356,7 +356,10 @@ window.studioForGame=(id,container)=>{
  const animate=document.createElement('button');
  animate.textContent='Crear animación';animate.className='ghost';
  animate.onclick=()=>window.prepareGameAnimation(id,gameDialog);
- section.append(add,animate);
+ const quick=document.createElement("button"),quickStatus=document.createElement("p");
+ quick.type="button";quick.className="primary";quick.textContent="Generar 3D automáticamente";quick.dataset.auto3dGame=String(id);quickStatus.setAttribute("role","status");
+ quick.onclick=async()=>{quick.disabled=true;quickStatus.textContent="Generando con Gemini…";try{const result=await window.studioAutoGenerate(id);quickStatus.textContent=result.message;if(result.record){const open=document.createElement("button");open.type="button";open.textContent="Ver representación 3D";open.onclick=()=>{gameDialog.close();openRecord(result.record)};quickStatus.after(open)}}catch(e){quickStatus.textContent=e.message}finally{quick.disabled=false}};
+ section.append(quick,quickStatus,add,animate);
  if(String(id).startsWith("video-")){
    const circuit=document.createElement("button");circuit.type="button";circuit.className="ghost";circuit.textContent="Crear circuito sin IA";
    circuit.onclick=()=>openCircuitDialog(id);section.append(circuit);
@@ -467,6 +470,81 @@ function cardDiagramDefaults(g){
  }
  return {students,counts};
 }
+// Automatic generation is separate from the current editor and never overwrites a scene.
+const autoPreferenceKey="ludomundo_studio_auto_3d_v1";
+let autoQueue=Promise.resolve();
+const autoPending=new Map();
+function autoPreference(){
+ try{const p=JSON.parse(localStorage.getItem(autoPreferenceKey)||"{}");return {enabled:p.enabled===true,students:Number.isInteger(p.students)&&p.students>=1&&p.students<=60?p.students:25}}catch{return {enabled:false,students:25}}
+}
+function saveAutoPreference(p){localStorage.setItem(autoPreferenceKey,JSON.stringify(p))}
+window.studioAutoControls=()=>{
+ const panel=document.createElement("fieldset");panel.className="full";
+ panel.innerHTML='<legend>Representación 3D automática</legend><label><input type="checkbox" data-auto3d-enabled> Crear una animación 3D al guardar una ficha nueva</label><label>Alumnos habituales <input type="number" min="1" max="60" data-auto3d-students></label><p>Se usa el número explícito de la ficha si existe; en caso contrario, el número habitual. Una solicitud a Gemini por ficha, sujeta a la cuota gratuita configurada. La escena se guarda como propuesta para revisar, sin sustituir el editor ni las representaciones previas. Mantén abierta la aplicación mientras se genera.</p>';
+ const enabled=panel.querySelector("[data-auto3d-enabled]"),students=panel.querySelector("[data-auto3d-students]"),pref=autoPreference();
+ enabled.checked=pref.enabled;students.value=String(pref.students);
+ const update=()=>{if(!students.checkValidity()||!students.value)return;try{saveAutoPreference({enabled:enabled.checked,students:students.valueAsNumber})}catch{enabled.checked=false;alert("No se pudo guardar la preferencia en este navegador.")}};
+ enabled.onchange=students.onchange=update;
+ return panel;
+};
+aiBox.before(window.studioAutoControls());
+window.studioAutoEnabled=()=>autoPreference().enabled;
+window.studioAutoGenerate=(gameId,options={})=>{
+ const id=String(gameId);
+ if(autoPending.has(id))return autoPending.get(id);
+ const task=autoQueue.catch(()=>{}).then(async()=>{
+  const existingId="auto3d-"+id;
+  if(existingId.length>150)throw Error("Identificador de juego demasiado largo.");
+  const old=records.find(r=>r.id===existingId);
+  if(old)return {record:old,message:"Ya existe una representación automática. Se conserva sin modificar."};
+  if(tombs[existingId])throw Error("La representación automática fue eliminada. Usa Crear animación para generar otra.");
+  const cfg=getSettings();
+  if(!cfg.token||new URL(cfg.url).origin!==location.origin)throw Error("Configura la sincronización con el NAS.");
+  if(activeSync)await activeSync;
+  if(!await syncNow())throw Error("La ficha debe estar sincronizada antes de generar la representación.");
+  const remote=records.find(r=>r.id===existingId);
+  if(remote)return {record:remote,message:"Representación automática existente en el NAS."};
+  if(tombs[existingId])throw Error("La representación automática fue eliminada.");
+  const g=catalog().find(game=>String(game.id)===id);
+  if(!g)throw Error("La ficha no está disponible.");
+  if(g.needsReview)throw Error("Revisa las reglas y la seguridad de la ficha antes de generar el 3D.");
+  const before=JSON.stringify([g.title,g.description,g.rules,g.organization,g.development,g.material,g.updatedAt]),defaults=cardDiagramDefaults(g);
+  const students=options.students??defaults.students??autoPreference().students;
+  const counts=options.counts??defaults.counts;
+  if(!Number.isInteger(students)||students<1||students>60)throw Error("Número de alumnos no válido.");
+  if(students+Object.values(counts).reduce((a,b)=>a+b,0)>100)throw Error("Demasiados elementos para una representación automática. Usa el editor.");
+  const response=await fetch(cfg.url.replace(/\/$/,"")+"/ai/chat",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({operation:"generate_diagram",students,counts,animated:true,choreography:true,provider:"gemini",prompt:"Crea una representación 3D ilustrativa y editable de una ronda del juego. Respeta las reglas de la ficha sincronizada y las cantidades indicadas. No inventes reglas, ganadores, puntuaciones ni transportes; si una acción no puede justificarse, omítela. "+(defaults.students===null&&!options.students?"El número de alumnos es una hipótesis de demostración. ":"")+"Distribuye los participantes según las agrupaciones de la ficha.",catalog:[{id:g.id}] }),signal:AbortSignal.timeout(90000)});
+  const data=await response.json();if(!response.ok)throw Error(data.error||"Gemini no disponible.");
+  if(!Array.isArray(data.proposal?.actions)||!Array.isArray(data.proposal?.transports))throw Error("Falta la secuencia 3D.");
+  const decoded=decodeDiagram(data.proposal,id);checkDiagramCounts(data.proposal.items,counts);
+  if(decoded.filter(o=>o.kind==="alumno").length!==students||!decoded.some(o=>o.path.some(p=>p.x!==o.x||p.y!==o.y)))throw Error("La propuesta no contiene el alumnado o desplazamiento solicitado.");
+  if(activeSync)await activeSync;
+  const fresh=catalog().find(game=>String(game.id)===id);
+  if(!fresh||JSON.stringify([fresh.title,fresh.description,fresh.rules,fresh.organization,fresh.development,fresh.material,fresh.updatedAt])!==before)throw Error("La ficha cambió durante la generación. No se guardó la escena.");
+  const concurrent=records.find(r=>r.id===existingId);
+  if(concurrent)return {record:concurrent,message:"Se conserva la representación automática existente."};
+  if(tombs[existingId])throw Error("La representación fue eliminada durante la generación.");
+  const record={id:existingId,gameId:id,title:g.title,name:("3D automática · revisar · "+g.title).slice(0,120),loop:false,speed:1,duration:20,objects:decoded,presentation:{title:g.title.slice(0,100),cues:[]},updated:new Date().toISOString()};
+  if(!validRecord(record)||!persist([...records,record]))throw Error("No se pudo guardar la representación.");
+  listRecords();
+  if(activeSync)await activeSync;
+  const synced=await syncNow();
+  return {record:records.find(r=>r.id===existingId)||record,message:synced?"Representación 3D automática guardada en el NAS · revisar.":"Representación 3D guardada localmente · pendiente de confirmar en el NAS."};
+ });
+ autoPending.set(id,task);autoQueue=task;
+ task.then(()=>autoPending.delete(id),()=>autoPending.delete(id));
+ return task;
+};
+window.studioAutoAfterSave=async(games,output,options={})=>{
+ if(!window.studioAutoEnabled())return;
+ const reports=[];
+ for(const g of games){
+  if(g.needsReview){reports.push(g.title+": pendiente de revisar ficha");continue}
+  output.textContent="Ficha guardada. Generando 3D · "+g.title+"…";
+  try{const result=await window.studioAutoGenerate(g.id,options);reports.push(g.title+": "+result.message)}catch(e){reports.push(g.title+": "+e.message+" Puedes usar Generar 3D automáticamente desde la ficha.")}
+ }
+ output.textContent=reports.join(" · ");
+};
 window.prepareGameAnimation=(gameId,dialog)=>{
  const id=String(gameId),g=catalog().find(game=>String(game.id)===id);
  if(!g){alert('No se encuentra la ficha actual. Vuelve a abrir la biblioteca.');return}
