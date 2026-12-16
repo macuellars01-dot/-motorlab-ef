@@ -58,6 +58,8 @@ def validate_diagram_items(items):
             v=item.get(k)
             if type(v) not in (int,float) or not 15<=v<=upper:
                 raise AIValidationError("Coordenada no válida.")
+        if ("start" in item)!=("end" in item) or ("start" in item and (type(item["start"]) is not int or type(item["end"]) is not int or not 0<=item["start"]<item["end"]<=100)):
+            raise AIValidationError("Intervalo de desplazamiento no válido.")
         if ("tx" in item)!=("ty" in item):
             raise AIValidationError("Destino incompleto.")
         if "path" in item:
@@ -91,7 +93,8 @@ def validate_choreography(proposal, required=False):
         pts += [(p["x"],p["y"]) for p in item.get("path",[])]
         if "tx" in item: pts.append((item["tx"],item["ty"]))
         lens = [hypot(b[0]-a[0],b[1]-a[1]) for a,b in zip(pts,pts[1:])]
-        distance = sum(lens)*t/100
+        start,end=item.get("start",0),item.get("end",100)
+        distance = sum(lens)*max(0,min(1,(t-start)/(end-start)))
         for a,b,length in zip(pts,pts[1:],lens):
             if length and distance<=length:
                 k=distance/length
@@ -345,7 +348,7 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
         if choreography:
             prompt += "\nIncluye arrays actions y transports en proposal. Los índices player e item empiezan en 0 y corresponden al orden exacto de items. actions: {player,action,from,to}; solo jugadores blue/red, acciones walk,run,jump,crouch,pick,throw,catch,arms,turn,idle. transports: {item,player,from,to}; solo ball,hoop,cone,disc,stick,rope,racket sin path propio. from y to son porcentajes enteros 0–100, sin solapes por jugador ni objeto. El jugador debe estar junto al material al recogerlo, el material queda donde termina el jugador. Añade solo acciones justificadas por las reglas del catálogo o las instrucciones explícitas del docente. No inventes movimientos, transportes ni reglas; devuelve [] si no se justifican. No simules lanzamientos físicos con transports. Los gestos son ilustrativos y editables."
     if presentation:
-        prompt += "\\nIncluye presentation: {duration,captions}. duration: segundos enteros 20–60. captions: 1–6 objetos {at,text}; at es porcentaje entero creciente 0–99, empieza en 0. Cada texto explica solo una acción visible o una instrucción fiel a la ficha, en español sencillo, máximo 110 caracteres y 16 palabras. Deja al menos tres segundos y como máximo dos palabras por segundo hasta el siguiente texto o fin. No inventes resultados, reglas, puntuaciones ni ganadores. Si solo puedes representar una parte del juego, dilo en el texto. No añadas ninguna puntuación."
+        prompt += "\\nIncluye presentation: {duration,captions}. duration: segundos enteros 20–60. captions: 1–6 objetos {at,text}; at es porcentaje entero creciente 0–99, empieza en 0. Cada item también incluye start y end, porcentajes enteros 0–100 con start menor que end. Define cuándo se desplaza cada participante o material: deja a los alumnos inmóviles mientras esperan turno, coordina relevos y recogidas con esos intervalos. Para objetos inmóviles usa start=0,end=100. Cada texto explica solo una acción visible o una instrucción fiel a la ficha, en español sencillo, máximo 110 caracteres y 16 palabras. Deja al menos tres segundos y como máximo dos palabras por segundo hasta el siguiente texto o fin. No inventes resultados, reglas, puntuaciones ni ganadores. Si solo puedes representar una parte del juego, dilo en el texto. No añadas ninguna puntuación."
     structured = payload.get("operation") == "generate_session"
     if structured:
         resources=session_candidates(payload,catalog)
@@ -430,6 +433,8 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
             proposal_schema["required"] += ["actions","transports"]
             proposal_schema["properties"].update({"actions":{"type":"array","items":action},"transports":{"type":"array","items":transport}})
             if presentation:
+                item["properties"].update({"start":integer,"end":integer})
+                item["required"] += ["start","end"]
                 caption={"type":"object","required":["at","text"],"properties":{"at":integer,"text":{"type":"string"}}}
                 proposal_schema["required"].append("presentation")
                 proposal_schema["properties"]["presentation"]={"type":"object","required":["duration","captions"],"properties":{"duration":integer,"captions":{"type":"array","items":caption}}}
