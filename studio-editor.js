@@ -1020,27 +1020,38 @@ function setupStudio3D(){
   const joint=new T.Group();joint.position.y=-a;pivot.add(joint);
   ball(joint,r*.9,lower);
   rounded(joint,b,r*.78,lower,-b/2);
-  if(shoe){const foot=ball(joint,r*1.24,shoe,0,-b,.05);foot.scale.set(1,.65,1.7);const sole=ball(joint,r*1.2,mat(0x415065),0,-b-.035,.052);sole.scale.set(1,.23,1.72)}
-  else ball(joint,r*1.12,lower,0,-b,0);
-  pivot.userData.joint=joint;
+  const tip=new T.Group();tip.position.y=-b;joint.add(tip);
+  if(shoe){
+   const sock=cylinder(joint,r*.75,r*.79,.055,mat(0xf4f5f2),0,-b+.045,0);
+   const foot=ball(tip,r*1.23,shoe,0,0,.045);foot.scale.set(.93,.65,1.75);
+   const sole=ball(tip,r*1.2,mat(0x415065),0,-.035,.052);sole.scale.set(.97,.23,1.72);
+   const accent=ball(tip,r*.7,upper,0,.025,.055);accent.scale.set(.95,.28,1.15);
+  }else{
+   const hand=ball(tip,r*1.03,lower);hand.scale.set(.82,1.25,.78);
+   const thumb=ball(tip,r*.42,lower,x<0?.035:-.035,-.005,.014);thumb.rotation.z=x<0?-.3:.3;
+  }
+  pivot.userData.joint=joint;pivot.userData.tip=tip;pivot.userData.length=len;
   return pivot;
  }
  function pupil(o,g){
   const skinColors=[0xf1ba89,0xc98d5d,0x985e3d,0xe6a57d,0x75472e],hairColors=[0x302018,0x181a1d,0x6a3b22,0x4e2d20];
   const i=Math.abs(Number(o.id)||0),skin=mat(skinColors[i%skinColors.length]),hair=mat(hairColors[i%hairColors.length]),shirt=mat(o.color),shorts=mat(0x26374d),shoe=mat(0xf3f5f7),eyes=mat(0x29212a);
   const body=new T.Group();g.add(body);
-  const torso=ball(body,.20,shirt,0,.60,0);torso.scale.set(.96,1.08,.72);
-  const waist=ball(body,.158,shorts,0,.44,0);waist.scale.set(1.03,.42,.8);
+  // Rounded continuous shirt silhouette, tapered waist and longer childlike limbs.
+  const profile=[[0,0],[.125,0],[.147,.025],[.157,.13],[.188,.235],[.183,.28],[.142,.315],[.078,.34],[0,.34]];
+  const torso=mesh(body,new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),28),shirt,0,.54,0);torso.scale.z=.72;
+  const waist=ball(body,.158,shorts,0,.535,0);waist.scale.set(1.03,.40,.81);
+  const hem=mesh(body,new T.CylinderGeometry(.137,.139,.024,24),shirt,0,.555,0);hem.scale.z=.72;
   // Jersey number is stable across replays and independent of the selected camera.
   const jersey=document.createElement('canvas');jersey.width=128;jersey.height=128;
   const ctx=jersey.getContext('2d');ctx.fillStyle='#fff';ctx.font='bold 80px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(i%100),64,65);
   const numberMap=new T.CanvasTexture(jersey);numberMap.colorSpace=T.SRGBColorSpace;
   for(const z of [-.141,.141]){
-   const label=mesh(body,new T.PlaneGeometry(.22,.22),new T.MeshBasicMaterial({map:numberMap,transparent:true,depthWrite:false}),0,.60,z);
+   const label=mesh(body,new T.PlaneGeometry(.22,.22),new T.MeshBasicMaterial({map:numberMap,transparent:true,depthWrite:false}),0,.72,z);
    label.rotation.y=z<0?Math.PI:0;label.castShadow=false;label.receiveShadow=false;
   }
-  cylinder(body,.075,.09,.11,skin,0,.80,0);
-  const head=new T.Group();head.position.y=1.00;body.add(head);
+  cylinder(body,.068,.078,.115,skin,0,.895,0);
+  const head=new T.Group();head.position.y=1.095;head.scale.setScalar(.87);body.add(head);
   const face=ball(head,.245,skin);face.scale.set(.96,1.04,.94);
   const cap=mesh(head,new T.SphereGeometry(.251,24,16,0,Math.PI*2,0,Math.PI*.56),hair,0,.016,-.016);
   cap.scale.set(.99,1,.98);
@@ -1063,10 +1074,10 @@ function setupStudio3D(){
   const nose=ball(head,.032,skin,0,-.031,.226);nose.scale.set(.77,.85,1.12);
   const smileCurve=new T.QuadraticBezierCurve3(new T.Vector3(-.052,-.079,.209),new T.Vector3(0,-.113,.231),new T.Vector3(.052,-.079,.209));
   mesh(head,new T.TubeGeometry(smileCurve,12,.006,5,false),mouthMat);
-  const legs=[limb(body,-.095,.44,0,.36,.078,shorts,skin,shoe),limb(body,.095,.44,0,.36,.078,shorts,skin,shoe)];
-  const arms=[limb(body,-.225,.72,0,.29,.055,shirt,skin),limb(body,.225,.72,0,.29,.055,shirt,skin)];
-  for(let j=0;j<2;j++){ball(body,.08,shirt,j===0?-.19:.19,.71,0);arms[j].rotation.z=j===0?-.12:.12}
-  const collar=ring(body,.106,.014,mat(0xecefe6),0,.77,0);collar.scale.y=.8;
+  const legs=[limb(body,-.092,.54,0,.48,.073,shorts,skin,shoe),limb(body,.092,.54,0,.48,.073,shorts,skin,shoe)];
+  const arms=[limb(body,-.198,.81,0,.36,.050,shirt,skin),limb(body,.198,.81,0,.36,.050,shirt,skin)];
+  for(let j=0;j<2;j++){const shoulder=ball(body,.074,shirt,j===0?-.176:.176,.80,0);shoulder.scale.set(1,1.05,.94);arms[j].rotation.z=j===0?-.12:.12}
+  const collar=ring(body,.081,.012,mat(0xecefe6),0,.875,0);collar.scale.y=.82;
   return {body,legs,arms,head,eyeGroups};
  }
  function model(o){
@@ -1156,18 +1167,24 @@ function setupStudio3D(){
   body.position.y=0;body.rotation.x=0;body.rotation.z=0;
   const clock=progress*seconds;const blink=(clock+(o.id%11)*.29)%4.3;const openness=blink<.15?Math.max(.06,Math.abs(blink-.075)/.075):1;
   eyeGroups.forEach(eye=>eye.scale.y=openness);head.rotation.set(0,0,0);
-  for(let i=0;i<2;i++){legs[i].rotation.set(0,0,0);legs[i].userData.joint.rotation.x=0;arms[i].rotation.set(0,0,i===0?-.12:.12);arms[i].userData.joint.rotation.x=0;}
+  for(let i=0;i<2;i++){legs[i].rotation.set(0,0,0);legs[i].userData.joint.rotation.x=0;legs[i].userData.tip.rotation.x=0;arms[i].rotation.set(0,0,i===0?-.12:.12);arms[i].userData.joint.rotation.x=0;arms[i].userData.tip.rotation.x=0;}
   if(action==='run'||action==='walk'){
    const running=action==='run',amp=(running?.7:.36)*gait;
    for(let i=0;i<2;i++){
-    const cycle=phase+i*Math.PI,s=Math.sin(cycle),swing=Math.max(0,Math.cos(cycle));
-    legs[i].rotation.x=amp*s;legs[i].userData.joint.rotation.x=swing*swing*(running?1.12:.53)*gait;
-    arms[i].rotation.x=-amp*s*.72;arms[i].userData.joint.rotation.x=-(running?.82:.25)*gait;
+    const cycle=phase+i*Math.PI,s=Math.sin(cycle);
+    // Contact, mid-stance, toe-off and swing: interpolated local joint poses.
+    const u=((cycle/(2*Math.PI))%1+1)%1;
+    const poses=running?[[0,-.68,.22,.07],[.22,.04,.42,-.10],[.44,.66,.54,-.27],[.65,.18,1.52,.12],[.83,-.59,.78,.18],[1,-.68,.22,.07]]:[[0,-.39,.10,.08],[.25,.03,.20,-.06],[.55,.37,.45,-.20],[.72,.05,.80,.14],[.88,-.30,.35,.09],[1,-.39,.10,.08]];
+    let a=poses[0],b=poses[1];for(let j=1;j<poses.length;j++){if(u<=poses[j][0]){a=poses[j-1];b=poses[j];break}}
+    const mix=ease((u-a[0])/(b[0]-a[0])),sample=j=>(a[j]+(b[j]-a[j])*mix)*gait;
+    legs[i].rotation.x=sample(1);legs[i].userData.joint.rotation.x=sample(2);legs[i].userData.tip.rotation.x=-sample(1)-sample(2)+sample(3);
+    arms[i].rotation.x=-amp*s*.76;arms[i].userData.joint.rotation.x=-(running?.82+.14*Math.cos(cycle):.25+.08*Math.cos(cycle))*gait;
    }
    body.rotation.x=(running?.13:.045)*gait;body.position.y=(1-Math.cos(phase*2))*(running?.024:.012)*gait;body.rotation.z=Math.sin(phase)*.027*gait;head.rotation.x=-body.rotation.x*.6;
   }else if(action==='jump'){
-   body.position.y=.48*e;
-   for(let i=0;i<2;i++){legs[i].rotation.x=-.5*e;legs[i].userData.joint.rotation.x=.8*e;arms[i].rotation.x=-1.85*e;}
+   const prep=k<.2?Math.sin(k/.2*Math.PI):0,flight=k>=.2&&k<=.8?4*((k-.2)/.6)*(1-(k-.2)/.6):0,land=k>.8?Math.sin((k-.8)/.2*Math.PI):0,compress=Math.max(prep,land);
+   body.position.y=.46*flight-.12*compress;body.rotation.x=.24*compress;
+   for(let i=0;i<2;i++){legs[i].rotation.x=-.45*flight-.65*compress;legs[i].userData.joint.rotation.x=.7*flight+1.15*compress;arms[i].rotation.x=-1.65*flight+.45*prep-.35*land;}
   }else if(action==='crouch'||action==='pick'){
    body.position.y=-.23*e;body.rotation.x=.30*e;
    for(let i=0;i<2;i++){legs[i].rotation.x=-.85*e;legs[i].userData.joint.rotation.x=1.5*e;arms[i].rotation.x=-(action==='pick' ? .8 : .45)*e;}
@@ -1213,7 +1230,7 @@ function setupStudio3D(){
    const arm=carrier.pose.arms[1],joint=arm.userData.joint;
    const carryAction=(held.player.motionCues||[]).find(c=>progress*100>=c.from&&progress*100<c.to)?.action;
    if(!['pick','crouch','throw','catch','arms','jump'].includes(carryAction)){arm.rotation.x=-.44;arm.rotation.z=.10;joint.rotation.x=-.86;carrier.g.updateMatrixWorld(true)}
-   const hand=joint.localToWorld(new T.Vector3(0,-.29*.49,0));
+   const hand=arm.userData.tip.getWorldPosition(new T.Vector3());
    // The material's model has its own ground-origin height. Place the origin
    // just below the hand, with smooth pickup and set-down transitions.
    const k=(progress*100-held.cue.from)/(held.cue.to-held.cue.from);
