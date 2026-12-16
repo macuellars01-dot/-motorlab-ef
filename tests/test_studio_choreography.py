@@ -21,6 +21,14 @@ class ChoreographyTest(unittest.TestCase):
         return validate_choreography(p,True)
     def test_valid(self):
         self.assertTrue(self.check(self.proposal()))
+    def test_timed_transport(self):
+        items=[{"kind":"blue","x":100,"y":100,"path":[{"x":200,"y":100}],"start":50,"end":90},{"kind":"disc","x":100,"y":100,"path":[]}]
+        proposal={"items":items,"actions":[],"transports":[{"item":1,"player":0,"from":40,"to":90}]}
+        validate_diagram_items(items)
+        validate_choreography(proposal,True)
+        items[0]["start"]=95
+        with self.assertRaises(AIValidationError):
+            validate_diagram_items(items)
     def test_presentation(self):
         p={"presentation":{"duration":30,"captions":[{"at":0,"text":"Recoge el chino"},{"at":50,"text":"Avanza con el material"}]}}
         validate_diagram_presentation(p,True)
