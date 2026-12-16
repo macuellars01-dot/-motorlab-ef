@@ -1,6 +1,7 @@
 (()=>{"use strict";
 const root=document.getElementById("studioView"),svg=root.querySelector("svg"),ns="http://www.w3.org/2000/svg";
 const motionNames={walk:"Caminar",run:"Correr",jump:"Saltar",crouch:"Agacharse",pick:"Gesto de recoger",throw:"Gesto de lanzar",catch:"Gesto de recibir",arms:"Brazos arriba",turn:"Girar",idle:"Quieto"};
+const carryKinds=new Set(["balon","aro","cono","chino","pica","cuerda","raqueta"]);
 let objects=[],selected=null,mode="move",history=[],drag=null,serial=0,studio3D=null;
 const handles=elPlaceholder();
 function elPlaceholder(){const g=document.createElementNS(ns,"g");g.setAttribute("class","studio-waypoint-handles");svg.append(g);return g}
@@ -109,6 +110,7 @@ option('full').onclick=async()=>{
  catch{root.classList.toggle('studio-expanded')}
 };
 function exportSvg(animated){
+ if(animated&&objects.some(o=>o.carryCues?.length)){status.textContent="Los transportes de material necesitan la grabación de vídeo 3D; el SVG animado no los admite.";return}
  const copy=svg.cloneNode(true);
  copy.querySelector('.studio-waypoint-handles')?.remove();
  copy.querySelectorAll('[data-object] > circle[r="22"]').forEach(n=>n.remove());
@@ -150,6 +152,8 @@ option('svg').onclick=()=>exportSvg(false);
 option('animated-svg').onclick=()=>exportSvg(true);
 function points(o){return o.closed?[o,...o.path,o]:[o,...o.path]}
 function refreshPassLinks(){
+ const playerIds=new Set(objects.filter(o=>o.kind==="alumno").map(o=>o.id));
+ for(const o of objects)if(o.carryCues){if(!carryKinds.has(o.kind)||o.path.length||o.passLink){delete o.carryCues;continue}o.carryCues=o.carryCues.filter(c=>playerIds.has(c.player));if(!o.carryCues.length)delete o.carryCues;}
  const players=new Map(objects.filter(o=>o.kind==='alumno').map(o=>[o.id,o]));
  for(const ball of objects){
    if(!ball.passLink)continue;
@@ -188,7 +192,7 @@ root.querySelectorAll("[data-act]").forEach(b=>{if(b.dataset.act==="color"){b.on
  const copies=structuredClone(selection());if(copies.length+objects.length>500)return;
  snapshot();group.clear();
  for(const n of copies){
-  delete n.passLink;n.id=++serial;
+  delete n.passLink;delete n.carryCues;n.id=++serial;
   for(const p of [n,...n.path]){p.x=Math.min(780,p.x+30);p.y=Math.min(460,p.y+30)}
   objects.push(n);selected=n.id;if(copies.length>1)group.add(n.id);
  }
@@ -217,7 +221,41 @@ root.addEventListener("keydown",e=>{if(root.classList.contains("hidden")||e.defa
 let progress=0,playing=false,frame=0,last=null;
 const controls=document.createElement("div");controls.className="studio-tools";controls.innerHTML='<button type="button" data-play>▶ Reproducir</button><button type="button" data-reset>Reiniciar</button><label>Tiempo <input type="range" min="0" max="1000" value="0" data-time></label><label>Segundos <input type="number" min="1" max="180" value="6" data-duration></label><label>Velocidad <select data-speed><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label><label><input type="checkbox" data-loop> Repetir</label>';svg.after(controls);
 const time=controls.querySelector("[data-time]"),play=controls.querySelector("[data-play]");
-function positionAt(o,t){const pts=points(o);t=(100*t-(o.start||0))/((o.end||100)-(o.start||0));if(pts.length===1)return o;const lengths=pts.slice(1).map((p,i)=>Math.hypot(p.x-pts[i].x,p.y-pts[i].y));let distance=lengths.reduce((a,b)=>a+b,0)*Math.max(0,Math.min(1,t));for(let i=0;i<lengths.length;i++){if(distance<=lengths[i]&&lengths[i]>0){const k=distance/lengths[i];return {x:pts[i].x+(pts[i+1].x-pts[i].x)*k,y:pts[i].y+(pts[i+1].y-pts[i].y)*k}}distance-=lengths[i]}return pts[pts.length-1]}
+function basePositionAt(o,t){const pts=points(o);t=(100*t-(o.start||0))/((o.end||100)-(o.start||0));if(pts.length===1)return o;const lengths=pts.slice(1).map((p,i)=>Math.hypot(p.x-pts[i].x,p.y-pts[i].y));let distance=lengths.reduce((a,b)=>a+b,0)*Math.max(0,Math.min(1,t));for(let i=0;i<lengths.length;i++){if(distance<=lengths[i]&&lengths[i]>0){const k=distance/lengths[i];return {x:pts[i].x+(pts[i+1].x-pts[i].x)*k,y:pts[i].y+(pts[i+1].y-pts[i].y)*k}}distance-=lengths[i]}return pts[pts.length-1]}
+function carryState(o,t,board=objects){
+ const time=Math.max(0,Math.min(1,t))*100;
+ let rest={x:o.x,y:o.y},held=null;
+ for(const cue of o.carryCues||[]){
+  const player=board.find(p=>p.id===cue.player&&p.kind==='alumno');
+  if(!player)continue;
+  if(time<cue.from)break;
+  if(time<cue.to){held={player,cue,rest};break}
+  const end=basePositionAt(player,cue.to/100);rest={x:end.x,y:end.y};
+ }
+ return {rest,held};
+}
+function positionAt(o,t){
+ if(!o.carryCues?.length)return basePositionAt(o,t);
+ const {rest,held}=carryState(o,t);
+ if(!held)return rest;
+ return basePositionAt(held.player,t);
+}
+function validCarryBoard(board){
+ const players=new Set(board.filter(o=>o?.kind==='alumno').map(o=>o.id)),busy=new Map();
+ for(const o of board){
+  if(o?.carryCues===undefined)continue;
+  if(!carryKinds.has(o.kind)||!Array.isArray(o.path)||o.path.length||o.passLink||!Array.isArray(o.carryCues)||o.carryCues.length>20)return false;
+  let previous=0;
+  for(const cue of o.carryCues){
+   if(!cue||Object.keys(cue).length!==3||!players.has(cue.player)||!Number.isInteger(cue.from)||!Number.isInteger(cue.to)||cue.from<previous||cue.from>=cue.to||cue.to>100)return false;
+   previous=cue.to;
+   const uses=busy.get(cue.player)||[];
+   if(uses.some(x=>x.from<cue.to&&cue.from<x.to))return false;
+   uses.push(cue);busy.set(cue.player,uses);
+  }
+ }
+ return true;
+}
 function preview(){for(const g of layer.children){const o=objects.find(o=>o.id===Number(g.dataset.object));if(o){const p=positionAt(o,progress);g.setAttribute("transform",transform(o,p))}}time.value=Math.round(progress*1000);studio3D?.draw()}
 function pause(){playing=false;cancelAnimationFrame(frame);last=null;play.textContent="▶ Reproducir"}
 function reset(){pause();progress=0;preview()}
@@ -332,7 +370,7 @@ function listRecords(){const list=q("[data-list]");list.replaceChildren();const 
    listRecords();msg("Cambio local pendiente de confirmación.");
  }
 }],["Eliminar",()=>{if(confirm("¿Eliminar "+r.name+"?")&&writeTombs({...tombs,[r.id]:new Date().toISOString()})&&persist(records.filter(x=>x.id!==r.id))){if(opened===r.id){opened=null;q("[data-update]").disabled=true}listRecords();msg("Eliminada en este dispositivo. Sincroniza para confirmar la baja en el NAS.")}}]]){const button=document.createElement("button");button.type="button";button.className="ghost";button.textContent=title;button.onclick=action;row.append(button)}list.append(row)}}
-function save(update){const g=catalog().find(g=>String(g.id)===q("[data-game]").value),name=q("[data-name]").value.trim();if(!g||!name||!objects.length){msg("Selecciona un juego, escribe un nombre y añade objetos.");return}if(update&&records.find(r=>r.id===opened)?.updated!==openedStamp){msg("El original cambió. Guarda una representación nueva o vuelve a abrirlo.");return}const record={id:update?opened:(globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random()),gameId:String(g.id),title:g.title,name,loop:controls.querySelector("[data-loop]").checked,speed:Number(controls.querySelector("[data-speed]").value),duration:Math.min(180,Math.max(1,Number(controls.querySelector("[data-duration]").value)||6)),objects:JSON.parse(JSON.stringify(objects)),updated:new Date().toISOString()};if(persist([...records.filter(r=>r.id!==record.id),record])){opened=record.id;openedStamp=record.updated;q("[data-update]").disabled=false;listRecords();msg("Guardada en este navegador.")}}
+function save(update){if(!validCarryBoard(objects)){msg("Revisa los transportes del material antes de guardar.");return}const g=catalog().find(g=>String(g.id)===q("[data-game]").value),name=q("[data-name]").value.trim();if(!g||!name||!objects.length){msg("Selecciona un juego, escribe un nombre y añade objetos.");return}if(update&&records.find(r=>r.id===opened)?.updated!==openedStamp){msg("El original cambió. Guarda una representación nueva o vuelve a abrirlo.");return}const record={id:update?opened:(globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random()),gameId:String(g.id),title:g.title,name,loop:controls.querySelector("[data-loop]").checked,speed:Number(controls.querySelector("[data-speed]").value),duration:Math.min(180,Math.max(1,Number(controls.querySelector("[data-duration]").value)||6)),objects:JSON.parse(JSON.stringify(objects)),updated:new Date().toISOString()};if(persist([...records.filter(r=>r.id!==record.id),record])){opened=record.id;openedStamp=record.updated;q("[data-update]").disabled=false;listRecords();msg("Guardada en este navegador.")}}
 q("[data-save]").onclick=()=>save(false);q("[data-update]").onclick=()=>save(true);q("[data-new]").onclick=()=>{if(!confirm("¿Vaciar la pizarra? Los cambios sin guardar se perderán."))return;reset();objects=[];selected=null;group.clear();history=[];redo=[];opened=null;q("[data-name]").value="";q("[data-update]").disabled=true;render()};q("[data-game-search]").oninput=()=>gameOptions("");q("[data-game]").onfocus=()=>gameOptions();q("[data-find]").oninput=listRecords;
 new MutationObserver(()=>{if(!root.classList.contains("hidden")){gameOptions();listRecords()}}).observe(root,{attributes:true,attributeFilter:["class"]});listRecords();
 
@@ -630,7 +668,7 @@ aq("[data-ai-apply]").onclick=()=>{
 
 const syncBox=document.createElement("section");syncBox.innerHTML='<button type="button" class="primary" data-studio-sync>Sincronizar representaciones con el NAS</button><p role="status"></p>';library.append(syncBox);
 const syncButton=syncBox.querySelector("button"),syncStatus=syncBox.querySelector("p"),tombKey=key+"_deleted";let tombs={};try{tombs=JSON.parse(localStorage.getItem(tombKey)||"{}");if(!tombs||Array.isArray(tombs)||typeof tombs!=="object")throw Error()}catch{storageOK=false}
-function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&["alumno","aro","balon","cono",...Object.keys(symbols)].includes(o.kind)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint)&&validCues(o))}
+function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&["alumno","aro","balon","cono",...Object.keys(symbols)].includes(o.kind)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint)&&validCues(o))&&validCarryBoard(r.objects)}
 function validPoint(p){return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=20&&p.x<=780&&p.y>=20&&p.y<=460}
 function writeTombs(next){try{localStorage.setItem(tombKey,JSON.stringify(next));tombs=next;return true}catch(e){msg("No se pudo registrar la eliminación.");return false}}
 function mergeStudio(items){if(!items.some(r=>r.type==="studio-representation"))return;const map=new Map(records.map(r=>[r.id,r])),deleted={...tombs};for(const item of items){if(item.type!=="studio-representation"||typeof item.id!=="string"||!item.id.startsWith("studio:")||!Number.isFinite(Date.parse(item.updatedAt)))continue;const id=item.id.slice(7),remote=Date.parse(item.updatedAt),local=Date.parse(map.get(id)?.updated||"")||0,tomb=Date.parse(deleted[id]||"")||0;if(item.deleted){map.delete(id);deleted[id]=item.updatedAt}else if(validRecord(item.data)&&item.data.id===id){map.set(id,{...item.data,updated:item.updatedAt});delete deleted[id]}}if(!writeTombs(deleted)||!persist([...map.values()]))throw Error("No se pudo guardar la sincronización local.");if(opened&&!records.some(r=>r.id===opened)){opened=null;q("[data-update]").disabled=true}listRecords()}
@@ -647,9 +685,37 @@ function validCues(o){
  if(o.motionCues===undefined)return true;
  return o.kind==='alumno'&&Array.isArray(o.motionCues)&&o.motionCues.length<=20&&o.motionCues.every((cue,i,a)=>cue&&Object.keys(cue).length===3&&Object.hasOwn(motionNames,cue.action)&&Number.isInteger(cue.from)&&Number.isInteger(cue.to)&&cue.from>=0&&cue.to<=100&&cue.from<cue.to&&(!i||a[i-1].to<=cue.from));
 }
-const inspector=document.createElement("section");inspector.className="studio-recent";inspector.innerHTML='<h3>Editar objeto y trayectoria</h3><label>Objeto <select data-object-picker></select></label><div data-object-fields hidden><label>Posición X <input type="number" min="20" max="780" data-pos-x></label><label>Posición Y <input type="number" min="20" max="460" data-pos-y></label><button type="button" data-pos-apply>Aplicar posición</button><button type="button" data-object-delete>Eliminar objeto seleccionado</button><div data-waypoints></div><button type="button" data-waypoint-add>Añadir punto</button><fieldset data-motion-editor hidden><legend>Acciones del personaje (3D)</legend><p>Elige una acción y el intervalo de la representación. Los gestos no trasladan materiales; para eso utiliza sus trayectorias.</p><label>Acción <select data-cue-action></select></label><label>Desde (%) <input type="number" min="0" max="99" value="0" data-cue-from></label><label>Hasta (%) <input type="number" min="1" max="100" value="100" data-cue-to></label><button type="button" data-cue-add>Añadir acción</button><div data-cue-list></div><p data-cue-status role="status"></p></fieldset></div>';svg.before(inspector);
+const inspector=document.createElement("section");inspector.className="studio-recent";inspector.innerHTML='<h3>Editar objeto y trayectoria</h3><label>Objeto <select data-object-picker></select></label><div data-object-fields hidden><label>Posición X <input type="number" min="20" max="780" data-pos-x></label><label>Posición Y <input type="number" min="20" max="460" data-pos-y></label><button type="button" data-pos-apply>Aplicar posición</button><button type="button" data-object-delete>Eliminar objeto seleccionado</button><div data-waypoints></div><button type="button" data-waypoint-add>Añadir punto</button><fieldset data-motion-editor hidden><legend>Acciones del personaje (3D)</legend><p>Elige una acción y el intervalo de la representación. Para transportar un objeto, selecciónalo y configura su transporte por un alumno.</p><label>Acción <select data-cue-action></select></label><label>Desde (%) <input type="number" min="0" max="99" value="0" data-cue-from></label><label>Hasta (%) <input type="number" min="1" max="100" value="100" data-cue-to></label><button type="button" data-cue-add>Añadir acción</button><div data-cue-list></div><p data-cue-status role="status"></p></fieldset><fieldset data-carry-editor hidden><legend>Recoger y transportar material</legend><p>El material seguirá al alumno durante el intervalo y quedará en el suelo donde termine. Solo materiales sin recorrido propio.</p><label>Alumno <select data-carry-player></select></label><label>Recoger (%) <input type="number" min="0" max="99" value="0" data-carry-from></label><label>Soltar (%) <input type="number" min="1" max="100" value="100" data-carry-to></label><button type="button" data-carry-add>Añadir transporte</button><div data-carry-list></div><p data-carry-status role="status"></p></fieldset></div>';svg.before(inspector);
 const iq=s=>inspector.querySelector(s);
 for(const [value,name] of Object.entries(motionNames))iq('[data-cue-action]').add(new Option(name,value));
+function refreshCarryInspector(o){
+ const field=iq('[data-carry-editor]');field.hidden=!o||!carryKinds.has(o.kind);
+ const list=iq('[data-carry-list]');list.replaceChildren();
+ if(field.hidden)return;
+ const picker=iq('[data-carry-player]'),previous=picker.value;
+ picker.replaceChildren(new Option('Selecciona un alumno',''));
+ for(const p of objects.filter(p=>p.kind==='alumno'))picker.add(new Option('Alumno '+p.id,String(p.id)));
+ if([...picker.options].some(x=>x.value===previous))picker.value=previous;
+ iq('[data-carry-add]').disabled=!!o.path.length||!!o.passLink;
+ (o.carryCues||[]).forEach((cue,i)=>{
+  const row=document.createElement('div');row.className='studio-recent-item';
+  const label=document.createElement('span');label.textContent='Alumno '+cue.player+' · '+cue.from+'–'+cue.to+' %';
+  const b=document.createElement('button');b.type='button';b.dataset.carryRemove=String(i);b.textContent='Eliminar transporte';
+  b.onclick=()=>{reset();snapshot();o.carryCues.splice(i,1);if(!o.carryCues.length)delete o.carryCues;render()};
+  row.append(label,b);list.append(row);
+ });
+}
+iq('[data-carry-add]').onclick=()=>{
+ const o=current(),player=objects.find(p=>String(p.id)===iq('[data-carry-player]').value&&p.kind==='alumno');
+ const from=iq('[data-carry-from]').valueAsNumber,to=iq('[data-carry-to]').valueAsNumber,notice=iq('[data-carry-status]');
+ if(!o||!player||!carryKinds.has(o.kind)||o.path.length||o.passLink){notice.textContent='Selecciona un material sin trayectoria y un alumno.';return}
+ const draft={...o,carryCues:[...(o.carryCues||[]),{player:player.id,from,to}].sort((a,b)=>a.from-b.from)};
+ const board=objects.map(p=>p===o?draft:p);
+ if(!validCarryBoard(board)){notice.textContent='Intervalo incorrecto o solapado: cada alumno transporta un objeto a la vez.';return}
+ const before=carryState(draft,from/100,board).rest,at=basePositionAt(player,from/100);
+ if(Math.hypot(before.x-at.x,before.y-at.y)>45){notice.textContent='El alumno está demasiado lejos del material al recogerlo. Acerca las posiciones o ajusta el intervalo.';return}
+ reset();snapshot();o.carryCues=draft.carryCues;render();notice.textContent='Transporte añadido. Revisa la recogida y la suelta en 3D.';
+};
 function refreshMotionInspector(o){
  const field=iq('[data-motion-editor]');field.hidden=o?.kind!=='alumno';
  const list=iq('[data-cue-list]');list.replaceChildren();
@@ -671,7 +737,7 @@ iq('[data-cue-add]').onclick=()=>{
  reset();snapshot();pupils.forEach((o,i)=>o.motionCues=proposed[i].motionCues);render();
  iq('[data-cue-status]').textContent='Acción aplicada a '+pupils.length+' participante(s).';
 };
-function refreshInspector(){const picker=iq("[data-object-picker]");picker.replaceChildren(new Option("Selecciona un objeto",""));for(const o of objects)picker.add(new Option(o.kind+" "+o.id,String(o.id)));picker.value=selected===null?"":String(selected);const o=current();refreshMotionInspector(o);iq("[data-object-fields]").hidden=!o;const list=iq("[data-waypoints]");list.replaceChildren();if(!o)return;iq("[data-pos-x]").value=Math.round(o.x);iq("[data-pos-y]").value=Math.round(o.y);o.path.forEach((p,i)=>{const row=document.createElement("div");row.className="studio-recent-item";const label=document.createElement("span");label.textContent="Punto "+(i+1);row.append(label);for(const axis of ["x","y"]){const input=document.createElement("input");input.type="number";input.min=20;input.max=axis==="x"?780:460;input.value=Math.round(p[axis]);input.setAttribute("aria-label","Punto "+(i+1)+" "+axis);input.onchange=()=>{if(input.value===""||!input.checkValidity())return;reset();snapshot();if(i===o.path.length-1)delete o.passLink;p[axis]=Number(input.value);render()};row.append(input)}const remove=document.createElement("button");remove.type="button";remove.textContent="Eliminar punto";remove.onclick=()=>{reset();snapshot();if(i===o.path.length-1)delete o.passLink;o.path.splice(i,1);render()};row.append(remove);list.append(row)})}
+function refreshInspector(){const picker=iq("[data-object-picker]");picker.replaceChildren(new Option("Selecciona un objeto",""));for(const o of objects)picker.add(new Option(o.kind+" "+o.id,String(o.id)));picker.value=selected===null?"":String(selected);const o=current();refreshMotionInspector(o);refreshCarryInspector(o);iq("[data-object-fields]").hidden=!o;const list=iq("[data-waypoints]");list.replaceChildren();if(!o)return;iq("[data-pos-x]").value=Math.round(o.x);iq("[data-pos-y]").value=Math.round(o.y);o.path.forEach((p,i)=>{const row=document.createElement("div");row.className="studio-recent-item";const label=document.createElement("span");label.textContent="Punto "+(i+1);row.append(label);for(const axis of ["x","y"]){const input=document.createElement("input");input.type="number";input.min=20;input.max=axis==="x"?780:460;input.value=Math.round(p[axis]);input.setAttribute("aria-label","Punto "+(i+1)+" "+axis);input.onchange=()=>{if(input.value===""||!input.checkValidity())return;reset();snapshot();if(i===o.path.length-1)delete o.passLink;p[axis]=Number(input.value);render()};row.append(input)}const remove=document.createElement("button");remove.type="button";remove.textContent="Eliminar punto";remove.onclick=()=>{reset();snapshot();if(i===o.path.length-1)delete o.passLink;o.path.splice(i,1);render()};row.append(remove);list.append(row)})}
 iq("[data-object-picker]").onchange=()=>{pause();group.clear();selected=iq("[data-object-picker]").value?Number(iq("[data-object-picker]").value):null;render();preview()};
 iq("[data-object-delete]").onclick=()=>deleteSelected();
 iq("[data-pos-apply]").onclick=()=>{const o=current(),x=iq("[data-pos-x]"),y=iq("[data-pos-y]");if(!o||!x.value||!y.value||!x.checkValidity()||!y.checkValidity())return;reset();snapshot();delete o.passLink;o.x=Number(x.value);o.y=Number(y.value);render()};
@@ -856,6 +922,26 @@ function setupStudio3D(){
    if(m.pose)posePupil(m,o,moving,seconds);
    if(o.kind==='balon'&&moving&&o.passLink){const start=(o.start??0)/100,end=(o.end??100)/100,k=Math.max(0,Math.min(1,(progress-start)/(end-start)));m.g.position.y=Math.sin(k*Math.PI)*.65}
   }
+  // Update all players first, then attach held material to the articulated hand.
+  scene.updateMatrixWorld(true);
+  for(const o of objects){
+   if(!o.carryCues?.length)continue;
+   const state=carryState(o,progress),held=state.held,m=models.get(o.id);
+   if(!held||!m)continue;
+   const carrier=models.get(held.player.id);
+   if(!carrier?.pose)continue;
+   const arm=carrier.pose.arms[1],joint=arm.userData.joint;
+   const hand=joint.localToWorld(new T.Vector3(0,-.29*.49,0));
+   // The material's model has its own ground-origin height. Place the origin
+   // just below the hand, with smooth pickup and set-down transitions.
+   const k=(progress*100-held.cue.from)/(held.cue.to-held.cue.from);
+   const blend=Math.min(1,Math.max(0,k*10),Math.max(0,(1-k)*10));
+   const ground=toWorld(k<.5?state.rest:basePositionAt(held.player,held.cue.to/100));
+   const floor=toWorld(basePositionAt(held.player,progress));
+   const base=k<.1||k>.9?ground:floor;
+   m.g.position.set(base.x+(hand.x-base.x)*blend,Math.max(0,hand.y-.12*(o.scale||1))*blend,base.z+(hand.z-base.z)*blend);
+   m.g.rotation.y=carrier.g.rotation.y;
+  }
   renderer.render(scene,camera);
   if(progress>=1&&recorder?.state==="recording"&&!controls.querySelector("[data-loop]").checked)recorder.stop();
  }
@@ -923,7 +1009,7 @@ function setupStudio3D(){
   if(!root.classList.contains('hidden')&&!playing)original();
  };
  // Editing is always available, and the 3D scene is never the data source.
- root.addEventListener('click',e=>{if((active||playPending)&&e.target.closest('[data-add],[data-act],[data-object-delete],[data-new],[data-pos-apply],[data-waypoint-add],[data-cue-add],[data-cue-remove]')){stop()}},true);
+ root.addEventListener('click',e=>{if((active||playPending)&&e.target.closest('[data-add],[data-act],[data-object-delete],[data-new],[data-pos-apply],[data-waypoint-add],[data-cue-add],[data-cue-remove],[data-carry-add],[data-carry-remove]')){stop()}},true);
  new MutationObserver(()=>{if(root.classList.contains('hidden'))stop()}).observe(root,{attributes:true,attributeFilter:['class']});
  return {draw,stop};
 }
