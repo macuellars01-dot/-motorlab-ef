@@ -144,12 +144,19 @@
        if(activeSync)await activeSync;
        const synced=await syncNow();dialog.close();
        out.textContent='Guardado confirmado por el NAS: '+response.title+' · '+response.objects+' elementos · '+(response.localVideo?'MP4 y miniatura archivados.':'Enlace de YouTube asociado.')+(synced?'':' Revisa la sincronización de este navegador.');
-       if(synced&&games.some(g=>g.id===response.id))openGame(response.id);
+       const savedGame=games.find(g=>g.id===response.id);
+       if(synced&&savedGame)openGame(response.id);
+       if(synced&&savedGame&&window.studioAutoEnabled?.()){
+         const counts=Object.fromEntries(Object.keys(names).map(k=>[k,plan.materials[k]||0]));
+         await window.studioAutoAfterSave([savedGame],out,{students:result.students,counts});
+       }
      }catch(err){status.textContent=err.message;save.disabled=cancel.disabled=preview.disabled=false}
    };
    dialog.addEventListener('cancel',ev=>{if(save.disabled)ev.preventDefault()});
    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-   dialog.append(heading,notice,observed,matches,grid,settings,svg,preview,approveLabel,save,cancel,status);
+   dialog.append(heading,notice,observed,matches,grid,settings,svg,preview,approveLabel);
+   if(window.studioAutoControls)dialog.append(window.studioAutoControls());
+   dialog.append(save,cancel,status);
    document.body.append(dialog);dialog.showModal();
  }
 })();
