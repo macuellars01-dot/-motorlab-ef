@@ -2,11 +2,6 @@ name: LUDO Studio 3D installation package
 on:
   push:
     branches: [feature/ludo-studio-3d]
-    paths:
-      - 'scripts/package.sh'
-      - '.github/workflows/studio-install-package.yml'
-      - 'backend/**'
-      - 'studio-editor.js'
   workflow_dispatch:
 permissions:
   contents: read
