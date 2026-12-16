@@ -792,7 +792,7 @@ function setupStudio3D(){
  message.setAttribute('role','status');
  panel.append(message);svg.before(panel);
  const settings=document.createElement('div');settings.className='studio-tools';
- settings.innerHTML='<label>Reproducción <select data-render-mode><option value="3d" selected>3D animado</option><option value="2d">Pizarra 2D</option></select></label><button type="button" data-edit-2d>Volver a editar en 2D</button><label>Cámara <select data-camera-3d><option value="wide">Perspectiva general</option><option value="vertical">Desde el fondo</option><option value="top">Vista aérea</option><option value="orbit">Giro cinematográfico</option><option value="follow">Seguir a un alumno</option></select></label><label data-follow-label hidden>Alumno <select data-follow-player></select></label><label>Formato <select data-format-3d><option value="wide">Horizontal</option><option value="portrait">Vertical 9:16</option></select></label><button type="button" data-record-3d disabled>Grabar vídeo 3D</button><button type="button" data-subtitles-3d>Exportar subtítulos SRT</button><label><input type="checkbox" data-narrate-3d> Narración durante la reproducción</label><label>Voz <select data-voice-3d><option value="">Español automático</option></select></label><p data-narration-status role="status">La voz del dispositivo no se incluye en el vídeo exportado.</p>';
+ settings.innerHTML='<label>Reproducción <select data-render-mode><option value="3d" selected>3D animado</option><option value="2d">Pizarra 2D</option></select></label><button type="button" data-edit-2d>Volver a editar en 2D</button><label>Cámara <select data-camera-3d><option value="wide">Perspectiva general</option><option value="vertical">Desde el fondo</option><option value="top">Vista aérea</option><option value="orbit">Giro cinematográfico</option><option value="group">Encuadre de la actividad</option><option value="follow">Seguir a un alumno</option></select></label><label data-follow-label hidden>Alumno <select data-follow-player></select></label><label>Formato <select data-format-3d><option value="wide">Horizontal</option><option value="portrait">Vertical 9:16</option></select></label><button type="button" data-record-3d disabled>Grabar vídeo 3D</button><button type="button" data-subtitles-3d>Exportar subtítulos SRT</button><label><input type="checkbox" data-narrate-3d> Narración durante la reproducción</label><label>Voz <select data-voice-3d><option value="">Español automático</option></select></label><p data-narration-status role="status">La voz del dispositivo no se incluye en el vídeo exportado.</p>';
  controls.before(settings);
  const presentationEditor=document.createElement("details");presentationEditor.className="studio-recent";presentationEditor.innerHTML='<summary>Textos y marcador del vídeo</summary><p>Los textos y las puntuaciones son programados por el docente; no se calculan automáticamente.</p><label>Título del vídeo <input data-presentation-title maxlength="100" placeholder="Nombre del juego"></label><label>Momento (%) <input data-presentation-at type="number" min="0" max="100" value="0"></label><label>Texto explicativo <input data-presentation-text maxlength="150" placeholder="Ej.: empieza el relevo"></label><label>Azul <input data-presentation-blue type="number" min="0" max="999" placeholder="Sin cambio"></label><label>Rojo <input data-presentation-red type="number" min="0" max="999" placeholder="Sin cambio"></label><button type="button" data-presentation-add>Añadir momento</button><div data-presentation-list></div><p data-presentation-status role="status"></p>';settings.after(presentationEditor);
  const pq=k=>presentationEditor.querySelector("[data-presentation-"+k+"]");
@@ -875,10 +875,10 @@ function setupStudio3D(){
   if(!overlayCanvas)return;
   const state=overlayState(),w=renderer.domElement.width,h=renderer.domElement.height;
   const key=JSON.stringify([state,w,h]);if(key===overlayKey)return;overlayKey=key;
-  overlayCanvas.width=w;overlayCanvas.height=h;
-  const ctx=overlayCanvas.getContext("2d"),scale=Math.min(w,h)/600,pad=18*scale;
+  if(overlayCanvas.width!==w||overlayCanvas.height!==h){overlayCanvas.width=w;overlayCanvas.height=h;overlayTexture.dispose();overlayTexture=new T.CanvasTexture(overlayCanvas);overlayTexture.colorSpace=T.SRGBColorSpace;overlayScene.children[0].material.map=overlayTexture;overlayScene.children[0].material.needsUpdate=true;}
+  const ctx=overlayCanvas.getContext("2d"),scale=Math.min(w,h)/600,pad=16*scale;
   const fit=(str,max,size)=>{ctx.font="600 "+size*scale+"px sans-serif";while(str.length>1&&ctx.measureText(str).width>max){str=str.slice(0,-2)+"…"}return str};
-  const bar=(str,y,size,fill)=>{if(!str)return;const value=fit(str,w-pad*4,size);const height=(size+22)*scale;ctx.fillStyle=fill;ctx.fillRect(pad,y,w-pad*2,height);ctx.fillStyle="#ffffff";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(value,w/2,y+height/2)};
+  const bar=(str,y,size,fill)=>{if(!str)return;const value=fit(str,w-pad*4,size);const height=(size+20)*scale,bw=Math.min(w-pad*2,ctx.measureText(value).width+pad*2);ctx.fillStyle=fill;ctx.fillRect((w-bw)/2,y,bw,height);ctx.fillStyle="#ffffff";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(value,w/2,y+height/2)};
   bar(state.title,pad,25,"rgba(12,33,48,.85)");
   if(state.blue!==null){
    const y=state.title?pad+52*scale:pad,sw=122*scale,sh=40*scale;
@@ -1009,6 +1009,16 @@ function setupStudio3D(){
  function updateCamera(){
   const aspect=Math.max(1,panel.clientWidth)/Math.max(1,panel.clientHeight);
   const vertical=cameraChoice.value==='vertical',top=cameraChoice.value==='top',orbit=cameraChoice.value==='orbit';
+  if(cameraChoice.value==="group"&&objects.length){
+   const coords=objects.map(o=>({p:toWorld(positionAt(o,progress)),s:o.scale||1}));
+   const minX=Math.min(...coords.map(o=>o.p.x-o.s*.5)),maxX=Math.max(...coords.map(o=>o.p.x+o.s*.5)),minZ=Math.min(...coords.map(o=>o.p.z-o.s*.5)),maxZ=Math.max(...coords.map(o=>o.p.z+o.s*.5));
+   const x=(minX+maxX)/2,z=(minZ+maxZ)/2;
+   camera.position.set(x+(aspect<1?15:4),16,z+(aspect<1?4:14));camera.up.set(0,1,0);camera.lookAt(x,.5,z);camera.updateMatrixWorld(true);
+   let hw=0,hh=0;
+   for(const px of [minX,maxX])for(const pz of [minZ,maxZ])for(const y of [0,Math.max(...coords.map(o=>o.s))*1.6]){const v=new T.Vector3(px,y,pz).applyMatrix4(camera.matrixWorldInverse);hw=Math.max(hw,Math.abs(v.x));hh=Math.max(hh,Math.abs(v.y));}
+   const span=Math.max(2.2,hh,hw/aspect)*1.22;
+   camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;camera.updateProjectionMatrix();return;
+  }
   if(cameraChoice.value==="follow"){
    const pupil=objects.find(o=>o.kind==="alumno"&&String(o.id)===followPlayer.value)||objects.find(o=>o.kind==="alumno");
    if(pupil){const p=toWorld(positionAt(pupil,progress)),span=Math.max(3,3/aspect)*(pupil.scale||1);camera.position.set(p.x+5,5,p.z+7);camera.up.set(0,1,0);camera.lookAt(p.x,.65*(pupil.scale||1),p.z);camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;camera.updateProjectionMatrix();return}
@@ -1094,7 +1104,7 @@ function setupStudio3D(){
    m.g.position.set(base.x+(hand.x-base.x)*blend,Math.max(0,hand.y-.12*(o.scale||1))*blend,base.z+(hand.z-base.z)*blend);
    m.g.rotation.y=carrier.g.rotation.y;
   }
-  if(["follow","orbit"].includes(cameraChoice.value))updateCamera();
+  if(["follow","orbit","group"].includes(cameraChoice.value))updateCamera();
   renderer.autoClear=true;renderer.render(scene,camera);
   drawOverlay();if(overlayScene){renderer.autoClear=false;renderer.clearDepth();renderer.render(overlayScene,overlayCamera);renderer.autoClear=true}
   narrate();
@@ -1136,7 +1146,7 @@ function setupStudio3D(){
  controls.querySelector('[data-reset]').onclick=()=>{stop();reset()};
  mode3d.onchange=()=>{if(mode3d.value==='2d')stop();else start()};
  cameraChoice.onchange=()=>{followLabel.hidden=cameraChoice.value!=="follow";resize()};followPlayer.onchange=resize;
- formatChoice.onchange=()=>{if(formatChoice.value==='portrait'&&cameraChoice.value==='wide')cameraChoice.value='vertical';panel.style.aspectRatio=formatChoice.value==='portrait'?'9/16':'5/3';panel.style.maxWidth=formatChoice.value==='portrait'?'430px':'none';panel.style.margin='0 auto';resize()};
+ formatChoice.onchange=()=>{if(formatChoice.value==='portrait'&&['wide','orbit'].includes(cameraChoice.value))cameraChoice.value='group';followLabel.hidden=cameraChoice.value!=='follow';panel.style.aspectRatio=formatChoice.value==='portrait'?'9/16':'5/3';panel.style.maxWidth=formatChoice.value==='portrait'?'430px':'none';panel.style.margin='0 auto';resize()};
  if(window.ResizeObserver)new ResizeObserver(resize).observe(panel);
  window.addEventListener('resize',resize);
  // Record only the clean canvas. Browser support determines the container.
