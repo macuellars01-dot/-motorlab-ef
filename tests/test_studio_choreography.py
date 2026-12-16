@@ -2,7 +2,7 @@ import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"backend"))
-from ludo_ai import validate_diagram_items, validate_choreography, AIValidationError
+from ludo_ai import validate_diagram_items, validate_choreography, verify_counts, AIValidationError
 
 class ChoreographyTest(unittest.TestCase):
     def proposal(self):
@@ -21,6 +21,13 @@ class ChoreographyTest(unittest.TestCase):
         return validate_choreography(p,True)
     def test_valid(self):
         self.assertTrue(self.check(self.proposal()))
+    def test_stationary_gesture(self):
+        items=[{"kind":"blue","x":100,"y":100,"path":[]}]
+        with self.assertRaises(AIValidationError):
+            verify_counts(items,{"students":1},True)
+        verify_counts(items,{"students":1},True,gestures=True)
+        with self.assertRaises(AIValidationError):
+            verify_counts(items,{"students":1,"moving":1},True,gestures=True)
     def test_old_proposal(self):
         p=self.proposal()
         del p["actions"],p["transports"]
