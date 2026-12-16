@@ -43,6 +43,7 @@ def validate_scene(data):
         raise ValueError
     ids = set()
     players = {o["id"] for o in objects if o["kind"] == "alumno"}
+    carry_busy = {}
     for obj in objects:
         if type(obj["id"]) != int or obj["id"] in ids:
             raise ValueError
@@ -70,6 +71,24 @@ def validate_scene(data):
                         or type(cue["from"]) is not int or type(cue["to"]) is not int
                         or not previous <= cue["from"] < cue["to"] <= 100):
                     raise ValueError
+                previous = cue["to"]
+        if "carryCues" in obj:
+            cues = obj["carryCues"]
+            if (obj["kind"] not in {"balon","aro","cono","chino","pica","cuerda","raqueta"}
+                    or obj["path"] or "passLink" in obj
+                    or not isinstance(cues, list) or len(cues) > 20):
+                raise ValueError
+            previous = 0
+            for cue in cues:
+                if (not isinstance(cue, dict) or set(cue) != {"player","from","to"}
+                        or type(cue["player"]) is not int or cue["player"] not in players
+                        or type(cue["from"]) is not int or type(cue["to"]) is not int
+                        or not previous <= cue["from"] < cue["to"] <= 100):
+                    raise ValueError
+                used = carry_busy.setdefault(cue["player"], [])
+                if any(a < cue["to"] and cue["from"] < b for a,b in used):
+                    raise ValueError
+                used.append((cue["from"],cue["to"]))
                 previous = cue["to"]
         if "passLink" in obj:
             link = obj["passLink"]
