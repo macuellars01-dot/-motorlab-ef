@@ -21,7 +21,7 @@ const {chromium}=require('playwright');
     return Promise.resolve(new Response(JSON.stringify({reply:'Propuesta',proposal:{
      format:'ludomundo-diagram-v1',gameId:req.catalog[0].id,
      items:[{kind:'blue',x:100,y:100,path:[{x:200,y:100}]},{kind:'red',x:160,y:170,path:[]},{kind:'disc',x:100,y:100,path:[]}],
-     actions:[{player:0,action:'walk',from:0,to:100}],transports:[{item:2,player:0,from:0,to:100}]
+     actions:[{player:0,action:'walk',from:0,to:100}],transports:[{item:2,player:0,from:0,to:100}],presentation:{duration:30,captions:[{at:0,text:'Recoge el chino'},{at:50,text:'Avanza con el material'}]}
     }}),{status:200,headers:{'Content-Type':'application/json'}}));
    };
   });
@@ -36,7 +36,8 @@ const {chromium}=require('playwright');
   });
   assert.equal(result.calls,1);
   assert.equal(result.request.students,2);assert.equal(result.request.counts.disc,1);
-  assert.equal(result.request.provider,'gemini');assert.equal(result.request.choreography,true);
+  assert.equal(result.request.provider,'gemini');assert.equal(result.request.choreography,true);assert.equal(result.request.presentation,true);
+  assert.equal(result.record.duration,30);assert.equal(result.record.presentation.cues[1].text,'Avanza con el material');assert.equal(result.record.presentation.cues[0].blue,null);
   assert.equal(result.record.id,result.second);
   assert.equal(result.record.objects[2].carryCues[0].player,result.record.objects[0].id);
   assert.ok(result.unchanged);assert.ok(result.rejected);assert.match(result.status,/guardada en el NAS/);
@@ -56,7 +57,7 @@ const {chromium}=require('playwright');
     const req=JSON.parse(options.body);
     return Promise.resolve(new Response(JSON.stringify({reply:'Propuesta',proposal:{
      format:'ludomundo-diagram-v1',gameId:req.catalog[0].id,items:[{kind:'blue',x:100,y:100,path:[]},{kind:'red',x:180,y:170,path:[]}],
-     actions:[{player:0,action:'jump',from:10,to:30}],transports:[]
+     actions:[{player:0,action:'jump',from:10,to:30}],transports:[],presentation:{duration:20,captions:[{at:0,text:'Salta en tu sitio'}]}
     }}),{status:200,headers:{'Content-Type':'application/json'}}));
    };
    const output=document.createElement('p');
