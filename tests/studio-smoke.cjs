@@ -210,7 +210,6 @@ const assert = require('node:assert/strict');
    await page.evaluate(()=>window.dispatchEvent(new CustomEvent('ludomundo:studio-layout',{detail:{
      gameId:'120j-001',students:6,grouping:'Parejas',materialPlan:{items:[{kind:'aro',n:3}],pending:false}
    }})));
-   const studio=page.locator('#studioView');
    assert.equal(await studio.locator('[data-object]').count(),9);
    assert.equal(await studio.locator('[data-ai-students]').inputValue(),'6');
    assert.match(await studio.locator('[data-ai-notes]').inputValue(),/Parejas/);
