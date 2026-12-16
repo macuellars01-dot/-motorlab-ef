@@ -879,7 +879,8 @@ function setupStudio3D(){
   const skinColors=[0xf1ba89,0xc98d5d,0x985e3d,0xe6a57d,0x75472e],hairColors=[0x302018,0x181a1d,0x6a3b22,0x4e2d20];
   const i=Math.abs(Number(o.id)||0),skin=mat(skinColors[i%skinColors.length]),hair=mat(hairColors[i%hairColors.length]),shirt=mat(o.color),shorts=mat(0x26374d),shoe=mat(0xf3f5f7),eyes=mat(0x29212a);
   const body=new T.Group();g.add(body);
-  const torso=cylinder(body,.16,.19,.32,shirt,0,.60,0);torso.scale.z=.72;
+  const torso=ball(body,.20,shirt,0,.60,0);torso.scale.set(.96,1.08,.72);
+  const waist=ball(body,.158,shorts,0,.44,0);waist.scale.set(1.03,.42,.8);
   // Jersey number is stable across replays and independent of the selected camera.
   const jersey=document.createElement('canvas');jersey.width=128;jersey.height=128;
   const ctx=jersey.getContext('2d');ctx.fillStyle='#fff';ctx.font='bold 80px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(i%100),64,65);
@@ -888,21 +889,35 @@ function setupStudio3D(){
    const label=mesh(body,new T.PlaneGeometry(.22,.22),new T.MeshBasicMaterial({map:numberMap,transparent:true,depthWrite:false}),0,.60,z);
    label.rotation.y=z<0?Math.PI:0;label.castShadow=false;label.receiveShadow=false;
   }
-  cylinder(body,.095,.095,.1,skin,0,.80,0);
-  ball(body,.245,skin,0,1.00,0);
-  const cap=ball(body,.252,hair,0,1.075,-.02);cap.scale.set(1,.70,1);
-  if(i%3===0)ball(body,.12,hair,0,1.02,-.24);
-  for(const x of [-.085,.085]){
-   ball(body,.023,eyes,x,1.015,.225);ball(body,.048,skin,x<0?-.238:.238,.98,0);
+  cylinder(body,.075,.09,.11,skin,0,.80,0);
+  const head=new T.Group();head.position.y=1.00;body.add(head);
+  const face=ball(head,.245,skin);face.scale.set(.96,1.04,.94);
+  const cap=mesh(head,new T.SphereGeometry(.251,24,16,0,Math.PI*2,0,Math.PI*.56),hair,0,.016,-.016);
+  cap.scale.set(.99,1,.98);
+  const back=ball(head,.22,hair,0,.025,-.09);back.scale.set(.98,1,.72);
+  const style=i%4;
+  if(style===0){for(let j=0;j<4;j++){const tuft=ball(head,.088,hair,-.135+j*.084,.157,.142);tuft.scale.set(1,.76,1.06)}}
+  if(style===1){for(let k=0;k<7;k++){const a=k*Math.PI*2/7;ball(head,.092,hair,Math.cos(a)*.15,.202,Math.sin(a)*.15)}}
+  if(style===2){const tail=ball(head,.105,hair,0,.02,-.27);tail.scale.set(.8,1.45,.8);ball(head,.049,shirt,0,.095,-.24)}
+  if(style===3){for(let j=0;j<3;j++){const lock=ball(head,.085,hair,-.14+j*.08,.14,.172);lock.rotation.z=.45;lock.scale.set(.8,1.2,.7)}}
+  const whites=mat(0xfffaf3),iris=mat(i%3===0?0x493423:0x39464d),mouthMat=mat(0x7b4238);
+  const eyeGroups=[];
+  for(const sign of [-1,1]){
+   const x=sign*.085;
+   const eye=new T.Group();eye.position.set(x,.019,.212);head.add(eye);eyeGroups.push(eye);
+   const sclera=ball(eye,.044,whites);sclera.scale.set(1,.79,.42);
+   ball(eye,.022,iris,0,0,.016);ball(eye,.013,eyes,0,0,.033);ball(eye,.006,whites,-.007,.008,.043);
+   const brow=ball(head,.034,hair,x,.073,.207);brow.scale.set(1.25,.25,.35);brow.rotation.z=sign*.1;
+   const ear=ball(head,.043,skin,sign*.227,-.02,0);ear.scale.set(.72,1.22,.81);
   }
-  ball(body,.03,skin,0,.967,.24);
-  const smile=ball(body,.045,mat(0x75463b),0,.918,.222);smile.scale.set(1,.22,.35);
-  if(i%4===1)for(let k=0;k<6;k++){const a=k*Math.PI/3;ball(body,.11,hair,Math.cos(a)*.15,1.19,Math.sin(a)*.15)}
+  const nose=ball(head,.032,skin,0,-.031,.226);nose.scale.set(.77,.85,1.12);
+  const smileCurve=new T.QuadraticBezierCurve3(new T.Vector3(-.052,-.079,.209),new T.Vector3(0,-.113,.231),new T.Vector3(.052,-.079,.209));
+  mesh(head,new T.TubeGeometry(smileCurve,12,.006,5,false),mouthMat);
   const legs=[limb(body,-.095,.44,0,.36,.078,shorts,skin,shoe),limb(body,.095,.44,0,.36,.078,shorts,skin,shoe)];
   const arms=[limb(body,-.225,.72,0,.29,.055,shirt,skin),limb(body,.225,.72,0,.29,.055,shirt,skin)];
   for(let j=0;j<2;j++){ball(body,.08,shirt,j===0?-.19:.19,.71,0);arms[j].rotation.z=j===0?-.12:.12}
   const collar=ring(body,.106,.014,mat(0xecefe6),0,.77,0);collar.scale.y=.8;
-  return {body,legs,arms};
+  return {body,legs,arms,head,eyeGroups};
  }
  function model(o){
   const g=new T.Group(),m=mat(o.color),white=mat(0xf4f3e7),dark=mat(0x36434a);
@@ -968,8 +983,10 @@ function setupStudio3D(){
   const action=cue?.action||(moving?'run':'idle');
   const k=cue?Math.max(0,Math.min(1,(t-cue.from)/(cue.to-cue.from))):0;
   const e=Math.sin(Math.PI*k), phase=progress*seconds*Math.PI*2*(action==='walk'?1.65:2.4)+(o.id%5)*.24;
-  const {body,legs,arms}=m.pose;
+  const {body,legs,arms,head,eyeGroups}=m.pose;
   body.position.y=0;body.rotation.x=0;body.rotation.z=0;
+  const clock=progress*seconds;const blink=(clock+(o.id%11)*.29)%4.3;const openness=blink<.15?Math.max(.06,Math.abs(blink-.075)/.075):1;
+  eyeGroups.forEach(eye=>eye.scale.y=openness);head.rotation.set(0,0,0);
   for(let i=0;i<2;i++){legs[i].rotation.set(0,0,0);legs[i].userData.joint.rotation.x=0;arms[i].rotation.set(0,0,i===0?-.12:.12);arms[i].userData.joint.rotation.x=0;}
   if(action==='run'||action==='walk'){
    const amp=action==='run' ? .78 : .4;
@@ -978,7 +995,7 @@ function setupStudio3D(){
     legs[i].rotation.x=amp*s;legs[i].userData.joint.rotation.x=Math.max(0,-s)*(action==='run'?1.05:.45);
     arms[i].rotation.x=-amp*s*.8;arms[i].userData.joint.rotation.x=action==='run'?-0.9:-.3;
    }
-   body.rotation.x=action==='run' ? .12 : .04;body.position.y=Math.abs(Math.sin(phase))*(action==='run' ? .055 : .025);
+   body.rotation.x=action==='run' ? .12 : .04;body.position.y=Math.abs(Math.sin(phase))*(action==='run' ? .055 : .025);body.rotation.z=Math.sin(phase)*.025;head.rotation.x=-body.rotation.x*.6;
   }else if(action==='jump'){
    body.position.y=.48*e;
    for(let i=0;i<2;i++){legs[i].rotation.x=-.5*e;legs[i].userData.joint.rotation.x=.8*e;arms[i].rotation.x=-1.85*e;}
@@ -993,7 +1010,7 @@ function setupStudio3D(){
    for(const a of arms)a.rotation.x=-2.8*e;
   }else if(action==='turn'){
    m.g.rotation.y+=k*Math.PI*2;
-  }
+  }else if(action==="idle"){body.position.y=Math.sin(clock*2.2+o.id)*.008;head.rotation.y=Math.sin(clock*.75+o.id)*.045}
  }
  function draw(){
   if(!active||!renderer)return;
