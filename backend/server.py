@@ -41,6 +41,20 @@ def validate_scene(data):
         raise ValueError
     if type(data.get("speed",1)) not in (int,float) or data.get("speed",1) not in (.5,1,2) or type(data.get("loop",False)) is not bool:
         raise ValueError
+    if "presentation" in data:
+        p = data["presentation"]
+        if (not isinstance(p,dict) or set(p)!={"title","cues"} or not isinstance(p["title"],str)
+                or len(p["title"])>100 or not isinstance(p["cues"],list) or len(p["cues"])>30):
+            raise ValueError
+        previous = -1
+        for cue in p["cues"]:
+            if (not isinstance(cue,dict) or set(cue)!={"at","text","blue","red"}
+                    or type(cue["at"]) is not int or not previous < cue["at"] <= 100
+                    or not isinstance(cue["text"],str) or len(cue["text"])>150
+                    or (cue["blue"] is None)!=(cue["red"] is None)
+                    or any(v is not None and (type(v) is not int or not 0<=v<=999) for v in (cue["blue"],cue["red"]))):
+                raise ValueError
+            previous = cue["at"]
     ids = set()
     players = {o["id"] for o in objects if o["kind"] == "alumno"}
     carry_busy = {}
