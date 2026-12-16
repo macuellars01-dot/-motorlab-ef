@@ -44,11 +44,26 @@ const fs=require('node:fs');
    await studio.locator('[data-camera-3d]').selectOption(camera);
    if(format)await studio.locator('[data-format-3d]').selectOption(format);
    await studio.locator('[data-time]').evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}))},time);
+   await page.waitForFunction(()=>{const p=document.querySelector('.studio-3d-panel'),c=p.querySelector('canvas');return Math.abs(c.width/c.height-p.clientWidth/p.clientHeight)<.02});
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    await canvas.screenshot({path:'studio-preview/'+file+'.png'});
   }
   await snapshot(20,'01-recogida','wide','wide');
   await snapshot(450,'02-transporte','follow','wide');
-  await snapshot(800,'03-entrega','orbit','portrait');
+  await snapshot(800,'03-entrega','group','portrait');
+  await page.evaluate(()=>sessionStorage.setItem(KEYS.settings,'synthetic'));
+  await page.route('**/api/studio/narration',route=>route.fulfill({status:200,contentType:'audio/wav',body:fs.readFileSync('studio-voice-test.wav')}));
+  await studio.locator('[data-duration]').fill('6');
+  await studio.locator('[data-export-voice]').check();
+  const download=page.waitForEvent('download',{timeout:30000});
+  await studio.locator('[data-record-3d]').click();
+  const file=await download;
+  const exported='studio-preview/'+file.suggestedFilename();
+  await file.saveAs(exported);
+  const probe=JSON.parse(require('node:child_process').execFileSync('ffprobe',['-v','error','-show_streams','-of','json',exported],{encoding:'utf8'}));
+  assert.ok(probe.streams.some(s=>s.codec_type==='video'));
+  assert.ok(probe.streams.some(s=>s.codec_type==='audio'));
+  console.log('Verified video export contains both video and audio tracks.');
   assert.deepEqual(errors,[]);
   console.log('Verified WebGL canvas and captured three preview frames.');
  }finally{await browser.close()}
