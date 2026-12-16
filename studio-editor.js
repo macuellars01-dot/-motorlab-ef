@@ -278,7 +278,7 @@ function gameOptions(keep=q("[data-game]").value){const select=q("[data-game]"),
 function persist(next){if(!storageOK){msg("Almacenamiento no disponible.");return false}try{localStorage.setItem(key,JSON.stringify(next));records=next;if(typeof markPending==="function"&&syncState!=="syncing")markPending();return true}catch(e){msg("No se pudo guardar: "+e.message);return false}}
 function openRecord(r,play3D=false){
  if(!validRecord(r)){msg("Representación no válida.");return}
- if(!confirm("¿Abrir esta representación? Los cambios sin guardar se perderán."))return;reset();controls.querySelector("[data-duration]").value=r.duration||6;controls.querySelector("[data-speed]").value=String(r.speed||1);controls.querySelector("[data-loop]").checked=r.loop===true;objects=JSON.parse(JSON.stringify(r.objects));presentation=structuredClone(r.presentation||{title:"",cues:[]});studio3D?.refreshPresentation();serial=Math.max(serial,...objects.map(o=>o.id),0);selected=null;group.clear();history=[];redo=[];opened=r.id;openedStamp=r.updated;q("[data-name]").value=r.name;q("[data-game-search]").value="";gameOptions(r.gameId);q("[data-update]").disabled=false;render();msg("Representación abierta.")
+ if(objects.length&&!confirm("¿Abrir esta representación? Los cambios sin guardar se perderán."))return;reset();setSimpleStudio(play3D);controls.querySelector("[data-duration]").value=r.duration||6;controls.querySelector("[data-speed]").value=String(r.speed||1);controls.querySelector("[data-loop]").checked=r.loop===true;objects=JSON.parse(JSON.stringify(r.objects));presentation=structuredClone(r.presentation||{title:"",cues:[]});studio3D?.refreshPresentation();serial=Math.max(serial,...objects.map(o=>o.id),0);selected=null;group.clear();history=[];redo=[];opened=r.id;openedStamp=r.updated;q("[data-name]").value=r.name;q("[data-game-search]").value="";gameOptions(r.gameId);q("[data-update]").disabled=false;render();msg("Representación abierta.")
  switchView("studio");stage.scrollIntoView({block:"start"});
  if(play3D){const mode=root.querySelector("[data-render-mode]");if(mode)mode.value="3d";play.click()}
 }
@@ -350,7 +350,7 @@ window.studioForGame=(id,container)=>{
  add.textContent="Nueva representación";add.className="primary";
  add.onclick=()=>{
    if(objects.length&&!confirm("¿Abrir una pizarra nueva? Guarda antes los cambios que quieras conservar."))return;
-   reset();objects=[];presentation={title:"",cues:[]};studio3D?.refreshPresentation();group.clear();selected=null;opened=null;history=[];redo=[];
+   setSimpleStudio(false);reset();objects=[];presentation={title:"",cues:[]};studio3D?.refreshPresentation();group.clear();selected=null;opened=null;history=[];redo=[];
    q("[data-game-search]").value="";q("[data-name]").value="";q("[data-update]").disabled=true;
    gameOptions(String(id));gameDialog.close();switchView("studio");render();stage.scrollIntoView({block:"start"});
  };
@@ -749,7 +749,7 @@ tool('template').onclick=()=>{
 };
 
 function loadDraft(id,items,name){
- reset();presentation={title:"",cues:[]};studio3D?.refreshPresentation();const ids=new Map(items.map((o,i)=>[o.id??i,++serial]));objects=items.map((o,i)=>({...structuredClone(o),id:ids.get(o.id??i),...(o.carryCues?{carryCues:o.carryCues.map(c=>({...c,player:ids.get(c.player)}))}:{})}));selected=null;group.clear();
+ setSimpleStudio(false);reset();presentation={title:"",cues:[]};studio3D?.refreshPresentation();const ids=new Map(items.map((o,i)=>[o.id??i,++serial]));objects=items.map((o,i)=>({...structuredClone(o),id:ids.get(o.id??i),...(o.carryCues?{carryCues:o.carryCues.map(c=>({...c,player:ids.get(c.player)}))}:{})}));selected=null;group.clear();
  history=[];redo=[];opened=null;openedStamp=null;q("[data-update]").disabled=true;
  q("[data-name]").value=name;q("[data-game-search]").value="";gameOptions(id);
  mode="move";render();draft=null;aq("[data-ai-apply]").disabled=true;
@@ -862,6 +862,17 @@ const toolbar=root.querySelector(".studio-tools");toolbar.classList.add("studio-
 const stage=document.createElement("div");stage.className="studio-stage";
 toolbar.before(workspace);workspace.append(toolbar,stage,inspector);stage.append(svg,controls,status,options);
 inspector.classList.add("studio-inspector");library.classList.add("studio-library");
+options.classList.add("studio-advanced-only");
+const simpleBar=document.createElement("div");simpleBar.className="studio-simple-bar";
+const simpleButton=document.createElement("button"),simpleHint=document.createElement("span");simpleButton.type="button";simpleButton.className="primary";simpleButton.dataset.studioSimple="";simpleBar.append(simpleButton,simpleHint);workspace.before(simpleBar);
+function setSimpleStudio(enabled){
+ root.classList.toggle("studio-simple",enabled);
+ simpleButton.textContent=enabled?"Mostrar editor avanzado":"Vista sencilla · solo reproducción";
+ simpleButton.setAttribute("aria-pressed",String(enabled));
+ simpleHint.textContent=enabled?"Reproduce, elige cámara y descarga. Abre el editor avanzado solo si quieres modificar la escena.":"Añade o modifica objetos y trayectorias; puedes volver a una vista centrada en el vídeo.";
+}
+simpleButton.onclick=()=>setSimpleStudio(!root.classList.contains("studio-simple"));
+setSimpleStudio(false);
 const help=Array.from(root.children).find(n=>n.tagName==="P"&&n.textContent.startsWith("Modo trayectoria:"));if(help)help.textContent="Selecciona Trayectoria para dibujar y arrastrar puntos. Para borrar, selecciona un objeto y pulsa Eliminar o Supr; puedes deshacer y continuar desde el mismo momento. Pulsa Reiniciar para editar posiciones iniciales. Guarda la representación para conservar los cambios.";
 
 
@@ -880,7 +891,7 @@ function setupStudio3D(){
  const settings=document.createElement('div');settings.className='studio-tools';
  settings.innerHTML='<label>Reproducción <select data-render-mode><option value="3d" selected>3D animado</option><option value="2d">Pizarra 2D</option></select></label><button type="button" data-edit-2d>Volver a editar en 2D</button><label>Cámara <select data-camera-3d><option value="wide">Perspectiva general</option><option value="vertical">Desde el fondo</option><option value="top">Vista aérea</option><option value="orbit">Giro cinematográfico</option><option value="group">Encuadre de la actividad</option><option value="follow">Seguir a un alumno</option></select></label><label data-follow-label hidden>Alumno <select data-follow-player></select></label><label>Formato <select data-format-3d><option value="wide">Horizontal</option><option value="portrait">Vertical 9:16</option></select></label><label><input type="checkbox" data-export-voice> Incluir voz local del NAS en el vídeo</label><button type="button" data-record-3d disabled>Grabar vídeo 3D</button><button type="button" data-subtitles-3d>Exportar subtítulos SRT</button><label><input type="checkbox" data-narrate-3d> Narración durante la reproducción</label><label>Voz <select data-voice-3d><option value="">Español automático</option></select></label><p data-narration-status role="status">Para grabar con voz, activa la voz local del NAS (sintética).</p>';
  controls.before(settings);
- const presentationEditor=document.createElement("details");presentationEditor.className="studio-recent";presentationEditor.innerHTML='<summary>Textos y marcador del vídeo</summary><p>Los textos y las puntuaciones son programados por el docente; no se calculan automáticamente.</p><label>Título del vídeo <input data-presentation-title maxlength="100" placeholder="Nombre del juego"></label><label>Momento (%) <input data-presentation-at type="number" min="0" max="100" value="0"></label><label>Texto explicativo <input data-presentation-text maxlength="150" placeholder="Ej.: empieza el relevo"></label><label>Azul <input data-presentation-blue type="number" min="0" max="999" placeholder="Sin cambio"></label><label>Rojo <input data-presentation-red type="number" min="0" max="999" placeholder="Sin cambio"></label><button type="button" data-presentation-add>Añadir momento</button><div data-presentation-list></div><p data-presentation-status role="status"></p>';settings.after(presentationEditor);
+ const presentationEditor=document.createElement("details");presentationEditor.className="studio-recent studio-advanced-only";presentationEditor.innerHTML='<summary>Textos y marcador del vídeo</summary><p>Los textos y las puntuaciones son programados por el docente; no se calculan automáticamente.</p><label>Título del vídeo <input data-presentation-title maxlength="100" placeholder="Nombre del juego"></label><label>Momento (%) <input data-presentation-at type="number" min="0" max="100" value="0"></label><label>Texto explicativo <input data-presentation-text maxlength="150" placeholder="Ej.: empieza el relevo"></label><label>Azul <input data-presentation-blue type="number" min="0" max="999" placeholder="Sin cambio"></label><label>Rojo <input data-presentation-red type="number" min="0" max="999" placeholder="Sin cambio"></label><button type="button" data-presentation-add>Añadir momento</button><div data-presentation-list></div><p data-presentation-status role="status"></p>';settings.after(presentationEditor);
  const pq=k=>presentationEditor.querySelector("[data-presentation-"+k+"]");
  const followPlayer=settings.querySelector("[data-follow-player]"),followLabel=settings.querySelector("[data-follow-label]");
  const mode3d=settings.querySelector('[data-render-mode]'),cameraChoice=settings.querySelector('[data-camera-3d]'),formatChoice=settings.querySelector('[data-format-3d]'),recordButton=settings.querySelector('[data-record-3d]');
@@ -1251,9 +1262,9 @@ function setupStudio3D(){
   generation++;requested=false;active=false;panel.hidden=true;svg.style.display='';recordButton.disabled=true;
   if(recorder&&recorder.state!=='inactive')recorder.stop();
  }
- settings.querySelector('[data-edit-2d]').onclick=()=>{pause();stop();preview();svg.focus({preventScroll:true})};
+ settings.querySelector('[data-edit-2d]').onclick=()=>{setSimpleStudio(false);pause();stop();preview();svg.focus({preventScroll:true})};
  controls.querySelector('[data-reset]').onclick=()=>{stop();reset()};
- mode3d.onchange=()=>{if(mode3d.value==='2d')stop();else start()};
+ mode3d.onchange=()=>{if(mode3d.value==='2d'){setSimpleStudio(false);stop()}else start()};
  cameraChoice.onchange=()=>{followLabel.hidden=cameraChoice.value!=="follow";resize()};followPlayer.onchange=resize;
  formatChoice.onchange=()=>{if(formatChoice.value==='portrait'&&['wide','orbit'].includes(cameraChoice.value))cameraChoice.value='group';followLabel.hidden=cameraChoice.value!=='follow';panel.style.aspectRatio=formatChoice.value==='portrait'?'9/16':'5/3';panel.style.maxWidth=formatChoice.value==='portrait'?'430px':'none';panel.style.margin='0 auto';resize()};
  if(window.ResizeObserver)new ResizeObserver(resize).observe(panel);
