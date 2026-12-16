@@ -1,8 +1,10 @@
 import sys
 import unittest
+import types
+from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"backend"))
-from ludo_ai import validate_diagram_items, validate_choreography, verify_counts, validate_diagram_presentation, AIValidationError
+from ludo_ai import validate_diagram_items, validate_choreography, verify_counts, validate_diagram_presentation, AIValidationError, chat
 
 class ChoreographyTest(unittest.TestCase):
     def proposal(self):
@@ -29,6 +31,32 @@ class ChoreographyTest(unittest.TestCase):
         items[0]["start"]=95
         with self.assertRaises(AIValidationError):
             validate_diagram_items(items)
+    def test_automatic_json_mode_keeps_validation(self):
+        p={"format":"ludomundo-diagram-v1","gameId":"test","items":[
+            {"kind":"blue","x":100,"y":100,"path":[],"start":0,"end":100},
+            {"kind":"red","x":160,"y":100,"path":[],"start":0,"end":100}],
+            "actions":[{"player":0,"action":"arms","from":0,"to":40}],
+            "transports":[],"presentation":{"duration":20,"captions":[{"at":0,"text":"Imita los gestos"}]}}
+        payload={"operation":"generate_diagram","students":2,"counts":{},"animated":True,
+                 "choreography":True,"presentation":True,"provider":"gemini",
+                 "prompt":"Prueba","catalog":[{"id":"test","title":"Prueba"}]}
+        seen=[]
+        provider=types.ModuleType("providers")
+        def generate(name,body,model,key):
+            seen.append(body["generationConfig"])
+            return {"reply":"OK","proposal":p}
+        provider.generate=generate
+        with patch.dict(sys.modules,{"providers":provider}):
+            self.assertEqual(chat(payload)["proposal"],p)
+            self.assertEqual(seen[-1]["responseMimeType"],"application/json")
+            self.assertNotIn("responseJsonSchema",seen[-1])
+            chat(dict(payload,presentation=False))
+            self.assertIn("responseJsonSchema",seen[-1])
+            with self.assertRaises(AIValidationError):
+                chat(dict(payload,students=3))
+            p["presentation"]["captions"][0]["at"]=10
+            with self.assertRaises(AIValidationError):
+                chat(payload)
     def test_presentation(self):
         p={"presentation":{"duration":30,"captions":[{"at":0,"text":"Recoge el chino"},{"at":50,"text":"Avanza con el material"}]}}
         validate_diagram_presentation(p,True)
