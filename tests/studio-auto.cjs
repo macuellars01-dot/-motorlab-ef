@@ -1,0 +1,46 @@
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+(async()=>{
+ const browser=await chromium.launch();
+ try{
+  const page=await browser.newPage();
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+  await page.goto('http://127.0.0.1:8765/');
+  await page.waitForFunction(()=>window.catalogReady&&window.studioAutoGenerate);
+  await page.evaluate(()=>{
+   games.push({id:'manual-test-auto',title:'Ensayo automático',description:'Dos alumnos avanzan con un chino.',organization:'2 alumnos',material:'1 chino',needsReview:false,updatedAt:'2026-12-16T00:00:00Z'});
+   games.push({id:'manual-test-pending',title:'Pendiente',description:'Sin revisar',needsReview:true});
+   localStorage.setItem('ludomundo_studio_auto_3d_v1',JSON.stringify({enabled:true,students:25}));
+   sessionStorage.setItem(KEYS.settings,'synthetic');
+   window.syncNow=async()=>true;
+   const native=window.fetch;window.autoCalls=0;
+   window.fetch=(url,options)=>{
+    if(!String(url).endsWith('/api/ai/chat'))return native(url,options);
+    const req=JSON.parse(options.body);window.autoCalls++;window.autoRequest=req;
+    return Promise.resolve(new Response(JSON.stringify({reply:'Propuesta',proposal:{
+     format:'ludomundo-diagram-v1',gameId:req.catalog[0].id,
+     items:[{kind:'blue',x:100,y:100,path:[{x:200,y:100}]},{kind:'red',x:160,y:170,path:[]},{kind:'disc',x:100,y:100,path:[]}],
+     actions:[{player:0,action:'walk',from:0,to:100}],transports:[{item:2,player:0,from:0,to:100}]
+    }}),{status:200,headers:{'Content-Type':'application/json'}}));
+   };
+  });
+  const result=await page.evaluate(async()=>{
+   const before=document.querySelector('#studioView [data-object-picker]').innerHTML;
+   const output=document.createElement('p');
+   await window.studioAutoAfterSave([games.find(g=>g.id==='manual-test-auto')],output);
+   const record=studioSync.collect().find(r=>r.data?.gameId==='manual-test-auto')?.data;
+   const second=await window.studioAutoGenerate('manual-test-auto');
+   let rejected=false;try{await window.studioAutoGenerate('manual-test-pending')}catch(e){rejected=/Revisa/.test(e.message)}
+   return {record,second:second.record.id,calls:window.autoCalls,request:window.autoRequest,unchanged:before===document.querySelector('#studioView [data-object-picker]').innerHTML,status:output.textContent,rejected};
+  });
+  assert.equal(result.calls,1);
+  assert.equal(result.request.students,2);assert.equal(result.request.counts.disc,1);
+  assert.equal(result.request.provider,'gemini');assert.equal(result.request.choreography,true);
+  assert.equal(result.record.id,result.second);
+  assert.equal(result.record.objects[2].carryCues[0].player,result.record.objects[0].id);
+  assert.ok(result.unchanged);assert.ok(result.rejected);assert.match(result.status,/guardada en el NAS/);
+  assert.deepEqual(errors,[]);
+  console.log('Automatic 3D draft, explicit quantities, editor isolation, deduplication and review guard verified with simulated provider/sync.');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
