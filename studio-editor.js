@@ -790,8 +790,8 @@ function setupStudio3D(){
   panel.hidden=false;note('Cargando motor 3D…');
   try{
    if(!renderer){
-    // Pinned, lazily loaded; the 2D editor remains available offline.
-    if(!loadPromise)loadPromise=import('https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js');
+    // Bundled MIT-licensed Three.js, served and cached with the application.
+    if(!loadPromise)loadPromise=import('./three-r160.module.js');
     T=await Promise.race([loadPromise,new Promise((_,reject)=>setTimeout(()=>reject(Error('Tiempo de carga agotado')),4000))]);
     if(!requested||requestGeneration!==generation)return false;
     if(!renderer){
@@ -815,7 +815,8 @@ function setupStudio3D(){
   generation++;requested=false;active=false;panel.hidden=true;svg.style.display='';recordButton.disabled=true;
   if(recorder&&recorder.state!=='inactive')recorder.stop();
  }
- settings.querySelector('[data-edit-2d]').onclick=()=>{pause();stop();mode3d.value='2d';preview();svg.focus({preventScroll:true})};
+ settings.querySelector('[data-edit-2d]').onclick=()=>{pause();stop();preview();svg.focus({preventScroll:true})};
+ controls.querySelector('[data-reset]').onclick=()=>{stop();reset()};
  mode3d.onchange=()=>{if(mode3d.value==='2d')stop();else start()};
  cameraChoice.onchange=resize;
  formatChoice.onchange=()=>{panel.style.aspectRatio=formatChoice.value==='portrait'?'9/16':'5/3';panel.style.maxWidth=formatChoice.value==='portrait'?'430px':'none';panel.style.margin='0 auto';resize()};
@@ -824,7 +825,7 @@ function setupStudio3D(){
  // Record only the clean canvas. Browser support determines the container.
  recordButton.onclick=()=>{
   if(recorder&&recorder.state!=='inactive'){recorder.stop();return}
-  if(!active||!renderer)return;
+  if(!active||!renderer||recorder?.state==='inactive'&&recordButton.textContent!=='Grabar vídeo 3D')return;
   let stream;
   try{
    stream=renderer.domElement.captureStream(30);
@@ -847,7 +848,7 @@ function setupStudio3D(){
   if(!root.classList.contains('hidden')&&!playing)original();
  };
  // Editing is always available, and the 3D scene is never the data source.
- root.addEventListener('click',e=>{if((active||playPending)&&e.target.closest('[data-add],[data-act],[data-object-delete],[data-new],[data-pos-apply],[data-waypoint-add]')){stop();mode3d.value='2d'}},true);
+ root.addEventListener('click',e=>{if((active||playPending)&&e.target.closest('[data-add],[data-act],[data-object-delete],[data-new],[data-pos-apply],[data-waypoint-add]')){stop()}},true);
  new MutationObserver(()=>{if(root.classList.contains('hidden'))stop()}).observe(root,{attributes:true,attributeFilter:['class']});
  return {draw,stop};
 }
