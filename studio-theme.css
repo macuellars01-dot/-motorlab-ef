@@ -160,3 +160,10 @@ dialog [data-create-animation]{white-space:normal;overflow-wrap:anywhere;max-wid
 .video-ai-review{width:min(850px,calc(100% - 24px));max-height:90dvh;overflow:auto;box-sizing:border-box}
 .video-ai-review button{max-width:100%;white-space:normal;margin:6px 4px 6px 0}
 .video-ai-review p{overflow-wrap:anywhere}
+
+/* Direct playback mode: preserve every edit tool in the advanced view. */
+.studio-simple-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:12px 0}
+.studio-simple-bar span{flex:1 1 240px;color:var(--muted);font-size:.92rem}
+#studioView.studio-simple .studio-workspace{grid-template-columns:minmax(0,1fr)}
+#studioView.studio-simple :is(.studio-creation,.studio-inspector,.studio-advanced-only,.studio-library){display:none!important}
+#studioView.studio-simple .studio-stage{max-width:1100px;width:100%;margin-inline:auto}
