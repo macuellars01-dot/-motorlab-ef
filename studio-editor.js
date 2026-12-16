@@ -258,9 +258,9 @@ function validCarryBoard(board){
  return true;
 }
 function preview(){for(const g of layer.children){const o=objects.find(o=>o.id===Number(g.dataset.object));if(o){const p=positionAt(o,progress);g.setAttribute("transform",transform(o,p))}}time.value=Math.round(progress*1000);studio3D?.draw()}
-function pause(){playing=false;cancelAnimationFrame(frame);last=null;play.textContent="▶ Reproducir";studio3D?.stopNarration()}
+function pause(){if(playing)studio3D?.stopAudioRecording();playing=false;cancelAnimationFrame(frame);last=null;play.textContent="▶ Reproducir";studio3D?.stopNarration()}
 function reset(){pause();progress=0;preview()}
-function tick(t){if(!playing)return;if(last!==null)progress+=Math.min(100,t-last)*Number(controls.querySelector("[data-speed]").value)/(1000*Math.max(1,Math.min(180,Number(controls.querySelector("[data-duration]").value)||6)));last=t;if(progress>=1){if(controls.querySelector("[data-loop]").checked){progress%=1;studio3D?.stopNarration()}else{progress=1;preview();pause();return}}preview();frame=requestAnimationFrame(tick)}
+function tick(t){if(!playing)return;const audioProgress=studio3D?.recordProgress();if(audioProgress!==null&&audioProgress!==undefined)progress=audioProgress;else if(last!==null)progress+=Math.min(100,t-last)*Number(controls.querySelector("[data-speed]").value)/(1000*Math.max(1,Math.min(180,Number(controls.querySelector("[data-duration]").value)||6)));last=t;if(progress>=1){if(controls.querySelector("[data-loop]").checked){progress%=1;studio3D?.stopNarration()}else{progress=1;preview();pause();return}}preview();frame=requestAnimationFrame(tick)}
 play.onclick=()=>{if(playing){pause();return}if(progress>=1)progress=0;playing=true;last=null;play.textContent="Ⅱ Pausar";frame=requestAnimationFrame(tick)};
 controls.querySelector("[data-reset]").onclick=reset;time.oninput=()=>{pause();progress=Number(time.value)/1000;preview()};
 root.querySelector(".studio-tools").addEventListener("pointerdown",e=>{const act=e.target.closest("[data-act]")?.dataset.act;if(["delete","undo","redo"].includes(act))pause();else reset()},true);
@@ -792,7 +792,7 @@ function setupStudio3D(){
  message.setAttribute('role','status');
  panel.append(message);svg.before(panel);
  const settings=document.createElement('div');settings.className='studio-tools';
- settings.innerHTML='<label>Reproducción <select data-render-mode><option value="3d" selected>3D animado</option><option value="2d">Pizarra 2D</option></select></label><button type="button" data-edit-2d>Volver a editar en 2D</button><label>Cámara <select data-camera-3d><option value="wide">Perspectiva general</option><option value="vertical">Desde el fondo</option><option value="top">Vista aérea</option><option value="orbit">Giro cinematográfico</option><option value="group">Encuadre de la actividad</option><option value="follow">Seguir a un alumno</option></select></label><label data-follow-label hidden>Alumno <select data-follow-player></select></label><label>Formato <select data-format-3d><option value="wide">Horizontal</option><option value="portrait">Vertical 9:16</option></select></label><button type="button" data-record-3d disabled>Grabar vídeo 3D</button><button type="button" data-subtitles-3d>Exportar subtítulos SRT</button><label><input type="checkbox" data-narrate-3d> Narración durante la reproducción</label><label>Voz <select data-voice-3d><option value="">Español automático</option></select></label><p data-narration-status role="status">La voz del dispositivo no se incluye en el vídeo exportado.</p>';
+ settings.innerHTML='<label>Reproducción <select data-render-mode><option value="3d" selected>3D animado</option><option value="2d">Pizarra 2D</option></select></label><button type="button" data-edit-2d>Volver a editar en 2D</button><label>Cámara <select data-camera-3d><option value="wide">Perspectiva general</option><option value="vertical">Desde el fondo</option><option value="top">Vista aérea</option><option value="orbit">Giro cinematográfico</option><option value="group">Encuadre de la actividad</option><option value="follow">Seguir a un alumno</option></select></label><label data-follow-label hidden>Alumno <select data-follow-player></select></label><label>Formato <select data-format-3d><option value="wide">Horizontal</option><option value="portrait">Vertical 9:16</option></select></label><label><input type="checkbox" data-export-voice> Incluir voz local del NAS en el vídeo</label><button type="button" data-record-3d disabled>Grabar vídeo 3D</button><button type="button" data-subtitles-3d>Exportar subtítulos SRT</button><label><input type="checkbox" data-narrate-3d> Narración durante la reproducción</label><label>Voz <select data-voice-3d><option value="">Español automático</option></select></label><p data-narration-status role="status">Para grabar con voz, activa la voz local del NAS (sintética).</p>';
  controls.before(settings);
  const presentationEditor=document.createElement("details");presentationEditor.className="studio-recent";presentationEditor.innerHTML='<summary>Textos y marcador del vídeo</summary><p>Los textos y las puntuaciones son programados por el docente; no se calculan automáticamente.</p><label>Título del vídeo <input data-presentation-title maxlength="100" placeholder="Nombre del juego"></label><label>Momento (%) <input data-presentation-at type="number" min="0" max="100" value="0"></label><label>Texto explicativo <input data-presentation-text maxlength="150" placeholder="Ej.: empieza el relevo"></label><label>Azul <input data-presentation-blue type="number" min="0" max="999" placeholder="Sin cambio"></label><label>Rojo <input data-presentation-red type="number" min="0" max="999" placeholder="Sin cambio"></label><button type="button" data-presentation-add>Añadir momento</button><div data-presentation-list></div><p data-presentation-status role="status"></p>';settings.after(presentationEditor);
  const pq=k=>presentationEditor.querySelector("[data-presentation-"+k+"]");
@@ -801,6 +801,11 @@ function setupStudio3D(){
  let T,renderer,scene,camera,loadPromise,active=false,requested=false,recorder=null,chunks=[],failed=false,generation=0,playPending=false,playToken=0;
  let overlayScene,overlayCamera,overlayTexture,overlayCanvas,overlayKey="";
  const models=new Map();
+ let audioClock=null,preparingAudio=false;
+ function recordProgress(){return audioClock?Math.min(1,Math.max(0,(audioClock.context.currentTime-audioClock.start)/audioClock.duration)):null}
+ function stopAudioRecording(){if(audioClock&&recorder?.state==="recording")recorder.stop()}
+ function releaseAudio(){if(audioClock){const a=audioClock;audioClock=null;try{a.source.stop()}catch{}a.context.close().catch(()=>{})}}
+
  const narration=settings.querySelector("[data-narrate-3d]"),voiceChoice=settings.querySelector("[data-voice-3d]"),narrationStatus=settings.querySelector("[data-narration-status]");
  const synthesis=window.speechSynthesis;
  let lastSpoken=null,utterance=null;
@@ -1150,19 +1155,46 @@ function setupStudio3D(){
  if(window.ResizeObserver)new ResizeObserver(resize).observe(panel);
  window.addEventListener('resize',resize);
  // Record only the clean canvas. Browser support determines the container.
- recordButton.onclick=()=>{
+ recordButton.onclick=async()=>{
   if(recorder&&recorder.state!=='inactive'){recorder.stop();return}
-  if(!active||!renderer||recorder?.state==='inactive'&&recordButton.textContent!=='Grabar vídeo 3D')return;
-  let stream;
+  if(!active||!renderer||preparingAudio)return;
+  const exportVoice=settings.querySelector("[data-export-voice]").checked;
+  const requestGeneration=generation;
+  let stream,context,source,buffer,localRecorder;
+  const duration=Math.max(1,Math.min(180,Number(controls.querySelector("[data-duration]").value)||6))/Number(controls.querySelector("[data-speed]").value);
   try{
+   if(exportVoice){
+    if(controls.querySelector("[data-loop]").checked)throw Error("Desactiva la repetición para grabar con voz.");
+    const Audio=window.AudioContext||window.webkitAudioContext;
+    if(!Audio)throw Error("Este navegador no permite mezclar audio y vídeo.");
+    const cfg=getSettings(),u=new URL(cfg.url);
+    if(u.origin!==location.origin||!cfg.token)throw Error("Configura el acceso al NAS para generar voz local.");
+    const cues=presentation.cues.filter(c=>c.at<100).map(c=>({at:c.at,text:c.text}));
+    if(presentation.title&&(!cues.length||cues[0].at>0))cues.unshift({at:0,text:presentation.title});
+    if(!cues.some(c=>c.text.trim()))throw Error("Añade textos en la línea de tiempo para grabar con voz.");
+    pause();preparingAudio=true;recordButton.disabled=true;recordButton.textContent="Preparando voz…";
+    context=new Audio();await context.resume();
+    const response=await fetch(cfg.url.replace(/\/$/,"")+"/studio/narration",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({duration,cues}),signal:AbortSignal.timeout(45000)});
+    if(!response.ok){let msg="No se pudo generar la voz en el NAS.";try{msg=(await response.json()).error||msg}catch{}throw Error(msg)}
+    buffer=await context.decodeAudioData(await response.arrayBuffer());
+    if(!active||generation!==requestGeneration)throw Error("Grabación cancelada al cambiar de vista.");
+   }
+   reset();stopNarration();
    stream=renderer.domElement.captureStream(30);
-   const mime=['video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
-   recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);chunks=[];
-   recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-   recorder.onstop=()=>{const type=recorder.mimeType||'video/webm';stream.getTracks().forEach(t=>t.stop());recordButton.textContent='Grabar vídeo 3D';if(!chunks.length)return;const url=URL.createObjectURL(new Blob(chunks,{type}));const a=document.createElement('a');a.href=url;a.download='ludomundo-studio-3d.'+(type.includes('mp4')?'mp4':'webm');a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};
-   recorder.onerror=()=>{status.textContent='No se pudo grabar el vídeo.';if(recorder.state!=='inactive')recorder.stop()};
-   stopNarration();recorder.start(250);recordButton.textContent='■ Detener y descargar';reset();play.click();
-  }catch(e){stream?.getTracks().forEach(t=>t.stop());status.textContent='Grabación no disponible en este navegador.'}
+   if(context&&buffer){
+    const output=context.createMediaStreamDestination();source=context.createBufferSource();source.buffer=buffer;source.connect(output);
+    for(const track of output.stream.getAudioTracks())stream.addTrack(track);
+   }
+   const mime=['video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+   localRecorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);recorder=localRecorder;chunks=[];
+   localRecorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+   localRecorder.onstop=()=>{const type=localRecorder.mimeType||'video/webm';stream.getTracks().forEach(t=>t.stop());releaseAudio();recordButton.textContent='Grabar vídeo 3D';if(!chunks.length)return;const url=URL.createObjectURL(new Blob(chunks,{type}));const a=document.createElement('a');a.href=url;a.download='ludomundo-studio-3d.'+(type.includes('mp4')?'mp4':'webm');a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};
+   localRecorder.onerror=()=>{status.textContent='No se pudo grabar el vídeo.';if(localRecorder.state!=='inactive')localRecorder.stop()};
+   localRecorder.start(250);recordButton.textContent='■ Detener y descargar';
+   if(context&&source){const start=context.currentTime+.08;audioClock={context,source,start,duration};source.start(start)}
+   play.click();
+  }catch(e){if(localRecorder?.state==="recording")localRecorder.stop();stream?.getTracks().forEach(t=>t.stop());releaseAudio();if(context&&context.state!=="closed")context.close().catch(()=>{});recordButton.textContent="Grabar vídeo 3D";status.textContent=e.message||"Grabación no disponible en este navegador.";narrationStatus.textContent=status.textContent}
+  finally{preparingAudio=false;recordButton.disabled=!active||!(renderer?.domElement.captureStream&&window.MediaRecorder)}
  };
  const original=play.onclick;
  play.onclick=async()=>{
@@ -1178,7 +1210,7 @@ function setupStudio3D(){
  root.addEventListener('click',e=>{if((active||playPending)&&e.target.closest('[data-add],[data-act],[data-object-delete],[data-new],[data-pos-apply],[data-waypoint-add],[data-cue-add],[data-cue-remove],[data-carry-add],[data-carry-remove]')){stop()}},true);
  new MutationObserver(()=>{if(root.classList.contains('hidden'))stop()}).observe(root,{attributes:true,attributeFilter:['class']});
  refreshPresentation();refreshPlayers();
- return {draw,stop,refreshPlayers,refreshPresentation,stopNarration};
+ return {draw,stop,refreshPlayers,refreshPresentation,stopNarration,recordProgress,stopAudioRecording};
 }
 studio3D=setupStudio3D();
 
