@@ -159,6 +159,11 @@ const assert = require('node:assert/strict');
      assert.ok(dimensions.height>dimensions.width);
      await studio.locator('[data-format-3d]').selectOption('wide');
      await studio.locator('[data-camera-3d]').selectOption('top');
+     await studio.locator('[data-camera-3d]').selectOption('follow');
+     await studio.locator('[data-follow-player]').selectOption(pupil);
+     assert.equal(await studio.locator('[data-follow-player]').inputValue(),pupil);
+     await studio.locator('[data-camera-3d]').selectOption('orbit');
+     await studio.locator('[data-camera-3d]').selectOption('wide');
    }else{
      assert.equal(await studio.locator('svg.studio-pitch').isVisible(),true);
      assert.match(await studio.locator('.studio-status').textContent(),/3D no disponible/);
@@ -242,9 +247,24 @@ const assert = require('node:assert/strict');
    }));
    await studio.locator('[data-ai-apply]').click();
    await studio.locator('[data-name]').fill('Coreografia 3D');
+   await studio.locator('details').filter({has:studio.locator('[data-presentation-title]')}).locator('summary').click();
+   await studio.locator('[data-presentation-title]').fill('Relevo de prueba');
+   await studio.locator('[data-presentation-text]').fill('Comienza el juego');
+   await studio.locator('[data-presentation-blue]').fill('0');
+   await studio.locator('[data-presentation-red]').fill('0');
+   await studio.locator('[data-presentation-add]').click();
+   await studio.locator('[data-presentation-at]').fill('50');
+   await studio.locator('[data-presentation-text]').fill('Entrega del material');
+   await studio.locator('[data-presentation-blue]').fill('1');
+   await studio.locator('[data-presentation-add]').click();
+   assert.equal(await studio.locator('[data-presentation-remove]').count(),2);
    await studio.locator('[data-save]').click();
    const generatedScene=await page.evaluate(()=>window.studioSync.collect().find(r=>r.data?.name==='Coreografia 3D')?.data);
    assert.equal(generatedScene.objects.length,2);
+   assert.deepEqual(generatedScene.presentation,{title:'Relevo de prueba',cues:[
+    {at:0,text:'Comienza el juego',blue:0,red:0},
+    {at:50,text:'Entrega del material',blue:1,red:0}
+   ]});
    assert.deepEqual(generatedScene.objects[0].motionCues.map(c=>c.action),['pick','run']);
    assert.equal(generatedScene.objects[1].carryCues[0].player,generatedScene.objects[0].id);
    assert.notEqual(generatedScene.objects[0].id,0);
