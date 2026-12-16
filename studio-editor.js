@@ -733,6 +733,14 @@ function setupStudio3D(){
   const i=Math.abs(Number(o.id)||0),skin=mat(skinColors[i%skinColors.length]),hair=mat(hairColors[i%hairColors.length]),shirt=mat(o.color),shorts=mat(0x26374d),shoe=mat(0xf3f5f7),eyes=mat(0x29212a);
   const body=new T.Group();g.add(body);
   const torso=cylinder(body,.16,.19,.32,shirt,0,.60,0);torso.scale.z=.72;
+  // Jersey number is stable across replays and independent of the selected camera.
+  const jersey=document.createElement('canvas');jersey.width=128;jersey.height=128;
+  const ctx=jersey.getContext('2d');ctx.fillStyle='#fff';ctx.font='bold 80px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(i%100),64,65);
+  const numberMap=new T.CanvasTexture(jersey);numberMap.colorSpace=T.SRGBColorSpace;
+  for(const z of [-.141,.141]){
+   const label=mesh(body,new T.PlaneGeometry(.22,.22),new T.MeshBasicMaterial({map:numberMap,transparent:true,depthWrite:false}),0,.60,z);
+   label.rotation.y=z<0?Math.PI:0;label.castShadow=false;label.receiveShadow=false;
+  }
   cylinder(body,.095,.095,.1,skin,0,.80,0);
   ball(body,.245,skin,0,1.00,0);
   const cap=ball(body,.252,hair,0,1.075,-.02);cap.scale.set(1,.70,1);
@@ -769,10 +777,11 @@ function setupStudio3D(){
   scene.add(g);
   return {g,pose,key:o.kind+'|'+o.color};
  }
- function disposeModel(model){model.g.traverse(n=>{if(n.isMesh){n.geometry.dispose();n.material.dispose()}});scene.remove(model.g)}
+ function disposeModel(model){const materials=new Set(),textures=new Set();model.g.traverse(n=>{if(n.isMesh){n.geometry.dispose();materials.add(n.material);if(n.material.map)textures.add(n.material.map)}});textures.forEach(t=>t.dispose());materials.forEach(m=>m.dispose());scene.remove(model.g)}
  function court(){
-  scene.background=new T.Color(0x77a5ae);
-  const ground=mat(0x278e98),line=mat(0xecefe6),yellow=mat(0xe8c66c);
+  scene.background=new T.Color(0x4c8790);
+  const ground=mat(0x428d98),line=mat(0xecefe6),yellow=mat(0xe8c66c);
+  box(scene,80,.12,80,mat(0x498c96),0,-.17,0);
   box(scene,W,.14,D,ground,0,-.08,0);
   function stripe(x,z,w,d,m=line){const n=box(scene,w,.008,d,m,x,.005,z);n.castShadow=false}
   for(const x of [-9.5,9.5])stripe(x,0,.055,11);
@@ -788,7 +797,7 @@ function setupStudio3D(){
   const w=Math.max(1,panel.clientWidth),h=Math.max(1,panel.clientHeight),aspect=w/h;
   renderer.setSize(w,h,false);
   const vertical=cameraChoice.value==='vertical',top=cameraChoice.value==='top';
-  camera.position.set(top?0:vertical?19:3,top?24:vertical?19:21,top ? .001 : vertical ? 0 : 16);
+  camera.position.set(top?0:vertical?20:3,top?24:vertical?24:21,top ? .001 : vertical ? 0 : 16);
   camera.up.set(0,1,0);camera.lookAt(0,0,0);
   // Fit every corner in camera space, including the tallest scaled figure.
   camera.updateMatrixWorld(true);
@@ -862,7 +871,7 @@ function setupStudio3D(){
     if(!requested||requestGeneration!==generation)return false;
     if(!renderer){
     renderer=new T.WebGLRenderer({antialias:true,alpha:false,preserveDrawingBuffer:false});
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
     renderer.domElement.style.cssText='display:block;width:100%;height:100%';
     renderer.domElement.setAttribute('aria-label','Pista deportiva animada en 3D');
     renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();stop();note('Se perdió el contexto 3D. Continúa en 2D y recarga para volver al 3D.');status.textContent=message.textContent;failed=true});
@@ -885,7 +894,7 @@ function setupStudio3D(){
  controls.querySelector('[data-reset]').onclick=()=>{stop();reset()};
  mode3d.onchange=()=>{if(mode3d.value==='2d')stop();else start()};
  cameraChoice.onchange=resize;
- formatChoice.onchange=()=>{panel.style.aspectRatio=formatChoice.value==='portrait'?'9/16':'5/3';panel.style.maxWidth=formatChoice.value==='portrait'?'430px':'none';panel.style.margin='0 auto';resize()};
+ formatChoice.onchange=()=>{if(formatChoice.value==='portrait'&&cameraChoice.value==='wide')cameraChoice.value='vertical';panel.style.aspectRatio=formatChoice.value==='portrait'?'9/16':'5/3';panel.style.maxWidth=formatChoice.value==='portrait'?'430px':'none';panel.style.margin='0 auto';resize()};
  if(window.ResizeObserver)new ResizeObserver(resize).observe(panel);
  window.addEventListener('resize',resize);
  // Record only the clean canvas. Browser support determines the container.
