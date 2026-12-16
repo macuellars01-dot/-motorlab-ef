@@ -276,10 +276,11 @@ const norm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLo
 function catalog(){return typeof games!=="undefined"?games.filter(g=>!["page-review","fragment-review"].includes(g.kind)&&!["review","reference"].includes(g.visibility)):[]}
 function gameOptions(keep=q("[data-game]").value){const select=q("[data-game]"),terms=norm(q("[data-game-search]").value).trim().split(/\s+/).filter(Boolean);select.replaceChildren(new Option("Selecciona un juego",""));const all=catalog();for(const g of all.filter(g=>String(g.id)===keep||terms.every(t=>norm(g.title+" "+g.id).includes(t))).sort((a,b)=>String(a.title).localeCompare(String(b.title),"es")))select.add(new Option(g.title,String(g.id)));select.value=keep}
 function persist(next){if(!storageOK){msg("Almacenamiento no disponible.");return false}try{localStorage.setItem(key,JSON.stringify(next));records=next;if(typeof markPending==="function"&&syncState!=="syncing")markPending();return true}catch(e){msg("No se pudo guardar: "+e.message);return false}}
-function openRecord(r){
+function openRecord(r,play3D=false){
  if(!validRecord(r)){msg("Representación no válida.");return}
  if(!confirm("¿Abrir esta representación? Los cambios sin guardar se perderán."))return;reset();controls.querySelector("[data-duration]").value=r.duration||6;controls.querySelector("[data-speed]").value=String(r.speed||1);controls.querySelector("[data-loop]").checked=r.loop===true;objects=JSON.parse(JSON.stringify(r.objects));presentation=structuredClone(r.presentation||{title:"",cues:[]});studio3D?.refreshPresentation();serial=Math.max(serial,...objects.map(o=>o.id),0);selected=null;group.clear();history=[];redo=[];opened=r.id;openedStamp=r.updated;q("[data-name]").value=r.name;q("[data-game-search]").value="";gameOptions(r.gameId);q("[data-update]").disabled=false;render();msg("Representación abierta.")
  switchView("studio");stage.scrollIntoView({block:"start"});
+ if(play3D){const mode=root.querySelector("[data-render-mode]");if(mode)mode.value="3d";play.click()}
 }
 function openCircuitDialog(id){
  const g=catalog().find(game=>String(game.id)===String(id));
@@ -357,8 +358,14 @@ window.studioForGame=(id,container)=>{
  animate.textContent='Crear animación';animate.className='ghost';
  animate.onclick=()=>window.prepareGameAnimation(id,gameDialog);
  const quick=document.createElement("button"),quickStatus=document.createElement("p");
- quick.type="button";quick.className="primary";quick.textContent="Generar 3D automáticamente";quick.dataset.auto3dGame=String(id);quickStatus.setAttribute("role","status");
- quick.onclick=async()=>{quick.disabled=true;quickStatus.textContent="Generando con Gemini…";try{const result=await window.studioAutoGenerate(id);quickStatus.textContent=result.message;if(result.record){const open=document.createElement("button");open.type="button";open.textContent="Ver representación 3D";open.onclick=()=>{gameDialog.close();openRecord(result.record)};quickStatus.after(open)}}catch(e){quickStatus.textContent=e.message}finally{quick.disabled=false}};
+ quick.type="button";quick.className="primary";quick.textContent=records.some(r=>r.id==="auto3d-"+id)?"Ver 3D automático":"Generar 3D automáticamente";quick.dataset.auto3dGame=String(id);quickStatus.setAttribute("role","status");
+ quick.onclick=async()=>{
+  const ready=records.find(r=>r.id==="auto3d-"+id);
+  if(ready){gameDialog.close();openRecord(ready,true);return}
+  quick.disabled=true;quickStatus.textContent="Generando con Gemini…";
+  try{const result=await window.studioAutoGenerate(id);quickStatus.textContent=result.message;if(result.record)quick.textContent="Ver 3D automático"}
+  catch(e){quickStatus.textContent=e.message}finally{quick.disabled=false}
+ };
  section.append(quick,quickStatus,add,animate);
  if(String(id).startsWith("video-")){
    const circuit=document.createElement("button");circuit.type="button";circuit.className="ghost";circuit.textContent="Crear circuito sin IA";
@@ -527,6 +534,7 @@ window.studioAutoGenerate=(gameId,options={})=>{
   const record={id:existingId,gameId:id,title:g.title,name:("3D automática · revisar · "+g.title).slice(0,120),loop:false,speed:1,duration:20,objects:decoded,presentation:{title:g.title.slice(0,100),cues:[]},updated:new Date().toISOString()};
   if(!validRecord(record)||!persist([...records,record]))throw Error("No se pudo guardar la representación.");
   listRecords();
+  for(const button of document.querySelectorAll("[data-auto3d-game]"))if(button.dataset.auto3dGame===id)button.textContent="Ver 3D automático";
   if(activeSync)await activeSync;
   const synced=await syncNow();
   return {record:records.find(r=>r.id===existingId)||record,message:synced?"Representación 3D automática guardada en el NAS · revisar.":"Representación 3D guardada localmente · pendiente de confirmar en el NAS."};
