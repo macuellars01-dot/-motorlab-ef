@@ -280,6 +280,26 @@ function sourceLabel(g){
   }
   return source||'Fuente no especificada';
 }
+function gameCreationOrigins(g){
+  const id=String(g.id||''),source=normalize(g.source),origins=new Set();
+  const ai=/creacion original mediante ia|propuesta de chatgpt|ludo ia|inteligencia artificial/.test(source);
+  const own=/creacion propia|elaboracion propia/.test(source);
+  const video=id.startsWith('video-')||/ludo video ia/.test(source);
+  if(ai||id.startsWith('ai-'))origins.add('ai');
+  if(own||((g.manual===true||id.startsWith('manual-'))&&!ai&&!video))origins.add('own');
+  if(video)origins.add('video');
+  const platforms=[['facebook',['facebook.com','fb.watch']],['instagram',['instagram.com']],['tiktok',['tiktok.com']],['youtube',['youtube.com','youtu.be','youtube-nocookie.com']]];
+  for(const [name,domains] of platforms){
+    if(source===name||source.startsWith(name+' ·')||source.startsWith(name+' -'))origins.add(name);
+    for(const url of [g.videoSource,g.videoUrl]){
+      try{
+        const u=new URL(url),host=u.hostname.toLowerCase();
+        if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&domains.some(domain=>host===domain||host.endsWith('.'+domain)))origins.add(name);
+      }catch(_){}
+    }
+  }
+  return origins;
+}
 function sourceOptions(){
   return uniqSorted([...games.map(sourceLabel),...VIDEO_SOURCES,'Creación propia','Creación original mediante IA','Propuesta de ChatGPT revisada en LUDOMUNDO']);
 }
@@ -342,7 +362,7 @@ function buildFilters(){
     block.innerHTML='<label>Curso indicado<select data-field="course"><option value="">Todos los cursos</option>'+courseOptions+'</select></label>'+
       '<label>Tipo de juego<input data-field="type" type="search" placeholder="Ej. cooperativo"></label>'+
       '<label>Descripción<input data-field="description" type="search" placeholder="Ej. saltar aros"></label>'+
-      '<label>Origen de creación<select data-field="creation"><option value="">Todos</option><option value="video">LUDO Vídeo IA</option></select></label>';
+      '<label>Origen de creación<select data-field="creation"><option value="">Todos</option><option value="own">Creación propia</option><option value="ai">Creación mediante IA</option><option value="video">LUDO Vídeo IA</option><option value="facebook">Facebook</option><option value="youtube">YouTube</option><option value="instagram">Instagram</option><option value="tiktok">TikTok</option></select></label>';
     age.after(block);
   }
   $('#filters').addEventListener('input',renderGames);
@@ -390,7 +410,7 @@ function catalogMatcher(){
   $('#filterToggle').textContent='☰ Filtrar juegos'+(total?' ('+total+')':'');
   return g=>{
     if((favorites&&!g.favorite)||(review&&!g.needsReview))return false;
-    if(fields.creation==='video'&&!String(g.id||'').startsWith('video-'))return false;
+    if(fields.creation&&!gameCreationOrigins(g).has(fields.creation))return false;
     if(fields.course&&!includesCourse(g,fields.course)&&!(String(g.id||'').startsWith('video-')&&!g.course&&ageCompatible(g,Number(fields.course)<=2?'1.º-2.º Primaria':Number(fields.course)<=4?'3.º-4.º Primaria':'5.º-6.º Primaria')))return false;
     if(!types.every(word=>normalize(g.type).includes(word)))return false;
     if(!descriptions.every(word=>normalize(g.description).includes(word)))return false;
