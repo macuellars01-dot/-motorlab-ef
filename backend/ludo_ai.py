@@ -29,7 +29,7 @@ def diagram_limits(payload):
     return {"students":students, **counts}
 
 
-def verify_counts(items, expected, animated=False):
+def verify_counts(items, expected, animated=False, gestures=False):
     from collections import Counter
     counts = Counter(o["kind"] for o in items)
     counts["students"] = counts["blue"] + counts["red"]
@@ -40,8 +40,8 @@ def verify_counts(items, expected, animated=False):
             motion = True
             if obj["kind"] in ("blue", "red"):
                 counts["moving"] += 1
-    if animated and not motion:
-        raise AIValidationError("La animación necesita una trayectoria con movimiento real.")
+    if animated and not (motion or gestures):
+        raise AIValidationError("La animación necesita una trayectoria con movimiento real o una acción motriz justificada.")
     if any(counts[key] != n for key,n in expected.items()):
         raise AIValidationError("La representación no respeta las cantidades solicitadas.")
 
@@ -305,7 +305,7 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
         if type(animated) is not bool:
             raise AIValidationError("Tipo de animación no válido.")
         if animated:
-            prompt += "\nGenera una animación editable. Incluye al menos una trayectoria con desplazamiento real de alumnado o material."
+            prompt += "\nGenera una animación editable. Incluye movimiento real de alumnado o material cuando lo indiquen las reglas. " + ("Si el juego es estacionario, usa acciones motrices justificadas sin inventar desplazamientos." if choreography else "Incluye al menos una trayectoria con desplazamiento real.")
         if choreography and not animated:
             raise AIValidationError("Activa la animación para generar acciones 3D.")
         limits = diagram_limits(payload)
@@ -444,7 +444,8 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
             validate_diagram_items(proposal.get("items"))
             validate_choreography(proposal, choreography)
             if diagram:
-                verify_counts(proposal["items"], limits, animated)
+                gestures = choreography and (any(c["action"] not in ("idle","walk","run") for c in proposal.get("actions",[])) or bool(proposal.get("transports")))
+                verify_counts(proposal["items"], limits, animated, gestures)
         elif proposal.get("format")=="ludomundo-games-import-v1":
             cards = proposal.get("games")
             if not isinstance(cards, list) or not 1 <= len(cards) <= 10:
