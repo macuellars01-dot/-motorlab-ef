@@ -889,7 +889,7 @@ function setupStudio3D(){
  message.setAttribute('role','status');
  panel.append(message);svg.before(panel);
  const settings=document.createElement('div');settings.className='studio-tools';
- settings.innerHTML='<label>Reproducción <select data-render-mode><option value="3d" selected>3D animado</option><option value="2d">Pizarra 2D</option></select></label><button type="button" data-edit-2d>Volver a editar en 2D</button><label>Cámara <select data-camera-3d><option value="wide">Perspectiva general</option><option value="vertical">Desde el fondo</option><option value="top">Vista aérea</option><option value="orbit">Giro cinematográfico</option><option value="group">Encuadre de la actividad</option><option value="follow">Seguir a un alumno</option></select></label><label data-follow-label hidden>Alumno <select data-follow-player></select></label><label>Formato <select data-format-3d><option value="wide">Horizontal</option><option value="portrait">Vertical 9:16</option></select></label><label><input type="checkbox" data-export-voice> Incluir voz local del NAS en el vídeo</label><button type="button" data-record-3d disabled>Grabar vídeo 3D</button><button type="button" data-subtitles-3d>Exportar subtítulos SRT</button><label><input type="checkbox" data-narrate-3d> Narración durante la reproducción</label><label>Voz <select data-voice-3d><option value="">Español automático</option></select></label><p data-narration-status role="status">Para grabar con voz, activa la voz local del NAS (sintética).</p>';
+ settings.innerHTML='<label>Reproducción <select data-render-mode><option value="3d" selected>3D animado</option><option value="2d">Pizarra 2D</option></select></label><button type="button" data-edit-2d>Volver a editar en 2D</button><label>Cámara <select data-camera-3d><option value="wide">Perspectiva general</option><option value="vertical">Desde el fondo</option><option value="top">Vista aérea</option><option value="orbit">Giro cinematográfico</option><option value="group">Encuadre de la actividad</option><option value="follow">Seguir a un alumno</option></select></label><label data-follow-label hidden>Alumno <select data-follow-player></select></label><label>Calidad <select data-quality-3d><option value="auto" selected>Automática</option><option value="high">Alta</option><option value="smooth">Fluida</option></select></label><label>Formato <select data-format-3d><option value="wide">Horizontal</option><option value="portrait">Vertical 9:16</option></select></label><label><input type="checkbox" data-export-voice> Incluir voz local del NAS en el vídeo</label><button type="button" data-record-3d disabled>Grabar vídeo 3D</button><button type="button" data-subtitles-3d>Exportar subtítulos SRT</button><label><input type="checkbox" data-narrate-3d> Narración durante la reproducción</label><label>Voz <select data-voice-3d><option value="">Español automático</option></select></label><p data-narration-status role="status">Para grabar con voz, activa la voz local del NAS (sintética).</p>';
  controls.before(settings);
  const presentationEditor=document.createElement("details");presentationEditor.className="studio-recent studio-advanced-only";presentationEditor.innerHTML='<summary>Textos y marcador del vídeo</summary><p>Los textos y las puntuaciones son programados por el docente; no se calculan automáticamente.</p><label>Título del vídeo <input data-presentation-title maxlength="100" placeholder="Nombre del juego"></label><label>Momento (%) <input data-presentation-at type="number" min="0" max="100" value="0"></label><label>Texto explicativo <input data-presentation-text maxlength="150" placeholder="Ej.: empieza el relevo"></label><label>Azul <input data-presentation-blue type="number" min="0" max="999" placeholder="Sin cambio"></label><label>Rojo <input data-presentation-red type="number" min="0" max="999" placeholder="Sin cambio"></label><button type="button" data-presentation-add>Añadir momento</button><div data-presentation-list></div><p data-presentation-status role="status"></p>';settings.after(presentationEditor);
  const pq=k=>presentationEditor.querySelector("[data-presentation-"+k+"]");
@@ -898,6 +898,8 @@ function setupStudio3D(){
  let T,renderer,scene,camera,loadPromise,active=false,requested=false,recorder=null,chunks=[],failed=false,generation=0,playPending=false,playToken=0;
  let overlayScene,overlayCamera,overlayTexture,overlayCanvas,overlayKey="";
  const models=new Map();
+ const qualityChoice=settings.querySelector("[data-quality-3d]");let qualityKey="";
+ function applyQuality(){if(!renderer)return;const pupils=objects.filter(o=>o.kind==="alumno").length;const smooth=qualityChoice.value==="smooth"||(qualityChoice.value==="auto"&&pupils>=18);const key=smooth?"smooth":"high";if(key===qualityKey)return;qualityKey=key;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,smooth?1:1.5));renderer.shadowMap.enabled=!smooth;for(const m of models.values())m.g.traverse(n=>{if(n.isMesh)n.material.needsUpdate=true});renderer.setSize(Math.max(1,panel.clientWidth),Math.max(1,panel.clientHeight),false)}
  let audioClock=null,preparingAudio=false;
  function recordProgress(){return audioClock?Math.min(1,Math.max(0,(audioClock.context.currentTime-audioClock.start)/audioClock.duration)):null}
  function stopAudioRecording(){if(audioClock&&recorder?.state==="recording")recorder.stop()}
@@ -1200,6 +1202,7 @@ function setupStudio3D(){
  }
  function draw(){
   if(!active||!renderer)return;
+  applyQuality();
   const ids=new Set(objects.map(o=>o.id));
   for(const [id,m] of models)if(!ids.has(id)){disposeModel(m);models.delete(id)}
   const seconds=Math.max(1,Math.min(180,Number(controls.querySelector('[data-duration]').value)||6));
@@ -1282,7 +1285,7 @@ function setupStudio3D(){
  settings.querySelector('[data-edit-2d]').onclick=()=>{setSimpleStudio(false);pause();stop();preview();svg.focus({preventScroll:true})};
  controls.querySelector('[data-reset]').onclick=()=>{stop();reset()};
  mode3d.onchange=()=>{if(mode3d.value==='2d'){setSimpleStudio(false);stop()}else start()};
- cameraChoice.onchange=()=>{followLabel.hidden=cameraChoice.value!=="follow";resize()};followPlayer.onchange=resize;
+ cameraChoice.onchange=()=>{followLabel.hidden=cameraChoice.value!=="follow";resize()};followPlayer.onchange=resize;qualityChoice.onchange=()=>{applyQuality();draw()};
  formatChoice.onchange=()=>{if(formatChoice.value==='portrait'&&['wide','orbit'].includes(cameraChoice.value))cameraChoice.value='group';followLabel.hidden=cameraChoice.value!=='follow';panel.style.aspectRatio=formatChoice.value==='portrait'?'9/16':'5/3';panel.style.maxWidth=formatChoice.value==='portrait'?'430px':'none';panel.style.margin='0 auto';resize()};
  if(window.ResizeObserver)new ResizeObserver(resize).observe(panel);
  window.addEventListener('resize',resize);
