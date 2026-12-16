@@ -148,7 +148,7 @@
        if(synced&&savedGame)openGame(response.id);
        if(synced&&savedGame&&window.studioAutoEnabled?.()){
          const counts=Object.fromEntries(Object.keys(names).map(k=>[k,plan.materials[k]||0]));
-         await window.studioAutoAfterSave([savedGame],out,{students:result.students,counts});
+         await window.studioAutoAfterSave([savedGame],out,{students:result.students,counts,reviewedVideo:true});
        }
      }catch(err){status.textContent=err.message;save.disabled=cancel.disabled=preview.disabled=false}
    };
