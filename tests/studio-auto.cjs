@@ -47,6 +47,26 @@ const {chromium}=require('playwright');
   assert.ok(await studio.locator('[data-play]').isVisible());
   await studio.locator('[data-studio-simple]').click();
   assert.ok(await studio.locator('.studio-creation').isVisible());
+  const video=await page.evaluate(async()=>{
+   const g={id:'video-test-auto',title:'Salto en el sitio',description:'Dos alumnos saltan.',organization:'2 alumnos',material:'Sin material',needsReview:true,updatedAt:'2026-12-16T00:00:00Z'};
+   games.push(g);
+   const native=window.fetch;
+   window.fetch=(url,options)=>{
+    if(!String(url).endsWith('/api/ai/chat'))return native(url,options);
+    const req=JSON.parse(options.body);
+    return Promise.resolve(new Response(JSON.stringify({reply:'Propuesta',proposal:{
+     format:'ludomundo-diagram-v1',gameId:req.catalog[0].id,items:[{kind:'blue',x:100,y:100,path:[]},{kind:'red',x:180,y:170,path:[]}],
+     actions:[{player:0,action:'jump',from:10,to:30}],transports:[]
+    }}),{status:200,headers:{'Content-Type':'application/json'}}));
+   };
+   const output=document.createElement('p');
+   await window.studioAutoAfterSave([g],output,{students:2,counts:{},reviewedVideo:true});
+   const record=studioSync.collect().find(r=>r.data?.gameId===g.id)?.data;
+   return {record,pending:g.needsReview,status:output.textContent};
+  });
+  assert.equal(video.pending,true);
+  assert.equal(video.record.objects[0].motionCues[0].action,'jump');
+  assert.match(video.status,/guardada en el NAS/);
   assert.deepEqual(errors,[]);
   console.log('Automatic 3D draft, explicit quantities, editor isolation, deduplication and review guard verified with simulated provider/sync.');
  }finally{await browser.close()}
