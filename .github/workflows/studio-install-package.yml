@@ -1,0 +1,63 @@
+name: LUDO Studio 3D installation package
+on:
+  push:
+    branches: [feature/ludo-studio-3d]
+    paths:
+      - 'scripts/package.sh'
+      - '.github/workflows/studio-install-package.yml'
+      - 'backend/**'
+      - 'studio-editor.js'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify archive
+        run: |
+          sh scripts/package.sh "$RUNNER_TEMP/ludo-package"
+          cd "$RUNNER_TEMP/ludo-package"
+          sha256sum -c *.sha256
+          unzip -q *.zip -d "$RUNNER_TEMP/ludo-install"
+      - name: Test clean installation in disposable runner
+        working-directory: ${{ runner.temp }}/ludo-install/ludomundo
+        run: |
+          sh scripts/prepare.sh
+          sh scripts/preflight.sh
+          docker compose up -d --build --wait --wait-timeout 180
+          docker compose exec -T app python -B healthcheck.py
+          python3 - <<'PY'
+          import io, json, urllib.request, urllib.error, wave
+          from pathlib import Path
+          config = dict(line.split("=",1) for line in Path(".env").read_text().splitlines() if "=" in line)
+          url = "http://127.0.0.1:"+config["LUDO_PORT"]
+          data = json.dumps({"duration":6,"cues":[{"at":0,"text":"Comienza el juego"},{"at":50,"text":"Entrega el material"}]}).encode()
+          def request(token):
+              return urllib.request.Request(url+"/api/studio/narration",data=data,headers={"Content-Type":"application/json","X-MotorLab-Token":token})
+          try:
+              urllib.request.urlopen(request("incorrect"),timeout=10)
+              raise AssertionError("Unauthorized request accepted")
+          except urllib.error.HTTPError as error:
+              assert error.code == 401
+          with urllib.request.urlopen(request(config["MOTORLAB_TOKEN"]),timeout=50) as response:
+              assert response.headers.get_content_type()=="audio/wav"
+              with wave.open(io.BytesIO(response.read()),"rb") as audio:
+                  assert audio.getnframes()==6*audio.getframerate()
+                  assert any(audio.readframes(audio.getnframes()))
+          with urllib.request.urlopen(url+"/three-r160.module.js",timeout=10) as response:
+              assert response.status==200 and len(response.read())>600000
+          print("Clean Docker installation, authenticated narration and bundled Three.js verified.")
+          PY
+      - name: Stop disposable installation
+        if: always()
+        working-directory: ${{ runner.temp }}/ludo-install/ludomundo
+        run: docker compose down -v
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: ludomundo-3d-installation-test
+          path: ${{ runner.temp }}/ludo-package/
+          if-no-files-found: error
