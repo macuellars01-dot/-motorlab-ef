@@ -177,7 +177,7 @@ function addPoint(o,p){
  if(o.passLink)o.path.splice(-1,0,p);
  else o.path.push(p);
 }
-function render(){refreshPassLinks();layer.replaceChildren();paths.replaceChildren();for(const o of objects){if(o.path.length){const line=el("polyline",{points:points(o).map(p=>p.x+","+p.y).join(" "),fill:"none",stroke:o.color,"stroke-width":3,"stroke-dasharray":"7 5","marker-end":"url(#studioArrow)"});paths.append(line)}const g=el("g",{transform:transform(o),"data-object":o.id,tabindex:0,role:"button","aria-label":o.kind+" "+o.id});g.append(el("circle",{r:22,fill:"transparent",stroke:o.id===selected||group.has(o.id)?"#fde047":"transparent","stroke-width":3}));if(o.kind==="chino")g.append(el("path",{d:symbols.chino,fill:o.color,stroke:"#fff","stroke-width":1.4}));else if(Object.hasOwn(symbols,o.kind))g.append(el("path",{d:symbols[o.kind],stroke:o.color,"stroke-width":3,fill:"none","stroke-linecap":"round"}));else if(o.kind==="aro")g.append(el("circle",{r:15,fill:"none",stroke:o.color,"stroke-width":5}));else if(o.kind==="cono")g.append(el("path",{d:"M0 -15 L-12 12 H12 Z",fill:o.color,stroke:"#fff"}));else if(o.kind==="balon")g.append(el("circle",{r:9,fill:o.color,stroke:"#fff","stroke-width":2}));else{g.append(el("circle",{cy:-10,r:6,fill:o.color,stroke:"#fff"}));g.append(el("path",{d:"M0 -3 V9 M-10 2 L0 -1 L10 2 M-7 19 L0 9 L7 19",fill:"none",stroke:o.color,"stroke-width":5,"stroke-linecap":"round"}))}layer.append(g)}status.textContent=current()?current().kind+" seleccionado · "+mode:"Selecciona o añade un objeto";root.querySelector("[data-act=color]").value=current()?.color||"#38bdf8";refreshInspector();renderHandles();studio3D?.draw()}
+function render(){refreshPassLinks();layer.replaceChildren();paths.replaceChildren();for(const o of objects){if(o.path.length){const line=el("polyline",{points:points(o).map(p=>p.x+","+p.y).join(" "),fill:"none",stroke:o.color,"stroke-width":3,"stroke-dasharray":"7 5","marker-end":"url(#studioArrow)"});paths.append(line)}const g=el("g",{transform:transform(o),"data-object":o.id,tabindex:0,role:"button","aria-label":o.kind+" "+o.id});g.append(el("circle",{r:22,fill:"transparent",stroke:o.id===selected||group.has(o.id)?"#fde047":"transparent","stroke-width":3}));if(o.kind==="chino")g.append(el("path",{d:symbols.chino,fill:o.color,stroke:"#fff","stroke-width":1.4}));else if(Object.hasOwn(symbols,o.kind))g.append(el("path",{d:symbols[o.kind],stroke:o.color,"stroke-width":3,fill:"none","stroke-linecap":"round"}));else if(o.kind==="aro")g.append(el("circle",{r:15,fill:"none",stroke:o.color,"stroke-width":5}));else if(o.kind==="cono")g.append(el("path",{d:"M0 -15 L-12 12 H12 Z",fill:o.color,stroke:"#fff"}));else if(o.kind==="balon")g.append(el("circle",{r:9,fill:o.color,stroke:"#fff","stroke-width":2}));else{g.append(el("circle",{cy:-10,r:6,fill:o.color,stroke:"#fff"}));g.append(el("path",{d:"M0 -3 V9 M-10 2 L0 -1 L10 2 M-7 19 L0 9 L7 19",fill:"none",stroke:o.color,"stroke-width":5,"stroke-linecap":"round"}))}layer.append(g)}status.textContent=current()?current().kind+" seleccionado · "+mode:"Selecciona o añade un objeto";root.querySelector("[data-act=color]").value=current()?.color||"#38bdf8";refreshInspector();renderHandles();studio3D?.refreshPlayers();studio3D?.draw()}
 root.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{if(objects.length>=500){status.textContent="La escena ha alcanzado el límite de objetos.";return}reset();snapshot();const kind=b.dataset.add;const colors={alumno:"#38bdf8",balon:"#ffffff",aro:"#fbbf24",cono:"#fb923c",chino:"#facc15"};const o={id:++serial,kind,x:100+(objects.length%8)*75,y:90+(Math.floor(objects.length/8)%5)*70,color:colors[kind]||"#fef08a",path:[]};objects.push(o);group.clear();selected=o.id;mode="move";render()});
 function deleteSelected(){
  const ids=new Set(selection().map(o=>o.id));
@@ -791,11 +791,17 @@ function setupStudio3D(){
  message.setAttribute('role','status');
  panel.append(message);svg.before(panel);
  const settings=document.createElement('div');settings.className='studio-tools';
- settings.innerHTML='<label>Reproducción <select data-render-mode><option value="3d" selected>3D animado</option><option value="2d">Pizarra 2D</option></select></label><button type="button" data-edit-2d>Volver a editar en 2D</button><label>Cámara <select data-camera-3d><option value="wide">Perspectiva general</option><option value="vertical">Desde el fondo</option><option value="top">Vista aérea</option></select></label><label>Formato <select data-format-3d><option value="wide">Horizontal</option><option value="portrait">Vertical 9:16</option></select></label><button type="button" data-record-3d disabled>Grabar vídeo 3D</button>';
+ settings.innerHTML='<label>Reproducción <select data-render-mode><option value="3d" selected>3D animado</option><option value="2d">Pizarra 2D</option></select></label><button type="button" data-edit-2d>Volver a editar en 2D</button><label>Cámara <select data-camera-3d><option value="wide">Perspectiva general</option><option value="vertical">Desde el fondo</option><option value="top">Vista aérea</option><option value="orbit">Giro cinematográfico</option><option value="follow">Seguir a un alumno</option></select></label><label data-follow-label hidden>Alumno <select data-follow-player></select></label><label>Formato <select data-format-3d><option value="wide">Horizontal</option><option value="portrait">Vertical 9:16</option></select></label><button type="button" data-record-3d disabled>Grabar vídeo 3D</button>';
  controls.before(settings);
+ const followPlayer=settings.querySelector("[data-follow-player]"),followLabel=settings.querySelector("[data-follow-label]");
  const mode3d=settings.querySelector('[data-render-mode]'),cameraChoice=settings.querySelector('[data-camera-3d]'),formatChoice=settings.querySelector('[data-format-3d]'),recordButton=settings.querySelector('[data-record-3d]');
  let T,renderer,scene,camera,loadPromise,active=false,requested=false,recorder=null,chunks=[],failed=false,generation=0,playPending=false,playToken=0;
  const models=new Map();
+ function refreshPlayers(){
+  const previous=followPlayer.value;followPlayer.replaceChildren(new Option('Primer alumno disponible',''));
+  for(const p of objects.filter(p=>p.kind==='alumno'))followPlayer.add(new Option('Alumno '+p.id,String(p.id)));
+  if([...followPlayer.options].some(o=>o.value===previous))followPlayer.value=previous;
+ }
  const W=20,D=12,unit=W/800;
  const toWorld=p=>({x:(p.x-400)*unit,z:(p.y-240)*unit});
  function note(s){message.textContent=s;message.hidden=!s}
@@ -887,8 +893,16 @@ function setupStudio3D(){
   if(!renderer||!active)return;
   const w=Math.max(1,panel.clientWidth),h=Math.max(1,panel.clientHeight),aspect=w/h;
   renderer.setSize(w,h,false);
-  const vertical=cameraChoice.value==='vertical',top=cameraChoice.value==='top';
-  camera.position.set(top?0:vertical?20:3,top?24:vertical?24:21,top ? .001 : vertical ? 0 : 16);
+  updateCamera();draw();
+ }
+ function updateCamera(){
+  const aspect=Math.max(1,panel.clientWidth)/Math.max(1,panel.clientHeight);
+  const vertical=cameraChoice.value==='vertical',top=cameraChoice.value==='top',orbit=cameraChoice.value==='orbit';
+  if(cameraChoice.value==="follow"){
+   const pupil=objects.find(o=>o.kind==="alumno"&&String(o.id)===followPlayer.value)||objects.find(o=>o.kind==="alumno");
+   if(pupil){const p=toWorld(positionAt(pupil,progress)),span=Math.max(3,3/aspect)*(pupil.scale||1);camera.position.set(p.x+5,5,p.z+7);camera.up.set(0,1,0);camera.lookAt(p.x,.65*(pupil.scale||1),p.z);camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;camera.updateProjectionMatrix();return}
+  }
+  if(orbit){const theta=(-.25+progress*.65)*Math.PI;camera.position.set(Math.sin(theta)*23,20,Math.cos(theta)*23)}else camera.position.set(top?0:vertical?20:3,top?24:vertical?24:21,top ? .001 : vertical ? 0 : 16);
   camera.up.set(0,1,0);camera.lookAt(0,0,0);
   // Fit every corner in camera space, including the tallest scaled figure.
   camera.updateMatrixWorld(true);
@@ -897,7 +911,7 @@ function setupStudio3D(){
    const v=new T.Vector3(x,y,z).applyMatrix4(camera.matrixWorldInverse);halfW=Math.max(halfW,Math.abs(v.x));halfH=Math.max(halfH,Math.abs(v.y));
   }
   const span=Math.max(halfH,halfW/aspect)*1.09;
-  camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;camera.updateProjectionMatrix();draw();
+  camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;camera.updateProjectionMatrix();
  }
  function posePupil(m,o,moving,seconds){
   const t=progress*100,cue=(o.motionCues||[]).find(c=>t>=c.from&&t<c.to);
@@ -967,6 +981,7 @@ function setupStudio3D(){
    m.g.position.set(base.x+(hand.x-base.x)*blend,Math.max(0,hand.y-.12*(o.scale||1))*blend,base.z+(hand.z-base.z)*blend);
    m.g.rotation.y=carrier.g.rotation.y;
   }
+  if(["follow","orbit"].includes(cameraChoice.value))updateCamera();
   renderer.render(scene,camera);
   if(progress>=1&&recorder?.state==="recording"&&!controls.querySelector("[data-loop]").checked)recorder.stop();
  }
@@ -1004,7 +1019,7 @@ function setupStudio3D(){
  settings.querySelector('[data-edit-2d]').onclick=()=>{pause();stop();preview();svg.focus({preventScroll:true})};
  controls.querySelector('[data-reset]').onclick=()=>{stop();reset()};
  mode3d.onchange=()=>{if(mode3d.value==='2d')stop();else start()};
- cameraChoice.onchange=resize;
+ cameraChoice.onchange=()=>{followLabel.hidden=cameraChoice.value!=="follow";resize()};followPlayer.onchange=resize;
  formatChoice.onchange=()=>{if(formatChoice.value==='portrait'&&cameraChoice.value==='wide')cameraChoice.value='vertical';panel.style.aspectRatio=formatChoice.value==='portrait'?'9/16':'5/3';panel.style.maxWidth=formatChoice.value==='portrait'?'430px':'none';panel.style.margin='0 auto';resize()};
  if(window.ResizeObserver)new ResizeObserver(resize).observe(panel);
  window.addEventListener('resize',resize);
@@ -1036,7 +1051,8 @@ function setupStudio3D(){
  // Editing is always available, and the 3D scene is never the data source.
  root.addEventListener('click',e=>{if((active||playPending)&&e.target.closest('[data-add],[data-act],[data-object-delete],[data-new],[data-pos-apply],[data-waypoint-add],[data-cue-add],[data-cue-remove],[data-carry-add],[data-carry-remove]')){stop()}},true);
  new MutationObserver(()=>{if(root.classList.contains('hidden'))stop()}).observe(root,{attributes:true,attributeFilter:['class']});
- return {draw,stop};
+ refreshPlayers();
+ return {draw,stop,refreshPlayers};
 }
 studio3D=setupStudio3D();
 
