@@ -13,7 +13,7 @@ git archive --format=zip --prefix=ludomundo/ -o "$out" HEAD -- \
  Revisar-medios.html index.html manifest.webmanifest icon-192.png icon-512.png apple-touch-icon.png \
  ludomundo-icon.jpg styles.css studio-theme.css app.js studio-editor.js three-r160.module.js \
  recovery.js participation.js studio-local-planner.js video-card.js video-poster.js ludo-ai.js video-ai.js sw.js 'data/*.json' \
- scripts/instalar.sh scripts/prepare.sh scripts/preflight.sh scripts/inventory.sql scripts/export-motorlab.sql scripts/original-db.sh scripts/verify-original.sh scripts/original-media.py scripts/media-backup.py scripts/media-backup.sh scripts/combine-media.sh scripts/backup.sh scripts/verify-restore.sh scripts/check-restored.sh \
+ scripts/actualizar-studio3d-prueba.py scripts/instalar.sh scripts/prepare.sh scripts/preflight.sh scripts/inventory.sql scripts/export-motorlab.sql scripts/original-db.sh scripts/verify-original.sh scripts/original-media.py scripts/media-backup.py scripts/media-backup.sh scripts/combine-media.sh scripts/backup.sh scripts/verify-restore.sh scripts/check-restored.sh \
  docs/INICIO.md docs/INSTALACION.md docs/ORIGINALES.md docs/USO.md docs/IA.md docs/PRUEBAS.md docs/ACEPTACION.md SPEC.md PLAN.md STATUS.md
 python3 -B scripts/catalog-review.py "$out"
 unzip -tq "$out"
