@@ -17,6 +17,8 @@ jobs:
           node-version: '22'
       - run: node --check studio-editor.js
       - run: python3 tests/test_studio_choreography.py
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg
+      - run: python3 tests/test_studio_voice.py
       - run: node --check tests/studio-smoke.cjs
       - run: npm install --no-save --package-lock=false playwright@1.51.1
       - run: npx playwright install --with-deps chromium webkit
