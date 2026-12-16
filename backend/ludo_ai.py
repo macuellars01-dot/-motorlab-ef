@@ -124,6 +124,32 @@ def validate_choreography(proposal, required=False):
     return bool(actions or transports)
 
 
+def validate_diagram_presentation(proposal, required=False):
+    """Short, descriptive captions in the same response, with no fabricated score."""
+    if "presentation" not in proposal and not required:
+        return
+    p=proposal.get("presentation")
+    if (not isinstance(p,dict) or set(p)!={"duration","captions"}
+            or type(p["duration"]) is not int or not 20<=p["duration"]<=60
+            or not isinstance(p["captions"],list) or not 1<=len(p["captions"])<=6):
+        raise AIValidationError("Duración o explicaciones de la escena no válidas.")
+    previous=-1
+    for cue in p["captions"]:
+        if (not isinstance(cue,dict) or set(cue)!={"at","text"}
+                or type(cue["at"]) is not int or not previous<cue["at"]<100
+                or not isinstance(cue["text"],str) or not cue["text"].strip()
+                or len(cue["text"])>110 or len(cue["text"].split())>16):
+            raise AIValidationError("Explicación 3D no válida.")
+        previous=cue["at"]
+    if p["captions"][0]["at"]!=0:
+        raise AIValidationError("La explicación debe comenzar al inicio de la escena.")
+    for i,cue in enumerate(p["captions"]):
+        end=p["captions"][i+1]["at"] if i+1<len(p["captions"]) else 100
+        seconds=(end-cue["at"])*p["duration"]/100
+        if seconds<3 or len(cue["text"].split())>seconds*2:
+            raise AIValidationError("Los textos de la escena son demasiado rápidos para narrarlos.")
+
+
 def session_candidates(payload, catalog):
     """Check hard constraints before contacting either provider."""
     limits = {"grade": (1,6), "students": (1,100), "duration": (5,180), "count": (3,12)}
@@ -298,6 +324,9 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
         prompt += "\nEntrega una ficha revisable en proposal, no una sesión ni un diagrama. El formato exacto es ludomundo-games-import-v1, con games como lista de fichas. Escribe todos los campos en español y no incluyas IDs ni enlaces inventados."
     diagram = payload.get("operation") == "generate_diagram"
     choreography = payload.get("choreography", False) if diagram else False
+    presentation = payload.get("presentation", False) if diagram else False
+    if type(presentation) is not bool or (presentation and not choreography):
+        raise AIValidationError("La explicación automática requiere secuencia 3D.")
     if type(choreography) is not bool:
         raise AIValidationError("Configuración de secuencia 3D no válida.")
     if diagram:
@@ -315,6 +344,8 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
         prompt += "\nUsa exclusivamente el formato de representación del esquema de respuesta. Cada objeto contiene kind, x, y y path. Cada punto de path es un objeto con x e y numéricos; x entre 15 y 585, y entre 15 y 345, incluso durante giros. No uses tx ni ty en esta solicitud. Usa de uno a tres puntos para los objetos móviles y [] para los inmóviles. Distribuye los grupos por la pista con espacio suficiente. Revisa las cantidades y coordenadas de todos los objetos antes de responder."
         if choreography:
             prompt += "\nIncluye arrays actions y transports en proposal. Los índices player e item empiezan en 0 y corresponden al orden exacto de items. actions: {player,action,from,to}; solo jugadores blue/red, acciones walk,run,jump,crouch,pick,throw,catch,arms,turn,idle. transports: {item,player,from,to}; solo ball,hoop,cone,disc,stick,rope,racket sin path propio. from y to son porcentajes enteros 0–100, sin solapes por jugador ni objeto. El jugador debe estar junto al material al recogerlo, el material queda donde termina el jugador. Añade solo acciones justificadas por las reglas del catálogo o las instrucciones explícitas del docente. No inventes movimientos, transportes ni reglas; devuelve [] si no se justifican. No simules lanzamientos físicos con transports. Los gestos son ilustrativos y editables."
+    if presentation:
+        prompt += "\\nIncluye presentation: {duration,captions}. duration: segundos enteros 20–60. captions: 1–6 objetos {at,text}; at es porcentaje entero creciente 0–99, empieza en 0. Cada texto explica solo una acción visible o una instrucción fiel a la ficha, en español sencillo, máximo 110 caracteres y 16 palabras. Deja al menos tres segundos y como máximo dos palabras por segundo hasta el siguiente texto o fin. No inventes resultados, reglas, puntuaciones ni ganadores. Si solo puedes representar una parte del juego, dilo en el texto. No añadas ninguna puntuación."
     structured = payload.get("operation") == "generate_session"
     if structured:
         resources=session_candidates(payload,catalog)
@@ -398,6 +429,10 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
             transport={"type":"object","required":["item","player","from","to"],"properties":{"item":integer,"player":integer,**interval_fields}}
             proposal_schema["required"] += ["actions","transports"]
             proposal_schema["properties"].update({"actions":{"type":"array","items":action},"transports":{"type":"array","items":transport}})
+            if presentation:
+                caption={"type":"object","required":["at","text"],"properties":{"at":integer,"text":{"type":"string"}}}
+                proposal_schema["required"].append("presentation")
+                proposal_schema["properties"]["presentation"]={"type":"object","required":["duration","captions"],"properties":{"duration":integer,"captions":{"type":"array","items":caption}}}
     from providers import generate
     output = generate(payload.get("provider","auto"),body,model,key)
     if not isinstance(output,dict) or not isinstance(output.get("reply"),str):
@@ -443,6 +478,7 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
                 raise AIValidationError("Juego del esquema inexistente.")
             validate_diagram_items(proposal.get("items"))
             validate_choreography(proposal, choreography)
+            validate_diagram_presentation(proposal, presentation)
             if diagram:
                 gestures = choreography and (any(c["action"] not in ("idle","walk","run") for c in proposal.get("actions",[])) or bool(proposal.get("transports")))
                 verify_counts(proposal["items"], limits, animated, gestures)
