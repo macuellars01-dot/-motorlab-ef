@@ -179,10 +179,10 @@ Los chinos (conos bajos flexibles o setas) son un material independiente de los 
 
 
 ## LUDO Studio: reproducción 3D (experimental)
-- La pizarra SVG sigue siendo el editor de objetos, posiciones, colores, escalas, trayectorias y turnos. No se migra el formato de las escenas.
+- La pizarra SVG sigue siendo el editor de objetos, posiciones, colores, escalas, trayectorias y turnos. Las escenas antiguas siguen siendo válidas; las nuevas pueden guardar acciones 3D opcionales.
 - En **Reproducción**, selecciona **3D animado** (predeterminado) o **Pizarra 2D**. Pulsa Reproducir para abrir la vista animada. La selección de cámara y formato afecta a la visualización, no al juego.
 - **Volver a editar en 2D** conserva el punto de reproducción; **Reiniciar** vuelve al inicio editable. Los cambios de objetos continúan utilizando el editor original.
-- Los alumnos son figuras 3D procedurales articuladas. El movimiento de carrera sigue las trayectorias y turnos existentes; los pases vinculados tienen un arco visual. No se deducen automáticamente saltos, recogidas, gestos, narraciones, tanteos o acciones que no estén descritas por la escena.
+- Los alumnos son figuras 3D procedurales articuladas. El movimiento de carrera sigue las trayectorias y turnos existentes; los pases vinculados tienen un arco visual. Selecciona uno o varios alumnos en el editor 2D y utiliza **Acciones del personaje (3D)** para asignar caminar, correr, saltar, agacharse, recoger, lanzar, recibir, levantar brazos, girar o estar quieto, con intervalos desde/hasta en porcentaje (máximo 20 por alumno, sin solapamientos). Las acciones se guardan con la representación, pueden eliminarse y deshacerse. Los gestos de recoger, lanzar y recibir son animaciones corporales; los materiales necesitan sus propias trayectorias. No se deducen automáticamente reglas, tanteos ni narración.
 - El motor Three.js r160 (MIT) está incluido en el paquete y el caché PWA. No se necesitan credenciales ni un proveedor de vídeo. Si WebGL o el motor no están disponibles, se vuelve al SVG.
 - **Grabar vídeo 3D** captura la reproducción del lienzo desde el inicio. La grabación de una escena sin repetición termina al finalizar; para una escena con repetición pulsa Detener y descargar. MP4 o WebM según el navegador. No contiene audio ni elementos externos al lienzo. Comprueba el archivo antes de compartirlo.
 - Pendiente de comprobación en dispositivos físicos, carga de escenas numerosas, compatibilidad del vídeo y validación visual respecto a la referencia.
