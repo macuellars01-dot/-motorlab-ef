@@ -882,6 +882,7 @@ function setupStudio3D(){
   const key=JSON.stringify([state,w,h]);if(key===overlayKey)return;overlayKey=key;
   if(overlayCanvas.width!==w||overlayCanvas.height!==h){overlayCanvas.width=w;overlayCanvas.height=h;overlayTexture.dispose();overlayTexture=new T.CanvasTexture(overlayCanvas);overlayTexture.colorSpace=T.SRGBColorSpace;overlayScene.children[0].material.map=overlayTexture;overlayScene.children[0].material.needsUpdate=true;}
   const ctx=overlayCanvas.getContext("2d"),scale=Math.min(w,h)/600,pad=16*scale;
+  ctx.clearRect(0,0,w,h);
   const fit=(str,max,size)=>{ctx.font="600 "+size*scale+"px sans-serif";while(str.length>1&&ctx.measureText(str).width>max){str=str.slice(0,-2)+"…"}return str};
   const bar=(str,y,size,fill)=>{if(!str)return;const value=fit(str,w-pad*4,size);const height=(size+20)*scale,bw=Math.min(w-pad*2,ctx.measureText(value).width+pad*2);ctx.fillStyle=fill;ctx.fillRect((w-bw)/2,y,bw,height);ctx.fillStyle="#ffffff";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(value,w/2,y+height/2)};
   bar(state.title,pad,25,"rgba(12,33,48,.85)");
@@ -1185,7 +1186,8 @@ function setupStudio3D(){
     const output=context.createMediaStreamDestination();source=context.createBufferSource();source.buffer=buffer;source.connect(output);
     for(const track of output.stream.getAudioTracks())stream.addTrack(track);
    }
-   const mime=['video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+   const formats=exportVoice?['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/webm;codecs=vp8,opus','video/webm']:['video/mp4;codecs=avc1.42001f','video/webm;codecs=vp8','video/webm'];
+   const mime=formats.find(t=>MediaRecorder.isTypeSupported(t));
    localRecorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);recorder=localRecorder;chunks=[];
    localRecorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
    localRecorder.onstop=()=>{const type=localRecorder.mimeType||'video/webm';stream.getTracks().forEach(t=>t.stop());releaseAudio();recordButton.textContent='Grabar vídeo 3D';if(!chunks.length)return;const url=URL.createObjectURL(new Blob(chunks,{type}));const a=document.createElement('a');a.href=url;a.download='ludomundo-studio-3d.'+(type.includes('mp4')?'mp4':'webm');a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};
