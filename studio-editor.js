@@ -514,7 +514,8 @@ window.studioAutoGenerate=(gameId,options={})=>{
   if(tombs[existingId])throw Error("La representación automática fue eliminada.");
   const g=catalog().find(game=>String(game.id)===id);
   if(!g)throw Error("La ficha no está disponible.");
-  if(g.needsReview)throw Error("Revisa las reglas y la seguridad de la ficha antes de generar el 3D.");
+  const reviewedVideo=options.reviewedVideo===true&&id.startsWith("video-");
+  if(g.needsReview&&!reviewedVideo)throw Error("Revisa las reglas y la seguridad de la ficha antes de generar el 3D.");
   const before=JSON.stringify([g.title,g.description,g.rules,g.organization,g.development,g.material,g.updatedAt]),defaults=cardDiagramDefaults(g);
   const students=options.students??defaults.students??autoPreference().students;
   const counts=options.counts??defaults.counts;
@@ -547,7 +548,7 @@ window.studioAutoAfterSave=async(games,output,options={})=>{
  if(!window.studioAutoEnabled())return;
  const reports=[];
  for(const g of games){
-  if(g.needsReview){reports.push(g.title+": pendiente de revisar ficha");continue}
+  if(g.needsReview&&!(options.reviewedVideo===true&&String(g.id).startsWith("video-"))){reports.push(g.title+": pendiente de revisar ficha");continue}
   output.textContent="Ficha guardada. Generando 3D · "+g.title+"…";
   try{const result=await window.studioAutoGenerate(g.id,options);reports.push(g.title+": "+result.message)}catch(e){reports.push(g.title+": "+e.message+" Puedes usar Generar 3D automáticamente desde la ficha.")}
  }
