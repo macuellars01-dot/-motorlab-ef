@@ -447,6 +447,23 @@ class Handler(BaseHTTPRequestHandler):
                             result=video_ai.commit(payload,TOKEN,existing.values(),sync)
                 finally:
                     video_ai.LOCK.release()
+            elif path == "/api/studio/narration" and self.command == "POST":
+                import studio_voice
+                if not studio_voice.LOCK.acquire(blocking=False):
+                    return self.send(409, {"error":"Hay otra narración en curso."})
+                try:
+                    audio = studio_voice.build(payload)
+                except studio_voice.VoiceError as exc:
+                    return self.send(400, {"error":str(exc)})
+                finally:
+                    studio_voice.LOCK.release()
+                self.send_response(200)
+                self.send_header("Content-Type","audio/wav")
+                self.send_header("Cache-Control","no-store")
+                self.send_header("Content-Length",str(len(audio)))
+                self.end_headers()
+                self.wfile.write(audio)
+                return
             elif path == "/api/ai/chat":
                 if self.command != "POST":
                     return self.send(405, {})
