@@ -14,6 +14,18 @@ const assert = require('node:assert/strict');
    await page.locator('#homeGames').waitFor({state:'visible'});
    assert.ok(Number(await page.locator('#homeGames').textContent())>0);
    assert.equal(await page.locator('#homeSessions').textContent(),'0');
+   // Older manual and imported cards must remain discoverable by origin.
+   assert.deepEqual(await page.evaluate(()=>[
+     {id:'manual-test',manual:true,source:'Creación propia'},
+     {id:'legacy-test',source:'Creación original mediante IA',manual:true},
+     {id:'legacy-video',videoSource:'https://www.facebook.com/reel/123'},
+     {id:'video-test',source:'YouTube · LUDO Vídeo IA'},
+     {id:'ordinary',source:'Manual de juegos'},
+     {id:'bad-host',videoSource:'https://facebook.com.invalid/reel/123'}
+   ].map(g=>[...gameCreationOrigins(g)].sort())),[['own'],['ai'],['facebook'],['video','youtube'],[],[]]);
+   assert.equal(await page.locator('#filters [data-field=creation] option[value=own]').count(),1);
+   assert.equal(await page.locator('#filters [data-field=creation] option[value=facebook]').count(),1);
+
    await page.locator('[data-home-view=ai]').click();
    await page.locator('#ludoAiView').waitFor({state:'visible'});
    const planner=page.locator('#ludoAiView .studio-recent').filter({has:page.locator('[name=grade]')});
