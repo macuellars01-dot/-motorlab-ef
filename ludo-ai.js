@@ -144,8 +144,10 @@ function reviewGames(draft,onSaved){
      renderHome();
      out.textContent='Copia local. Comprobando sincronización…';
      out.textContent=getSettings().token&&await syncNow()?'Confirmado por el NAS':'Copia local. Pendiente del NAS.';
+     await window.studioAutoAfterSave?.(created,out);
    }catch(err){out.textContent=err.message}
  };
+ if(window.studioAutoControls)proposalForm.append(window.studioAutoControls());
  proposalForm.append(save,cancel,out);proposalForm.showModal();
 }
 const discover=panel.querySelector('#ludoDiscoverQuery');
