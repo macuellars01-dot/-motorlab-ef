@@ -68,6 +68,62 @@ def validate_diagram_items(items):
                 if not isinstance(point, dict) or any(type(point.get(k)) not in (int,float) or not 15 <= point[k] <= upper for k,upper in (("x",585),("y",345))):
                     raise AIValidationError("Punto de trayectoria no válido.")
 
+def validate_choreography(proposal, required=False):
+    """Validate optional indexed actions before sending any draft to the editor."""
+    from math import hypot
+    items = proposal["items"]
+    actions = proposal.get("actions", [])
+    transports = proposal.get("transports", [])
+    if (required and not {"actions","transports"} <= proposal.keys()) or not isinstance(actions,list) or not isinstance(transports,list) or len(actions)>600 or len(transports)>200:
+        raise AIValidationError("Secuencia 3D no válida.")
+    pupils = {i for i,o in enumerate(items) if o["kind"] in ("blue","red")}
+    carryable = {"ball","hoop","cone","disc","stick","rope","racket"}
+    allowed = {"walk","run","jump","crouch","pick","throw","catch","arms","turn","idle"}
+    def interval(cue):
+        return type(cue.get("from")) is int and type(cue.get("to")) is int and 0 <= cue["from"] < cue["to"] <= 100
+    def add_interval(table,key,cue):
+        used = table.setdefault(key,[])
+        if len(used)>=20 or any(a<cue["to"] and cue["from"]<b for a,b in used):
+            raise AIValidationError("Acciones 3D solapadas o demasiadas acciones.")
+        used.append((cue["from"],cue["to"]))
+    def position(item,t):
+        pts = [(item["x"],item["y"])]
+        pts += [(p["x"],p["y"]) for p in item.get("path",[])]
+        if "tx" in item: pts.append((item["tx"],item["ty"]))
+        lens = [hypot(b[0]-a[0],b[1]-a[1]) for a,b in zip(pts,pts[1:])]
+        distance = sum(lens)*t/100
+        for a,b,length in zip(pts,pts[1:],lens):
+            if length and distance<=length:
+                k=distance/length
+                return (a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k)
+            distance-=length
+        return pts[-1]
+    busy_actions, busy_players, busy_materials = {}, {}, {}
+    for cue in actions:
+        if (not isinstance(cue,dict) or set(cue)!={"player","action","from","to"} or type(cue["player"]) is not int
+                or cue["player"] not in pupils or not isinstance(cue["action"],str) or cue["action"] not in allowed or not interval(cue)):
+            raise AIValidationError("Acción 3D no válida.")
+        add_interval(busy_actions,cue["player"],cue)
+    for cue in transports:
+        if (not isinstance(cue,dict) or set(cue)!={"item","player","from","to"} or type(cue["item"]) is not int
+                or not 0<=cue["item"]<len(items) or type(cue["player"]) is not int or cue["player"] not in pupils or not interval(cue)):
+            raise AIValidationError("Transporte 3D no válido.")
+        item=items[cue["item"]]
+        if item["kind"] not in carryable or item.get("path") or "tx" in item:
+            raise AIValidationError("El material transportado no puede tener recorrido propio.")
+        add_interval(busy_materials,cue["item"],cue)
+        add_interval(busy_players,cue["player"],cue)
+    resting={}
+    for cue in sorted(transports,key=lambda c:c["from"]):
+        index=cue["item"]
+        rest=resting.get(index,(items[index]["x"],items[index]["y"]))
+        at=position(items[cue["player"]],cue["from"])
+        if hypot(rest[0]-at[0],rest[1]-at[1])>33:
+            raise AIValidationError("El alumno no está cerca del material al recogerlo.")
+        resting[index]=position(items[cue["player"]],cue["to"])
+    return bool(actions or transports)
+
+
 def session_candidates(payload, catalog):
     """Check hard constraints before contacting either provider."""
     limits = {"grade": (1,6), "students": (1,100), "duration": (5,180), "count": (3,12)}
@@ -241,17 +297,24 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
     if game_creation:
         prompt += "\nEntrega una ficha revisable en proposal, no una sesión ni un diagrama. El formato exacto es ludomundo-games-import-v1, con games como lista de fichas. Escribe todos los campos en español y no incluyas IDs ni enlaces inventados."
     diagram = payload.get("operation") == "generate_diagram"
+    choreography = payload.get("choreography", False) if diagram else False
+    if type(choreography) is not bool:
+        raise AIValidationError("Configuración de secuencia 3D no válida.")
     if diagram:
         animated = payload.get("animated", False)
         if type(animated) is not bool:
             raise AIValidationError("Tipo de animación no válido.")
         if animated:
             prompt += "\nGenera una animación editable. Incluye al menos una trayectoria con desplazamiento real de alumnado o material."
+        if choreography and not animated:
+            raise AIValidationError("Activa la animación para generar acciones 3D.")
         limits = diagram_limits(payload)
         if len(catalog) != 1 or len(ids) != 1:
             raise AIValidationError("Selecciona un único juego.")
         prompt += "\nCantidades exactas. students es el total de blue y red. moving cuenta alumnos con desplazamiento real. " + json.dumps(limits)
         prompt += "\nUsa exclusivamente el formato de representación del esquema de respuesta. Cada objeto contiene kind, x, y y path. Cada punto de path es un objeto con x e y numéricos; x entre 15 y 585, y entre 15 y 345, incluso durante giros. No uses tx ni ty en esta solicitud. Usa de uno a tres puntos para los objetos móviles y [] para los inmóviles. Distribuye los grupos por la pista con espacio suficiente. Revisa las cantidades y coordenadas de todos los objetos antes de responder."
+        if choreography:
+            prompt += "\nIncluye arrays actions y transports en proposal. Los índices player e item empiezan en 0 y corresponden al orden exacto de items. actions: {player,action,from,to}; solo jugadores blue/red, acciones walk,run,jump,crouch,pick,throw,catch,arms,turn,idle. transports: {item,player,from,to}; solo ball,hoop,cone,disc,stick,rope,racket sin path propio. from y to son porcentajes enteros 0–100, sin solapes por jugador ni objeto. El jugador debe estar junto al material al recogerlo, el material queda donde termina el jugador. Añade solo acciones justificadas por las reglas del catálogo o las instrucciones explícitas del docente. No inventes movimientos, transportes ni reglas; devuelve [] si no se justifican. No simules lanzamientos físicos con transports. Los gestos son ilustrativos y editables."
     structured = payload.get("operation") == "generate_session"
     if structured:
         resources=session_candidates(payload,catalog)
@@ -327,6 +390,14 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
                 "properties":{"format":{"type":"string"},
                               "gameId":{"type":"string"},
                               "items":{"type":"array","items":item}}}}}
+        if choreography:
+            proposal_schema=body["generationConfig"]["responseJsonSchema"]["properties"]["proposal"]
+            integer={"type":"integer"}
+            interval_fields={"from":integer,"to":integer}
+            action={"type":"object","required":["player","action","from","to"],"properties":{"player":integer,"action":{"type":"string"},**interval_fields}}
+            transport={"type":"object","required":["item","player","from","to"],"properties":{"item":integer,"player":integer,**interval_fields}}
+            proposal_schema["required"] += ["actions","transports"]
+            proposal_schema["properties"].update({"actions":{"type":"array","items":action},"transports":{"type":"array","items":transport}})
     from providers import generate
     output = generate(payload.get("provider","auto"),body,model,key)
     if not isinstance(output,dict) or not isinstance(output.get("reply"),str):
@@ -371,6 +442,7 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
             if str(proposal.get("gameId")) not in ids:
                 raise AIValidationError("Juego del esquema inexistente.")
             validate_diagram_items(proposal.get("items"))
+            validate_choreography(proposal, choreography)
             if diagram:
                 verify_counts(proposal["items"], limits, animated)
         elif proposal.get("format")=="ludomundo-games-import-v1":
