@@ -247,7 +247,7 @@ const assert = require('node:assert/strict');
    }));
    await studio.locator('[data-ai-apply]').click();
    await studio.locator('[data-name]').fill('Coreografia 3D');
-   await studio.locator('details').filter({has:studio.locator('[data-presentation-title]')}).locator('summary').click();
+   await studio.locator('details:has([data-presentation-title]) summary').click();
    await studio.locator('[data-presentation-title]').fill('Relevo de prueba');
    await studio.locator('[data-presentation-text]').fill('Comienza el juego');
    await studio.locator('[data-presentation-blue]').fill('0');
@@ -271,9 +271,14 @@ const assert = require('node:assert/strict');
    await studio.locator('[data-object-picker]').selectOption(String(generatedScene.objects[1].id));
    assert.match(await studio.locator('[data-carry-list]').textContent(),/0–50/);
    // RC45 layout, material quantities, timed relay and undo.
-   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('ludomundo:studio-layout',{detail:{
+   await page.evaluate(()=>{
+    const original=window.confirm;window.confirm=()=>true;
+    try{window.dispatchEvent(new CustomEvent('ludomundo:studio-layout',{detail:{
      gameId:'120j-001',students:6,grouping:'Parejas',materialPlan:{items:[{kind:'aro',n:3}],pending:false}
-   }})));
+    }}))}finally{window.confirm=original}
+   });
+   assert.equal(await studio.locator('[data-presentation-title]').inputValue(),'');
+   assert.equal(await studio.locator('[data-presentation-remove]').count(),0);
    assert.equal(await studio.locator('[data-object]').count(),9);
    assert.equal(await studio.locator('[data-ai-students]').inputValue(),'6');
    assert.match(await studio.locator('[data-ai-notes]').inputValue(),/Parejas/);
