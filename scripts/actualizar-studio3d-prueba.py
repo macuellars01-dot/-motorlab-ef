@@ -18,10 +18,10 @@ import zipfile
 PROJECT = "ludomundo-studio3d-prueba"
 APP = PROJECT + "-app-1"
 DB = PROJECT + "-db-1"
+ROOT_PREFIX = "/volume1/docker/studio3d-prueba."
 FILES = (
     "app.js", "studio-editor.js", "studio-theme.css", "ludo-ai.js", "video-ai.js",
-    "sw.js", "three-r160.module.js", "backend/ludo_ai.py",
-    "backend/catalog_bridge.py", "backend/studio_voice.py",
+    "sw.js", "backend/ludo_ai.py",
 )
 def run(*args, capture=False):
     return subprocess.run(args, check=True, text=True, stdout=subprocess.PIPE if capture else None).stdout
@@ -34,7 +34,7 @@ def main():
     require(len(sys.argv)==3,"Uso: python3 actualizar-studio3d-prueba.py ZIP SHA256")
     archive=Path(sys.argv[1]).resolve(strict=True)
     require(hashlib.sha256(archive.read_bytes()).hexdigest()==sys.argv[2].lower(),"SHA256 incorrecto.")
-    require(not any(k.startswith("COMPOSE_") or k in ("DOCKER_HOST","DOCKER_CONTEXT") for k in os.environ),"Usa una sesión Docker local sin variables Compose.")
+    require(not any(k.startswith("COMPOSE_") or k in ("DOCKER_HOST","DOCKER_CONTEXT","DB_PASSWORD","MOTORLAB_TOKEN","LUDO_PORT","LUDOMUNDO_READ_TOKEN") or k.startswith(("GEMINI_","OPENAI_","ALLOW_GPT_","VERIFIED_PRICE_","DEDICATED_HARD_CAP_","MODEL_CONTEXT_","MAX_USD_","EUR_PER_USD_")) for k in os.environ),"Usa una sesión Docker local sin variables Compose.")
     require(run("docker","context","inspect","--format","{{.Endpoints.docker.Host}}",capture=True).strip().startswith("unix://"),"Docker no es local.")
     app,db=inspect(APP),inspect(DB)
     labels=app["Config"]["Labels"]
@@ -43,14 +43,14 @@ def main():
     require(app["State"]["Health"]["Status"]==db["State"]["Health"]["Status"]=="healthy","Comprueba los servicios antes de actualizar.")
     require(app["HostConfig"]["PortBindings"].get("8090/tcp")==[{"HostIp":"127.0.0.1","HostPort":"18767"}],"El puerto de pruebas no coincide.")
     root=Path(labels["com.docker.compose.project.working_dir"]).resolve(strict=True)
-    require(root.name==PROJECT and str(root).startswith("/volume1/docker/studio3d-prueba."),"Directorio de pruebas no autorizado.")
+    require(root.name==PROJECT and str(root).startswith(ROOT_PREFIX),"Directorio de pruebas no autorizado.")
     require(labels.get("com.docker.compose.project.config_files")==str(root/"compose.yaml"),"Configuración Compose inesperada.")
     env=root/".env"
     require(env.is_file() and not env.is_symlink() and stat.S_IMODE(env.stat().st_mode) in (0o400,0o600),"Configuración privada no válida.")
     for name in FILES:
         path=root/name
         require(path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(root),"Archivo de origen no válido: "+name)
-    compose=("docker","compose","-p",PROJECT,"--project-directory",str(root),"-f",str(root/"compose.yaml"))
+    compose=("docker","compose","-p",PROJECT,"--project-directory",str(root),"--env-file",str(env),"-f",str(root/"compose.yaml"))
     old_image=app["Image"]
     old_db=db["Id"]
     image_tag=app["Config"]["Image"]
@@ -81,6 +81,8 @@ def main():
         require(inspect(DB)["Id"]==old_db,"La base de pruebas cambió inesperadamente.")
         print("ACTUALIZACIÓN STUDIO 3D CONFIRMADA. Respaldo:",backup)
     except BaseException:
+        if not changed:
+            raise
         for name in changed:
             shutil.copy2(backup/name,root/name)
         try:
