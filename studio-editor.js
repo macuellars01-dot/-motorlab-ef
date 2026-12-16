@@ -374,7 +374,7 @@ function save(update){if(!validCarryBoard(objects)){msg("Revisa los transportes 
 q("[data-save]").onclick=()=>save(false);q("[data-update]").onclick=()=>save(true);q("[data-new]").onclick=()=>{if(!confirm("¿Vaciar la pizarra? Los cambios sin guardar se perderán."))return;reset();objects=[];selected=null;group.clear();history=[];redo=[];opened=null;q("[data-name]").value="";q("[data-update]").disabled=true;render()};q("[data-game-search]").oninput=()=>gameOptions("");q("[data-game]").onfocus=()=>gameOptions();q("[data-find]").oninput=listRecords;
 new MutationObserver(()=>{if(!root.classList.contains("hidden")){gameOptions();listRecords()}}).observe(root,{attributes:true,attributeFilter:["class"]});listRecords();
 
-const aiBox=document.createElement("fieldset");aiBox.innerHTML='<legend>Generar representación con IA</legend><label><input type="checkbox" data-animated> Pedir animación con desplazamientos</label><label>Alumnos <input type="number" min="1" max="60" value="25" data-ai-students></label><label>Material y organización <textarea maxlength="1000" data-ai-notes placeholder="Ej.: 5 grupos, 5 aros"></textarea></label><button type="button" class="primary" data-ai-generate>Generar propuesta</button><button type="button" data-ai-apply disabled>Aplicar a una nueva pizarra</button><p role="status" data-ai-status></p>';library.insertBefore(aiBox,q("[data-save]"));
+const aiBox=document.createElement("fieldset");aiBox.innerHTML='<legend>Generar representación con IA</legend><label><input type="checkbox" data-animated> Pedir animación con desplazamientos</label><label><input type="checkbox" data-choreography checked> Generar acciones y transportes 3D según las reglas (requiere animación)</label><label>Alumnos <input type="number" min="1" max="60" value="25" data-ai-students></label><label>Material y organización <textarea maxlength="1000" data-ai-notes placeholder="Ej.: 5 grupos, 5 aros"></textarea></label><button type="button" class="primary" data-ai-generate>Generar propuesta</button><button type="button" data-ai-apply disabled>Aplicar a una nueva pizarra</button><p role="status" data-ai-status></p>';library.insertBefore(aiBox,q("[data-save]"));
 const aq=s=>aiBox.querySelector(s),aiStatus=s=>aq("[data-ai-status]").textContent=s;let draft=null;
 const diagramLabels={blue:'Equipo azul',red:'Equipo rojo',moving:'Alumnado en movimiento',
  ball:'Balones',hoop:'Aros',cone:'Conos',disc:'Chinos (conos bajos)',stick:'Picas',rope:'Cuerdas',bench:'Bancos',
@@ -412,7 +412,32 @@ function checkDiagramCounts(items,counts){
    if(actual!==expected)throw Error(diagramLabels[kind]+' · se pidieron '+expected+' y se recibieron '+actual+'.');
  }
 }
-function decodeDiagram(p,id){if(!p||p.format!=="ludomundo-diagram-v1"||String(p.gameId)!==id||!Array.isArray(p.items)||p.items.length<1||p.items.length>100)throw Error("Propuesta gráfica no válida.");const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=15&&x<=585&&y>=15&&y<=345;const map=(x,y)=>({x:20+(x-15)*760/570,y:20+(y-15)*440/330});const kinds={blue:["alumno","#38bdf8"],red:["alumno","#fb7185"],cone:["cono","#fb923c"],disc:["chino","#facc15"],hoop:["aro","#fbbf24"],ball:["balon","#ffffff"],stick:["pica","#fef08a"],rope:["cuerda","#fda4af"],bench:["banco","#fed7aa"],mat:["colchoneta","#93c5fd"],racket:["raqueta","#86efac"],goal:["porteria","#ffffff"]};return p.items.map(item=>{if(!item||!Object.hasOwn(kinds,item.kind)||!valid(item.x,item.y))throw Error("Objeto o posición no válida.");const has=item.tx!==undefined||item.ty!==undefined;if(item.path!==undefined&&(has||!Array.isArray(item.path)||item.path.length>12||item.path.some(p=>!p||!valid(p.x,p.y))))throw Error("Trayectoria inválida");if(has&&!valid(item.tx,item.ty))throw Error("Destino no válido.");const [kind,color]=kinds[item.kind];return {kind,color,...map(item.x,item.y),path:has?[map(item.tx,item.ty)]:(item.path||[]).map(p=>map(p.x,p.y))}})}
+function decodeDiagram(p,id){if(!p||p.format!=="ludomundo-diagram-v1"||String(p.gameId)!==id||!Array.isArray(p.items)||p.items.length<1||p.items.length>100)throw Error("Propuesta gráfica no válida.");const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=15&&x<=585&&y>=15&&y<=345;const map=(x,y)=>({x:20+(x-15)*760/570,y:20+(y-15)*440/330});const kinds={blue:["alumno","#38bdf8"],red:["alumno","#fb7185"],cone:["cono","#fb923c"],disc:["chino","#facc15"],hoop:["aro","#fbbf24"],ball:["balon","#ffffff"],stick:["pica","#fef08a"],rope:["cuerda","#fda4af"],bench:["banco","#fed7aa"],mat:["colchoneta","#93c5fd"],racket:["raqueta","#86efac"],goal:["porteria","#ffffff"]};const decoded=p.items.map(item=>{if(!item||!Object.hasOwn(kinds,item.kind)||!valid(item.x,item.y))throw Error("Objeto o posición no válida.");const has=item.tx!==undefined||item.ty!==undefined;if(item.path!==undefined&&(has||!Array.isArray(item.path)||item.path.length>12||item.path.some(p=>!p||!valid(p.x,p.y))))throw Error("Trayectoria inválida");if(has&&!valid(item.tx,item.ty))throw Error("Destino no válido.");const [kind,color]=kinds[item.kind];return {kind,color,...map(item.x,item.y),path:has?[map(item.tx,item.ty)]:(item.path||[]).map(p=>map(p.x,p.y))}});return decodeChoreography(p,decoded)}
+function decodeChoreography(p,decoded){
+ const actions=p.actions===undefined?[]:p.actions,transports=p.transports===undefined?[]:p.transports;
+ if(!Array.isArray(actions)||!Array.isArray(transports)||actions.length>600||transports.length>200)throw Error('Secuencia 3D no válida.');
+ const board=decoded.map((o,i)=>({...o,id:i}));
+ const integerIndex=i=>Number.isInteger(i)&&i>=0&&i<board.length;
+ for(const cue of actions){
+  if(!cue||Object.keys(cue).length!==4||!integerIndex(cue.player)||board[cue.player].kind!=='alumno')throw Error('Acción 3D sin alumno válido.');
+  (board[cue.player].motionCues??=[]).push({action:cue.action,from:cue.from,to:cue.to});
+ }
+ for(const cue of transports){
+  if(!cue||Object.keys(cue).length!==4||!integerIndex(cue.item)||!integerIndex(cue.player))throw Error('Transporte 3D sin referencia válida.');
+  (board[cue.item].carryCues??=[]).push({player:cue.player,from:cue.from,to:cue.to});
+ }
+ for(const o of board){o.motionCues?.sort((a,b)=>a.from-b.from);o.carryCues?.sort((a,b)=>a.from-b.from)}
+ if(board.some(o=>!validCues(o))||!validCarryBoard(board))throw Error('Acciones o transportes 3D no válidos.');
+ for(const o of board)for(const cue of o.carryCues||[]){
+  const before=carryState(o,cue.from/100,board).rest,at=basePositionAt(board[cue.player],cue.from/100);
+  if(Math.hypot(before.x-at.x,before.y-at.y)>45)throw Error('El alumno está demasiado lejos del material al recogerlo.');
+ }
+ return board;
+}
+function choreographySummary(items){
+ const a=items.reduce((n,o)=>n+(o.motionCues?.length||0),0),b=items.reduce((n,o)=>n+(o.carryCues?.length||0),0);
+ return a+' acciones 3D · '+b+' transportes';
+}
 window.reviewStudioDiagram=p=>{
  const id=String(p.gameId);
  if(!catalog().some(g=>String(g.id)===id))throw Error("Juego no encontrado");
@@ -471,11 +496,11 @@ function changedDiagramRequest(){
 aiBox.addEventListener("input",changedDiagramRequest);
 q("[data-game]").addEventListener("change",changedDiagramRequest);
 q("[data-game-search]").addEventListener("input",changedDiagramRequest);
-aq("[data-ai-generate]").onclick=async()=>{const revision=diagramRevision;const id=q("[data-game]").value,g=catalog().find(g=>String(g.id)===id),students=Number(aq("[data-ai-students]").value);if(!g||!Number.isInteger(students)||students<1||students>60){aiStatus("Selecciona un juego y un número válido de alumnos.");return}let counts;try{counts=requestedCounts(students)}catch(err){aiStatus(err.message);return}let cfg;try{cfg=getSettings();const u=new URL(cfg.url);if(u.origin!==location.origin||!cfg.token)throw Error()}catch{aiStatus("Configura primero el acceso al NAS en LUDO IA.");return}const previousBoard=boardSignature();if(!confirm("¿Generar y abrir una propuesta en la pizarra? Se aplican los límites del NAS."+(objects.length?" Los cambios actuales sin guardar se sustituirán si la pizarra no cambia durante la solicitud.":"")))return;const button=aq("[data-ai-generate]");button.disabled=true;aq("[data-ai-apply]").disabled=true;draft=null;aiStatus("Generando propuesta…");try{const response=await fetch(cfg.url.replace(/\/$/,"")+"/ai/chat",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({operation:"generate_diagram",students,counts,animated:aq("[data-animated]").checked,provider:document.querySelector("#aiProvider")?.value||"auto",prompt:"Genera exclusivamente una propuesta ludomundo-diagram-v1 para el juego "+id+". Representa "+students+" alumnos, respetando las reglas. Material y organización: "+aq("[data-ai-notes]").value.trim(),catalog:[{id:g.id,title:g.title,description:g.description,rules:g.rules,organization:g.organization,development:g.development,material:g.material,space:g.space,age:g.age}]})});const data=await response.json();if(!response.ok)throw Error(data.error||"Error del servidor");if(revision!==diagramRevision||q("[data-game]").value!==id)throw Error("La solicitud cambió durante la generación.");const decoded=decodeDiagram(data.proposal,id);checkDiagramCounts(data.proposal.items,counts);
+aq("[data-ai-generate]").onclick=async()=>{const revision=diagramRevision;const id=q("[data-game]").value,g=catalog().find(g=>String(g.id)===id),students=Number(aq("[data-ai-students]").value);if(!g||!Number.isInteger(students)||students<1||students>60){aiStatus("Selecciona un juego y un número válido de alumnos.");return}let counts;try{counts=requestedCounts(students)}catch(err){aiStatus(err.message);return}let cfg;try{cfg=getSettings();const u=new URL(cfg.url);if(u.origin!==location.origin||!cfg.token)throw Error()}catch{aiStatus("Configura primero el acceso al NAS en LUDO IA.");return}const previousBoard=boardSignature();if(!confirm("¿Generar y abrir una propuesta en la pizarra? Se aplican los límites del NAS."+(objects.length?" Los cambios actuales sin guardar se sustituirán si la pizarra no cambia durante la solicitud.":"")))return;const button=aq("[data-ai-generate]");button.disabled=true;aq("[data-ai-apply]").disabled=true;draft=null;aiStatus("Generando propuesta…");try{const response=await fetch(cfg.url.replace(/\/$/,"")+"/ai/chat",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({operation:"generate_diagram",students,counts,animated:aq("[data-animated]").checked,choreography:aq("[data-animated]").checked&&aq("[data-choreography]").checked,provider:document.querySelector("#aiProvider")?.value||"auto",prompt:"Genera exclusivamente una propuesta ludomundo-diagram-v1 para el juego "+id+". Representa "+students+" alumnos, respetando las reglas. Material y organización: "+aq("[data-ai-notes]").value.trim(),catalog:[{id:g.id,title:g.title,description:g.description,rules:g.rules,organization:g.organization,development:g.development,material:g.material,space:g.space,age:g.age}]})});const data=await response.json();if(!response.ok)throw Error(data.error||"Error del servidor");if(revision!==diagramRevision||q("[data-game]").value!==id)throw Error("La solicitud cambió durante la generación.");if(aq("[data-animated]").checked&&aq("[data-choreography]").checked&&(!Array.isArray(data.proposal?.actions)||!Array.isArray(data.proposal?.transports)))throw Error("El servidor no ha devuelto la secuencia 3D solicitada.");const decoded=decodeDiagram(data.proposal,id);checkDiagramCounts(data.proposal.items,counts);
 if(aq('[data-animated]').checked&&!decoded.some(o=>o.path.some(p=>p.x!==o.x||p.y!==o.y)))throw Error('La propuesta es estática. Pide una trayectoria con movimiento.');
-const count=decoded.filter(o=>o.kind==="alumno").length;if(count!==students)throw Error("El número de participantes no coincide. Revisa la solicitud.");draft={id,objects:decoded,generated:true};aq("[data-ai-apply]").disabled=false;aiStatus(aiProviderLabel(data)+" · "+(data.fallbackReason?data.fallbackReason+" ":"")+"Propuesta: "+count+" alumnos de "+students+" solicitados, "+decoded.length+" objetos. "+(count!==students?"Revisa la diferencia de alumnado. ":"")+"Comprueba materiales y trayectorias antes de guardar.");
+const summary=choreographySummary(decoded);const count=decoded.filter(o=>o.kind==="alumno").length;if(count!==students)throw Error("El número de participantes no coincide. Revisa la solicitud.");draft={id,objects:decoded,generated:true};aq("[data-ai-apply]").disabled=false;aiStatus(aiProviderLabel(data)+" · "+(data.fallbackReason?data.fallbackReason+" ":"")+"Propuesta: "+count+" alumnos de "+students+" solicitados, "+decoded.length+" objetos. "+(count!==students?"Revisa la diferencia de alumnado. ":"")+"Comprueba materiales y trayectorias antes de guardar.");
 if(previousBoard===boardSignature()&&!root.classList.contains("hidden")){
- applyDiagramDraft();aiStatus(aiProviderLabel(data)+" · "+count+" alumnos, "+decoded.length+" objetos. Propuesta abierta; aún no guardada.");
+ applyDiagramDraft();aiStatus(aiProviderLabel(data)+" · "+count+" alumnos, "+decoded.length+" objetos · "+summary+". Propuesta abierta; aún no guardada. Revisa las acciones.");
 }else aiStatus("Propuesta lista. La pizarra o la vista ha cambiado; pulsa Aplicar a una nueva pizarra cuando quieras abrirla.");
 }catch(e){aiStatus(e.message)}finally{button.disabled=false}};
 const extraMaterials={chino:{label:"Chino",color:"#facc15",shape:symbols.chino},pica:{label:"Pica",color:"#fde047",shape:"M-17 0H17"},cuerda:{label:"Cuerda",color:"#f472b6",shape:"M-16 0Q-8 -15 0 0T16 0"},banco:{label:"Banco",color:"#d97706",shape:"M-18 -6H18V6H-18Z"},colchoneta:{label:"Colchoneta",color:"#60a5fa",shape:"M-18 -12H18V12H-18Z"},raqueta:{label:"Raqueta",color:"#c084fc",shape:"M0 4V18M0 4C-15 4 -15 -17 0 -17S15 4 0 4Z"}};
@@ -637,7 +662,7 @@ tool('template').onclick=()=>{
 };
 
 function loadDraft(id,items,name){
- reset();objects=items.map(o=>({...o,id:++serial}));selected=null;group.clear();
+ reset();const ids=new Map(items.map((o,i)=>[o.id??i,++serial]));objects=items.map((o,i)=>({...structuredClone(o),id:ids.get(o.id??i),...(o.carryCues?{carryCues:o.carryCues.map(c=>({...c,player:ids.get(c.player)}))}:{})}));selected=null;group.clear();
  history=[];redo=[];opened=null;openedStamp=null;q("[data-update]").disabled=true;
  q("[data-name]").value=name;q("[data-game-search]").value="";gameOptions(id);
  mode="move";render();draft=null;aq("[data-ai-apply]").disabled=true;
@@ -652,7 +677,7 @@ function applyDiagramDraft(){
  if(!draft)return false;
  const game=catalog().find(g=>String(g.id)===draft.id);
  if(!game)return false;
- const name=draft.objects.some(o=>o.path.length)?'Animación · '+game.title:'Propuesta IA · '+game.title;
+ const name=draft.objects.some(o=>o.path.length||o.motionCues?.length||o.carryCues?.length)?'Animación · '+game.title:'Propuesta IA · '+game.title;
  loadDraft(draft.id,draft.objects,name.slice(0,120));
  switchView("studio");
  stage.style.scrollMarginTop=((document.querySelector(".topbar")?.offsetHeight||0)+12)+"px";
