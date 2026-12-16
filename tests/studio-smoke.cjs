@@ -94,6 +94,39 @@ const assert = require('node:assert/strict');
    await page.locator('#studioView').waitFor({state:'visible'});
    for(const kind of ['alumno','aro','balon','cono'])await page.locator('[data-add='+kind+']').click();
    assert.equal(await page.locator('#studioView [data-object]').count(),4);
+   // The default playback uses the bundled, same-origin Three.js module.
+   const studio=page.locator('#studioView');
+   assert.equal(await studio.locator('[data-render-mode]').inputValue(),'3d');
+   const supportsWebGL=await page.evaluate(()=>{const canvas=document.createElement('canvas');const gl=canvas.getContext('webgl2')||canvas.getContext('webgl');if(!gl)return false;gl.getExtension('WEBGL_lose_context')?.loseContext();return true});
+   await studio.locator('[data-add=chino]').click();
+   await studio.locator('[data-object-picker]').selectOption({index:1});
+   await studio.locator('[data-waypoint-add]').click();
+   await studio.locator('[data-play]').click();
+   await page.waitForFunction(()=>Number(document.querySelector('#studioView [data-time]').value)>0,{},{timeout:10000});
+   const canvas=studio.locator('.studio-3d-panel canvas');
+   if(supportsWebGL){
+     await canvas.waitFor({state:'visible',timeout:5000});
+     assert.equal(await studio.locator('svg.studio-pitch').isVisible(),false);
+     await studio.locator('[data-camera-3d]').selectOption('vertical');
+     await studio.locator('[data-format-3d]').selectOption('portrait');
+     const dimensions=await canvas.boundingBox();
+     assert.ok(dimensions.height>dimensions.width);
+     await studio.locator('[data-format-3d]').selectOption('wide');
+     await studio.locator('[data-camera-3d]').selectOption('top');
+   }else{
+     assert.equal(await studio.locator('svg.studio-pitch').isVisible(),true);
+     assert.match(await studio.locator('.studio-status').textContent(),/3D no disponible/);
+   }
+   await studio.locator('[data-reset]').click();
+   await studio.locator('svg.studio-pitch').waitFor({state:'visible'});
+   await studio.locator('[data-render-mode]').selectOption('2d');
+   await studio.locator('[data-object-picker]').selectOption({index:1});
+   await studio.locator('[data-act=clearpath]').click();
+   await studio.locator('[data-object-picker]').selectOption({index:5});
+   await studio.locator('[data-object-delete]').click();
+   assert.equal(await studio.locator('[data-object]').count(),4);
+   await studio.locator('[data-object-picker]').selectOption({index:4});
+
    await page.locator('[data-act=duplicate]').click();
    assert.equal(await page.locator('#studioView [data-object]').count(),5);
    await page.locator('[data-act=delete]').click();
