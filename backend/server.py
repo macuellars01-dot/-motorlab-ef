@@ -58,6 +58,19 @@ def validate_scene(data):
             raise ValueError
         if not isinstance(obj["path"],list) or len(obj["path"])>500:
             raise ValueError
+        if "motionCues" in obj:
+            cues = obj["motionCues"]
+            allowed = {"walk","run","jump","crouch","pick","throw","catch","arms","turn","idle"}
+            if obj["kind"] != "alumno" or not isinstance(cues, list) or len(cues) > 20:
+                raise ValueError
+            previous = 0
+            for cue in cues:
+                if (not isinstance(cue, dict) or set(cue) != {"action","from","to"}
+                        or not isinstance(cue["action"],str) or cue["action"] not in allowed
+                        or type(cue["from"]) is not int or type(cue["to"]) is not int
+                        or not previous <= cue["from"] < cue["to"] <= 100):
+                    raise ValueError
+                previous = cue["to"]
         if "passLink" in obj:
             link = obj["passLink"]
             if (obj["kind"] != "balon" or not obj["path"] or obj.get("closed")
