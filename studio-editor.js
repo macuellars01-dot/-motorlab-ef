@@ -996,11 +996,12 @@ function setupStudio3D(){
  function limb(parent,x,y,z,len,r,upper,lower,shoe){
   const pivot=new T.Group();pivot.position.set(x,y,z);parent.add(pivot);
   const a=len*.51,b=len-a;
-  cylinder(pivot,r*.9,r,a,upper,0,-a/2,0);
+  const rounded=(parent,length,radius,material,y)=>mesh(parent,new T.CapsuleGeometry(radius,Math.max(.001,length-2*radius),5,10),material,0,y,0);
+  rounded(pivot,a,r*.91,upper,-a/2);
   const joint=new T.Group();joint.position.y=-a;pivot.add(joint);
   ball(joint,r*.9,lower);
-  cylinder(joint,r*.72,r*.91,b,lower,0,-b/2,0);
-  if(shoe){const foot=ball(joint,r*1.24,shoe,0,-b,.05);foot.scale.set(1,.65,1.7)}
+  rounded(joint,b,r*.78,lower,-b/2);
+  if(shoe){const foot=ball(joint,r*1.24,shoe,0,-b,.05);foot.scale.set(1,.65,1.7);const sole=ball(joint,r*1.2,mat(0x415065),0,-b-.035,.052);sole.scale.set(1,.23,1.72)}
   else ball(joint,r*1.12,lower,0,-b,0);
   pivot.userData.joint=joint;
   return pivot;
@@ -1120,22 +1121,31 @@ function setupStudio3D(){
  }
  function posePupil(m,o,moving,seconds){
   const t=progress*100,cue=(o.motionCues||[]).find(c=>t>=c.from&&t<c.to);
-  const action=cue?.action||(moving?'run':'idle');
+  const path=points(o),length=path.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-path[i].x,p.y-path[i].y)*unit,0),start=(o.start??0)/100,end=(o.end??100)/100;
+  const travel=Math.max(0,Math.min(1,(progress-start)/Math.max(.001,end-start)));
+  const scale=o.scale||1,speed=length/Math.max(.01,seconds*(end-start))/scale;
+  const action=cue?.action||(moving?(speed<1.6?'walk':'run'):'idle');
   const k=cue?Math.max(0,Math.min(1,(t-cue.from)/(cue.to-cue.from))):0;
-  const e=Math.sin(Math.PI*k), phase=progress*seconds*Math.PI*2*(action==='walk'?1.65:2.4)+(o.id%5)*.24;
+  // Match gait phase to distance rather than frame rate; blend in/out of a path.
+  const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+  const ramp=Math.min(.18,.22/Math.max(.01,seconds*(end-start)));
+  const gait=moving?ease(travel/ramp)*ease((1-travel)/ramp):cue?Math.sin(Math.PI*k):0;
+  const stride=action==='walk'?.57:.92;
+  const phase=moving?travel*length/scale/stride*Math.PI*2+(o.id%5)*.24:progress*seconds*Math.PI*2*(action==='walk'?1.2:1.9)+(o.id%5)*.24;
+  const e=Math.sin(Math.PI*k);
   const {body,legs,arms,head,eyeGroups}=m.pose;
   body.position.y=0;body.rotation.x=0;body.rotation.z=0;
   const clock=progress*seconds;const blink=(clock+(o.id%11)*.29)%4.3;const openness=blink<.15?Math.max(.06,Math.abs(blink-.075)/.075):1;
   eyeGroups.forEach(eye=>eye.scale.y=openness);head.rotation.set(0,0,0);
   for(let i=0;i<2;i++){legs[i].rotation.set(0,0,0);legs[i].userData.joint.rotation.x=0;arms[i].rotation.set(0,0,i===0?-.12:.12);arms[i].userData.joint.rotation.x=0;}
   if(action==='run'||action==='walk'){
-   const amp=action==='run' ? .78 : .4;
+   const running=action==='run',amp=(running?.7:.36)*gait;
    for(let i=0;i<2;i++){
-    const s=Math.sin(phase+i*Math.PI);
-    legs[i].rotation.x=amp*s;legs[i].userData.joint.rotation.x=Math.max(0,-s)*(action==='run'?1.05:.45);
-    arms[i].rotation.x=-amp*s*.8;arms[i].userData.joint.rotation.x=action==='run'?-0.9:-.3;
+    const cycle=phase+i*Math.PI,s=Math.sin(cycle),swing=Math.max(0,Math.cos(cycle));
+    legs[i].rotation.x=amp*s;legs[i].userData.joint.rotation.x=swing*swing*(running?1.12:.53)*gait;
+    arms[i].rotation.x=-amp*s*.72;arms[i].userData.joint.rotation.x=-(running?.82:.25)*gait;
    }
-   body.rotation.x=action==='run' ? .12 : .04;body.position.y=Math.abs(Math.sin(phase))*(action==='run' ? .055 : .025);body.rotation.z=Math.sin(phase)*.025;head.rotation.x=-body.rotation.x*.6;
+   body.rotation.x=(running?.13:.045)*gait;body.position.y=(1-Math.cos(phase*2))*(running?.024:.012)*gait;body.rotation.z=Math.sin(phase)*.027*gait;head.rotation.x=-body.rotation.x*.6;
   }else if(action==='jump'){
    body.position.y=.48*e;
    for(let i=0;i<2;i++){legs[i].rotation.x=-.5*e;legs[i].userData.joint.rotation.x=.8*e;arms[i].rotation.x=-1.85*e;}
@@ -1164,7 +1174,12 @@ function setupStudio3D(){
    const p=positionAt(o,progress),q=toWorld(p),a=positionAt(o,Math.max(0,progress-.001)),b=positionAt(o,Math.min(1,progress+.001));
    const moving=progress>=(o.start??0)/100&&progress<(o.end??100)/100&&Math.hypot(b.x-a.x,b.y-a.y)>.0001;
    m.g.position.set(q.x,0,q.z);m.g.scale.setScalar(o.scale||1);
-   m.g.rotation.y=moving&&o.kind==='alumno'?Math.atan2(b.x-a.x,b.y-a.y):-(o.angle||0)*Math.PI/180;
+   m.g.rotation.y=-(o.angle||0)*Math.PI/180;
+   if(o.kind==='alumno'&&o.path.length){
+    const from=(o.start??0)/100,to=(o.end??100)/100,t=Math.max(from,Math.min(to,progress)),look=Math.min((to-from)*.2,.25/seconds);
+    const prev=basePositionAt(o,Math.max(from,t-look)),next=basePositionAt(o,Math.min(to,t+look));
+    if(Math.hypot(next.x-prev.x,next.y-prev.y)>.0001)m.g.rotation.y=Math.atan2(next.x-prev.x,next.y-prev.y);
+   }
    if(m.pose)posePupil(m,o,moving,seconds);
    if(o.kind==='balon'&&moving&&o.passLink){const start=(o.start??0)/100,end=(o.end??100)/100,k=Math.max(0,Math.min(1,(progress-start)/(end-start)));m.g.position.y=Math.sin(k*Math.PI)*.65}
   }
@@ -1177,6 +1192,8 @@ function setupStudio3D(){
    const carrier=models.get(held.player.id);
    if(!carrier?.pose)continue;
    const arm=carrier.pose.arms[1],joint=arm.userData.joint;
+   const carryAction=(held.player.motionCues||[]).find(c=>progress*100>=c.from&&progress*100<c.to)?.action;
+   if(!['pick','crouch','throw','catch','arms','jump'].includes(carryAction)){arm.rotation.x=-.44;arm.rotation.z=.10;joint.rotation.x=-.86;carrier.g.updateMatrixWorld(true)}
    const hand=joint.localToWorld(new T.Vector3(0,-.29*.49,0));
    // The material's model has its own ground-origin height. Place the origin
    // just below the hand, with smooth pickup and set-down transitions.
