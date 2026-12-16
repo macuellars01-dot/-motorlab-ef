@@ -258,9 +258,9 @@ function validCarryBoard(board){
  return true;
 }
 function preview(){for(const g of layer.children){const o=objects.find(o=>o.id===Number(g.dataset.object));if(o){const p=positionAt(o,progress);g.setAttribute("transform",transform(o,p))}}time.value=Math.round(progress*1000);studio3D?.draw()}
-function pause(){playing=false;cancelAnimationFrame(frame);last=null;play.textContent="▶ Reproducir"}
+function pause(){playing=false;cancelAnimationFrame(frame);last=null;play.textContent="▶ Reproducir";studio3D?.stopNarration()}
 function reset(){pause();progress=0;preview()}
-function tick(t){if(!playing)return;if(last!==null)progress+=Math.min(100,t-last)*Number(controls.querySelector("[data-speed]").value)/(1000*Math.max(1,Math.min(180,Number(controls.querySelector("[data-duration]").value)||6)));last=t;if(progress>=1){if(controls.querySelector("[data-loop]").checked)progress%=1;else{progress=1;preview();pause();return}}preview();frame=requestAnimationFrame(tick)}
+function tick(t){if(!playing)return;if(last!==null)progress+=Math.min(100,t-last)*Number(controls.querySelector("[data-speed]").value)/(1000*Math.max(1,Math.min(180,Number(controls.querySelector("[data-duration]").value)||6)));last=t;if(progress>=1){if(controls.querySelector("[data-loop]").checked){progress%=1;studio3D?.stopNarration()}else{progress=1;preview();pause();return}}preview();frame=requestAnimationFrame(tick)}
 play.onclick=()=>{if(playing){pause();return}if(progress>=1)progress=0;playing=true;last=null;play.textContent="Ⅱ Pausar";frame=requestAnimationFrame(tick)};
 controls.querySelector("[data-reset]").onclick=reset;time.oninput=()=>{pause();progress=Number(time.value)/1000;preview()};
 root.querySelector(".studio-tools").addEventListener("pointerdown",e=>{const act=e.target.closest("[data-act]")?.dataset.act;if(["delete","undo","redo"].includes(act))pause();else reset()},true);
@@ -792,7 +792,7 @@ function setupStudio3D(){
  message.setAttribute('role','status');
  panel.append(message);svg.before(panel);
  const settings=document.createElement('div');settings.className='studio-tools';
- settings.innerHTML='<label>Reproducción <select data-render-mode><option value="3d" selected>3D animado</option><option value="2d">Pizarra 2D</option></select></label><button type="button" data-edit-2d>Volver a editar en 2D</button><label>Cámara <select data-camera-3d><option value="wide">Perspectiva general</option><option value="vertical">Desde el fondo</option><option value="top">Vista aérea</option><option value="orbit">Giro cinematográfico</option><option value="follow">Seguir a un alumno</option></select></label><label data-follow-label hidden>Alumno <select data-follow-player></select></label><label>Formato <select data-format-3d><option value="wide">Horizontal</option><option value="portrait">Vertical 9:16</option></select></label><button type="button" data-record-3d disabled>Grabar vídeo 3D</button>';
+ settings.innerHTML='<label>Reproducción <select data-render-mode><option value="3d" selected>3D animado</option><option value="2d">Pizarra 2D</option></select></label><button type="button" data-edit-2d>Volver a editar en 2D</button><label>Cámara <select data-camera-3d><option value="wide">Perspectiva general</option><option value="vertical">Desde el fondo</option><option value="top">Vista aérea</option><option value="orbit">Giro cinematográfico</option><option value="follow">Seguir a un alumno</option></select></label><label data-follow-label hidden>Alumno <select data-follow-player></select></label><label>Formato <select data-format-3d><option value="wide">Horizontal</option><option value="portrait">Vertical 9:16</option></select></label><button type="button" data-record-3d disabled>Grabar vídeo 3D</button><button type="button" data-subtitles-3d>Exportar subtítulos SRT</button><label><input type="checkbox" data-narrate-3d> Narración durante la reproducción</label><label>Voz <select data-voice-3d><option value="">Español automático</option></select></label><p data-narration-status role="status">La voz del dispositivo no se incluye en el vídeo exportado.</p>';
  controls.before(settings);
  const presentationEditor=document.createElement("details");presentationEditor.className="studio-recent";presentationEditor.innerHTML='<summary>Textos y marcador del vídeo</summary><p>Los textos y las puntuaciones son programados por el docente; no se calculan automáticamente.</p><label>Título del vídeo <input data-presentation-title maxlength="100" placeholder="Nombre del juego"></label><label>Momento (%) <input data-presentation-at type="number" min="0" max="100" value="0"></label><label>Texto explicativo <input data-presentation-text maxlength="150" placeholder="Ej.: empieza el relevo"></label><label>Azul <input data-presentation-blue type="number" min="0" max="999" placeholder="Sin cambio"></label><label>Rojo <input data-presentation-red type="number" min="0" max="999" placeholder="Sin cambio"></label><button type="button" data-presentation-add>Añadir momento</button><div data-presentation-list></div><p data-presentation-status role="status"></p>';settings.after(presentationEditor);
  const pq=k=>presentationEditor.querySelector("[data-presentation-"+k+"]");
@@ -801,6 +801,52 @@ function setupStudio3D(){
  let T,renderer,scene,camera,loadPromise,active=false,requested=false,recorder=null,chunks=[],failed=false,generation=0,playPending=false,playToken=0;
  let overlayScene,overlayCamera,overlayTexture,overlayCanvas,overlayKey="";
  const models=new Map();
+ const narration=settings.querySelector("[data-narrate-3d]"),voiceChoice=settings.querySelector("[data-voice-3d]"),narrationStatus=settings.querySelector("[data-narration-status]");
+ const synthesis=window.speechSynthesis;
+ let lastSpoken=null,utterance=null;
+ function stopNarration(){
+  lastSpoken=null;
+  if(utterance){utterance=null;try{synthesis?.cancel()}catch{}}
+ }
+ function refreshVoices(){
+  const previous=voiceChoice.value;
+  voiceChoice.replaceChildren(new Option("Español automático",""));
+  for(const v of (synthesis?.getVoices()||[]).filter(v=>/^es(?:-|_)/i.test(v.lang)||v.lang==="es"))voiceChoice.add(new Option(v.name+" ("+v.lang+")"+(v.localService?" · local":""),v.voiceURI));
+  if([...voiceChoice.options].some(o=>o.value===previous))voiceChoice.value=previous;
+ }
+ if(!synthesis||!window.SpeechSynthesisUtterance){narration.disabled=true;voiceChoice.disabled=true;narrationStatus.textContent="Este navegador no dispone de narración por voz."}
+ else{refreshVoices();synthesis.addEventListener?.("voiceschanged",refreshVoices)}
+ narration.onchange=()=>{stopNarration();if(narration.checked)narrate()};
+ voiceChoice.onchange=()=>{stopNarration();narrate()};
+ function narrate(){
+  if(!active||!playing||!narration.checked||!synthesis||recorder?.state==="recording")return;
+  const cue=presentation.cues.filter(c=>c.at<=progress*100+1e-7).at(-1);
+  const words=cue?.text||(!cue?presentation.title:"");
+  const key=cue?"cue:"+cue.at+":"+words:"title:"+words;
+  if(key===lastSpoken)return;
+  stopNarration();lastSpoken=key;
+  if(!words)return;
+  try{
+   const u=new SpeechSynthesisUtterance(words);u.lang="es-ES";u.rate=1;
+   const voices=synthesis.getVoices(),voice=voices.find(v=>v.voiceURI===voiceChoice.value)||voices.find(v=>v.lang==="es-ES"&&v.localService)||voices.find(v=>/^es/i.test(v.lang));
+   if(voice){u.voice=voice;u.lang=voice.lang}
+   utterance=u;
+   u.onend=()=>{if(utterance===u)utterance=null};
+   u.onerror=e=>{if(utterance===u){utterance=null;narrationStatus.textContent="La voz no está disponible en este dispositivo. Los subtítulos siguen activos."}};
+   synthesis.speak(u);
+  }catch{narrationStatus.textContent="No se pudo iniciar la voz del dispositivo."}
+ }
+ settings.querySelector("[data-subtitles-3d]").onclick=()=>{
+  const length=Math.max(1,Math.min(180,Number(controls.querySelector("[data-duration]").value)||6))/Number(controls.querySelector("[data-speed]").value);
+  const timecode=s=>{let ms=Math.max(0,Math.round(s*1000));const h=Math.floor(ms/3600000);ms%=3600000;const m=Math.floor(ms/60000);ms%=60000;const sec=Math.floor(ms/1000);return [h,m,sec].map(v=>String(v).padStart(2,"0")).join(":")+","+String(ms%1000).padStart(3,"0")};
+  const cues=presentation.cues.map(c=>({at:c.at,text:c.text}));
+  if(presentation.title&&(!cues.length||cues[0].at>0))cues.unshift({at:0,text:presentation.title});
+  const entries=cues.flatMap((c,i)=>{const end=cues[i+1]?.at??100;return c.text&&end>c.at?[{start:timecode(c.at*length/100),end:timecode(end*length/100),text:c.text.replace(/[\r\n]+/g," ")}]:[]});
+  if(!entries.length){narrationStatus.textContent="Añade un título o textos con duración para exportar subtítulos.";return}
+  const srt=entries.map((e,i)=>(i+1)+"\n"+e.start+" --> "+e.end+"\n"+e.text+"\n").join("\n");
+  const url=URL.createObjectURL(new Blob([srt],{type:"text/plain;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="ludomundo-subtitulos.srt";a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+ };
+
  function refreshPresentation(){
   pq("title").value=presentation.title;
   const list=pq("list");list.replaceChildren();
@@ -1051,6 +1097,7 @@ function setupStudio3D(){
   if(["follow","orbit"].includes(cameraChoice.value))updateCamera();
   renderer.autoClear=true;renderer.render(scene,camera);
   drawOverlay();if(overlayScene){renderer.autoClear=false;renderer.clearDepth();renderer.render(overlayScene,overlayCamera);renderer.autoClear=true}
+  narrate();
   if(progress>=1&&recorder?.state==="recording"&&!controls.querySelector("[data-loop]").checked)recorder.stop();
  }
  async function start(){
@@ -1080,6 +1127,7 @@ function setupStudio3D(){
   }catch(e){if(requestGeneration!==generation)return false;loadPromise=null;stop(false);status.textContent='3D no disponible: comprueba la conexión o WebGL. Puedes seguir en 2D.';return false}
  }
  function stop(cancelPlay=true){
+  stopNarration();
   if(cancelPlay){playPending=false;playToken++;if(!playing)play.textContent='▶ Reproducir'}
   generation++;requested=false;active=false;panel.hidden=true;svg.style.display='';recordButton.disabled=true;
   if(recorder&&recorder.state!=='inactive')recorder.stop();
@@ -1103,7 +1151,7 @@ function setupStudio3D(){
    recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
    recorder.onstop=()=>{const type=recorder.mimeType||'video/webm';stream.getTracks().forEach(t=>t.stop());recordButton.textContent='Grabar vídeo 3D';if(!chunks.length)return;const url=URL.createObjectURL(new Blob(chunks,{type}));const a=document.createElement('a');a.href=url;a.download='ludomundo-studio-3d.'+(type.includes('mp4')?'mp4':'webm');a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};
    recorder.onerror=()=>{status.textContent='No se pudo grabar el vídeo.';if(recorder.state!=='inactive')recorder.stop()};
-   recorder.start(250);recordButton.textContent='■ Detener y descargar';reset();play.click();
+   stopNarration();recorder.start(250);recordButton.textContent='■ Detener y descargar';reset();play.click();
   }catch(e){stream?.getTracks().forEach(t=>t.stop());status.textContent='Grabación no disponible en este navegador.'}
  };
  const original=play.onclick;
@@ -1120,7 +1168,7 @@ function setupStudio3D(){
  root.addEventListener('click',e=>{if((active||playPending)&&e.target.closest('[data-add],[data-act],[data-object-delete],[data-new],[data-pos-apply],[data-waypoint-add],[data-cue-add],[data-cue-remove],[data-carry-add],[data-carry-remove]')){stop()}},true);
  new MutationObserver(()=>{if(root.classList.contains('hidden'))stop()}).observe(root,{attributes:true,attributeFilter:['class']});
  refreshPresentation();refreshPlayers();
- return {draw,stop,refreshPlayers,refreshPresentation};
+ return {draw,stop,refreshPlayers,refreshPresentation,stopNarration};
 }
 studio3D=setupStudio3D();
 
