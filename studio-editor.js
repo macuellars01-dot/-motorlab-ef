@@ -260,7 +260,7 @@ function validCarryBoard(board){
 function preview(){for(const g of layer.children){const o=objects.find(o=>o.id===Number(g.dataset.object));if(o){const p=positionAt(o,progress);g.setAttribute("transform",transform(o,p))}}time.value=Math.round(progress*1000);studio3D?.draw()}
 function pause(){if(playing)studio3D?.stopAudioRecording();playing=false;cancelAnimationFrame(frame);last=null;play.textContent="▶ Reproducir";studio3D?.stopNarration()}
 function reset(){pause();progress=0;preview()}
-function tick(t){if(!playing)return;const audioProgress=studio3D?.recordProgress();if(audioProgress!==null&&audioProgress!==undefined)progress=audioProgress;else if(last!==null)progress+=Math.min(100,t-last)*Number(controls.querySelector("[data-speed]").value)/(1000*Math.max(1,Math.min(180,Number(controls.querySelector("[data-duration]").value)||6)));last=t;if(progress>=1){if(controls.querySelector("[data-loop]").checked){progress%=1;studio3D?.stopNarration()}else{progress=1;preview();pause();return}}preview();frame=requestAnimationFrame(tick)}
+function tick(t){if(!playing)return;const audioProgress=studio3D?.recordProgress();if(audioProgress!==null&&audioProgress!==undefined)progress=audioProgress;else if(last!==null)progress+=Math.max(0,t-last)*Number(controls.querySelector("[data-speed]").value)/(1000*Math.max(1,Math.min(180,Number(controls.querySelector("[data-duration]").value)||6)));last=t;if(progress>=1){if(controls.querySelector("[data-loop]").checked){progress%=1;studio3D?.stopNarration()}else{progress=1;preview();pause();return}}preview();frame=requestAnimationFrame(tick)}
 play.onclick=()=>{if(playing){pause();return}if(progress>=1)progress=0;playing=true;last=null;play.textContent="Ⅱ Pausar";frame=requestAnimationFrame(tick)};
 controls.querySelector("[data-reset]").onclick=reset;time.oninput=()=>{pause();progress=Number(time.value)/1000;preview()};
 root.querySelector(".studio-tools").addEventListener("pointerdown",e=>{const act=e.target.closest("[data-act]")?.dataset.act;if(["delete","undo","redo"].includes(act))pause();else reset()},true);
@@ -1097,6 +1097,45 @@ function setupStudio3D(){
   const collar=ring(body,.081,.012,mat(0xecefe6),0,.875,0);collar.scale.y=.82;
   return {body,legs,arms,head,eyeGroups};
  }
+ // Batch opaque rigid parts within each local joint. Do not merge across
+ // articulated groups or textured jersey labels. Vertex colours preserve the
+ // skin, fabric and shoe colours without a separate draw call per detail.
+ function batchRigidParts(root){
+  const groups=[],oldMaterials=new Set(),mergedMaterial=new T.MeshStandardMaterial({color:0xffffff,roughness:.74,vertexColors:true});
+  root.traverse(n=>{if(n.isGroup)groups.push(n)});
+  let before=0,after=0;
+  for(const parent of groups){
+   const parts=parent.children.filter(n=>n.isMesh&&n.material.isMeshStandardMaterial&&!n.material.map&&!n.material.transparent&&n.material.roughness===.74&&n.castShadow&&n.receiveShadow&&n.geometry.getAttribute("normal"));
+   if(parts.length<2)continue;
+   const positions=[],normals=[],colors=[],indices=[],v=new T.Vector3(),normalMatrix=new T.Matrix3();
+   let offset=0;
+   for(const part of parts){
+    part.updateMatrix();normalMatrix.getNormalMatrix(part.matrix);
+    const geometry=part.geometry,p=geometry.getAttribute("position"),n=geometry.getAttribute("normal"),color=part.material.color;
+    for(let i=0;i<p.count;i++){
+     v.fromBufferAttribute(p,i).applyMatrix4(part.matrix);positions.push(v.x,v.y,v.z);
+     v.fromBufferAttribute(n,i).applyMatrix3(normalMatrix).normalize();normals.push(v.x,v.y,v.z);
+     colors.push(color.r,color.g,color.b);
+    }
+    const idx=geometry.getIndex();
+    if(idx){for(let i=0;i<idx.count;i++)indices.push(offset+idx.getX(i))}
+    else for(let i=0;i<p.count;i++)indices.push(offset+i);
+    offset+=p.count;
+   }
+   const geometry=new T.BufferGeometry();
+   geometry.setAttribute("position",new T.Float32BufferAttribute(positions,3));
+   geometry.setAttribute("normal",new T.Float32BufferAttribute(normals,3));
+   geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+   geometry.setIndex(indices);geometry.computeBoundingSphere();
+   mesh(parent,geometry,mergedMaterial);
+   for(const part of parts){parent.remove(part);part.geometry.dispose();oldMaterials.add(part.material)}
+   before+=parts.length;after++;
+  }
+  const inUse=new Set();root.traverse(n=>{if(n.isMesh)inUse.add(n.material)});
+  for(const material of oldMaterials)if(!inUse.has(material))material.dispose();
+  if(!after)mergedMaterial.dispose();
+  return {before,after};
+ }
  function model(o){
   const g=new T.Group(),m=mat(o.color),white=mat(0xf4f3e7),dark=mat(0x36434a);
   let pose=null;
@@ -1114,8 +1153,9 @@ function setupStudio3D(){
    case 'porteria':{const width=1.5,h=.85;for(const x of [-width/2,width/2])box(g,.055,h,.055,m,x,h/2,0);box(g,width,.055,.055,m,0,h,0);for(let i=0;i<=10;i++)box(g,.012,h,.012,white,-width/2+i*width/10,h/2,-.33);for(let i=0;i<=6;i++)box(g,width,.012,.012,white,0,i*h/6,-.33);for(const x of [-width/2,width/2])box(g,.045,.045,.36,m,x,.025,-.18);break}
    default:ball(g,.19,m,0,.19,0);
   }
+  const batch=batchRigidParts(g);
   scene.add(g);
-  return {g,pose,key:o.kind+'|'+o.color};
+  return {g,pose,batch,key:o.kind+'|'+o.color};
  }
  function disposeModel(model){const materials=new Set(),textures=new Set();model.g.traverse(n=>{if(n.isMesh){n.geometry.dispose();materials.add(n.material);if(n.material.map)textures.add(n.material.map)}});textures.forEach(t=>t.dispose());materials.forEach(m=>m.dispose());scene.remove(model.g)}
  function court(){
@@ -1261,6 +1301,8 @@ function setupStudio3D(){
   }
   if(["follow","orbit","group"].includes(cameraChoice.value))updateCamera();
   renderer.autoClear=true;renderer.render(scene,camera);
+  panel.dataset.drawCalls=String(renderer.info.render.calls);
+  panel.dataset.batchedParts=String([...models.values()].reduce((n,m)=>n+m.batch.before-m.batch.after,0));
   drawOverlay();if(overlayScene){renderer.autoClear=false;renderer.clearDepth();renderer.render(overlayScene,overlayCamera);renderer.autoClear=true}
   narrate();
   if(progress>=1&&recorder?.state==="recording"&&!controls.querySelector("[data-loop]").checked)recorder.stop();
