@@ -497,6 +497,18 @@ window.studioAutoControls=()=>{
 };
 aiBox.before(window.studioAutoControls());
 window.studioAutoEnabled=()=>autoPreference().enabled;
+function decodeAutoPresentation(p,title){
+ if(!p||Object.keys(p).length!==2||!Number.isInteger(p.duration)||p.duration<20||p.duration>60||!Array.isArray(p.captions)||p.captions.length<1||p.captions.length>6)throw Error("Falta la explicación automática de la escena.");
+ const cues=p.captions.map((c,i)=>{
+  if(!c||Object.keys(c).length!==2||!Number.isInteger(c.at)||c.at<0||c.at>=100||(!i&&c.at!==0)||(i&&p.captions[i-1].at>=c.at)||typeof c.text!=="string"||!c.text.trim()||c.text.length>110)throw Error("Texto explicativo no válido.");
+  const words=c.text.trim().split(/\s+/).length,seconds=((p.captions[i+1]?.at??100)-c.at)*p.duration/100;
+  if(seconds<3||words>16||words>seconds*2)throw Error("Explicación demasiado rápida.");
+  return {at:c.at,text:c.text.trim(),blue:null,red:null};
+ });
+ const result={title:String(title).slice(0,100),cues};
+ if(!validPresentation(result))throw Error("Presentación no válida.");
+ return {duration:p.duration,presentation:result};
+}
 window.studioAutoGenerate=(gameId,options={})=>{
  const id=String(gameId);
  if(autoPending.has(id))return autoPending.get(id);
@@ -522,10 +534,11 @@ window.studioAutoGenerate=(gameId,options={})=>{
   const counts=options.counts??defaults.counts;
   if(!Number.isInteger(students)||students<1||students>60)throw Error("Número de alumnos no válido.");
   if(students+Object.values(counts).reduce((a,b)=>a+b,0)>100)throw Error("Demasiados elementos para una representación automática. Usa el editor.");
-  const response=await fetch(cfg.url.replace(/\/$/,"")+"/ai/chat",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({operation:"generate_diagram",students,counts,animated:true,choreography:true,provider:"gemini",prompt:"Crea una representación 3D ilustrativa y editable de una ronda del juego. Respeta las reglas de la ficha sincronizada y las cantidades indicadas. No inventes reglas, ganadores, puntuaciones ni transportes; si una acción no puede justificarse, omítela. "+(defaults.students===null&&!options.students?"El número de alumnos es una hipótesis de demostración. ":"")+"Distribuye los participantes según las agrupaciones de la ficha.",catalog:[{id:g.id}] }),signal:AbortSignal.timeout(90000)});
+  const response=await fetch(cfg.url.replace(/\/$/,"")+"/ai/chat",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({operation:"generate_diagram",students,counts,animated:true,choreography:true,presentation:true,provider:"gemini",prompt:"Crea una representación 3D ilustrativa y editable de una ronda del juego. Respeta las reglas de la ficha sincronizada y las cantidades indicadas. No inventes reglas, ganadores, puntuaciones ni transportes; si una acción no puede justificarse, omítela. "+(defaults.students===null&&!options.students?"El número de alumnos es una hipótesis de demostración. ":"")+"Distribuye los participantes según las agrupaciones de la ficha.",catalog:[{id:g.id}] }),signal:AbortSignal.timeout(90000)});
   const data=await response.json();if(!response.ok)throw Error(data.error||"Gemini no disponible.");
   if(!Array.isArray(data.proposal?.actions)||!Array.isArray(data.proposal?.transports))throw Error("Falta la secuencia 3D.");
   const decoded=decodeDiagram(data.proposal,id);checkDiagramCounts(data.proposal.items,counts);
+  const explanation=decodeAutoPresentation(data.proposal.presentation,g.title);
   if(decoded.filter(o=>o.kind==="alumno").length!==students||!hasRealAnimation(decoded))throw Error("La propuesta no contiene el alumnado o movimiento solicitado.");
   if(activeSync)await activeSync;
   const fresh=catalog().find(game=>String(game.id)===id);
@@ -533,7 +546,7 @@ window.studioAutoGenerate=(gameId,options={})=>{
   const concurrent=records.find(r=>r.id===existingId);
   if(concurrent)return {record:concurrent,message:"Se conserva la representación automática existente."};
   if(tombs[existingId])throw Error("La representación fue eliminada durante la generación.");
-  const record={id:existingId,gameId:id,title:g.title,name:("3D automática · revisar · "+g.title).slice(0,120),loop:false,speed:1,duration:20,objects:decoded,presentation:{title:g.title.slice(0,100),cues:[]},updated:new Date().toISOString()};
+  const record={id:existingId,gameId:id,title:g.title,name:("3D automática · revisar · "+g.title).slice(0,120),loop:false,speed:1,objects:decoded,...explanation,updated:new Date().toISOString()};
   if(!validRecord(record)||!persist([...records,record]))throw Error("No se pudo guardar la representación.");
   listRecords();
   for(const button of document.querySelectorAll("[data-auto3d-game]"))if(button.dataset.auto3dGame===id)button.textContent="Ver 3D automático";
