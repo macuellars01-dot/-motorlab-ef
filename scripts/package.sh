@@ -11,7 +11,7 @@ git archive --format=zip --prefix=ludomundo/ -o "$out" HEAD -- \
  backend/compare_sources.py backend/server.py backend/healthcheck.py backend/providers.py backend/ludo_ai.py backend/video_ai.py backend/media_engine.py backend/game_search.py \
  backend/proposal_validation.py backend/catalog_bridge.py backend/http_guard.py backend/mcp_catalog.py backend/requirements-mcp.txt backend/migrate.py backend/media_audit.py \
  Revisar-medios.html index.html manifest.webmanifest icon-192.png icon-512.png apple-touch-icon.png \
- ludomundo-icon.jpg styles.css studio-theme.css app.js studio-editor.js \
+ ludomundo-icon.jpg styles.css studio-theme.css app.js studio-editor.js three-r160.module.js \
  recovery.js participation.js studio-local-planner.js video-card.js video-poster.js ludo-ai.js video-ai.js sw.js 'data/*.json' \
  scripts/instalar.sh scripts/prepare.sh scripts/preflight.sh scripts/inventory.sql scripts/export-motorlab.sql scripts/original-db.sh scripts/verify-original.sh scripts/original-media.py scripts/media-backup.py scripts/media-backup.sh scripts/combine-media.sh scripts/backup.sh scripts/verify-restore.sh scripts/check-restored.sh \
  docs/INICIO.md docs/INSTALACION.md docs/ORIGINALES.md docs/USO.md docs/IA.md docs/PRUEBAS.md docs/ACEPTACION.md SPEC.md PLAN.md STATUS.md
