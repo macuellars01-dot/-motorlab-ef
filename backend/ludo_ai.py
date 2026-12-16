@@ -438,6 +438,11 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
                 caption={"type":"object","required":["at","text"],"properties":{"at":integer,"text":{"type":"string"}}}
                 proposal_schema["required"].append("presentation")
                 proposal_schema["properties"]["presentation"]={"type":"object","required":["duration","captions"],"properties":{"duration":integer,"captions":{"type":"array","items":caption}}}
+    # Live NAS test: Gemini Flash Lite returned HTTP 503 for the nested
+    # presentation schema, but HTTP 200 for the same request in JSON mode.
+    # Keep JSON output and all local validation; avoid a second API call.
+    if presentation:
+        body["generationConfig"].pop("responseJsonSchema", None)
     from providers import generate
     output = generate(payload.get("provider","auto"),body,model,key)
     if not isinstance(output,dict) or not isinstance(output.get("reply"),str):
