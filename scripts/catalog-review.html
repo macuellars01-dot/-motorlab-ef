@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LUDOMUNDO · Comparación de catálogos</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5fa;color:#112744;font:1rem/1.5 system-ui,sans-serif}
+main{width:min(920px,94%);margin:3vh auto}header,section{background:white;border-radius:20px;padding:clamp(16px,4vw,36px);margin:1rem 0}
+header{background:#102944;color:white;border-left:7px solid #45d6b3}h1,h2,p{margin:0 0 .6rem}h1{font-size:clamp(1.6rem,4vw,2.4rem);line-height:1.2}
+strong{color:#70edcd;letter-spacing:.1em}label{display:block;font-weight:650;margin-bottom:1rem}input{display:block;margin-top:.4rem;border:1px solid #bbc9d9;padding:12px;width:100%;border-radius:10px;font:inherit}
+button{color:white;background:#1258ba;border:none;border-radius:10px;padding:.8em 1.1em;font:inherit;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.55}button:focus-visible,input:focus-visible{outline:3px solid #ed9220}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:right;border-bottom:1px solid #e0e7f0;padding:.6em .2em}th:first-child{text-align:left}
+[role=status]{margin:1em 0 0;color:#144477}details{margin:1em 0;overflow-wrap:anywhere}summary{cursor:pointer;font-weight:600}
+@media(max-width:550px){table{font-size:.84rem}th{overflow-wrap:anywhere}h2{font-size:1.2rem}}
+</style>
+<main>
+<header><strong>LUDOMUNDO 2.0</strong><h1>Comparar catálogos de RC45</h1>
+<p>Funciona sin conexión. Los archivos se leen en este navegador. No se envían ni se modifican.</p></header>
+<section>
+<h2>Elige uno o ambos archivos originales</h2>
+<p>Utiliza las copias de la carpeta de datos de RC45. La referencia integrada ya está incluida.</p>
+<label>Catálogo del puente · games.json<input type="file" id="games" accept=".json"></label>
+<label>Instantánea de Alpha · migration-snapshot.json<input type="file" id="alpha" accept=".json"></label>
+<button id="compare">Comparar en este dispositivo</button>
+<p role="status" id="message" aria-live="polite"></p>
+</section>
+<section id="output" hidden><h2>Resultados</h2>
+<p>Las coincidencias se calculan por identificador. Un cambio en cualquier campo, incluso la fecha, cuenta como variante.</p>
+<div id="tables"></div>
+<p>Las posiciones empiezan en 1 dentro de cada lista. Revisa las variantes antes de importar. Este análisis no comprueba sesiones, archivos multimedia ni copias de seguridad.</p>
+<button id="download">Descargar solo los recuentos</button>
+</section></main>
+<script>
+'use strict';
+const base=new Map(__DIGESTS__);
+const el=id=>document.getElementById(id);
+const utf=new TextEncoder();
+async function hash(text){
+ const bytes=await crypto.subtle.digest('SHA-256',utf.encode(text));
+ return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+}
+function canonical(value){
+ if(Array.isArray(value))return '['+value.map(canonical).join(',')+']';
+ if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}';
+ return JSON.stringify(value);
+}
+async function read(id){
+ const file=el(id).files[0];
+ if(!file)return null;
+ if(!file.size||file.size>32*1024*1024)throw Error();
+ const data=JSON.parse(await file.text());
+ const rows=id==='games'?data:data?.games;
+ if(!Array.isArray(rows)||!rows.length||rows.length>20000)throw Error();
+ const records=new Map();
+ for(let i=0;i<rows.length;i+=100){
+   const entries=await Promise.all(rows.slice(i,i+100).map(async row=>{
+     if(typeof row?.id!=='string'||!row.id.trim()||typeof row.title!=='string'||!row.title.trim())throw Error();
+     const page=row.source&&row.page!=null&&row.page!==''?canonical([row.source,String(row.page)]):null;
+     return [await hash(row.id),[await hash(canonical(row)),page?await hash(page):null,await hash(row.title),row.needsReview===true]];
+   }));
+   for(const [key,digest] of entries){
+     if(records.has(key))throw new Error('duplicate');
+     records.set(key,digest);
+   }
+ }
+ return records;
+}
+let summary=[];
+function add(parent,tag,text){
+ const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;
+}
+function compare(left,a,right,b){
+ const changes=[],extra=[],pages=[],titles=[],review=[];
+ const refs=[...b.values()];
+ const sources=new Set(refs.map(r=>r[1])),names=new Set(refs.map(r=>r[2]));
+ let pos=0,same=0;
+ for(const [key,value] of a){
+   pos++;
+   if(!b.has(key)){
+     extra.push(pos);
+     if(value[1]&&sources.has(value[1]))pages.push(pos);
+     if(names.has(value[2]))titles.push(pos);
+     if(value[3])review.push(pos);
+   }
+   else if(b.get(key)[0]!==value[0])changes.push(pos);
+   else same++;
+ }
+ const data={origen:left,referencia:right,totalOrigen:a.size,totalReferencia:b.size,
+   exclusivasMismaPagina:pages.length,exclusivasMismoTitulo:titles.length,exclusivasEnRevision:review.length,
+   iguales:same,variantes:changes.length,soloOrigen:extra.length,soloReferencia:b.size-same-changes.length};
+ summary.push(data);
+ const panel=el('tables');
+ add(panel,'h3',left+' frente a '+right);
+ const table=add(panel,'table','');
+ for(const [label,value] of [['Total de '+left,a.size],['Total de '+right,b.size],['Fichas idénticas',same],
+   ['Mismo ID con cambios',changes.length],['Solo en '+left,extra.length],['Solo en '+right,data.soloReferencia]]){
+    const tr=add(table,'tr','');add(tr,'th',label).scope='row';add(tr,'td',value);
+ }
+ if(extra.length||changes.length){
+   const d=add(panel,'details','');add(d,'summary','Posiciones para revisar en '+left);
+   if(extra.length)add(d,'p','Entre las exclusivas, estas pistas pueden coincidir. No demuestran que sean duplicados.');
+   for(const [label,list] of [['Misma fuente y página',pages],['Título idéntico',titles],['Marcadas para revisión',review]]){
+     if(list.length)add(d,'p',label+' · '+list.join(', '));
+   }
+   if(changes.length)add(d,'p','Variantes · '+changes.join(', '));
+   if(extra.length)add(d,'p','Exclusivas · '+extra.join(', '));
+ }
+}
+function clear(){
+ el('output').hidden=true;el('tables').replaceChildren();summary=[];el('message').textContent='';
+}
+for(const id of ['games','alpha'])el(id).onchange=clear;
+el('compare').onclick=async()=>{
+ clear();
+ if(!el('games').files.length&&!el('alpha').files.length){el('message').textContent='Selecciona al menos un archivo.';return}
+ const controls=document.querySelectorAll('input,button');
+ controls.forEach(n=>n.disabled=true);
+ try{
+  el('message').textContent='Comparando en este navegador…';
+  if(!globalThis.crypto?.subtle)throw Error('crypto');
+  const games=await read('games'),alpha=await read('alpha');
+  if(games)compare('Puente',games,'Integración',base);
+  if(alpha)compare('Alpha',alpha,'Integración',base);
+  if(games&&alpha)compare('Alpha',alpha,'Puente',games);
+  el('message').textContent='Comparación terminada. Los originales siguen intactos.';
+  el('output').hidden=false;
+ }catch(error){
+  clear();
+  el('message').textContent=error.message==='duplicate'?'Hay identificadores duplicados. Revisa los originales.':
+    error.message==='crypto'?'Abre el archivo local en un navegador actualizado.':'Archivo incompatible. Comprueba el formato, los títulos, los identificadores y el límite de 32 MB.';
+ }finally{controls.forEach(n=>n.disabled=false)}
+};
+el('download').onclick=()=>{
+ if(!summary.length)return;
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(summary,null,2)],{type:'application/json'}));
+ link.download='ludomundo-recuentos.json';document.body.append(link);link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+};
+</script></html>

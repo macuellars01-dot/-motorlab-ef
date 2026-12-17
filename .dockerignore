@@ -1,0 +1,9 @@
+.git
+.env*
+**/.env*
+*.dump
+
+**/*.dump*
+**/ludo-*.partial
+
+.mcp-local/

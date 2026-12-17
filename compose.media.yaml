@@ -1,0 +1,11 @@
+services:
+  app:
+    volumes:
+      - type: bind
+        source: ${LUDO_MEDIA_DIR:?Indica el directorio privado de medios}
+        target: /srv/media
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      LUDO_LEGACY_MEDIA: ${LUDO_LEGACY_MEDIA:-}

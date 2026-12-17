@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LUDOMUNDO · Comprobación multimedia</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5fa;color:#112744;font:1rem/1.5 system-ui,sans-serif}
+main{width:min(920px,94%);margin:3vh auto}header,section{background:white;border-radius:20px;padding:clamp(16px,4vw,36px);margin:1rem 0}
+header{background:#102944;color:white;border-left:7px solid #45d6b3}h1,h2,p{margin:0 0 .6rem}h1{font-size:clamp(1.6rem,4vw,2.4rem);line-height:1.2}
+strong{color:#70edcd;letter-spacing:.1em}label{display:block;font-weight:650;margin-bottom:1rem}input{display:block;margin-top:.4rem;border:1px solid #bbc9d9;padding:12px;width:100%;border-radius:10px;font:inherit}
+button{color:white;background:#1258ba;border:none;border-radius:10px;padding:.8em 1.1em;font:inherit;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.55}button:focus-visible,input:focus-visible{outline:3px solid #ed9220}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:right;border-bottom:1px solid #e0e7f0;padding:.6em .2em}th:first-child{text-align:left}
+[role=status]{margin:1em 0 0;color:#144477}details{margin:1em 0;overflow-wrap:anywhere}summary{cursor:pointer;font-weight:600}
+@media(max-width:550px){table{font-size:.84rem}th{overflow-wrap:anywhere}h2{font-size:1.2rem}}
+</style>
+<main>
+<header><strong>LUDOMUNDO 2.0</strong><h1>Comprobar vídeos e imágenes</h1>
+<p>Sin conexión. Solo se leen el catálogo y los nombres y tamaños de los archivos seleccionados. Nada se envía al NAS ni a Internet.</p></header>
+<section>
+<h2>Elige el catálogo y al menos una carpeta</h2>
+<p>En el Mac, abre en Finder la carpeta compartida del NAS. Elige la carpeta que contiene directamente los vídeos o las imágenes. El navegador puede llamar «Subir» a esta selección local.</p>
+<label>1 · Catálogo games.json<input type="file" id="catalog" accept=".json"></label>
+<label>2 · Carpeta de vídeos<input type="file" id="videos" webkitdirectory multiple></label>
+<label>3 · Carpeta de imágenes (opcional)<input type="file" id="images" webkitdirectory multiple></label>
+<button id="check">Comprobar en este dispositivo</button>
+<p role="status" id="message"></p></section>
+<section id="output" hidden><h2>Resultados</h2><div id="report"></div>
+<p>Se compara la ruta de cada enlace, sin distinguir los servidores que apuntan a la misma carpeta. Una coincidencia de nombre y tamaño mayor que cero no confirma el contenido ni la reproducción. Las posiciones se cuentan desde 1 en games.json.</p>
+<button id="save">Descargar solo los recuentos</button></section></main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+let results;
+function add(parent,tag,text){
+ const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;
+}
+function audit(rows,kind){
+ const video=kind==='videos',files=Array.from(el(kind).files);
+ const found=new Map(),refs=new Map(),notes=[];
+ for(const file of files){
+   if(!file.webkitRelativePath)throw Error();
+   const path=file.webkitRelativePath.split('/').slice(1).join('/');
+   if(!path||found.has(path))throw Error();
+   found.set(path,file.size);
+ }
+ const stats={carpetaSeleccionada:!!files.length,archivos:files.length,enlaces:0,rutas:0,
+              coinciden:0,ausentes:0,vacios:0,sinClasificar:0,nombreDistinto:0};
+ rows.forEach((g,i)=>{
+   const values=video?[g.videoUrl]:g.imageUrls||[];
+   if(!Array.isArray(values))throw Error();
+   for(const v of values){
+     if(!v)continue;
+     stats.enlaces++;
+     let path;
+     try{
+       const u=new URL(v,'https://local.invalid/');
+       const marker='/'+kind+'/',pos=u.pathname.indexOf(marker);
+       if(pos<0||!['https:','http:'].includes(u.protocol)||u.username||u.password)throw Error();
+       path=u.pathname.slice(pos+marker.length).split('/').map(s=>{
+         const part=decodeURIComponent(s);
+         if(!part||/[\\/\0]/.test(part)||part==='.'||part==='..')throw Error();
+         return part;
+       }).join('/');
+     }catch{
+       stats.sinClasificar++;notes.push('Enlace sin clasificar · '+(i+1));continue;
+     }
+     if(video&&g.videoFilename&&g.videoFilename!==path.split('/').pop()){
+       stats.nombreDistinto++;notes.push('Nombre guardado distinto del enlace · '+(i+1));
+     }
+     if(!refs.has(path))refs.set(path,[]);
+     refs.get(path).push(i+1);
+   }
+ });
+ stats.rutas=refs.size;
+ if(files.length)for(const [path,positions] of refs){
+   if(found.get(path)){stats.coinciden++;continue}
+   const missing=!found.has(path);
+   stats[missing?'ausentes':'vacios']++;
+   notes.push((missing?'No localizado':'Vacío')+' · '+positions.join(', '));
+ }
+ const root=el('report');
+ add(root,'h3',video?'Vídeos':'Imágenes');
+ add(root,'p',stats.enlaces+' enlaces · '+stats.rutas+' rutas distintas · '+stats.sinClasificar+' sin clasificar');
+ add(root,'p',files.length?stats.coinciden+' encontrados · '+stats.ausentes+' ausentes · '+stats.vacios+' vacíos':'Carpeta sin comprobar');
+ if(notes.length){
+   const details=add(root,'details','');add(details,'summary','Revisar posiciones en privado');
+   for(const note of notes)add(details,'p',note);
+ }
+ return stats;
+}
+function clear(){
+ results=null;el('output').hidden=true;el('report').replaceChildren();el('message').textContent='';
+}
+document.querySelectorAll('input').forEach(n=>n.onchange=clear);
+el('check').onclick=async()=>{
+ clear();
+ const controls=document.querySelectorAll('input,button');
+ controls.forEach(n=>n.disabled=true);
+ try{
+   const file=el('catalog').files[0];
+   if(!file||file.size>32*1024*1024||!(el('videos').files.length||el('images').files.length))throw Error();
+   const rows=JSON.parse(await file.text());
+   if(!Array.isArray(rows)||!rows.length||rows.length>20000||rows.some(r=>!r?.id)||new Set(rows.map(r=>r.id)).size!==rows.length)throw Error();
+   results={juegos:rows.length,videos:audit(rows,'videos'),imagenes:audit(rows,'images')};
+   el('output').hidden=false;el('message').textContent='Comprobación terminada.';
+ }catch{clear();el('message').textContent='Revisa games.json y selecciona una carpeta con archivos en Chrome o Safari.'}
+ finally{controls.forEach(n=>n.disabled=false)}
+};
+el('save').onclick=()=>{
+ if(!results)return;
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(results,null,2)],{type:'application/json'}));
+ link.download='ludomundo-medios-recuentos.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+};
+</script></html>

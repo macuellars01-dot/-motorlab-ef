@@ -1,19 +1,36 @@
 let games=[], sources=[], session=[], savedSessions=[], units=[];
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
-const KEYS={sessions:'motorlab_sessions',units:'motorlab_units',overrides:'motorlab_game_overrides',deleted:'motorlab_deleted_games',deletedSessions:'motorlab_deleted_sessions',deletedUnits:'motorlab_deleted_units',meta:'motorlab_game_meta',settings:'motorlab_sync_settings',sync:'motorlab_sync_meta'};
-const DEFAULT_API='https://ugreen-tailscale.tailfc6c36.ts.net:8443/motorlab';
+const KEYS={sessions:'ludomundo_final_sessions',units:'ludomundo_final_units',overrides:'ludomundo_final_game_overrides',deleted:'ludomundo_final_deleted_games',deletedSessions:'ludomundo_final_deleted_sessions',deletedUnits:'ludomundo_final_deleted_units',meta:'ludomundo_final_game_meta',settings:'ludomundo_final_sync_settings',sync:'ludomundo_final_sync_meta'};
+const DEFAULT_API=location.origin+'/api';
 const CATALOG_VERSION='2026-10-06T16:30:00.000Z';
 let syncState='idle', syncTimer=null, sessionAddMode=false, sessionSelection=new Set(), videoThumbCache=new Map();
 
-function read(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch(_){return f}}
-function write(k,v){localStorage.setItem(k,JSON.stringify(v))}
+const unreadable=new Set();
+function read(k,f){
+ try{return JSON.parse(localStorage.getItem(k))??f}
+ catch{unreadable.add(k);return f}
+}
+function write(k,v){
+ try{
+   if(unreadable.has(k))throw Error();
+   localStorage.setItem(k,JSON.stringify(v));
+ }catch{
+   setSyncState('error','No se pudo escribir en este dispositivo');
+   throw Error('Almacenamiento local lleno o ilegible. Conserva los datos y revisa el espacio disponible.');
+ }
+}
 function now(){return new Date().toISOString()}
 function uid(prefix){return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2,8)}`}
-function getSettings(){return {...{url:DEFAULT_API,token:''},...read(KEYS.settings,{})}}
+function aiProviderLabel(data){
+  if(data.providerUsed==='gemini')return 'LUDO IA · Gemini';
+  if(data.providerUsed==='gpt')return data.fallbackReason?'LUDO IA · GPT tras cambio automático':'LUDO IA · GPT';
+  return 'LUDO IA';
+}
+function getSettings(){return {url:DEFAULT_API,token:sessionStorage.getItem(KEYS.settings)||''}}
 function setSyncState(state,msg){syncState=state;const el=$('#syncStatus');if(!el)return;const map={idle:['🟢','Sincronizado'],pending:['🟠','Cambios pendientes'],syncing:['🔄','Sincronizando…'],error:['🔴','Error']};const [icon,label]=map[state]||map.idle;el.textContent=`${icon} ${msg||label}`;el.className=`sync-status ${state}`}
 function scheduleSync(){clearTimeout(syncTimer);const s=getSettings();if(!s.token)return;syncTimer=setTimeout(()=>syncNow({silent:true}),1200)}
-function markPending(){if(syncState!=='syncing')setSyncState('pending');scheduleSync()}
+function markPending(){if(syncState!=='syncing')setSyncState('pending',getSettings().token?'Pendiente del NAS':'Solo local');scheduleSync()}
 
 async function init(){
   try{
@@ -115,7 +132,7 @@ async function init(){
     games=[...catalogById.values()];
     console.info('[MotorLab] Catálogo v16.4-v93 · auditoría global OCR:',games.length,'registros');
 
-    sanitizeLocalGameState();
+
 
     // sources.json is optional: if it fails, the game catalog still loads.
     try{
@@ -133,11 +150,11 @@ async function init(){
     $('#sessionCount').textContent=session.length;
     buildFilters(); renderGames(); renderSaved(); renderUnits(); renderSources(); renderSession();
     $('#sessionDate').value=new Date().toISOString().slice(0,10);
-    loadSyncSettingsUI(); setSyncState(read(KEYS.sync,{status:'idle'}).status||'idle');
+    loadSyncSettingsUI(); setSyncState('pending','Sin comprobar');
     updateTotals();
 
-    // Catalog is rendered before synchronization starts.
-    if(getSettings().token) syncNow({silent:true}); else setSyncState('pending');
+    renderHome();window.catalogReady=true;
+    if(getSettings().token) syncNow({silent:true}); else setSyncState('pending','Solo local');
     window.addEventListener('online',()=>syncNow({silent:true}));
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&getSettings().token)syncNow({silent:true})});
     setInterval(()=>{if(document.visibilityState==='visible'&&getSettings().token&&syncState!=='syncing')syncNow({silent:true})},60000);
@@ -148,39 +165,10 @@ async function init(){
     setSyncState('error');
   }
 }
-function gameContentDiffers(a,b){
-  const fields=['title','description','age','material','space','intensity','source','page','needsReview','manual','videoUrl','imageUrls'];
-  return fields.some(k=>JSON.stringify(a?.[k])!==JSON.stringify(b?.[k]));
-}
-function sanitizeLocalGameState(){
-  const baseIds=new Set(games.map(g=>g.id));
-  const rawOverrides=read(KEYS.overrides,{});
-  const cleanOverrides={};
-  Object.values(rawOverrides).forEach(g=>{
-    if(!g?.id)return;
-    if(g.manual||baseIds.has(g.id))cleanOverrides[g.id]=g;
-  });
-  if(JSON.stringify(Object.keys(cleanOverrides).sort())!==JSON.stringify(Object.keys(rawOverrides).sort()))write(KEYS.overrides,cleanOverrides);
-  const deleted=read(KEYS.deleted,[]);
-  const validDeleted=Array.isArray(deleted)?deleted.filter(id=>baseIds.has(id)):[];
-  if(JSON.stringify(validDeleted)!==JSON.stringify(deleted))write(KEYS.deleted,validDeleted);
-}
-function cleanGameOverrides(){
-  const raw=read(KEYS.overrides,{});
-  const clean={};
-  const baseById=new Map(games.map(g=>[g.id,g]));
-  Object.values(raw).forEach(g=>{
-    if(!g?.id)return;
-    const base=baseById.get(g.id);
-    if(g.manual || (base && gameContentDiffers(g,base)))clean[g.id]=g;
-  });
-  if(Object.keys(clean).length!==Object.keys(raw).length)write(KEYS.overrides,clean);
-  return clean;
-}
 function applyGameLocalState(){
-  const overrides=cleanGameOverrides(), deleted=new Set(read(KEYS.deleted,[]));
+  const overrides=read(KEYS.overrides,{}), deleted=new Set(read(KEYS.deleted,[]));
   games=games.filter(g=>!deleted.has(g.id)).map(g=>({...g,...(overrides[g.id]||{}),updatedAt:(overrides[g.id]?.updatedAt||g.updatedAt||CATALOG_VERSION)}));
-  Object.values(overrides).forEach(g=>{if(g.manual&&!games.some(x=>x.id===g.id)&&!deleted.has(g.id))games.push(g)});
+  Object.values(overrides).forEach(g=>{if(g?.id&&g.title&&!games.some(x=>x.id===g.id)&&!deleted.has(g.id))games.push(g)});
 }
 function persistGame(g){const o=read(KEYS.overrides,{});o[g.id]={...g,updatedAt:g.updatedAt||now()};write(KEYS.overrides,o);markPending()}
 function normalize(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
@@ -189,6 +177,7 @@ function materialTag(m){
   if(!x||x==='no especificado'||x==='ninguno'||x.includes('sin material')||x.includes('sin materiales')||x.includes('ningun material'))return'Sin material';
   if(/pelot|balon|balones/.test(x))return'Balones/pelotas';
   if(x.includes('aro'))return'Aros';
+  if(/\b(?:chinos?|conos? (?:bajos?|planos?)|setas?)\b/.test(x))return'Chinos';
   if(x.includes('cono'))return'Conos';
   if(/cuerda|comba/.test(x))return'Cuerdas/combas';
   if(/pica|picas/.test(x))return'Picas';
@@ -227,7 +216,43 @@ function spaceBucket(g){
   if(/media|moderada/.test(x))return'Media';
   return'No especificada';
 }
-function materialTags(m){return [materialTag(m)]}
+function materialTags(m){
+  const x=normalize(m);
+  const patterns=[
+    ['Balones/pelotas',/\b(?:pelotas?|balon(?:es)?)\b/],['Aros',/\baros?\b/],['Conos',/\bconos?\b(?!\s+(?:chinos?|bajos?|planos?)\b)/],['Chinos',/\b(?:chinos?|conos? (?:bajos?|planos?)|setas?)\b/],
+    ['Cuerdas/combas',/\b(?:cuerdas?|combas?)\b/],['Picas',/\b(?:picas?|bastones?|baston|palos?)\b/],
+    ['Pañuelos/petos',/\b(?:panuelos?|petos?|chalecos?)\b/],['Colchonetas',/\bcolchonetas?\b/],
+    ['Raquetas',/\braquetas?\b/],['Tizas',/\b(?:tizas?|yeso)\b/],['Globos',/\bglobos?\b/],
+    ['Tarjetas',/\b(?:tarjetas?|cartulinas?|cartas?)\b/],['Bancos/vallas',/\b(?:bancos?|vallas?)\b/],
+    ['Porterías',/\bporterias?\b/]
+  ];
+  const tags=patterns.filter(([,pattern])=>pattern.test(x)).map(([label])=>label);
+  return tags.length?tags:[materialTag(m)];
+}
+function ageBuckets(g){
+  const age=normalize(g.age),course=normalize(g.course);
+  const cycles=['1.º-2.º Primaria','3.º-4.º Primaria','5.º-6.º Primaria'];
+  if(String(g.id||'').startsWith('video-')){
+    const found=cycles.filter((_,i)=>includesCourse(g,String(2*i+1))||includesCourse(g,String(2*i+2)));
+    if(found.length)return found;
+    const match=age.match(/(\d{1,2})\s*(?:(?:-|–|—|a|hasta)\s*(\d{1,2}))?\s*anos/);
+    if(match){
+      const low=Number(match[1]),high=Number(match[2]||match[1]),out=[];
+      if(low<=5&&high>=3)out.push('Infantil');
+      for(let i=0;i<3;i++)if(low<=7+2*i&&high>=6+2*i)out.push(cycles[i]);
+      if(out.length)return out;
+    }
+  }
+  return [ageBucket(g)];
+}
+function spaceBuckets(g){
+  const x=normalize(g.space),out=[];
+  if(/aula|clase|interior|cerrado|gimnasio/.test(x))out.push('Interior');
+  if(/patio|pista|cancha|exterior|aire libre/.test(x))out.push('Exterior');
+  if(/agua|piscina/.test(x))out.push('Acuático');
+  return out.length?out:[spaceBucket(g)];
+}
+function ageCompatible(g,cycle){const ages=ageBuckets(g);return ages.includes('Primaria')||ages.includes(cycle)}
 function inferIntensity(g){
   const v=normalize(g?.intensity);
   if(v.includes('baja'))return'Baja';
@@ -236,17 +261,68 @@ function inferIntensity(g){
   return'No especificada';
 }
 function uniqSorted(values){return [...new Set(values.filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'es',{sensitivity:'base'}))}
-function sourceLabel(g){return g.source||'Fuente no especificada'}
+// Group imported videos by platform, not the individual author/license text.
+// Preserve bibliographic sources and the full original attribution in each ficha.
+const VIDEO_SOURCES=['Facebook','Instagram','TikTok','YouTube'];
+function sourceLabel(g){
+  const source=String(g.source||'').trim();
+  if(String(g.id||'').startsWith('video-')){
+    const prefix=source.split(' · ')[0].trim();
+    const platform=VIDEO_SOURCES.find(name=>normalize(name)===normalize(prefix));
+    if(platform)return platform;
+    try{
+      const u=new URL(g.videoSource||g.videoUrl),host=u.hostname.toLowerCase();
+      if(u.protocol==='https:'&&!u.username&&!u.password){
+        const groups=[['Facebook',['facebook.com','fb.watch']],['Instagram',['instagram.com']],['TikTok',['tiktok.com']],['YouTube',['youtube.com','youtu.be','youtube-nocookie.com']]];
+        for(const [name,domains] of groups)if(domains.some(domain=>host===domain||host.endsWith('.'+domain)))return name;
+      }
+    }catch(_){}
+  }
+  return source||'Fuente no especificada';
+}
+function sourceOptions(){
+  return uniqSorted([...games.map(sourceLabel),...VIDEO_SOURCES,'Creación propia','Creación original mediante IA','Propuesta de ChatGPT revisada en LUDOMUNDO']);
+}
+function refreshSourceFilters(){
+  const options=sourceOptions();
+  for(const suffix of ['','Dialog']){
+    const node=$('#sourceFilters'+suffix);
+    if(!node)continue;
+    const inputs=[...node.querySelectorAll('input')];
+    if(inputs.length===options.length&&inputs.every((input,i)=>input.value===options[i]))continue;
+    const checked=new Set(inputs.filter(input=>input.checked).map(input=>sourceKey(input.value)));
+    node.innerHTML=options.map(o=>'<label class="check"><input type="checkbox" value="'+esc(o)+'"'+(checked.has(sourceKey(o))?' checked':'')+'> '+esc(o)+'</label>').join('');
+  }
+}
 function sourceKey(v){
   return normalize(String(v||'').split('/').pop().trim());
 }
-function groupingValues(g){return Array.isArray(g.groupings)&&g.groupings.length?g.groupings:['No especificado']}
-function objectiveValues(g){return Array.isArray(g.objectives)&&g.objectives.length?g.objectives:['No especificado']}
+function rawGroupings(g){return Array.isArray(g.groupings)&&g.groupings.length?g.groupings:['No especificado']}
+function rawObjectives(g){return Array.isArray(g.objectives)&&g.objectives.length?g.objectives:['No especificado']}
+function normalizedLabels(values,patterns){
+  const text=normalize(values.join(' '));
+  const labels=patterns.filter(([,regex])=>regex.test(text)).map(([label])=>label);
+  return labels.length?labels:['No especificado'];
+}
+function groupingValues(g){
+  const raw=rawGroupings(g);
+  return String(g.id||'').startsWith('video-')?normalizedLabels(raw,[
+    ['Individual',/individual|uno a uno|por turnos/],['Parejas',/pareja|duo/],
+    ['Pequeños grupos',/equipos?|grupos? pequenos|pequenos grupos|trios|filas|relevos/],['Gran grupo',/gran grupo|grupo clase|todo el grupo|colectivo/]]):raw;
+}
+function objectiveValues(g){
+  const raw=rawObjectives(g);
+  return String(g.id||'').startsWith('video-')?normalizedLabels(raw,[
+    ['Lanzamiento',/lanz|recepci/],['Saltos',/salt/],['Giros',/giro|rotaci/],['Desplazamientos y carrera',/desplaz|carrera|velocidad|agilidad/],
+    ['Equilibrio',/equilib/],['Coordinación',/coordin|oculo|visomotr/],['Conducción y manejo',/conducc|manejo|control (?:de |del )?(?:balon|pelota)|manipul/],
+    ['Percepción y atención',/percep|atenci|reacci|orientaci/],['Ritmo y expresión',/ritmo|expresi/],['Cooperación',/cooper|colabor|trabajo en equipo/],
+    ['Oposición y persecución',/oposici|persecuci/],['Predeporte',/predeport/],['Relajación y vuelta a la calma',/relaja|calma/]]):raw;
+}
 function buildFilters(){
-  const sources=uniqSorted([...games.map(sourceLabel),'Creación propia']);
+  const sources=sourceOptions();
   const configs=[
     ['ageFilters',['Infantil','1.º-2.º Primaria','3.º-4.º Primaria','5.º-6.º Primaria','Primaria','No especificada']],
-    ['materialFilters',['Sin material','Balones/pelotas','Aros','Conos','Cuerdas/combas','Picas','Pañuelos/petos','Colchonetas','Raquetas','Tizas','Globos','Tarjetas','Bancos/vallas','Material variado','Otros']],
+    ['materialFilters',['Sin material','Balones/pelotas','Aros','Conos','Chinos','Cuerdas/combas','Picas','Pañuelos/petos','Colchonetas','Raquetas','Tizas','Globos','Tarjetas','Bancos/vallas','Porterías','Material variado','Otros']],
     ['spaceFilters',['Interior','Exterior','Acuático','No especificado']],
     ['intensityFilters',['Baja','Media','Alta','No especificada']],
     ['sourceFilters',sources],
@@ -258,57 +334,197 @@ function buildFilters(){
     const a=$('#'+id), b=$('#'+id+'Dialog');
     if(a)a.innerHTML=html; if(b)b.innerHTML=html;
   }
-  $$('#filters input[type="checkbox"], #filterDialog input[type="checkbox"]').forEach(x=>x.addEventListener('change',syncFilterControls));
-  console.info('[MotorLab] Filtros v14.2:',configs.map(([id,opts])=>[id,opts.length]));
+  const courseOptions=Array.from({length:6},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'.º de Primaria</option>').join('');
+  for(const suffix of ['','Dialog']){
+    const age=$('#ageFilters'+suffix).parentElement;
+    const block=document.createElement('div');
+    block.className='filter-group field-filters';
+    block.innerHTML='<label>Curso indicado<select data-field="course"><option value="">Todos los cursos</option>'+courseOptions+'</select></label>'+
+      '<label>Tipo de juego<input data-field="type" type="search" placeholder="Ej. cooperativo"></label>'+
+      '<label>Descripción<input data-field="description" type="search" placeholder="Ej. saltar aros"></label>'+
+      '<label>Origen de creación<select data-field="creation"><option value="">Todos</option><option value="video">LUDO Vídeo IA</option></select></label>';
+    age.after(block);
+  }
+  $('#filters').addEventListener('input',renderGames);
 }
-function syncFilterControls(e){
-  const el=e?.target;
-  if(el?.id==='ocrOnly'||el?.id==='ocrOnlyDialog'){const other=el.id==='ocrOnly'?$('#ocrOnlyDialog'):$('#ocrOnly');if(other)other.checked=el.checked}
-  const id=el?.closest('[id]')?.id;
-  if(!id)return;
-  const map={ageFilters:'ageFiltersDialog',materialFilters:'materialFiltersDialog',spaceFilters:'spaceFiltersDialog',intensityFilters:'intensityFiltersDialog',sourceFilters:'sourceFiltersDialog',groupingFilters:'groupingFiltersDialog',objectiveFilters:'objectiveFiltersDialog'};
-  const pair=map[id]||Object.keys(map).find(k=>map[k]===id);
-  if(!pair)return;
-  const a=id.startsWith('age')||id.endsWith('Filters')?$('#'+id):null;
-  const base=id.endsWith('Dialog')?pair:id; const otherId=id.endsWith('Dialog')?pair:id+'Dialog';
-  const other=$('#'+otherId); if(other)other.querySelectorAll('input').forEach(x=>x.checked=el.value===x.value?el.checked:x.checked);
-  // En el panel lateral, aplicar el filtro inmediatamente. En el diálogo móvil
-  // se mantiene el botón «Aplicar filtros» como confirmación explícita.
-  if(el.closest('#filters')) renderGames();
+// Mobile controls are a draft until the user applies them.
+function copyFilters(from,to){
+  for(const key of filterGroups){
+    const checked=new Set(selected('#'+key+from));
+    for(const input of $$('#'+key+to+' input'))input.checked=checked.has(input.value);
+  }
+  $('#ocrOnly'+to).checked=$('#ocrOnly'+from).checked;
+  const source=from?'#filterDialog':'#filters',dest=to?'#filterDialog':'#filters';
+  for(const input of $$(source+' [data-field]'))$(dest+' [data-field="'+input.dataset.field+'"]').value=input.value;
 }
 function clearAllFilters(){
   $$('#filters input[type="checkbox"], #filterDialog input[type="checkbox"]').forEach(x=>x.checked=false);
-  $('#search').value=''; renderGames();
+  $$('#filters [data-field], #filterDialog [data-field]').forEach(x=>x.value='');
+  $('#favoritesOnly').checked=false;$('#search').value='';renderGames();
 }
-
+const filterGroups=['ageFilters','materialFilters','spaceFilters','intensityFilters','sourceFilters','groupingFilters','objectiveFilters'];
 function selected(sel){return $$(sel+' input:checked').map(x=>x.value)}
-function matches(g){
-  const q=normalize($('#search').value);
-  const text=normalize([g.title,g.description,g.material,g.age,g.source,...groupingValues(g),...objectiveValues(g)].join(' '));
-  if(q&&!text.includes(q))return false;
-  const ages=selected('#ageFilters'),mats=selected('#materialFilters'),spaces=selected('#spaceFilters'),ints=selected('#intensityFilters'),srcs=selected('#sourceFilters'),groups=selected('#groupingFilters'),objs=selected('#objectiveFilters');
-  return(!ages.length||ages.includes(ageBucket(g)))
-    &&(!mats.length||mats.some(v=>materialTags(g.material).includes(v)))
-    &&(!spaces.length||spaces.includes(spaceBucket(g)))
-    &&(!ints.length||ints.includes(intensityBucket(g)))
-    &&(!srcs.length||srcs.some(v=>sourceKey(v)===sourceKey(sourceLabel(g))))
-    &&(!groups.length||groups.some(v=>groupingValues(g).includes(v)))
-    &&(!objs.length||objs.some(v=>objectiveValues(g).includes(v)))
-    &&(!$('#ocrOnly')?.checked||g.needsReview)
+function includesCourse(g,number){
+  const age=normalize(g.age);
+  // Never interpret ages such as “6-8 años” as school years.
+  let value=normalize(g.course).trim();
+  if(!value&&/(º|\bcurso|\bprimer|\bsegundo|\btercer|\bcuarto|\bquinto|\bsexto)/.test(age))value=age;
+  if(!value||/\banos\b|\bciclo/.test(value))return false;
+  const words=['primer','segundo','tercer','cuarto','quinto','sexto'];
+  value=value.replace(/\b(primero?|segundo|tercero?|cuarto|quinto|sexto)\b/g,word=>String(1+words.findIndex(w=>word.startsWith(w))))
+    .replace(/([1-6])\s*\.?[º°o]/g,'$1');
+  for(const range of value.matchAll(/\b([1-6])\s*(?:-|–|—|a|al|hasta)\s*([1-6])\b/g)){
+    if(+range[1]<=number&&number<=+range[2])return true;
+  }
+  return (value.match(/\b[1-6]\b/g)||[]).includes(number);
 }
-function updateActiveFilterCount(){const el=$('#activeFilterCount');if(!el)return;const count=['#ageFilters','#materialFilters','#spaceFilters','#intensityFilters','#sourceFilters','#groupingFilters','#objectiveFilters'].reduce((n,id)=>n+selected(id).length,0)+($('#ocrOnly')?.checked?1:0);el.textContent=count?(count+' filtro'+(count===1?'':'s')+' activo'+(count===1?'':'s')):'Sin filtros'}
-function youtubeVideoId(url){try{const u=new URL(url);if(u.hostname.includes('youtu.be'))return u.pathname.slice(1).split('/')[0];if(u.hostname.includes('youtube.com'))return u.searchParams.get('v')||u.pathname.split('/').filter(Boolean).pop();}catch(_){ }return null}
-function normalizeNasMediaUrl(value){const raw=String(value||'').trim();if(!raw)return'';try{const u=new URL(raw,location.href);const base=new URL(NAS_BASE_URL);if(u.hostname!==base.hostname)return raw;const match=u.pathname.match(/\/(videos|images)\/([^/]+)$/i);if(!match)return raw;return NAS_BASE_URL+'/'+match[1].toLowerCase()+'/'+encodeURIComponent(decodeURIComponent(match[2]));}catch(_){return raw}}
-function normalizeImageUrls(value){const list=Array.isArray(value)?value.map(v=>String(v||'').trim()):String(value||'').split(/[\n,]+/).map(v=>v.trim());return list.filter(Boolean).map(normalizeNasMediaUrl)}
-function imageThumbMarkup(urls,extraClass=''){const list=normalizeImageUrls(urls);if(!list.length)return'';return '<div class="image-gallery '+extraClass+'">'+list.map((url,i)=>'<a class="image-thumb" href="'+esc(url)+'" data-image-url="'+esc(url)+'" data-image-index="'+i+'" title="Ampliar imagen"><img src="'+esc(url)+'" alt="Imagen del juego '+(i+1)+'" loading="lazy" decoding="async"></a>').join('')+'</div>'}
-function imageCardMarkup(urls,extraClass=''){const url=firstImageUrl(urls);if(!url)return'';return '<div class="image-gallery '+extraClass+'"><a class="image-thumb image-card-thumb" href="'+esc(url)+'" data-image-url="'+esc(url)+'" title="Ampliar imagen"><img src="'+esc(url)+'" alt="Imagen del juego" loading="lazy" decoding="async"></a></div>'}
+function catalogMatcher(){
+  const words=v=>normalize(v).trim().split(/\s+/).filter(Boolean);
+  const fields=Object.fromEntries($$('#filters [data-field]').map(el=>[el.dataset.field,el.value.trim()]));
+  const q=words($('#search').value),types=words(fields.type),descriptions=words(fields.description);
+  const favorites=$('#favoritesOnly').checked,review=$('#ocrOnly').checked;
+  const groupsChecked=filterGroups.map(key=>selected('#'+key));
+  const [ages,mats,spaces,ints,srcs,groups,objs]=groupsChecked;
+  const total=groupsChecked.flat().length+Object.values(fields).filter(Boolean).length+Number(favorites)+Number(review);
+  $('#activeFilterCount').textContent=total?total+' filtro'+(total===1?' activo':'s activos'):'Sin filtros';
+  $('#filterToggle').textContent='☰ Filtrar juegos'+(total?' ('+total+')':'');
+  return g=>{
+    if((favorites&&!g.favorite)||(review&&!g.needsReview))return false;
+    if(fields.creation==='video'&&!String(g.id||'').startsWith('video-'))return false;
+    if(fields.course&&!includesCourse(g,fields.course)&&!(String(g.id||'').startsWith('video-')&&!g.course&&ageCompatible(g,Number(fields.course)<=2?'1.º-2.º Primaria':Number(fields.course)<=4?'3.º-4.º Primaria':'5.º-6.º Primaria')))return false;
+    if(!types.every(word=>normalize(g.type).includes(word)))return false;
+    if(!descriptions.every(word=>normalize(g.description).includes(word)))return false;
+    if(q.length){
+      const text=normalize([g.id,g.title,g.description,g.material,g.age,g.course,g.source,g.space,g.intensity,g.type,g.rules,g.development,...groupingValues(g),...objectiveValues(g),...rawGroupings(g),...rawObjectives(g)].join(' '));
+      if(!q.every(term=>text.includes(term)))return false;
+    }
+    return (!ages.length||ages.some(v=>ageBuckets(g).includes(v)))
+      &&(!mats.length||mats.some(v=>materialTags(g.material).includes(v)))
+      &&(!spaces.length||spaces.some(v=>spaceBuckets(g).includes(v)))
+      &&(!ints.length||ints.includes(intensityBucket(g)))
+      &&(!srcs.length||srcs.some(v=>sourceKey(v)===sourceKey(sourceLabel(g))))
+      &&(!groups.length||groups.some(v=>groupingValues(g).includes(v)))
+      &&(!objs.length||objs.some(v=>objectiveValues(g).includes(v)));
+  };
+}
+function youtubeVideoId(url){
+ try{
+   const u=new URL(url);
+   if(u.protocol!=='https:')return null;
+   const parts=u.pathname.split('/').filter(Boolean);
+   const id=u.hostname==='youtu.be'?parts[0]:
+     ['youtube.com','www.youtube.com','m.youtube.com','www.youtube-nocookie.com'].includes(u.hostname)?
+     (u.searchParams.get('v')||(['shorts','embed','live'].includes(parts[0])?parts[1]:null)):null;
+   return /^[a-zA-Z0-9_-]{11}$/.test(id||'')?id:null;
+ }catch{return null}
+}
+function videoSearch(form){
+ const box=document.createElement('fieldset');
+ box.className='full';
+ box.innerHTML='<legend>Buscar vídeos explicativos</legend><label>Nombre o palabras de las reglas<input type="search" maxlength="160"></label><p>Comprueba las reglas antes de asociar el vídeo.</p><div></div><a target="_blank" rel="noopener noreferrer">Buscar estas palabras en YouTube ↗</a>';
+ form.querySelector('[name=videoUrl]').closest('label').after(box);
+ const query=box.querySelector('input'),out=box.querySelector('div');
+ query.value=form.elements.title.value.slice(0,160);
+ const search=document.createElement('button'),remote=document.createElement('div');
+ search.type='button';search.textContent='Buscar en Wikimedia Commons';
+ remote.setAttribute('aria-live','polite');
+ box.append(search,remote);
+ let request;
+ query.addEventListener('input',()=>{
+   request?.abort();remote.replaceChildren();search.disabled=false;
+ });
+ search.onclick=async()=>{
+   const terms=query.value.trim(),{url,token}=getSettings();
+   if(!terms||!token){remote.textContent='Escribe palabras de búsqueda y configura el acceso al NAS.';return}
+   const active=request=new AbortController();
+   search.disabled=true;remote.textContent='Consultando vídeos públicos…';
+   try{
+     const response=await fetch(url+'/videos/search',{method:'POST',
+       headers:{'X-MotorLab-Token':token,'Content-Type':'application/json'},
+       body:JSON.stringify({query:terms}),signal:active.signal});
+     if(!response.ok)throw Error();
+     const {videos}=await response.json();
+     if(active.signal.aborted)return;
+     remote.textContent=videos.length?'Comprueba el contenido y la licencia en la fuente antes de elegir.':'Sin vídeos en Commons. Prueba otras palabras.';
+     for(const video of videos){
+       const row=document.createElement('article'),title=document.createElement('h4');
+       const source=document.createElement('a'),preview=document.createElement('video'),use=document.createElement('button');
+       if(new URL(video.url).origin!=='https://upload.wikimedia.org'||new URL(video.source).origin!=='https://commons.wikimedia.org')continue;
+       title.textContent=video.title;
+       source.href=video.source;source.target='_blank';source.rel='noopener noreferrer';source.textContent='Autor y licencia en Commons';
+       preview.controls=true;preview.playsInline=true;preview.preload='none';preview.src=video.url;
+       preview.style.cssText='display:block;width:100%;max-height:260px;margin:10px 0';
+       use.type='button';use.textContent='Asociar este vídeo';
+       use.onclick=()=>{
+         form.elements.videoUrl.value=video.url;
+         form.elements.videoUrl.dispatchEvent(new Event('input'));
+         form.dataset.videoSource=video.source;
+         preview.pause();remote.textContent='Vídeo seleccionado. Guarda la ficha para confirmar el cambio.';
+       };
+       row.append(title,source,preview,use);remote.append(row);
+     }
+   }catch{
+     if(!active.signal.aborted)remote.textContent='No se pudo consultar Commons. Revisa la conexión e inténtalo de nuevo.';
+   }finally{if(active===request)search.disabled=false}
+ };
+ query.oninput=()=>{
+   const words=normalize(query.value).trim().split(/\s+/).filter(Boolean);
+   box.querySelector('a').href='https://www.youtube.com/results?search_query='+encodeURIComponent(query.value+' educación física');
+   out.replaceChildren();
+   const matches=games.filter(g=>g.videoUrl&&normalizeNasMediaUrl(g.videoUrl)&&words.every(w=>normalize([g.title,g.description,g.rules].join(' ')).includes(w)));
+   out.textContent=matches.length?'Vídeos del catálogo · '+matches.length:'Sin vídeos coincidentes en el catálogo.';
+   for(const g of matches.slice(0,12)){
+     const row=document.createElement('p'),a=document.createElement('a'),b=document.createElement('button');
+     a.textContent='Ver · '+g.title;a.href=displayMedia(g.videoUrl);a.target='_blank';a.rel='noopener noreferrer';
+     b.type='button';b.textContent='Usar este vídeo';
+     b.onclick=()=>{form.elements.videoUrl.value=g.videoUrl;form.elements.videoUrl.dispatchEvent(new Event('input'))};
+     row.append(a,' ',b);out.append(row);
+   }
+ };
+ query.oninput();
+}
+function normalizeNasMediaUrl(value){
+  const raw=String(value||'').trim();
+  if(!raw)return '';
+  try{
+    const u=new URL(raw,location.href);
+    if(!['http:','https:'].includes(u.protocol)||u.username||u.password)return '';
+    return raw;
+  }catch(_){return ''}
+}
+let legacyMedia=[];
+function displayMedia(value){
+  const raw=normalizeNasMediaUrl(value);
+  if(!raw||!legacyMedia.length||!/^https?:\/\//i.test(raw))return raw;
+  const source=new URL(raw);
+  for(const base of legacyMedia){
+    if(source.origin!==base.origin||!source.pathname.startsWith(base.pathname))continue;
+    const tail=source.pathname.slice(base.pathname.length);
+    if(/^(images|videos)\/.+/.test(tail)){
+      // Signed queries belong only to the old host. Keep them on the original record.
+      return location.origin+'/motorlab/media/'+tail+source.hash;
+    }
+  }
+  return raw;
+}
+function configuredVideo(url){
+  const base=new URL(NAS_BASE_URL);
+  const prefix=base.pathname.replace(/\/$/,'')+'/videos/';
+  return url.origin===base.origin && url.pathname.startsWith(prefix) &&
+    !url.pathname.slice(prefix.length).includes('/') && !url.search;
+}
+function normalizeImageUrls(value){const list=Array.isArray(value)?value.map(v=>String(v||'').trim()):String(value||'').split(/[\n,]+/).map(v=>v.trim());return list.map(normalizeNasMediaUrl).filter(Boolean)}
+function imageThumbMarkup(urls,extraClass=''){const list=normalizeImageUrls(urls).map(displayMedia);if(!list.length)return'';return '<div class="image-gallery '+extraClass+'">'+list.map((url,i)=>'<a class="image-thumb" href="'+esc(url)+'" data-image-url="'+esc(url)+'" data-image-index="'+i+'" title="Ampliar imagen"><img src="'+esc(url)+'" alt="Imagen del juego '+(i+1)+'" loading="lazy" decoding="async"></a>').join('')+'</div>'}
+function imageCardMarkup(urls,extraClass=''){const url=displayMedia(firstImageUrl(urls));if(!url)return'';return '<div class="image-gallery '+extraClass+'"><a class="image-thumb image-card-thumb" href="'+esc(url)+'" data-image-url="'+esc(url)+'" title="Ampliar imagen"><img src="'+esc(url)+'" alt="Imagen del juego" loading="lazy" decoding="async"></a></div>'}
 function firstImageUrl(value){return normalizeImageUrls(value)[0]||''}
 function videoPosterUrl(url){
   try{
-    url=normalizeNasMediaUrl(url);
+    url=displayMedia(url);
     const u=new URL(url,location.href);
-    const nasHost=new URL(NAS_BASE_URL).hostname;
-    if(u.hostname===nasHost && u.pathname.toLowerCase().includes('/videos/') && /\.mp4$/i.test(u.pathname)){
+    if(u.origin===location.origin && /^\/media\/videos\/ludo-importados\/[a-f0-9]{64}\.mp4$/.test(u.pathname)){
+      return u.pathname.replace('/videos/','/images/').replace(/\.mp4$/,'-poster.jpg');
+    }
+    if(configuredVideo(u) && /\.mp4$/i.test(u.pathname)){
       const filename=decodeURIComponent(u.pathname.split('/').pop()||'');
       const stem=filename.substring(0,filename.length-4);
       return NAS_BASE_URL+'/images/'+encodeURIComponent(stem+'-poster.jpg');
@@ -317,25 +533,16 @@ function videoPosterUrl(url){
   return '';
 }
 function videoThumbMarkup(url,extraClass='',posterUrl=''){
-  url=normalizeNasMediaUrl(url);
+  url=displayMedia(url);
   if(!url)return'';
   const id=youtubeVideoId(url);
-  let nasPoster='';
-  try{
-    const u=new URL(url,location.href);
-    const nasHost=new URL(NAS_BASE_URL).hostname;
-    if(u.hostname===nasHost && u.pathname.toLowerCase().includes('/videos/') && /\.mp4$/i.test(u.pathname)){
-      const filename=decodeURIComponent(u.pathname.split('/').pop()||'');
-      const stem=filename.substring(0,filename.length-4);
-      nasPoster=NAS_BASE_URL+'/images/'+encodeURIComponent(stem+'-poster.jpg');
-    }
-  }catch(_){}
+  const nasPoster=videoPosterUrl(url);
   const poster=posterUrl||nasPoster||(id?'https://img.youtube.com/vi/'+encodeURIComponent(id)+'/hqdefault.jpg':'');
   if(poster)return '<div class="video-thumb '+extraClass+'" data-video-url="'+esc(url)+'" data-poster-url="'+esc(poster)+'" style="background-image:url(\''+esc(poster)+'\');background-size:cover;background-position:center"><img src="'+esc(poster)+'" alt="Miniatura del vídeo" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block"><span class="video-play">▶</span></div>';
   return '<div class="video-thumb '+extraClass+'" data-video-url="'+esc(url)+'"><div class="video-thumb-loading">Cargando vídeo…</div><span class="video-play">▶</span></div>';
 }
 function videoPreviewUrl(url){
-  url=normalizeNasMediaUrl(url);
+  url=displayMedia(url);
   try{
     const u=new URL(url,location.href);
     if(/^https?:$/i.test(u.protocol)){
@@ -348,8 +555,7 @@ function videoPreviewUrl(url){
 function nasH264FallbackUrl(value){
   try{
     const u=new URL(value,location.href);
-    const base=new URL(NAS_BASE_URL);
-    if(u.hostname!==base.hostname||!u.pathname.toLowerCase().includes('/videos/'))return'';
+    if(!configuredVideo(u))return'';
     const filename=decodeURIComponent(u.pathname.split('/').pop()||'');
     if(!/\.mp4$/i.test(filename)||/ H264\.mp4$/i.test(filename))return'';
     const replacement=filename.replace(/\.mp4$/i,' H264.mp4');
@@ -358,7 +564,7 @@ function nasH264FallbackUrl(value){
     return u.toString();
   }catch(_){return''}
 }
-function hydrateVideoThumbnail(container,url){
+function renderVideoFrame(container,url){
   if(!container||!url||youtubeVideoId(url))return;
   const video=document.createElement('video');
   // En iPhone/iPad WebKit puede mostrar un <video> negro hasta que empieza
@@ -382,6 +588,7 @@ function hydrateVideoThumbnail(container,url){
   const play=document.createElement('span');
   play.className='video-play';
   play.textContent='▶';
+  container.appendChild(play);
   let stopped=false;
   const stopAtPreview=()=>{
     if(stopped)return;
@@ -397,6 +604,7 @@ function hydrateVideoThumbnail(container,url){
     if(p&&typeof p.catch==='function')p.catch(()=>{});
   },{once:true});
   video.addEventListener('error',()=>{
+    if(!container.contains(video))return;
     const fallback=nasH264FallbackUrl(url);
     if(fallback&&!video.dataset.h264FallbackTried){
       video.dataset.h264FallbackTried='1';
@@ -410,10 +618,33 @@ function hydrateVideoThumbnail(container,url){
   });
   video.load();
 }
-function renderGames(){const visibleCatalog=games.filter(g=>g.kind!=='page-review'&&g.kind!=='fragment-review'&&g.visibility!=='review'&&g.visibility!=='reference');let list=visibleCatalog.filter(matches);const sort=$('#sort').value;if(sort==='az')list.sort((a,b)=>a.title.localeCompare(b.title,'es'));if(sort==='za')list.sort((a,b)=>b.title.localeCompare(a.title,'es'));$('#resultSummary').textContent=list.length+' juego'+(list.length===1?'':'s')+' encontrados';const grid=$('#gameGrid');grid.innerHTML='';const tpl=$('#gameCardTemplate');list.forEach(g=>{const n=tpl.content.cloneNode(true),card=n.querySelector('.game-card');card.dataset.id=g.id;card.querySelector('.age').textContent=g.age||'Edad variable';card.querySelector('.ocr-badge').classList.toggle('hidden',!g.needsReview);card.querySelector('.custom-badge').classList.toggle('hidden',!g.manual);card.querySelector('h3').textContent=g.title;card.querySelector('.desc').textContent=g.description;card.querySelector('.material').textContent=materialTag(g.material);card.querySelector('.space').textContent=g.space||'No especificado';card.querySelector('.intensity').textContent=inferIntensity(g);card.querySelector('.source').textContent=sourceLabel(g)+' · pág. '+(g.page||'—');card.querySelector('.chips').insertAdjacentHTML('beforeend',groupingValues(g).slice(0,1).map(v=>'<span class="chip grouping-chip">'+esc(v)+'</span>').join(''));card.querySelector('.chips').insertAdjacentHTML('beforeend',objectiveValues(g).slice(0,2).map(v=>'<span class="chip objective-chip">'+esc(v)+'</span>').join(''));if(g.videoUrl){card.querySelector('h3').insertAdjacentHTML('beforebegin',videoThumbMarkup(g.videoUrl));hydrateVideoThumbnail(card.querySelector('.video-thumb'),g.videoUrl)}else{const imageMarkup=imageCardMarkup(g.imageUrls,'card-images');if(imageMarkup)card.querySelector('h3').insertAdjacentHTML('beforebegin',imageMarkup)}const addBtn=card.querySelector('.add-btn');addBtn.textContent=sessionAddMode?(sessionSelection.has(g.id)?'✓':'＋'):'＋';addBtn.classList.toggle('selected',sessionAddMode&&sessionSelection.has(g.id));addBtn.onclick=e=>{e.stopPropagation();sessionAddMode?toggleSessionSelection(g.id):addToSession(g.id)};card.classList.toggle('session-selected',sessionAddMode&&sessionSelection.has(g.id));card.querySelector('.details').onclick=e=>{e.stopPropagation();openGame(g.id)};card.onclick=()=>openGame(g.id);card.ondragstart=e=>e.dataTransfer.setData('text/plain',g.id);grid.appendChild(n)});$('#empty').classList.toggle('hidden',list.length>0);$('#totalGames').textContent=visibleCatalog.length;updateSessionAddBar()}
+function renderGames(){refreshSourceFilters();$('#totalGames').textContent=games.length;const visibleCatalog=games.filter(g=>g.kind!=='page-review'&&g.kind!=='fragment-review'&&g.visibility!=='review'&&g.visibility!=='reference');let list=visibleCatalog.filter(catalogMatcher());const sort=$('#sort').value;if(sort==='az')list.sort((a,b)=>a.title.localeCompare(b.title,'es'));if(sort==='za')list.sort((a,b)=>b.title.localeCompare(a.title,'es'));if(sort==='recent')list.sort((a,b)=>(Date.parse(b.createdAt||(b.manual?b.updatedAt:''))||0)-(Date.parse(a.createdAt||(a.manual?a.updatedAt:''))||0));$('#resultSummary').textContent=list.length+' juego'+(list.length===1?'':'s')+' encontrados';const grid=$('#gameGrid');grid.innerHTML='';const tpl=$('#gameCardTemplate');list.forEach(g=>{const n=tpl.content.cloneNode(true),card=n.querySelector('.game-card');card.dataset.id=g.id;
+const favorite=document.createElement('button');
+favorite.className='favorite';favorite.type='button';
+favorite.textContent=g.favorite?'★':'☆';favorite.setAttribute('aria-label','Favorito · '+g.title);
+favorite.setAttribute('aria-pressed',String(!!g.favorite));
+favorite.onclick=e=>{e.stopPropagation();g.favorite=!g.favorite;g.updatedAt=now();persistGame(g);renderGames()};
+card.querySelector('.card-foot').prepend(favorite);
+card.querySelector('.age').textContent=g.age||'Edad variable';card.querySelector('.ocr-badge').classList.toggle('hidden',!g.needsReview);card.querySelector('.custom-badge').classList.toggle('hidden',!g.manual);card.querySelector('h3').textContent=g.title;card.querySelector('.desc').textContent=g.description;card.querySelector('.material').textContent=materialTags(g.material).join(' · ');card.querySelector('.space').textContent=g.space||'No especificado';card.querySelector('.intensity').textContent=inferIntensity(g);card.querySelector('.source').textContent=sourceLabel(g)+' · pág. '+(g.page||'—');card.querySelector('.chips').insertAdjacentHTML('beforeend',groupingValues(g).slice(0,1).map(v=>'<span class="chip grouping-chip">'+esc(v)+'</span>').join(''));card.querySelector('.chips').insertAdjacentHTML('beforeend',objectiveValues(g).slice(0,2).map(v=>'<span class="chip objective-chip">'+esc(v)+'</span>').join(''));if(g.videoUrl){card.querySelector('h3').insertAdjacentHTML('beforebegin',videoThumbMarkup(g.videoUrl));hydrateVideoThumbnail(card.querySelector('.video-thumb'),g.videoUrl)}else{const imageMarkup=imageCardMarkup(g.imageUrls,'card-images');if(imageMarkup)card.querySelector('h3').insertAdjacentHTML('beforebegin',imageMarkup)}const addBtn=card.querySelector('.add-btn');addBtn.textContent=sessionAddMode?(sessionSelection.has(g.id)?'✓':'＋'):'＋';addBtn.classList.toggle('selected',sessionAddMode&&sessionSelection.has(g.id));addBtn.onclick=e=>{e.stopPropagation();sessionAddMode?toggleSessionSelection(g.id):addToSession(g.id)};card.classList.toggle('session-selected',sessionAddMode&&sessionSelection.has(g.id));card.querySelector('.details').onclick=e=>{e.stopPropagation();openGame(g.id)};card.onclick=()=>openGame(g.id);card.ondragstart=e=>e.dataTransfer.setData('text/plain',g.id);grid.appendChild(n)});$('#empty').classList.toggle('hidden',list.length>0);$('#totalGames').textContent=visibleCatalog.length;updateSessionAddBar()}
 
-function openGame(id){const g=games.find(x=>x.id===id);if(!g)return;const videoUrl=normalizeNasMediaUrl(g.videoUrl);const imageUrls=normalizeImageUrls(g.imageUrls);const imageBlock=imageUrls.length?imageThumbMarkup(imageUrls,'detail-images'):'';const videoBlock=videoUrl?'<div class="game-video-detail"><video class="detail-video-player" controls playsinline webkit-playsinline preload="metadata" poster="'+esc(videoPosterUrl(videoUrl))+'" src="'+esc(videoUrl)+'"></video><a class="video-link" href="'+esc(videoUrl)+'" target="_blank" rel="noopener">Abrir vídeo en una pestaña nueva ↗</a><div class="video-detail-help">Si el reproductor no carga, abre el vídeo en una pestaña nueva para comprobar el acceso al archivo.</div></div>':'';$('#dialogContent').innerHTML='<div class="eyebrow">FICHA DE JUEGO</div><div class="source-box" style="margin:0 0 12px"><strong>FUENTE DE PROCEDENCIA</strong><br>'+esc(g.source||'MotorLab')+' · página '+esc(g.page||'—')+'</div><h2>'+esc(g.title)+'</h2>'+videoBlock+imageBlock+'<div class="detail-meta"><span class="tag">'+esc(g.age||'Edad variable')+'</span><span class="chip">'+esc(materialTag(g.material))+'</span><span class="chip">'+esc(g.space||'')+'</span><span class="chip">'+esc(inferIntensity(g))+'</span>'+groupingValues(g).map(v=>'<span class="chip">👥 '+esc(v)+'</span>').join('')+objectiveValues(g).map(v=>'<span class="chip">🎯 '+esc(v)+'</span>').join('')+'</div><p class="detail-desc">'+esc(g.description||'')+'</p><div class="source-box"><strong>Fuente</strong><br>'+esc(g.source||'MotorLab')+' · página '+esc(g.page||'—')+'<br><small>Material original: '+esc(g.material||'')+'</small></div><div class="dialog-actions"><button class="primary" id="editGameBtn">✏️ Editar ficha</button><button class="primary secondary" id="addGameSessionBtn">＋ Añadir a sesión</button><button class="ghost" onclick="gameDialog.close()">Cerrar</button></div>';const detailPlayer=$('#dialogContent .detail-video-player');if(detailPlayer){detailPlayer.addEventListener('error',()=>{const fallback=nasH264FallbackUrl(videoUrl);if(fallback&&!detailPlayer.dataset.h264FallbackTried){detailPlayer.dataset.h264FallbackTried='1';detailPlayer.src=fallback;detailPlayer.load();}}, {once:true})}$('#editGameBtn').onclick=()=>{gameDialog.close();openGameEditor(g.id)};$('#addGameSessionBtn').onclick=()=>{addToSession(g.id);gameDialog.close()};gameDialog.showModal()}
-const NAS_BASE_URL='https://ugreen-tailscale.tailfc6c36.ts.net:8443/motorlab/media';
+const fichaFields={course:'Curso',type:'Tipo de juego',organization:'Organización inicial',development:'Desarrollo',rules:'Reglas',variants:'Variantes',adaptations:'Adaptaciones',safety:'Seguridad'};
+function fichaExtras(g,edit){
+ return Object.entries(fichaFields).map(([field,label])=>edit?
+ '<label class="full">'+label+'<textarea name="'+field+'">'+esc(g[field]||'')+'</textarea></label>':
+ g[field]?'<h3>'+label+'</h3><p class="detail-desc">'+esc(g[field])+'</p>':'').join('');
+}
+function openGame(id){const g=games.find(x=>x.id===id);if(!g)return;const videoUrl=displayMedia(g.videoUrl);const imageUrls=normalizeImageUrls(g.imageUrls);const imageBlock=imageUrls.length?imageThumbMarkup(imageUrls,'detail-images'):'';const yt=youtubeVideoId(videoUrl);
+const videoBlock=yt?'<iframe width="100%" height="260" loading="lazy" title="Vídeo asociado" referrerpolicy="strict-origin-when-cross-origin" src="https://www.youtube-nocookie.com/embed/'+yt+'" allowfullscreen></iframe><a target="_blank" rel="noopener noreferrer" href="'+esc(videoUrl)+'">Abrir en YouTube</a>':videoUrl?'<div class="game-video-detail"><video class="detail-video-player" controls playsinline webkit-playsinline preload="metadata" poster="'+esc(videoPosterUrl(videoUrl))+'" src="'+esc(videoUrl)+'"></video><a class="video-link" href="'+esc(videoUrl)+'" target="_blank" rel="noopener">Abrir vídeo en una pestaña nueva ↗</a><div class="video-detail-help">Si el reproductor no carga, abre el vídeo en una pestaña nueva para comprobar el acceso al archivo.</div></div>':'';$('#dialogContent').innerHTML='<div class="eyebrow">FICHA DE JUEGO</div><div class="source-box" style="margin:0 0 12px"><strong>FUENTE DE PROCEDENCIA</strong><br>'+esc(g.source||'MotorLab')+' · página '+esc(g.page||'—')+'</div><h2>'+esc(g.title)+'</h2>'+videoBlock+imageBlock+'<div class="detail-meta"><span class="tag">'+esc(g.age||'Edad variable')+'</span><span class="chip">'+esc(materialTag(g.material))+'</span><span class="chip">'+esc(g.space||'')+'</span><span class="chip">'+esc(inferIntensity(g))+'</span>'+groupingValues(g).map(v=>'<span class="chip">👥 '+esc(v)+'</span>').join('')+objectiveValues(g).map(v=>'<span class="chip">🎯 '+esc(v)+'</span>').join('')+'</div><p class="detail-desc">'+esc(g.description||'')+'</p>'+fichaExtras(g,false)+'<div class="source-box"><strong>Fuente</strong><br>'+esc(g.source||'MotorLab')+' · página '+esc(g.page||'—')+'<br><small>Material original: '+esc(g.material||'')+'</small></div><div class="dialog-actions"><button class="primary" id="editGameBtn">✏️ Editar ficha</button><button class="primary secondary" id="addGameSessionBtn">＋ Añadir a sesión</button><button class="ghost" onclick="gameDialog.close()">Cerrar</button></div>';const detailPlayer=$('#dialogContent .detail-video-player');if(detailPlayer){detailPlayer.addEventListener('error',()=>{const fallback=nasH264FallbackUrl(videoUrl);if(fallback&&!detailPlayer.dataset.h264FallbackTried){detailPlayer.dataset.h264FallbackTried='1';detailPlayer.src=fallback;detailPlayer.load();}}, {once:true})}$('#editGameBtn').onclick=()=>{gameDialog.close();openGameEditor(g.id)};$('#addGameSessionBtn').onclick=()=>{addToSession(g.id);gameDialog.close()};const consult=document.createElement('button');
+consult.textContent='Consultar en LUDO IA';consult.onclick=()=>{gameDialog.close();window.askAbout({gameId:g.id,title:g.title})};
+if(videoUrl&&/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/.test(g.videoSource||'')){
+ const a=document.createElement('a');a.textContent='Autor y licencia del vídeo · Wikimedia Commons';
+ a.href=g.videoSource;a.target='_blank';a.rel='noopener noreferrer';$('#dialogContent').append(a);
+}
+if(g.videoSource&&/^https:\/\/(?:www\.facebook\.com|fb\.watch|www\.instagram\.com|www\.tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)\//.test(g.videoSource)){
+ const a=document.createElement('a');a.textContent='Ver publicación original en la red social';a.href=g.videoSource;a.target='_blank';a.rel='noopener noreferrer';$('#dialogContent').append(a);
+}
+$('#dialogContent').append(consult);window.studioForGame?.(g.id,$('#dialogContent'));gameDialog.showModal()}
+let NAS_BASE_URL=localStorage.getItem('ludomundo_final_media')||location.origin+'/motorlab/media';
 function buildNasUrl(kind,filename){
   let f=String(filename||'').trim().replace(/^['"]|['"]$/g,'').replace(/\\/g,'/');
   f=f.replace(/^.*[\\/]/,'');
@@ -439,12 +670,23 @@ function addNasImageUrl(){
   if(!urls.includes(url))urls.push(url);
   input.value=urls.join('\\n'); input.dispatchEvent(new Event('input',{bubbles:true}));
 }
-function openGameEditor(id=null){const g=id?games.find(x=>x.id===id):{id:uid('manual'),title:'',description:'',age:'Primaria',material:'Sin material',space:'Pista / gimnasio',intensity:'Media',source:'Creación propia',page:'—',manual:true,needsReview:false,videoUrl:'',imageUrls:[],updatedAt:now()};if(!g)return;$('#editGameDialogContent').innerHTML='<div class="dialog-head"><div><div class="eyebrow">'+(id?'EDITAR FICHA':'NUEVO JUEGO')+'</div><h2>'+(id?'Editar juego':'Añadir juego al repositorio')+'</h2></div><button class="icon" onclick="editGameDialog.close()">×</button></div><form id="gameForm" class="form-grid"><label>Nombre*<input name="title" required value="'+esc(g.title)+'"></label><label>Edad<input name="age" value="'+esc(g.age)+'"></label><label>Material<input name="material" value="'+esc(g.material)+'"></label><label>Espacio<input name="space" value="'+esc(g.space)+'"></label><label>Intensidad<select name="intensity"><option '+(g.intensity==='Baja'?'selected':'')+'>Baja</option><option '+(g.intensity==='Media'?'selected':'')+'>Media</option><option '+(g.intensity==='Alta'?'selected':'')+'>Alta</option></select></label><label>Fuente<input name="source" value="'+esc(g.source)+'"></label><label>Página<input name="page" value="'+esc(g.page||'—')+'"></label><label class="full">URL del vídeo<div class="inline-field"><input name="videoUrl" type="url" placeholder="https://.../juego.mp4" value="'+esc(g.videoUrl||'')+'"><button type="button" class="small ghost" onclick="addNasVideoUrl()">🔗 NAS</button></div><small class="form-help">Puedes pegar la URL directamente o pulsar <strong>🔗 NAS</strong> y escribir solo el nombre exacto del archivo que has guardado en <code>videos</code>.</small><div id="editorVideoPreview" class="full video-editor-preview"></div></label><label class="full">Imágenes del juego<div class="inline-field"><textarea name="imageUrls" rows="4" placeholder="Una URL por línea&#10;https://.../imagen1.jpg&#10;https://.../imagen2.jpg">'+esc(normalizeImageUrls(g.imageUrls).join('\n'))+'</textarea><button type="button" class="small ghost" onclick="addNasImageUrl()">🔗 Añadir NAS</button></div><small class="form-help">Una URL por línea. Pulsa <strong>🔗 Añadir NAS</strong> para añadir una imagen indicando solo su nombre de archivo.</small><div id="editorImagePreview" class="full image-editor-preview"></div></label><label class="full">Descripción / reglas<textarea name="description" rows="7" required>'+esc(g.description)+'</textarea></label><div class="form-actions full"><button type="button" class="ghost" onclick="editGameDialog.close()">Cancelar</button><button class="primary">Guardar ficha</button></div></form>';const videoInput=$('#gameForm [name=videoUrl]');const imageInput=$('#gameForm [name=imageUrls]');const refreshVideoPreview=()=>{const box=$('#editorVideoPreview');const url=videoInput.value.trim();box.innerHTML=url?videoThumbMarkup(url,'editor-video-thumb'): '<div class="video-empty">Aquí aparecerá la miniatura del vídeo</div>';if(url)hydrateVideoThumbnail(box.querySelector('.video-thumb'),url)};videoInput.addEventListener('input',refreshVideoPreview);const refreshImagePreview=()=>{const box=$('#editorImagePreview');const urls=normalizeImageUrls(imageInput.value);box.innerHTML=urls.length?imageThumbMarkup(urls,'editor-images'):'<div class="image-empty">Aquí aparecerán las miniaturas de las imágenes</div>';refreshVideoPreview()};imageInput.addEventListener('input',refreshImagePreview);refreshImagePreview();$('#gameForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const updated={...g,title:f.get('title').trim(),age:f.get('age').trim(),material:f.get('material').trim(),space:f.get('space').trim(),intensity:f.get('intensity'),source:(g.manual||!id)?'Creación propia':(f.get('source').trim()||'Fuente no especificada'),page:f.get('page').trim()||'—',description:f.get('description').trim(),videoUrl:f.get('videoUrl').trim(),imageUrls:normalizeImageUrls(f.get('imageUrls')),updatedAt:now(),manual:g.manual||!id};games=games.map(x=>x.id===updated.id?updated:x);if(!id)games.push(updated);persistGame(updated);renderGames();editGameDialog.close();openGame(updated.id)};editGameDialog.showModal()}
+function openGameEditor(id=null){const g=id?games.find(x=>x.id===id):{id:uid('manual'),title:'',description:'',age:'Primaria',material:'Sin material',space:'Pista / gimnasio',intensity:'Media',source:'Creación propia',page:'—',manual:true,needsReview:false,videoUrl:'',imageUrls:[],updatedAt:now()};if(!g)return;const gameSnapshot=JSON.stringify(stable(g));$('#editGameDialogContent').innerHTML='<div class="dialog-head"><div><div class="eyebrow">'+(id?'EDITAR FICHA':'NUEVO JUEGO')+'</div><h2>'+(id?'Editar juego':'Añadir juego al repositorio')+'</h2></div><button class="icon" onclick="editGameDialog.close()">×</button></div><form id="gameForm" class="form-grid"><label>Nombre*<input name="title" required value="'+esc(g.title)+'"></label><label>Edad<input name="age" value="'+esc(g.age)+'"></label><label>Material<input name="material" value="'+esc(g.material)+'"></label><label>Espacio<input name="space" value="'+esc(g.space)+'"></label><label>Intensidad<select name="intensity"><option '+(g.intensity==='Baja'?'selected':'')+'>Baja</option><option '+(g.intensity==='Media'?'selected':'')+'>Media</option><option '+(g.intensity==='Alta'?'selected':'')+'>Alta</option></select></label><label>Fuente<input name="source" value="'+esc(g.source)+'"></label><label>Página<input name="page" value="'+esc(g.page||'—')+'"></label><label class="full">URL del vídeo<div class="inline-field"><input name="videoUrl" type="text" inputmode="url" placeholder="https://.../juego.mp4" value="'+esc(g.videoUrl||'')+'"><button type="button" class="small ghost" onclick="addNasVideoUrl()">🔗 NAS</button></div><small class="form-help">Puedes pegar la URL directamente o pulsar <strong>🔗 NAS</strong> y escribir solo el nombre exacto del archivo que has guardado en <code>videos</code>.</small><div id="editorVideoPreview" class="full video-editor-preview"></div></label><label class="full">Imágenes del juego<div class="inline-field"><textarea name="imageUrls" rows="4" placeholder="Una URL por línea&#10;https://.../imagen1.jpg&#10;https://.../imagen2.jpg">'+esc(normalizeImageUrls(g.imageUrls).join('\n'))+'</textarea><button type="button" class="small ghost" onclick="addNasImageUrl()">🔗 Añadir NAS</button></div><small class="form-help">Una URL por línea. Pulsa <strong>🔗 Añadir NAS</strong> para añadir una imagen indicando solo su nombre de archivo.</small><div id="editorImagePreview" class="full image-editor-preview"></div></label><label class="full">Descripción / reglas<textarea name="description" rows="7" required>'+esc(g.description)+'</textarea></label>'+fichaExtras(g,true)+'<div class="form-actions full"><button type="button" class="ghost" onclick="editGameDialog.close()">Cancelar</button><button class="primary">Guardar ficha</button></div></form>';videoSearch($('#gameForm'));
+if(g.needsReview){
+ const label=document.createElement('label');
+ label.innerHTML='<input type="checkbox" name="approveGame"> He revisado la ficha y su seguridad. Permitir su uso en el planificador.';
+ $('#gameForm').prepend(label);
+}
+$('#gameForm').dataset.videoSource=g.videoSource||'';
+$('#gameForm [name=videoUrl]').addEventListener('input',()=>{delete $('#gameForm').dataset.videoSource});
+const videoInput=$('#gameForm [name=videoUrl]');const imageInput=$('#gameForm [name=imageUrls]');const refreshVideoPreview=()=>{const box=$('#editorVideoPreview');const url=videoInput.value.trim();box.innerHTML=url?videoThumbMarkup(url,'editor-video-thumb'): '<div class="video-empty">Aquí aparecerá la miniatura del vídeo</div>';if(url)hydrateVideoThumbnail(box.querySelector('.video-thumb'),url)};videoInput.addEventListener('input',refreshVideoPreview);const refreshImagePreview=()=>{const box=$('#editorImagePreview');const urls=normalizeImageUrls(imageInput.value);box.innerHTML=urls.length?imageThumbMarkup(urls,'editor-images'):'<div class="image-empty">Aquí aparecerán las miniaturas de las imágenes</div>';refreshVideoPreview()};imageInput.addEventListener('input',refreshImagePreview);refreshImagePreview();$('#gameForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);if(f.get('videoUrl').trim()&&!normalizeNasMediaUrl(f.get('videoUrl'))){alert('URL de vídeo no válida');return}if(id&&JSON.stringify(stable(games.find(x=>x.id===id)))!==gameSnapshot){
+ alert('La ficha cambió durante la edición. Copia tus cambios y vuelve a abrirla para comparar.');return;
+}
+const updated={...g,...(f.has('approveGame')?{needsReview:false}:{}),...Object.fromEntries(Object.keys(fichaFields).map(k=>[k,String(f.get(k)??g[k]??'').trim()])),title:f.get('title').trim(),age:f.get('age').trim(),material:f.get('material').trim(),space:f.get('space').trim(),intensity:f.get('intensity'),source:(g.manual||!id)?(g.source||'Creación propia'):(f.get('source').trim()||'Fuente no especificada'),page:f.get('page').trim()||'—',description:f.get('description').trim(),videoUrl:f.get('videoUrl').trim(),videoSource:e.target.dataset.videoSource||'',imageUrls:normalizeImageUrls(f.get('imageUrls')),updatedAt:now(),manual:g.manual||!id};games=games.map(x=>x.id===updated.id?updated:x);if(!id)games.push(updated);persistGame(updated);renderGames();editGameDialog.close();openGame(updated.id)};editGameDialog.showModal()}
 function sessionMetaFromUI(){return{name:$('#sessionName').value.trim(),date:$('#sessionDate').value,group:$('#sessionGroup').value.trim(),students:$('#studentCount')?.value||'',duration:$('#sessionDuration')?.value||'',grouping:$('#sessionGrouping')?.value||'Gran grupo',unitId:$('#sessionUnit')?.value||'',objectives:$('#sessionObjectives')?.value.trim()||'',competencies:$('#sessionCompetencies')?.value.trim()||'',observations:$('#sessionObservations')?.value.trim()||''}}
 function addToSession(id){if(!session.some(x=>x.id===id)){session.push({id,phase:'Sin asignar',minutes:'',grouping:$('#sessionGrouping')?.value||'Gran grupo',note:''});markPending()}renderSession();$('#sessionCount').textContent=session.length}
 function removeFromSession(i){session.splice(i,1);renderSession();$('#sessionCount').textContent=session.length;markPending()}
 function phaseOptions(current){return ['Sin asignar','Calentamiento','Parte principal','Vuelta a la calma'].map(p=>`<option ${p===current?'selected':''}>${p}</option>`).join('')}
-function renderSession(){const box=$('#sessionList');box.innerHTML='';if(!session.length){box.innerHTML='<div class="dropzone" id="dropzone">Arrastra aquí juegos para empezar</div>';bindDrop();updateTotals();return}session.forEach((item,i)=>{const g=games.find(x=>x.id===item.id);if(!g)return;const el=document.createElement('div');el.className='session-item';el.draggable=true;el.innerHTML=`<div class="drag">☷</div><div class="session-game-info"><h4>${esc(i+1+'. '+g.title)}</h4><p>${esc(g.age||'')} · ${esc(materialTag(g.material))}</p><div class="session-description">${esc(g.description||'Descripción no disponible.')}</div><div class="session-total">${esc(item.note||'')}</div></div><div class="session-controls"><select class="phase">${phaseOptions(item.phase)}</select><input class="minutes" type="number" min="1" placeholder="min" value="${esc(item.minutes||'')}"><input class="note" placeholder="Variante / observación" value="${esc(item.note||'')}"></div><button class="remove">×</button>`;el.querySelector('.phase').onchange=e=>{item.phase=e.target.value||'Sin asignar';if(phasePercentages().total===100&&Number($('#sessionDuration')?.value)>0)redistributePhaseTimes();else{updateTotals();markPending()}};el.querySelector('.minutes').onchange=e=>{item.minutes=e.target.value;updateTotals();markPending()};el.querySelector('.note').oninput=e=>{item.note=e.target.value;el.querySelector('.session-total').textContent=e.target.value;markPending()};el.querySelector('.remove').onclick=()=>removeFromSession(i);el.ondragstart=e=>e.dataTransfer.setData('text/plain',JSON.stringify({id:item.id,from:i}));el.ondragover=e=>e.preventDefault();el.ondrop=e=>{e.preventDefault();try{const d=JSON.parse(e.dataTransfer.getData('text/plain'));if(d.from!==undefined){const moved=session.splice(d.from,1)[0];session.splice(i,0,moved);renderSession();markPending()}else addToSession(d.id||e.dataTransfer.getData('text/plain'))}catch(_){}};box.appendChild(el)});const dz=document.createElement('div');dz.className='dropzone';dz.textContent='Suelta aquí para añadir otro juego';dz.id='dropzone';box.appendChild(dz);bindDrop();updateTotals()}
+function renderSession(){const box=$('#sessionList');box.innerHTML='';if(!session.length){box.innerHTML='<div class="dropzone" id="dropzone">Arrastra aquí juegos para empezar</div>';bindDrop();updateTotals();return}session.forEach((item,i)=>{const g=games.find(x=>x.id===item.id);if(!g)return;const el=document.createElement('div');el.className='session-item';el.draggable=true;el.innerHTML=`<div class="drag">☷</div><div class="session-game-info"><h4>${esc(i+1+'. '+g.title)}</h4><p>${esc(g.age||'')} · ${esc(materialTag(g.material))}</p><div class="session-description">${esc(g.description||'Descripción no disponible.')}</div><div class="session-total">${esc(item.note||'')}</div></div><div class="session-controls"><select class="phase">${phaseOptions(item.phase)}</select><input class="minutes" type="number" min="1" placeholder="min" value="${esc(item.minutes||'')}"><input class="note" placeholder="Variante / observación" value="${esc(item.note||'')}"></div><button class="remove">×</button>`;el.querySelector('.phase').onchange=e=>{item.phase=e.target.value||'Sin asignar';if(phasePercentages().total===100&&Number($('#sessionDuration')?.value)>0)redistributePhaseTimes();else{updateTotals();markPending()}};el.querySelector('.minutes').onchange=e=>{item.minutes=e.target.value;updateTotals();markPending()};el.querySelector('.note').oninput=e=>{item.note=e.target.value;el.querySelector('.session-total').textContent=e.target.value;markPending()};el.querySelector('.remove').onclick=()=>removeFromSession(i);sessionLock(el,item);el.ondragstart=e=>e.dataTransfer.setData('text/plain',JSON.stringify({id:item.id,from:i}));el.ondragover=e=>e.preventDefault();el.ondrop=e=>{e.preventDefault();try{const d=JSON.parse(e.dataTransfer.getData('text/plain'));if(d.from!==undefined){const moved=session.splice(d.from,1)[0];session.splice(i,0,moved);renderSession();markPending()}else addToSession(d.id||e.dataTransfer.getData('text/plain'))}catch(_){}};box.appendChild(el)});const dz=document.createElement('div');dz.className='dropzone';dz.textContent='Suelta aquí para añadir otro juego';dz.id='dropzone';box.appendChild(dz);bindDrop();updateTotals()}
 function updateTotals(){
   const mins=session.reduce((a,x)=>a+(Number(x.minutes)||0),0),target=Number($('#sessionDuration')?.value||0);
   $('#sessionTotals').textContent=`${session.length} juegos · ${mins} min${target?` / objetivo ${target} min`:``}`;
@@ -510,10 +752,33 @@ function toggleSessionSelection(id){if(sessionSelection.has(id))sessionSelection
 function finishAddingSelected(){sessionSelection.forEach(id=>addToSession(id));sessionAddMode=false;sessionSelection.clear();switchView('builder');renderSession();window.scrollTo({top:0,behavior:'smooth'})}
 function cancelAddingSelected(){sessionAddMode=false;sessionSelection.clear();renderGames()}
 function openLibraryForAdding(){sessionAddMode=true;sessionSelection.clear();switchView('library');renderGames();window.scrollTo({top:0,behavior:'smooth'})}
+let activeUnitFilter=null;
+function revealSection(target){
+  if(!target)return;
+  target.style.scrollMarginTop=(($('.topbar')?.getBoundingClientRect().height||0)+12)+'px';
+  target.scrollIntoView({block:'start',behavior:'instant'});
+}
 function renderSaved(){
   const el=$('#savedList');
-  el.innerHTML=savedSessions.length?'':'<p class="muted">Aún no hay sesiones guardadas.</p>';
-  savedSessions.forEach((s,i)=>{
+  const unit=units.find(u=>u.id===activeUnitFilter);
+  if(!unit)activeUnitFilter=null;
+  const rows=unit?orderedSessions(unit):savedSessions;
+  el.replaceChildren();
+  if(unit){
+    const header=document.createElement('div'),title=document.createElement('h3');
+    header.dataset.unitSessions='';title.textContent=unit.name+' · '+rows.length+' sesiones';
+    const reset=document.createElement('button');
+    reset.type='button';reset.className='ghost';reset.textContent='Ver todas las sesiones';
+    reset.onclick=()=>{activeUnitFilter=null;renderSaved();revealSection(el)};
+    header.append(title,reset);el.append(header);
+  }
+  if(!rows.length){
+    const empty=document.createElement('p');empty.className='muted';
+    empty.textContent=unit?'Esta unidad aún no tiene sesiones.':'Aún no hay sesiones guardadas.';
+    el.append(empty);
+  }
+  rows.forEach(s=>{
+    const i=savedSessions.indexOf(s);
     const d=document.createElement('div');
     d.className='saved-card';
     const u=units.find(x=>x.id===s.unitId);
@@ -527,131 +792,347 @@ function renderSaved(){
     el.appendChild(d);
   })
 }
-function loadSession(i){const s=savedSessions[i];$('#editingSessionId').value=s.id||'';session=(s.games||[]).map(x=>typeof x==='string'?{id:x,phase:'Sin asignar',minutes:'',grouping:s.grouping||'Gran grupo',note:''}:x);fillSessionMeta(s);renderSession();$('#sessionCount').textContent=session.length;switchView('builder')}
+let editingSnapshot=null;
+function loadSession(i){const s=savedSessions[i];editingSnapshot=JSON.stringify(stable(s));$('#editingSessionId').value=s.id||'';session=structuredClone(s.games||[]).map(x=>typeof x==='string'?{id:x,phase:'Sin asignar',minutes:'',grouping:s.grouping||'Gran grupo',note:''}:x);fillSessionMeta(s);renderSession();$('#sessionCount').textContent=session.length;switchView('builder');revealSection($('#builderView .builder-title'))}
 function fillSessionMeta(s){$('#sessionName').value=s.name||'';$('#sessionDate').value=s.date||'';$('#sessionGroup').value=s.group||'';if($('#studentCount'))$('#studentCount').value=s.students||'';if($('#sessionDuration'))$('#sessionDuration').value=s.duration||'';if($('#sessionGrouping'))$('#sessionGrouping').value=s.grouping||'Gran grupo';if($('#sessionUnit'))$('#sessionUnit').value=s.unitId||'';if($('#sessionObjectives'))$('#sessionObjectives').value=s.objectives||'';if($('#sessionCompetencies'))$('#sessionCompetencies').value=s.competencies||'';if($('#sessionObservations'))$('#sessionObservations').value=s.observations||''}
-function saveCurrentSession(){const meta=sessionMetaFromUI();if(!meta.name){alert('Pon un nombre a la sesión antes de guardarla.');return}const existingId=$('#editingSessionId').value||uid('session');const s={...meta,id:existingId,games:[...session],updatedAt:now()};const idx=savedSessions.findIndex(x=>x.id===existingId);if(idx>=0)savedSessions[idx]=s;else savedSessions.unshift(s);write(KEYS.sessions,savedSessions);$('#editingSessionId').value=existingId;renderSaved();markPending();alert('Sesión guardada.')}
+function checkSavedPlan(draft,allSessions=savedSessions,allUnits=units){
+  if(draft.planningVersion!==1)return;
+  const students=Number(draft.students),duration=Number(draft.duration);
+  if(!Number.isInteger(students)||students<1||students>100)throw Error('Revisa el número de participantes.');
+  const local=draft.planner==='local';
+  if(!Number.isInteger(duration)||duration<(local?3:5)||duration>(local?270:180))throw Error('Revisa la duración de la sesión.');
+  const phases=['Calentamiento','Parte principal','Vuelta a la calma'];
+  const times=Object.fromEntries(phases.map(name=>[name,0]));
+  const used=new Set(),covered=new Set(),excluded=new Set(draft.excludedGameIds);
+  const coolOnly=new Set();
+  const unit=allUnits.find(u=>u.id===draft.unitId);
+  if(unit?.allowRepeat===false){
+    for(const other of allSessions){
+      if(other.id===draft.id||other.unitId!==unit.id)continue;
+      for(const row of other.games){
+        const id=String(typeof row==='string'?row:row.id);
+        if(unit.repeatCool&&row.phase==='Vuelta a la calma')coolOnly.add(id);
+        else excluded.add(id);
+      }
+    }
+  }
+  if(!window.sessionEquipment)throw Error('Espera a que se cargue el planificador.');
+  let previous=-1;
+  for(const entry of draft.games){
+    const id=String(entry.id),game=games.find(g=>String(g.id)===id);
+    if(!game||game.needsReview)throw Error('Revisa la ficha de cada juego.');
+    const cycle=draft.grade<=2?'1.º-2.º Primaria':draft.grade<=4?'3.º-4.º Primaria':'5.º-6.º Primaria';
+    if(!ageCompatible(game,cycle))throw Error('Revisa el curso de '+game.title);
+    if(excluded.has(id)||used.has(id)||(coolOnly.has(id)&&entry.phase!=='Vuelta a la calma'))throw Error('Juego excluido o repetido en la planificación. Revisa '+game.title);
+    used.add(id);
+    const counts=window.sessionEquipment(game,students,draft.stock,draft.space);
+    if(!counts)throw Error('Revisa el material y el espacio de '+game.title);
+    if(draft.pedagogy?.avoidElimination&&planningRisk(game))throw Error('Revisa los indicios de eliminación de '+game.title);
+    if(!phaseIntensityAllowed(intensityBucket(game),entry.phase,draft.pedagogy?.effort))throw Error('Revisa la intensidad de '+game.title+' en '+entry.phase);
+    for(const [kind,count] of Object.entries(counts))if(count>0)covered.add(kind);
+    const index=phases.indexOf(entry.phase),minutes=Number(entry.minutes);
+    if(index<0||index<previous||!Number.isInteger(minutes)||minutes<1)
+      throw Error('Revisa el orden de las fases y los minutos de cada juego.');
+    previous=index;
+    times[entry.phase]+=minutes;
+  }
+  if(draft.requiredGameIds.some(id=>!used.has(id)))throw Error('Falta un juego obligatorio.');
+  if(draft.requiredMaterials.some(kind=>!covered.has(materialKey(kind))))throw Error('Falta material obligatorio.');
+  if(Object.values(times).some(n=>!n)||Object.values(times).reduce((a,b)=>a+b,0)!==duration)
+    throw Error('Revisa las tres fases y la duración total.');
+  Object.assign(draft,{duration,students,phaseMinutes:times});
+}
+function sessionLock(el,item){
+  const saved=savedSessions.find(s=>s.id===$('#editingSessionId').value);
+  if(saved?.planningVersion!==1&&!item.locked)return;
+  const required=saved?.requiredGameIds?.includes(String(item.id));
+  const lock=document.createElement('button');
+  lock.type='button';lock.className='session-lock';
+  const update=()=>{
+    lock.disabled=!!required;
+    lock.textContent=required?'Obligatorio':item.locked?'Desbloquear':'Bloquear';
+    el.querySelector('.remove').disabled=!!(required||item.locked);
+  };
+  lock.onclick=()=>{item.locked=!item.locked;update()};
+  el.querySelector('.session-game-info').append(lock);
+  update();
+}
+function saveCurrentSession(){const meta=sessionMetaFromUI();if(!meta.name){alert('Pon un nombre a la sesión antes de guardarla.');return}let existingId=$('#editingSessionId').value;
+const original=savedSessions.find(s=>s.id===existingId);
+if(existingId&&editingSnapshot!==JSON.stringify(stable(original))){
+ if(!confirm('La sesión ha cambiado o se ha eliminado en otro dispositivo. ¿Guardar esta edición como una sesión nueva?'))return;
+ existingId='';
+}
+const s={...original,...meta,id:existingId||uid('session'),games:structuredClone(session),updatedAt:now()};
+try{checkSavedPlan(s)}catch(err){alert(err.message);return}
+existingId=s.id;editingSnapshot=JSON.stringify(stable(s));const idx=savedSessions.findIndex(x=>x.id===existingId);if(idx>=0)savedSessions[idx]=s;else savedSessions.unshift(s);write(KEYS.sessions,savedSessions);$('#editingSessionId').value=existingId;renderSaved();markPending();if(getSettings().token)syncNow();else alert('Sesión solo en este dispositivo. Configura el NAS para sincronizar.')}
 function renameSession(i){const s=savedSessions[i],name=prompt('Nuevo nombre de la sesión:',s.name||'');if(name&&name.trim()){s.name=name.trim();s.updatedAt=now();write(KEYS.sessions,savedSessions);renderSaved();markPending()}}
 function deleteSession(i){const s=savedSessions[i];if(!s||!confirm('¿Eliminar esta sesión del repositorio?'))return;savedSessions.splice(i,1);const deleted=read(KEYS.deletedSessions,{});deleted[s.id]={id:s.id,updatedAt:now()};write(KEYS.deletedSessions,deleted);write(KEYS.sessions,savedSessions);renderSaved();markPending()}
-function renderUnits(){const list=$('#unitsList');if(!list)return;const countEl=$('#unitCount');if(countEl)countEl.textContent=units.length;list.innerHTML=units.length?'':'<p class="muted">Aún no hay unidades didácticas.</p>';units.forEach((u,i)=>{const count=savedSessions.filter(s=>s.unitId===u.id).length;const d=document.createElement('div');d.className='saved-card';d.innerHTML=`<strong>📚 ${esc(u.name)}</strong><small>${count} sesiones · ${esc(u.updatedAt?.slice(0,10)||'')}</small><div class="card-actions"><button data-a="rename">Renombrar</button><button data-a="open">Ver sesiones</button><button data-a="delete">Eliminar</button></div>`;d.querySelector('[data-a=rename]').onclick=()=>renameUnit(i);d.querySelector('[data-a=open]').onclick=()=>filterSessionsByUnit(u.id);d.querySelector('[data-a=delete]').onclick=()=>deleteUnit(i);list.appendChild(d)});renderUnitSelect()}
+function orderedSessions(unit){
+  const rank=new Map((Array.isArray(unit.sessionOrder)?unit.sessionOrder:[]).map((id,i)=>[id,i]));
+  const position=s=>rank.get(s.id)??Infinity;
+  return savedSessions.filter(s=>s.unitId===unit.id).sort((a,b)=>
+    position(a)-position(b)||String(a.date||'').localeCompare(String(b.date||''))||
+    String(a.name).localeCompare(String(b.name),'es',{numeric:true})||String(a.id).localeCompare(String(b.id)));
+}
+function editUnitPlan(unit){
+  const snapshot=JSON.stringify(stable(unit));
+  const rows=orderedSessions(unit);
+  const original=JSON.stringify(rows.map(s=>s.id));
+  const dialog=document.createElement('dialog');
+  dialog.className='unit-plan';
+  dialog.innerHTML='<form><h2></h2><div class="form-grid"></div><h3>Orden de las sesiones</h3><ol></ol><p role="status"></p><div class="form-actions"><button type="button" class="ghost">Cancelar</button><button type="submit" class="primary">Guardar unidad</button></div></form>';
+  const form=dialog.querySelector('form'),list=form.querySelector('ol'),out=form.querySelector('[role=status]');
+  form.querySelector('h2').textContent=unit.name;
+  const fields={grade:'Curso',space:'Espacio',objectives:'Objetivos',contents:'Contenidos',progression:'Progresión pedagógica',adaptations:'Adaptaciones previstas'};
+  for(const [key,text] of Object.entries(fields)){
+    const label=document.createElement('label');
+    const control=document.createElement(['grade','space'].includes(key)?'input':'textarea');
+    label.textContent=text;control.name=key;control.maxLength=4000;
+    control.value=unit[key]??'';label.append(control);form.querySelector('.form-grid').append(label);
+  }
+  function draw(){
+    list.replaceChildren();
+    if(!rows.length)list.textContent='Vincula sesiones desde el constructor para ordenarlas aquí.';
+    rows.forEach((s,i)=>{
+      const li=document.createElement('li'),label=document.createElement('span');
+      li.dataset.sessionId=s.id;
+      label.textContent=(i+1)+'. '+s.name+' · '+s.games.reduce((sum,g)=>sum+(Number(g.minutes)||0),0)+' min';
+      li.append(label);
+      for(const [step,title] of [[-1,'Subir'],[1,'Bajar']]){
+        const b=document.createElement('button');b.type='button';b.textContent=title;b.className='ghost';
+        b.disabled=!rows[i+step];b.setAttribute('aria-label',title+' '+s.name);
+        b.onclick=()=>{
+          rows.splice(i,1);rows.splice(i+step,0,s);draw();
+          list.children[i+step].querySelector('button:not(:disabled)')?.focus();
+        };
+        li.append(b);
+      }
+      list.append(li);
+    });
+  }
+  draw();
+  form.querySelector('.form-actions .ghost').onclick=()=>dialog.close();
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const current=units.find(u=>u.id===unit.id);
+    if(!current||JSON.stringify(stable(current))!==snapshot||
+       JSON.stringify(orderedSessions(current).map(s=>s.id))!==original){
+      out.textContent='La unidad cambió mientras la editabas. Conserva tus notas y vuelve a abrirla.';return;
+    }
+    const updated={...current,sessionOrder:rows.map(s=>s.id),updatedAt:now()};
+    for(const [key,value] of new FormData(form)){
+      if(value!==String(current[key]??''))updated[key]=value.trim();
+    }
+    const next=units.map(u=>u.id===unit.id?updated:u);
+    try{write(KEYS.units,next)}catch(err){out.textContent=err.message;return}
+    units=next;renderUnits();renderSaved();markPending();dialog.close();
+    if(getSettings().token)await syncNow();
+  };
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.append(dialog);dialog.showModal();
+}
+function renderUnits(){const list=$('#unitsList');if(!list)return;const countEl=$('#unitCount');if(countEl)countEl.textContent=units.length;list.innerHTML=units.length?'':'<p class="muted">Aún no hay unidades didácticas.</p>';units.forEach((u,i)=>{const count=savedSessions.filter(s=>s.unitId===u.id).length;const d=document.createElement('div');d.className='saved-card';d.innerHTML=`<strong>📚 ${esc(u.name)}</strong><small>${count} sesiones · ${esc(u.updatedAt?.slice(0,10)||'')}</small><div class="card-actions"><button data-a="rename">Renombrar</button><button data-a="open">Ver sesiones</button><button data-a="delete">Eliminar</button></div>`;d.dataset.unitId=u.id;
+const edit=document.createElement('button');edit.textContent='Editar planificación';edit.dataset.editPlan='';
+edit.onclick=()=>editUnitPlan(u);d.querySelector('.card-actions').prepend(edit);
+const ask=document.createElement('button');ask.textContent='Consultar en LUDO IA';
+ask.onclick=()=>window.askAbout({title:u.name,unit:u.name,objectives:u.objectives,contents:u.contents,progression:u.progression,sessions:orderedSessions(u).slice(0,30).map(s=>({name:s.name,games:s.games.map(g=>g.id||g)}))});
+d.querySelector('.card-actions').append(ask);d.querySelector('[data-a=rename]').onclick=()=>renameUnit(i);d.querySelector('[data-a=open]').onclick=()=>filterSessionsByUnit(u.id);d.querySelector('[data-a=delete]').onclick=()=>deleteUnit(i);list.appendChild(d)});renderUnitSelect()}
 function renderUnitSelect(){const sel=$('#sessionUnit');if(!sel)return;const current=sel.value;sel.innerHTML='<option value="">Sin unidad didáctica</option>'+units.map(u=>`<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('');sel.value=current}
 function createUnit(){const name=prompt('Nombre de la unidad didáctica:');if(!name||!name.trim())return;const u={id:uid('unit'),name:name.trim(),updatedAt:now()};units.unshift(u);write(KEYS.units,units);renderUnits();$('#sessionUnit').value=u.id;markPending()}
 function renameUnit(i){const u=units[i],name=prompt('Nuevo nombre de la unidad didáctica:',u.name);if(name&&name.trim()){u.name=name.trim();u.updatedAt=now();write(KEYS.units,units);renderUnits();renderSaved();markPending()}}
 function deleteUnit(i){const u=units[i];if(!u||!confirm(`¿Eliminar la unidad "${u.name}"? Las sesiones no se borrarán.`))return;units.splice(i,1);const deleted=read(KEYS.deletedUnits,{});deleted[u.id]={id:u.id,updatedAt:now()};savedSessions=savedSessions.map(s=>s.unitId===u.id?{...s,unitId:'',updatedAt:now()}:s);write(KEYS.deletedUnits,deleted);write(KEYS.units,units);write(KEYS.sessions,savedSessions);renderUnits();renderSaved();markPending()}
-function filterSessionsByUnit(unitId){switchView('builder');const cards=$$('#savedList .saved-card');cards.forEach((c,i)=>{const s=savedSessions[i];c.classList.toggle('dimmed',s?.unitId!==unitId)})}
+function filterSessionsByUnit(unitId){
+  const unit=units.find(u=>u.id===unitId);
+  if(!unit)return;
+  activeUnitFilter=unit.id;
+  switchView('builder');renderSaved();
+  revealSection($('#savedList [data-unit-sessions]'));
+}
 function renderSources(){$('#sourcesList').innerHTML=sources.map(s=>`<div class="source-row"><strong>${esc(s.display)}</strong><small>${esc(s.name)} · ${s.pages} páginas · ${s.type}${s.loaded_games?` · ${s.loaded_games} juegos extraídos`:''}</small></div>`).join('')}
-function switchView(v){$$('.tab').forEach(x=>x.classList.toggle('active',x.dataset.view===v));$('#libraryView').classList.toggle('hidden',v!=='library');$('#builderView').classList.toggle('hidden',v!=='builder');$('#unitsView')?.classList.toggle('hidden',v!=='units');if(v==='units')renderUnits()}
-function loadSyncSettingsUI(){const s=getSettings();$('#apiUrl').value=s.url;$('#apiToken').value=s.token}
-async function syncNow(opts={}){
-  const s=getSettings();
-  if(!s.url||!s.token){if(!opts.silent)openSyncDialog();return}
-  setSyncState('syncing');write(KEYS.sync,{status:'syncing',at:now()});
+function switchView(v){$('#studioView').classList.toggle('hidden',v!=='studio');$('#homeView').classList.toggle('hidden',v!=='home');if(v==='home')renderHome();$$('.tab').forEach(x=>x.classList.toggle('active',x.dataset.view===v));$('#libraryView').classList.toggle('hidden',v!=='library');$('#builderView').classList.toggle('hidden',v!=='builder');$('#unitsView')?.classList.toggle('hidden',v!=='units');if(v==='units')renderUnits()}
+function loadSyncSettingsUI(){const s=getSettings();$('#apiUrl').value=s.url;$('#mediaUrl').value=NAS_BASE_URL;$('#apiToken').value=s.token}
+const recordKey=r=>JSON.stringify([r.type,r.id]);
+function stable(value){
+  if(Array.isArray(value))return value.map(stable);
+  if(value && typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(k=>[k,stable(value[k])]));
+  return value;
+}
+// MotorLab sometimes stored the modification date only on the envelope.
+function withSyncDate(row){
+  if(row.deleted||!row.data||!row.updatedAt)return row;
+  const field=row.type==='studio-representation'?'updated':'updatedAt';
+  if(Object.hasOwn(row.data,field))return row;
+  return {...row,data:{...row.data,[field]:row.updatedAt}};
+}
+const fingerprint=({version,...record})=>JSON.stringify(stable(withSyncDate(record)));
+let baseline=read(KEYS.sync+'.versions',{});
+// Keep canonical bodies in memory. Persist only digests when Web Crypto is available.
+async function digestBody(body){
+  if(!globalThis.crypto?.subtle)throw Error('Abre LUDOMUNDO por HTTPS para comprobar las revisiones.');
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body));
+  return btoa(String.fromCharCode(...new Uint8Array(bytes)));
+}
+async function batches(rows,fn){
+  for(let i=0;i<rows.length;i+=64)await Promise.all(rows.slice(i,i+64).map(fn));
+}
+async function hydrateVersions(local,versions){
+  const missing=local.filter(r=>versions[recordKey(r)]?.sha256&&!versions[recordKey(r)].body);
+  await batches(missing,async r=>{
+    const ref=versions[recordKey(r)],body=fingerprint(r);
+    if(await digestBody(body)===ref.sha256)ref.body=body;
+  });
+}
+function persistVersions(versions){
+  write(KEYS.sync+'.versions',Object.fromEntries(Object.entries(versions).map(([key,row])=>
+    [key,row.sha256?{version:row.version,sha256:row.sha256}:row])));
+  baseline=versions;
+}
+function showConflict(remote,local){
+ const dialog=document.querySelector('#recordConflict');
+ if(!remote||!local||dialog.open)return;
+ const describe=r=>r.deleted?'Eliminado':JSON.stringify(r.data,null,2);
+ dialog.querySelector('[data-local]').textContent=describe(local);
+ dialog.querySelector('[data-server]').textContent=describe(remote);
+ const keep=dialog.querySelector('[data-keep]');
+ keep.disabled=remote.deleted;
+ async function resolve(useLocal){
+   dialog.close();
+   if(syncState==='syncing')return;
+   const key=recordKey(remote);
+   const current=buildLocalRecords().find(r=>recordKey(r)===key);
+   if(!current||fingerprint(current)!==fingerprint(local)){setSyncState('pending','Vuelve a sincronizar');return}
+   if(!useLocal){
+     if(!confirm('¿Sustituir la edición de este dispositivo por la versión del NAS?'))return;
+     mergeRemote([remote]);window.studioSync.apply([remote]);
+     renderGames();renderSaved();renderUnits();renderHome();
+   }
+   persistVersions({...baseline,[key]:{version:remote.version,body:fingerprint(remote)}});
+   await syncNow();
+ }
+ keep.onclick=()=>resolve(true);
+ dialog.querySelector('[data-accept]').onclick=()=>resolve(false);
+ dialog.showModal();
+}
+let activeSync=null;
+function syncNow(opts={}){
+  if(activeSync)return Promise.resolve(false);
+  activeSync=performSync(opts).finally(()=>{activeSync=null});
+  return activeSync;
+}
+async function performSync(opts){
+  const {url,token}=getSettings();
+  if(!token){if(!opts.silent)openSyncDialog();return false}
+  setSyncState('syncing');
   try{
-    const base=s.url.replace(/\/$/,'');
-    const getHeaders={'X-MotorLab-Token':s.token};
-    const postHeaders={'X-MotorLab-Token':s.token,'Content-Type':'application/json'};
-    const fetchRemote=async()=>{
-      const r=await fetch(base+'/sync',{headers:getHeaders,cache:'no-store'});
-      if(!r.ok)throw new Error(`GET /sync ${r.status}`);
-      const payload=await r.json();
-      const items=Array.isArray(payload.items)?payload.items:[];
-      console.info('[MotorLab] /sync recibido:', items.length, 'registros;', items.filter(x=>x.type==='session'&&!x.deleted).length, 'sesiones');
-      return items;
-    };
-
-    // Primera lectura: incorpora inmediatamente sesiones/unidades creadas en
-    // otros dispositivos antes de decidir qué cambios locales enviar.
-    const remote=await fetchRemote();
-    mergeRemote(remote);
-
+    if(unreadable.size)throw Error('Datos locales ilegibles. Sincronización detenida.');
     const local=buildLocalRecords();
-    const toUpload=local.filter(x=>{
-      const rm=remote.find(rm=>rm.id===x.id&&rm.type===x.type);
-      return !rm||new Date(rm.updatedAt)<new Date(x.updatedAt);
+    await hydrateVersions(local,baseline);
+    const changes=local.filter(r=>baseline[recordKey(r)]?.body!==fingerprint(r))
+      .map(r=>({...r,version:baseline[recordKey(r)]?.version||0}));
+    const known=changes.length?Object.entries(baseline).map(([key,row])=>[...JSON.parse(key),row.version]):[];
+    const outdated='NAS incompleto o anterior. Revisa la base de destino antes de sincronizar.';
+    const response=await fetch(url+'/sync',{
+      method:'POST',headers:{'X-MotorLab-Token':token,'Content-Type':'application/json'},
+      body:JSON.stringify({items:changes,known}),signal:AbortSignal.timeout(30000)
     });
-    for(let i=0;i<toUpload.length;i+=50){
-      const batch=toUpload.slice(i,i+50);
-      const wr=await fetch(base+'/sync',{
-        method:'POST',
-        headers:postHeaders,
-        body:JSON.stringify({items:batch})
-      });      if(!wr.ok)throw new Error(`POST /sync ${wr.status}`);
+    if(response.status===412)throw Error(outdated);
+    if(response.status===409){
+      const {remote}=await response.json();
+      if(remote)showConflict(withSyncDate(remote),changes.find(r=>recordKey(r)===recordKey(remote)));
     }
-
-    // Segunda lectura: garantiza que el dispositivo queda alineado con el
-    // estado real del NAS después de los POST, incluso si otro dispositivo
-    // ha creado una sesión justo antes de esta sincronización.
-    const remoteAfter=await fetchRemote();
-    mergeRemote(remoteAfter);
-
-    setSyncState('idle');
-    write(KEYS.sync,{status:'idle',at:now()});
-    renderGames();renderSaved();renderUnits();
-  }catch(e){
-    console.error(e);
-    setSyncState('error');
-    write(KEYS.sync,{status:'error',at:now(),error:String(e)});
-  }
+    if(!response.ok)throw Error(response.status===409?'Conflicto · se conserva tu copia local':
+      response.status===401?'Revisa el token del NAS':'NAS sin confirmar');
+    const {protocol,items,legacyMedia:bases=[]}=await response.json();
+    if(protocol!==2||!Array.isArray(items))throw Error('Respuesta del NAS no válida');
+    const next=Object.fromEntries(items.map(r=>[recordKey(r),{version:r.version,body:fingerprint(r)}]));
+    if(Object.keys(next).length!==items.length||items.some(r=>!Number.isSafeInteger(r.version)||r.version<1))
+      throw Error('Revisiones del NAS no válidas');
+    if(globalThis.crypto?.subtle)await batches(Object.entries(next),async ([key,row])=>{
+      const prev=baseline[key];
+      row.sha256=prev?.body===row.body&&prev.sha256?prev.sha256:await digestBody(row.body);
+    });
+    for(const [key,previous] of Object.entries(baseline)){
+      const row=next[key];
+      if(!row||row.version<previous.version||
+         (row.version===previous.version&&(previous.sha256?row.sha256!==previous.sha256:row.body!==previous.body)))throw Error(outdated);
+    }
+    if(changes.some(r=>next[recordKey(r)]?.body!==fingerprint(r)))throw Error('Falta confirmación del NAS');
+    if(JSON.stringify(local)!==JSON.stringify(buildLocalRecords())){
+      const partial={...baseline};
+      for(const r of changes)partial[recordKey(r)]=next[recordKey(r)];
+      persistVersions(partial);
+      setSyncState('pending');scheduleSync();return false;
+    }
+    const incoming=items.map(withSyncDate).filter(r=>baseline[recordKey(r)]?.version!==r.version||baseline[recordKey(r)]?.body!==fingerprint(r));
+    mergeRemote(incoming);
+    window.studioSync.apply(incoming);
+    const confirmed=buildLocalRecords();
+    if(confirmed.some(r=>next[recordKey(r)]?.body!==fingerprint(r))||confirmed.length!==items.length)
+      throw Error('Revisa los registros incompatibles');
+    persistVersions(next);
+    try{localStorage.setItem(KEYS.sync+'.confirmed',String(Date.now()))}catch{}
+    if($('#syncDialog')?.open)renderPendingChanges();
+    const mediaChanged=JSON.stringify(legacyMedia)!==JSON.stringify(bases);
+    legacyMedia=bases.map(base=>new URL(base));
+    if(incoming.length||mediaChanged){renderGames();renderSaved();renderUnits();renderHome()}
+    setSyncState('idle','Confirmado por el NAS');return true;
+  }catch(e){setSyncState('error',e.name==='Error'?e.message:'NAS sin confirmar');return false}
 }
 function buildLocalRecords(){
-  const overrides=cleanGameOverrides();
-  const gameRecords=Object.values(overrides).map(g=>({id:g.id,type:'game',data:g,updatedAt:g.updatedAt||now(),deleted:false}));
-  const sessionRecords=savedSessions.map(s=>({id:s.id,type:'session',data:s,updatedAt:s.updatedAt||now(),deleted:false}));
-  const unitRecords=units.map(u=>({id:u.id,type:'unit',data:u,updatedAt:u.updatedAt||now(),deleted:false}));
+  // Legacy local records without a timestamp must have the same fingerprint on every read.
+  const unknownDate='1970-01-01T00:00:00.000Z';
+  const overrides=read(KEYS.overrides,{});
+  const gameRecords=Object.values(overrides).map(g=>({id:g.id,type:'game',data:g,updatedAt:g.updatedAt??unknownDate,deleted:false}));
+  const sessionRecords=savedSessions.map(s=>({id:s.id,type:'session',data:s,updatedAt:s.updatedAt??unknownDate,deleted:false}));
+  const unitRecords=units.map(u=>({id:u.id,type:'unit',data:u,updatedAt:u.updatedAt??unknownDate,deleted:false}));
   const deletedSessions=Object.values(read(KEYS.deletedSessions,{})).map(x=>({id:x.id,type:'session',data:null,updatedAt:x.updatedAt,deleted:true}));
   const deletedUnits=Object.values(read(KEYS.deletedUnits,{})).map(x=>({id:x.id,type:'unit',data:null,updatedAt:x.updatedAt,deleted:true}));
-  return [...gameRecords,...sessionRecords,...unitRecords,...deletedSessions,...deletedUnits];
+  const diagramRecords=Object.values(read('ludomundo_final_diagrams',{})).filter(d=>d&&games.some(g=>String(g.id)===d.gameId)).map(d=>({id:'diagram:'+d.gameId,type:'diagram',data:d,updatedAt:d.updatedAt,deleted:false}));
+  return [...gameRecords,...sessionRecords,...unitRecords,...deletedSessions,...deletedUnits,...diagramRecords,...window.studioSync.collect()];
 }
 function mergeRemote(remote){
   let changed=false;
-  const override=cleanGameOverrides();
+  const override=read(KEYS.overrides,{});
   const remoteSessions=[],remoteUnits=[];
   remote.forEach(r=>{
+    if(r.type==='diagram'){
+      const d=r.data;
+      if(r.deleted||!d||r.id!=='diagram:'+d.gameId||!Array.isArray(d.items)||d.items.length>100||!d.items.every(v=>v&&['blue','red','cone','disc','hoop','ball','stick','rope','bench','mat','racket','goal'].includes(v.kind)&&['x','y','tx','ty'].every(k=>((k==='tx'||k==='ty')&&!(k in v))||(typeof v[k]==='number'&&v[k]>=15&&v[k]<=(k.endsWith('x')?585:345)))&&(('tx' in v)===('ty' in v))))return;
+      const all=read('ludomundo_final_diagrams',{});
+      all[d.gameId]={...d,updatedAt:r.updatedAt};write('ludomundo_final_diagrams',all);
+      return;
+    }
     if(r.type==='game'){
       if(r.deleted)return;
-      const base=games.find(g=>g.id===r.id);
-      const localOverride=override[r.id];
-      const remoteIsManual=Boolean(r.data?.manual);
-      if(!base&&!remoteIsManual)return;
-      if(base&&!remoteIsManual&&!localOverride)return;
-      const localDate=localOverride?.updatedAt||'';
-      if(!localDate||new Date(r.updatedAt)>new Date(localDate)){
-        const g={...r.data,updatedAt:r.data?.updatedAt||r.updatedAt};
-        const idx=games.findIndex(x=>x.id===g.id);
-        if(idx>=0)games[idx]=g;else if(remoteIsManual)games.push(g);
-        override[g.id]=g;
-        changed=true;
-      }
+      const idx=games.findIndex(x=>x.id===r.id);
+      // Historical catalog imports need not be marked as manual.
+      if(!r.data||r.data.id!==r.id||typeof r.data.title!=='string'||!r.data.title.trim())return;
+      const g={...r.data,updatedAt:r.data?.updatedAt||r.updatedAt};
+      if(idx>=0)games[idx]=g;else games.push(g);
+      override[g.id]=g;
+      changed=true;
     }else if(r.type==='session')remoteSessions.push(r);
     else if(r.type==='unit')remoteUnits.push(r);
   });
   const deletedSessions=read(KEYS.deletedSessions,{});
   const deletedUnits=read(KEYS.deletedUnits,{});
-  remoteSessions.forEach(r=>{
-    const i=savedSessions.findIndex(x=>x.id===r.id);
-    const tomb=deletedSessions[r.id];
-    const remoteDate=new Date(r.updatedAt);
-    const localDate=i>=0?new Date(savedSessions[i].updatedAt||0):new Date(0);
-    const tombDate=tomb?new Date(tomb.updatedAt):new Date(0);
-    if(tombDate>=remoteDate)return;
-    if(i<0||remoteDate>localDate){
-      if(r.deleted){if(i>=0)savedSessions.splice(i,1);deletedSessions[r.id]={id:r.id,updatedAt:r.updatedAt}}
-      else {if(i>=0)savedSessions[i]=r.data;else savedSessions.push(r.data);delete deletedSessions[r.id]}
+  // The committed revision is authoritative even when device clocks differ.
+  function applyRows(rows,collection,tombs){
+    for(const row of rows){
+      const index=collection.findIndex(x=>x.id===row.id);
+      if(row.deleted){
+        if(index>=0)collection.splice(index,1);
+        tombs[row.id]={id:row.id,updatedAt:row.updatedAt};
+      }else{
+        if(index>=0)collection[index]=row.data;else collection.push(row.data);
+        delete tombs[row.id];
+      }
       changed=true;
     }
-  });
-  remoteUnits.forEach(r=>{
-    const i=units.findIndex(x=>x.id===r.id);
-    const tomb=deletedUnits[r.id];
-    const remoteDate=new Date(r.updatedAt);
-    const localDate=i>=0?new Date(units[i].updatedAt||0):new Date(0);
-    const tombDate=tomb?new Date(tomb.updatedAt):new Date(0);
-    if(tombDate>=remoteDate)return;
-    if(i<0||remoteDate>localDate){
-      if(r.deleted){if(i>=0)units.splice(i,1);deletedUnits[r.id]={id:r.id,updatedAt:r.updatedAt}}
-      else {if(i>=0)units[i]=r.data;else units.push(r.data);delete deletedUnits[r.id]}
-      changed=true;
-    }
-  });
+  }
+  applyRows(remoteSessions,savedSessions,deletedSessions);
+  applyRows(remoteUnits,units,deletedUnits);
   if(changed){
     write(KEYS.overrides,override);
     write(KEYS.sessions,savedSessions);
@@ -660,7 +1141,52 @@ function mergeRemote(remote){
     write(KEYS.deletedUnits,deletedUnits);
   }
 }
-function openSyncDialog(){loadSyncSettingsUI();syncDialog.showModal()}
+let pendingGeneration=0;
+async function renderPendingChanges(){
+  const generation=++pendingGeneration;
+  const panel=$('#pendingChanges');
+  if(!panel)return;
+  panel.replaceChildren();
+  const add=(tag,text)=>{
+    const node=document.createElement(tag);
+    node.textContent=text;
+    panel.append(node);
+  };
+  if(!window.catalogReady||!window.studioSync){
+    add('p','Espera a que termine de cargar la biblioteca.');
+    return;
+  }
+  try{
+    await hydrateVersions(buildLocalRecords(),baseline);
+    if(generation!==pendingGeneration)return;
+    const labels={game:'Juegos',session:'Sesiones',unit:'Unidades',diagram:'Esquemas',
+      'studio-representation':'LUDO Studio'};
+    const counts=new Map(),keys=new Set();
+    let pending=0,removed=0;
+    for(const row of buildLocalRecords()){
+      const key=recordKey(row);
+      if(keys.has(key))throw Error();
+      keys.add(key);
+      if(baseline[key]?.body===fingerprint(row))continue;
+      pending++;
+      if(row.deleted)removed++;
+      else counts.set(row.type,(counts.get(row.type)||0)+1);
+    }
+    const last=read(KEYS.sync+'.confirmed',null);
+    if(unreadable.size||Object.keys(baseline).some(key=>!keys.has(key)))throw Error();
+    add('strong',pending?'Cambios pendientes de confirmar · '+pending:'Sin cambios locales pendientes');
+    for(const [kind,count] of counts)add('span',labels[kind]+' · '+count);
+    if(removed)add('span','Bajas pendientes · '+removed);
+    add('p',Number.isFinite(last)?'Última confirmación completa del NAS · '+new Date(last).toLocaleString('es-ES'):
+      'Todavía no consta una confirmación completa del NAS en este navegador.');
+    if(pending&&!getSettings().token)add('p','Introduce el token para enviar los cambios guardados en este dispositivo.');
+    add('small','Solo se cuentan registros guardados. Los borradores abiertos no se incluyen.');
+  }catch{
+    panel.replaceChildren();
+    add('p','No se pudo comprobar la copia local. Conserva los datos de este navegador.');
+  }
+}
+function openSyncDialog(){loadSyncSettingsUI();renderPendingChanges();syncDialog.showModal()}
 function csvCell(value){
   const text=Array.isArray(value)?value.join('; '):(value&&typeof value==='object'?JSON.stringify(value):String(value??''));
   return '"'+text.replace(/"/g,'""')+'"';
@@ -715,48 +1241,73 @@ function exportChatImportData(){
   a.href=url;a.download='ludomundo-sesiones-unidades.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   $('#dataToolsStatus').textContent='Exportación preparada. El archivo contiene sesiones y unidades, no tokens ni ajustes de conexión.';
 }
-function normalizeGameImportTitle(value){return String(value||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
+function exportGameRecord(g){return {...Object.fromEntries(Object.keys(fichaFields).map(k=>[k,g[k]])),favorite:!!g.favorite,id:g.id,title:g.title,description:g.description,age:g.age,material:g.material,space:g.space,intensity:g.intensity,source:g.source,page:g.page,groupings:g.groupings||[],objectives:g.objectives||[],needsReview:Boolean(g.needsReview),manual:Boolean(g.manual),videoUrl:g.videoUrl||'',videoFilename:g.videoFilename||'',videoSource:g.videoSource||'',imageUrls:g.imageUrls||[]}}
+function normalizeGameImportTitle(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
 function validateGamesImport(payload){
   if(!payload||payload.format!=='ludomundo-games-import-v1')throw new Error('Formato no reconocido. Debe ser ludomundo-games-import-v1.');
   if(!Array.isArray(payload.games))throw new Error('El JSON debe incluir un array "games".');
   if(payload.games.length>5000)throw new Error('El archivo supera el límite de 5000 fichas por importación.');
-  const existingIds=new Set(games.map(g=>String(g.id)));
-  const signature=(title,description)=>normalizeGameImportTitle(title)+'::'+String(description||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/\\s+/g,' ').trim();
-  const existingSignatures=new Set(games.map(g=>signature(g.title,g.description)));
-  const seenSignatures=new Set();
+  const byId=new Map(games.map(g=>[String(g.id),g]));
+  const signature=(title,description)=>normalizeGameImportTitle(title)+'::'+String(description||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+  const existingSignatures=new Map(games.map(g=>[signature(g.title,g.description),g]));
+  const seenSignatures=new Map();
   const clean=[];let skipped=0;
   payload.games.forEach((raw,i)=>{
     if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('Ficha no válida en la posición '+(i+1)+'.');
     const pick=(...keys)=>{for(const k of keys){const v=raw[k];if(v!==undefined&&v!==null&&v!=='')return v}return ''};
+    const suppliedId=String(pick('id')).trim();
+    const sameId=byId.get(suppliedId);
+    if(sameId&&JSON.stringify(stable(raw))===JSON.stringify(stable(exportGameRecord(sameId)))){
+      skipped++;return;
+    }
     const title=String(pick('title','name','nombre','titulo','título')).trim();
     const description=String(pick('description','descripcion','descripción','development','desarrollo','rules','reglas')).trim();
     if(!title)throw new Error('La ficha '+(i+1)+' no tiene título.');
     if(!description)throw new Error('La ficha "'+title+'" no tiene descripción. Añádela antes de importar.');
-    const normalized=normalizeGameImportTitle(title);
     const signatureKey=signature(title,description);
-    const suppliedId=String(pick('id')).trim();
-    // Omitir solo la misma ficha (título y descripción), no variantes con igual título.
-    if(existingSignatures.has(signatureKey)||seenSignatures.has(signatureKey)){skipped++;return}
+    const prior=sameId||existingSignatures.get(signatureKey)||seenSignatures.get(signatureKey);
     const listValue=(...keys)=>{const v=pick(...keys);if(Array.isArray(v))return v.map(x=>String(x).trim()).filter(Boolean);if(typeof v==='string'&&v.trim())return v.split(/[;,|]/).map(x=>x.trim()).filter(Boolean);return []};
     const age=pick('age','ages','edad','edades','course','courses','curso','cursos')||'Por determinar';
     const material=pick('material','materials','materiales')||'No especificado';
     const space=pick('space','spaces','espacio','espacios')||'No especificado';
     const intensity=pick('intensity','intensidad')||'No especificada';
     const source=pick('source','sourceName','fuente','autor')||'Creación propia / vídeo aportado';
-    const videoUrl=String(pick('videoUrl','video_url','urlVideo')).trim();
+    const videoUrl=String(pick('videoUrl','video_url','urlVideo','video')).trim();
     const imageUrls=listValue('imageUrls','images','image','imageUrl','imagen','imagenes','imágenes');
-    const game={id:uid('manual'),title,description,age,material,space,intensity,source,page:String(pick('page','pagina','página')||''),needsReview:Boolean(raw.needsReview),manual:true,videoUrl,imageUrls,updatedAt:now()};
+    if(suppliedId&&(!/^[a-zA-Z0-9_.:-]{1,180}$/.test(suppliedId)||Object.hasOwn(Object.prototype,suppliedId)))throw Error('Identificador no válido.');
+    const extra=Object.fromEntries(Object.keys(fichaFields).filter(k=>raw[k]!=null).map(k=>[k,String(raw[k])]));
+    if(!extra.course&&pick('curso','cursos','courses'))extra.course=String(pick('curso','cursos','courses')).trim();
+    const game={...extra,favorite:raw.favorite===true,id:suppliedId||uid('manual'),title,description,age,material,space,intensity,source,page:String(pick('page','pagina','página')||''),needsReview:Boolean(raw.needsReview),manual:true,videoUrl,videoSource:String(raw.videoSource||''),imageUrls,updatedAt:now()};
     const groupings=listValue('groupings','grouping','agrupamiento','kind','type','category','categoria','categoría');
     const objectives=listValue('objectives','objetivos');
     if(groupings.length)game.groupings=groupings;
     if(objectives.length)game.objectives=objectives;
     if(pick('videoFilename','videoFile','nombreVideo'))game.videoFilename=String(pick('videoFilename','videoFile','nombreVideo')).trim();
-    clean.push(game);seenSignatures.add(signatureKey);existingIds.add(game.id);
+    if(prior&&(!suppliedId||sameId)){
+      const before=exportGameRecord(prior),after=exportGameRecord(game);
+      // Compare only supplied fields for partial legacy imports, including aliases.
+      const aliases={
+        age:['ages','edad','edades'],course:['curso','cursos','courses'],material:['materials','materiales'],space:['spaces','espacio','espacios'],
+        intensity:['intensidad'],source:['sourceName','fuente','autor'],page:['pagina','página'],
+        videoUrl:['video_url','urlVideo','video'],videoFilename:['videoFile','nombreVideo'],
+        imageUrls:['images','image','imageUrl','imagen','imagenes','imágenes'],
+        objectives:['objetivos'],groupings:['grouping','agrupamiento','kind','category','categoria','categoría']
+      };
+      const changed=Object.keys(after).some(k=>{
+        if(k==='id'||k==='manual')return false;
+        if(!['title','description'].includes(k)&&![k,...(aliases[k]||[])].some(a=>Object.hasOwn(raw,a)))return false;
+        return JSON.stringify(before[k]??'')!==JSON.stringify(after[k]??'');
+      });
+      if(!changed){skipped++;return}
+      if(sameId)throw Error('Identificador en conflicto: '+suppliedId+'. Se conserva la ficha existente.');
+      throw Error('La ficha '+title+' coincide con otra pero tiene diferencias. Revisa los datos y asigna un identificador antes de importar.');
+    }
+    clean.push(game);seenSignatures.set(signatureKey,game);byId.set(game.id,game);
   });
   return {games:clean,skipped};
 }
 function exportGamesJson(){
-  const payload={format:'ludomundo-games-import-v1',exportedAt:now(),games:games.map(g=>({id:g.id,title:g.title,description:g.description,age:g.age,material:g.material,space:g.space,intensity:g.intensity,source:g.source,page:g.page,groupings:g.groupings||[],objectives:g.objectives||[],needsReview:Boolean(g.needsReview),manual:Boolean(g.manual),videoUrl:g.videoUrl||'',videoFilename:g.videoFilename||'',imageUrls:g.imageUrls||[]}))};
+  const payload={format:'ludomundo-games-import-v1',exportedAt:now(),games:games.map(exportGameRecord)};
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='ludomundo-juegos.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   $('#dataToolsStatus').textContent='Exportación preparada: '+games.length+' fichas de juegos. El archivo incluye las fichas disponibles en este dispositivo.';
 }
@@ -764,10 +1315,11 @@ function importGamesPayload(payload){
   const incoming=validateGamesImport(payload);
   if(!incoming.games.length){$('#dataToolsStatus').textContent='No hay fichas nuevas para añadir. Se omitieron '+incoming.skipped+' fichas duplicadas por identificador o título.';return}
   if(!confirm('Se añadirán '+incoming.games.length+' fichas nuevas al catálogo y se omitirán '+incoming.skipped+' duplicadas. No se borrará ni reemplazará ningún juego existente. ¿Continuar?'))return;
-  const overrides=cleanGameOverrides();
-  incoming.games.forEach(g=>{games.push(g);overrides[g.id]=g});
-  write(KEYS.overrides,overrides);renderGames();markPending();
+  const overrides=read(KEYS.overrides,{});
+  incoming.games.forEach(g=>{overrides[g.id]=g});
+  write(KEYS.overrides,overrides);games.push(...incoming.games);renderGames();markPending();
   $('#dataToolsStatus').textContent='Importación completada en este dispositivo: '+incoming.games.length+' fichas nuevas añadidas; '+incoming.skipped+' duplicadas omitidas. Se intentará sincronizarlas con el NAS si la conexión está configurada.';
+  return incoming.games;
 }
 function validateChatImport(payload){
   if(!payload||payload.format!=='ludomundo-chat-import-v1')throw new Error('Formato no reconocido. Debe ser ludomundo-chat-import-v1.');
@@ -784,12 +1336,44 @@ function validateChatImport(payload){
     const entries=s.games.map((entry,j)=>{
       const e=typeof entry==='string'?{id:entry}:entry;
       if(!e||!['string','number'].includes(typeof e.id)||!validGames.has(String(e.id)))throw new Error('La sesión "'+s.name+'" referencia un juego que no existe en el catálogo (juego '+(j+1)+').');
-      return typeof entry==='string'?{id:e.id,phase:'Sin asignar',minutes:'',grouping:s.grouping||'Gran grupo',note:''}:{id:e.id,phase:String(e.phase||'Sin asignar'),minutes:String(e.minutes??''),grouping:String(e.grouping||s.grouping||'Gran grupo'),note:String(e.note||'')};
+      return typeof entry==='string'?{id:e.id,phase:'Sin asignar',minutes:'',grouping:s.grouping||'Gran grupo',note:''}:{id:e.id,...(e.locked===true?{locked:true}:{}),phase:String(e.phase||'Sin asignar'),minutes:String(e.minutes??''),grouping:String(e.grouping||s.grouping||'Gran grupo'),note:String(e.note||'')};
     });
     const unitId=typeof s.unitId==='string'&&validUnitIds.has(s.unitId)?s.unitId:'';
     return {...s,id:typeof s.id==='string'&&s.id.trim()?s.id.trim():uid('session'),name:s.name.trim(),games:entries,unitId,updatedAt:now()};
   });
+  for(const u of validUnits){
+    if(u.sessionOrder===undefined)u.sessionOrder=validSessions.filter(s=>s.unitId===u.id).map(s=>s.id);
+    if(!Array.isArray(u.sessionOrder)||u.sessionOrder.some(id=>typeof id!=='string'||!id)||new Set(u.sessionOrder).size!==u.sessionOrder.length)
+      throw Error('Orden de sesiones no válido en '+u.name);
+  }
   return {units:validUnits,sessions:validSessions};
+}
+function checkPlanningImport(incoming,payload){
+  const sessions=new Map(savedSessions.map(s=>[s.id,s]));
+  const unitIndex=new Map(units.map(u=>[u.id,u]));
+  for(const [i,s] of incoming.sessions.entries()){
+    if(payload.sessions[i].unitId&&!s.unitId)throw Error('Falta la unidad de la sesión '+(i+1)+'.');
+    sessions.set(s.id,s);
+  }
+  for(const u of incoming.units)unitIndex.set(u.id,u);
+  const changedSessions=new Set(incoming.sessions.map(s=>s.id));
+  const changedUnits=new Set(incoming.units.map(u=>u.id));
+  for(const u of unitIndex.values()){
+    for(const id of u.sessionOrder||[]){
+      if(!changedUnits.has(u.id)&&!changedSessions.has(id))continue;
+      const session=sessions.get(id);
+      if(!session)throw Error('Falta una sesión del orden de la unidad.');
+      if(session.unitId&&session.unitId!==u.id)throw Error('La sesión pertenece a otra unidad.');
+    }
+  }
+  const body=({updatedAt,...data})=>JSON.stringify(stable(data));
+  function different(rows,raw,existing){
+    const known=new Map(existing.map(row=>[row.id,body(row)]));
+    return rows.filter((row,i)=>!known.has(row.id)||
+      (known.get(row.id)!==body(raw[i])&&known.get(row.id)!==body(row)));
+  }
+  incoming.sessions=different(incoming.sessions,payload.sessions,savedSessions);
+  incoming.units=different(incoming.units,payload.units,units);
 }
 async function importChatImportData(){
   const status=$('#dataToolsStatus');status.textContent='';
@@ -797,6 +1381,17 @@ async function importChatImportData(){
     const payload=JSON.parse($('#dataToolsJson').value);
     if(payload?.format==='ludomundo-games-import-v1'){importGamesPayload(payload);return}
     const incoming=validateChatImport(payload);
+    for(const rows of [incoming.sessions,incoming.units]){
+      if(new Set(rows.map(r=>r.id)).size!==rows.length)throw Error('Identificadores repetidos en el lote.');
+    }
+    checkPlanningImport(incoming,payload);
+    if(!incoming.sessions.length&&!incoming.units.length){
+      status.textContent='Sin cambios. No hay sesiones ni unidades nuevas o modificadas.';
+      return true;
+    }
+    const conflicts=[...incoming.sessions.filter(r=>savedSessions.some(s=>s.id===r.id)),...incoming.units.filter(r=>units.some(u=>u.id===r.id))];
+    if(conflicts.length&&!confirm('Se reemplazarían estos registros: '+conflicts.map(r=>r.name).join(', ')+'. ¿Autorizar reemplazo?'))return;
+
     if(!confirm('Se añadirán o actualizarán '+incoming.sessions.length+' sesiones y '+incoming.units.length+' unidades. Los demás datos locales no se borrarán. ¿Continuar?'))return;
     const unitMap=new Map(units.map(u=>[u.id,u]));incoming.units.forEach(u=>unitMap.set(u.id,u));units=[...unitMap.values()];
     const sessionMap=new Map(savedSessions.map(s=>[s.id,s]));incoming.sessions.forEach(s=>sessionMap.set(s.id,s));savedSessions=[...sessionMap.values()];
@@ -807,10 +1402,11 @@ async function importChatImportData(){
     write(KEYS.units,units);write(KEYS.sessions,savedSessions);
     renderUnits();renderSaved();renderUnitSelect();markPending();
     status.textContent='Importación local completada: '+incoming.sessions.length+' sesiones y '+incoming.units.length+' unidades. Si la sincronización está configurada, se enviarán al NAS.';
+    return true;
   }catch(e){status.textContent='No se ha importado nada: '+String(e.message||e)}
 }
 
-$('#search').addEventListener('input',renderGames);$('#sort').addEventListener('change',renderGames);$('#filterToggle').onclick=()=>{if($('#filterDialog')?.showModal)$('#filterDialog').showModal();else $('#filters').classList.toggle('open')};$('#clearFilters').onclick=clearAllFilters;$('#clearFiltersDialog').onclick=clearAllFilters;$('#applyFiltersDialog').onclick=()=>{renderGames();filterDialog.close()};$('#closeFilterDialog').onclick=()=>filterDialog.close();$$('.tab').forEach(x=>x.onclick=()=>switchView(x.dataset.view));
+$('#favoritesOnly').onchange=renderGames;$('#search').addEventListener('input',renderGames);$('#sort').addEventListener('change',renderGames);$('#filterToggle').onclick=()=>{if($('#filterDialog')?.showModal){copyFilters('','Dialog');$('#filterDialog').showModal();}else $('#filters').classList.toggle('open')};$('#clearFilters').onclick=clearAllFilters;$('#clearFiltersDialog').onclick=clearAllFilters;$('#applyFiltersDialog').onclick=()=>{copyFilters('Dialog','');renderGames();filterDialog.close()};$('#closeFilterDialog').onclick=()=>filterDialog.close();$$('.tab').forEach(x=>x.onclick=()=>switchView(x.dataset.view));
 $('#newSessionBtn').onclick=()=>{switchView('builder');session=[];$('#editingSessionId').value='';$('#sessionName').value='';$('#sessionGroup').value='';$('#sessionDate').value=new Date().toISOString().slice(0,10);if($('#sessionUnit'))$('#sessionUnit').value='';if($('#studentCount'))$('#studentCount').value='';if($('#sessionDuration'))$('#sessionDuration').value='';if($('#sessionGrouping'))$('#sessionGrouping').value='Gran grupo';if($('#sessionObjectives'))$('#sessionObjectives').value='';if($('#sessionCompetencies'))$('#sessionCompetencies').value='';if($('#sessionObservations'))$('#sessionObservations').value='';renderSession();$('#sessionCount').textContent=0};
 $('#sessionAddConfirm').onclick=finishAddingSelected;$('#sessionAddCancel').onclick=cancelAddingSelected;$('#saveSession').onclick=saveCurrentSession;$('#printSession').onclick=()=>window.print();$('#autoPhaseBtn').onclick=autoPhase;$('#clearSessionBtn')?.addEventListener('click',clearCurrentSession);$('#addGamesBtn')?.addEventListener('click',openLibraryForAdding);$('#newUnitFromSession')?.addEventListener('click',createUnit);$('#sessionDuration')?.addEventListener('input',()=>{updateTotals();updatePhasePctStatus();if(phasePercentages().total===100)redistributePhaseTimes()});$('#phaseWarmPct')?.addEventListener('input',()=>{updatePhasePctStatus();if(phasePercentages().total===100)redistributePhaseTimes()});$('#phaseMainPct')?.addEventListener('input',()=>{updatePhasePctStatus();if(phasePercentages().total===100)redistributePhaseTimes()});$('#phaseCoolPct')?.addEventListener('input',()=>{updatePhasePctStatus();if(phasePercentages().total===100)redistributePhaseTimes()});$('#sourcesBtn').onclick=()=>sourcesDialog.showModal();$('#newGameBtn').onclick=()=>openGameEditor();$('#newUnitBtn').onclick=createUnit;$('#syncBtn').onclick=()=>syncNow();$('#syncSettingsBtn').onclick=openSyncDialog;
 $('#dataToolsBtn').onclick=()=>{$('#dataToolsStatus').textContent='';$('#dataToolsDialog').showModal()};
@@ -822,6 +1418,14 @@ $('#exportChatCatalog').onclick=exportChatCatalogCSV;
 $('#importDataTools').onclick=importChatImportData;
 $('#dataToolsFile').onchange=async e=>{const f=e.target.files?.[0];if(!f)return;try{$('#dataToolsJson').value=await f.text();$('#dataToolsStatus').textContent='Archivo cargado. Pulsa "Validar e importar" para comprobarlo.'}catch(_){$('#dataToolsStatus').textContent='No se pudo leer el archivo.'}e.target.value=''};
 
-$('#syncForm').onsubmit=e=>{e.preventDefault();const url=$('#apiUrl').value.trim().replace(/\/$/,'');const token=$('#apiToken').value.trim();write(KEYS.settings,{url,token});syncDialog.close();syncNow()};
+$('#syncForm').onsubmit=e=>{e.preventDefault();const url=$('#apiUrl').value.trim().replace(/\/$/,'');const token=$('#apiToken').value.trim();const media=new URL($('#mediaUrl').value||location.origin+'/motorlab/media',location.href);
+if((media.protocol!=='https:'&&media.origin!==location.origin)||media.username||media.password||media.search||media.hash){alert('Introduce una dirección HTTPS sin credenciales.');return}
+NAS_BASE_URL=media.href.replace(/\/$/,'');localStorage.setItem('ludomundo_final_media',NAS_BASE_URL);
+sessionStorage.setItem(KEYS.settings,token);syncDialog.close();syncNow()};
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#search').focus()}});document.addEventListener('click',e=>{const link=e.target.closest?.('.image-thumb');if(!link)return;e.preventDefault();e.stopPropagation();const src=link.dataset.imageUrl||link.getAttribute('href');const img=$('#imageViewerImg');if(!src||!img||!$('#imageViewerDialog'))return;img.src=src;img.alt=link.querySelector('img')?.alt||'Imagen del juego';$('#imageViewerDialog').showModal()});$('#imageViewerDialog')?.addEventListener('click',e=>{if(e.target.id==='imageViewerDialog'||e.target.closest('[data-close-image-viewer]'))$('#imageViewerDialog').close()});
+function renderHome(){ $('#homeGames').textContent=games.filter(g=>!['page-review','fragment-review'].includes(g.kind)&&!['review','reference'].includes(g.visibility)).length;$('#homeSessions').textContent=savedSessions.length;$('#homeUnits').textContent=units.length;const list=$('#homeRecent');list.replaceChildren();const recent=savedSessions.map((s,i)=>({s,i})).sort((a,b)=>String(b.s.updatedAt||b.s.date||'').localeCompare(String(a.s.updatedAt||a.s.date||''))).slice(0,5);if(!recent.length)list.textContent='Todavía no hay sesiones guardadas.';recent.forEach(({s,i})=>{const btn=document.createElement('button');btn.className='studio-recent-item';btn.textContent=s.name||'Sin nombre';btn.onclick=()=>loadSession(i);list.appendChild(btn)})}
+$$('[data-home-view]').forEach(btn=>btn.onclick=()=>switchView(btn.dataset.homeView));
+$('#homeSearchForm').onsubmit=e=>{e.preventDefault();$('#search').value=$('#homeSearch').value;switchView('library');renderGames();$('#search').focus()};
+
 init();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>console.warn('Modo sin conexión no disponible'));

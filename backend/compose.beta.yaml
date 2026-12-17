@@ -1,0 +1,31 @@
+services:
+  db-beta:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ludomundo_beta
+      POSTGRES_USER: ludobeta
+      POSTGRES_PASSWORD: ${BETA_DB_PASSWORD:?Set BETA_DB_PASSWORD}
+    volumes:
+      - beta-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ludobeta -d ludomundo_beta"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  api-beta:
+    build:
+      context: .
+      dockerfile: Dockerfile.beta
+    environment:
+      DATABASE_URL: postgresql://ludobeta:${BETA_DB_PASSWORD:?Set BETA_DB_PASSWORD}@db-beta:5432/ludomundo_beta
+      MOTORLAB_TOKEN: ${BETA_TOKEN:?Set a separate beta token}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+    ports:
+      - "127.0.0.1:8092:8090"
+    restart: unless-stopped
+    depends_on:
+      db-beta:
+        condition: service_healthy
+volumes:
+  beta-db:

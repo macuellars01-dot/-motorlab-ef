@@ -1,0 +1,106 @@
+name: Studio browser checks
+on:
+  push:
+    branches: [ludomundo-2-studio, ludomundo-2-final]
+  workflow_dispatch:
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.58.2-noble
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright@1.58.2
+      - run: |
+          npx --yes http-server@14.1.1 -p 8765 -a 127.0.0.1 > /tmp/studio-server.log 2>&1 &
+          for i in $(seq 1 45); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          node tests/studio-smoke.cjs
+  nas:
+    if: github.ref_name == 'ludomundo-2-final'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright@1.58.2
+      - run: npx playwright install chromium
+      - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - run: |
+          export DB_PASSWORD=$(openssl rand -hex 32)
+          export MOTORLAB_TOKEN=$(openssl rand -hex 32)
+          export LUDOMUNDO_READ_TOKEN=$(openssl rand -hex 32)
+          export LUDO_PORT=18765
+          scripts/package.sh "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP"/ludomundo-integracion-*.zip -d "$RUNNER_TEMP"
+          node tests/catalog-review.cjs "$RUNNER_TEMP/ludomundo"
+          node tests/media-review.cjs "$RUNNER_TEMP/ludomundo"
+          python3 -m venv "$RUNNER_TEMP/mcp-test"
+          "$RUNNER_TEMP/mcp-test/bin/pip" install -q -r "$RUNNER_TEMP/ludomundo/backend/requirements-mcp.txt"
+          (cd "$RUNNER_TEMP/ludomundo" && "$RUNNER_TEMP/mcp-test/bin/python" -B "$GITHUB_WORKSPACE/tests/mcp_stdio.py")
+          (cd "$RUNNER_TEMP/ludomundo" && "$RUNNER_TEMP/mcp-test/bin/python" -B "$GITHUB_WORKSPACE/tests/mcp_http.py")
+          export COMPOSE_FILE="$RUNNER_TEMP/ludomundo/compose.yaml"
+          export COMPOSE_PROJECT_NAME=ludomundo-ci
+          (cd "$RUNNER_TEMP/ludomundo" && sh "$GITHUB_WORKSPACE/tests/preflight.sh")
+          export LUDO_MEDIA_DIR=$(mktemp -d)
+          chmod 755 "$LUDO_MEDIA_DIR"
+          mkdir "$LUDO_MEDIA_DIR/images" "$LUDO_MEDIA_DIR/videos"
+          cp ludomundo-icon.jpg "$LUDO_MEDIA_DIR/images/pista azul.jpg"
+          export COMPOSE_FILE="$COMPOSE_FILE:$RUNNER_TEMP/ludomundo/compose.media.yaml"
+          export LUDO_TEST_MEDIA=1
+          export LUDO_LEGACY_MEDIA="https://alpha.invalid:8443/club https://beta.invalid/media/"
+          docker compose up --build --wait
+          if docker compose exec -T app touch /srv/media/writable; then exit 1; fi
+          if docker compose exec -T -e MOTORLAB_TOKEN=invalid app python -B healthcheck.py; then exit 1; fi
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:18765/ >/dev/null
+          node tests/nas.cjs
+          (cd "$RUNNER_TEMP/ludomundo" && "$RUNNER_TEMP/mcp-test/bin/python" -B "$GITHUB_WORKSPACE/tests/mcp_live.py")
+          docker compose exec -T app python -B - <tests/budget_pg.py
+          docker compose exec -T app python -B - <tests/sync_load.py
+          tests/migrate.sh
+          (cd "$RUNNER_TEMP/ludomundo" && sh "$GITHUB_WORKSPACE/tests/restore.sh")
+          (cd "$RUNNER_TEMP/ludomundo" && LUDO_MEDIA_ENGINE=docker sh "$GITHUB_WORKSPACE/tests/combine-media.sh")
+  install:
+    if: github.ref_name == 'ludomundo-2-final'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sh scripts/package.sh "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP"/ludomundo-integracion-*.zip -d "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/ludomundo"
+          env -i PATH="$PATH" HOME="$HOME" GITHUB_ACTIONS=true RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" sh "$GITHUB_WORKSPACE/tests/instalar.sh"
+
+  package:
+    if: github.ref_name == 'ludomundo-2-final'
+    needs: [browser, nas, install]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python3 -B -m unittest discover -s backend -p 'test_*.py'
+          for file in app.js participation.js recovery.js video-poster.js video-card.js studio-editor.js ludo-ai.js studio-local-planner.js sw.js; do node --check "$file"; done
+          node --test tests/participation.cjs
+          sh scripts/package.sh "$RUNNER_TEMP/entrega"
+          cd "$RUNNER_TEMP/entrega"
+          sha256sum -c *.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LUDOMUNDO-2-candidato-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/entrega/ludomundo-integracion-*.zip
+            ${{ runner.temp }}/entrega/ludomundo-integracion-*.zip.sha256
+          if-no-files-found: error
+          retention-days: 30

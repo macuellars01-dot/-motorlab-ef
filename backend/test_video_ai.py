@@ -1,0 +1,262 @@
+import unittest
+from unittest.mock import patch, Mock
+import video_ai as v
+
+class VideoAI(unittest.TestCase):
+    def setUp(self):
+        self.secret=b"x"*32
+        self.url="https://www.youtube.com/shorts/AbCdEf12345"
+        self.payload=dict(kind="youtube",url=self.url,students=24,start=0,end=60,consent=True)
+        self.game={k:"Texto revisable" for k in v.FIELDS}
+        self.plan=dict(layout="pairs",movement="short",materials=dict(ball=6,hoop=12))
+    def test_links(self):
+        self.assertEqual(v.youtube_id(self.url),"AbCdEf12345")
+        self.assertEqual(v.youtube_id("https://youtu.be/AbCdEf12345?si=example"),"AbCdEf12345")
+        for url in ("http://youtube.com/watch?v=AbCdEf12345","https://youtube.com.evil/shorts/AbCdEf12345","https://evil@youtube.com/shorts/AbCdEf12345","https://youtube.com:443/shorts/AbCdEf12345"):
+            self.assertIsNone(v.youtube_id(url))
+        with self.assertRaises(ValueError):
+            v.source(dict(self.payload,end=181))
+    def test_geometry(self):
+        for layout in v.LAYOUTS:
+            for movement in v.MOVEMENTS:
+                objects=v.scene(dict(self.plan,layout=layout,movement=movement),24)
+                self.assertEqual(len(objects),42)
+                self.assertEqual(sum(o["kind"]=="alumno" for o in objects),24)
+                for obj in objects:
+                    for p in [obj,*obj["path"]]:
+                        self.assertTrue(20<=p["x"]<=780 and 20<=p["y"]<=460)
+        with self.assertRaises(ValueError):
+            v.scene(dict(self.plan,materials={"hoop":100}),24)
+    def test_analyze_and_commit(self):
+        with patch("providers.generate",return_value=dict(reply="Observado",game=self.game,plan=self.plan)) as provider:
+            result=v.analyze(self.payload,self.secret,[])
+            args=provider.call_args.args
+            self.assertEqual(args[0],"gemini")
+            self.assertEqual(args[1]["contents"][0]["parts"][1]["fileData"]["fileUri"],"https://www.youtube.com/watch?v=AbCdEf12345")
+            self.assertEqual(provider.call_count,1)
+        sync=Mock()
+        request=dict(ticket=result["ticket"],game=self.game,plan=self.plan,reviewed=True)
+        saved=v.commit(request,self.secret,[],sync)
+        self.assertTrue(saved["saved"])
+        self.assertFalse(saved["localVideo"])
+        rows=sync.call_args.args[0]
+        self.assertEqual(len(rows),2)
+        self.assertTrue(sync.call_args.kwargs["insert_only"])
+        self.assertEqual(rows[1]["data"]["gameId"],rows[0]["id"])
+        self.assertTrue(rows[0]["data"]["needsReview"])
+        self.assertEqual(len(rows[1]["data"]["objects"]),42)
+        self.assertFalse(v.commit(request,self.secret,[rows[0]["data"]],sync)["saved"])
+        self.assertEqual(sync.call_count,1)
+        with self.assertRaises(ValueError):
+            v.commit(dict(request,ticket=result["ticket"]+"x"),self.secret,[],sync)
+        with self.assertRaises(ValueError):
+            v.commit(dict(request,reviewed=False),self.secret,[],sync)
+    def test_authorized_and_duplicate(self):
+        with patch("providers.generate") as provider:
+            result=v.analyze(self.payload,self.secret,[dict(id="real",title="Already there",videoUrl=self.url)])
+            self.assertEqual(result["existing"]["id"],"real")
+            provider.assert_not_called()
+        with self.assertRaises(ValueError):
+            v.source(dict(kind="file",consent=True,authorized=False))
+        with self.assertRaises(ValueError):
+            v.commons_video("https://127.0.0.1/file.mp4","https://commons.wikimedia.org/wiki/File:file.mp4")
+    def test_file_archive_commit(self):
+        raw=b"\x00\x00\x00\x18ftyp"+b"x"*20
+        import base64, hashlib
+        desc=dict(kind="file",sha=hashlib.sha256(raw).hexdigest(),attribution="Propio")
+        req=dict(ticket=v.sign(desc,24,self.secret),game=self.game,plan=self.plan,reviewed=True,authorized=True,file=base64.b64encode(raw).decode())
+        with patch.object(v,"archive",return_value=("/media/videos/ludo-importados/a.mp4","/media/images/ludo-importados/a.jpg")) as archive:
+            sync=Mock()
+            self.assertTrue(v.commit(req,self.secret,[],sync)["localVideo"])
+            self.assertEqual(sync.call_args.args[0][0]["data"]["videoUrl"],"/media/videos/ludo-importados/a.mp4")
+            self.assertEqual(sync.call_args.args[0][0]["data"]["imageUrls"],["/media/images/ludo-importados/a.jpg"])
+            with self.assertRaises(ValueError):
+                v.commit(dict(req,file=base64.b64encode(raw+b"changed").decode()),self.secret,[],sync)
+            self.assertEqual(archive.call_count,1)
+
+    def test_real_mp4_archive(self):
+        import hashlib, subprocess
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        try:
+            from imageio_ffmpeg import get_ffmpeg_exe
+        except ImportError:
+            self.skipTest("FFmpeg no instalado")
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            videos,images=root/"videos",root/"images"
+            videos.mkdir();images.mkdir()
+            src=root/"synthetic.mp4"
+            subprocess.run([get_ffmpeg_exe(),"-hide_banner","-v","error","-f","lavfi","-i",
+                            "color=c=red:s=160x120:d=1:r=12","-c:v","libx264","-pix_fmt","yuv420p",
+                            str(src)],check=True,timeout=15)
+            raw=src.read_bytes()
+            v.verify_file(raw)
+            sha=hashlib.sha256(raw).hexdigest()
+            with patch.object(v,"archive_paths",return_value=(videos,images)):
+                url,poster=v.archive(raw,dict(sha=sha))
+                self.assertEqual(url,"/media/videos/ludo-importados/"+sha+".mp4")
+                self.assertEqual(poster,"/media/images/ludo-importados/"+sha+"-poster.jpg")
+                result=videos/(sha+".mp4")
+                picture=images/(sha+"-poster.jpg")
+                self.assertEqual(v.duration(result),1)
+                self.assertTrue(picture.read_bytes().startswith(b"\xff\xd8"))
+                self.assertEqual(v.archive(raw,dict(sha=sha)),(url,poster))
+                self.assertEqual(len(list(videos.iterdir())),1)
+                self.assertEqual(len(list(images.iterdir())),1)
+
+    def test_social_links_and_missing_file(self):
+        for url,platform in (
+            ("https://www.facebook.com/share/r/1dVigQa3VJ/?mibextid=x","facebook"),
+            ("https://www.instagram.com/reel/Cabc123/?igsh=x","instagram"),
+            ("https://vm.tiktok.com/Zxyz/","tiktok"),
+            ("https://www.tiktok.com/@teacher/video/1234","tiktok")):
+            self.assertEqual(v.social_link(url)[0],platform)
+        for url in ("https://facebook.com.evil/share/r/abc","https://facebook.com@evil.com/reel/12","https://instagram.com/","http://vm.tiktok.com/x"):
+            self.assertIsNone(v.social_link(url))
+        req=dict(kind="social",url="https://www.facebook.com/share/r/1dVigQa3VJ/",consent=True,authorized=True,attribution="Autor",students=24)
+        with patch.object(v,"archive_paths"),patch("providers.generate") as provider:
+            with self.assertRaisesRegex(ValueError,"enlace reconocido"):
+                v.analyze(req,self.secret,[])
+            provider.assert_not_called()
+            self.assertEqual(v.analyze(req,self.secret,[dict(id="saved-social",title="Guardado",videoSource=req["url"])])["existing"]["id"],"saved-social")
+    def test_social_file_commit(self):
+        import base64
+        raw=b"\x00\x00\x00\x18ftyp"+b"x"*20
+        req=dict(kind="social",url="https://www.instagram.com/reel/Abc123/?igsh=x",consent=True,authorized=True,attribution="Copia del autor",students=24,file=base64.b64encode(raw).decode())
+        with patch.object(v,"archive_paths"),patch.object(v,"verify_file"),patch("providers.generate",return_value=dict(game=self.game,plan=self.plan)) as provider:
+            result=v.analyze(req,self.secret,[])
+            self.assertIn("inlineData",provider.call_args.args[1]["contents"][0]["parts"][1])
+        with patch.object(v,"archive",return_value=("/media/videos/a.mp4","/media/images/a.jpg")):
+            sync=Mock()
+            saved=v.commit(dict(ticket=result["ticket"],game=self.game,plan=self.plan,reviewed=True,authorized=True,file=req["file"]),self.secret,[],sync)
+            self.assertTrue(saved["localVideo"])
+            self.assertEqual(sync.call_args.args[0][0]["data"]["videoSource"],"https://www.instagram.com/reel/Abc123")
+    def test_meta_authorized(self):
+        raw=b"\x00\x00\x00\x18ftyp"+b"x"*20
+        with patch.dict("os.environ",{"LUDO_FACEBOOK_READ_TOKEN":"fixture"}),patch.object(v,"meta_json",return_value={"id":"123","source":"https://video.fbcdn.net/example.mp4"}),patch.object(v,"meta_download",return_value=raw):
+            self.assertEqual(v.social_source({},("facebook","https://www.facebook.com/reel/123")),raw)
+        with self.assertRaises(ValueError):
+            v.meta_download("https://127.0.0.1/video.mp4")
+
+    def test_metadata_public_and_unknown(self):
+        with patch.object(v,"metadata_json",return_value={"author_name":"Canal <b>EF</b>","license":"Inventada"}) as call:
+            m=v.metadata(dict(kind="youtube",url=self.url))
+            self.assertEqual(m["author"],"Canal EF")
+            self.assertEqual(m["license"],"")
+            self.assertEqual(call.call_args.args[0],"https://www.youtube.com/oembed")
+        with patch.dict("os.environ",{"LUDO_FACEBOOK_READ_TOKEN":""}),patch.object(v,"metadata_json") as call:
+            m=v.metadata(dict(kind="social",url="https://www.facebook.com/share/r/abc/"))
+            self.assertEqual(m["platform"],"Facebook")
+            self.assertEqual(m["author"],"")
+            self.assertEqual(m["license"],"")
+            call.assert_not_called()
+        with patch.object(v,"metadata_json",side_effect=OSError):
+            self.assertEqual(v.metadata(dict(kind="social",url="https://vm.tiktok.com/Zxyz/"))["author"],"")
+        with self.assertRaises(ValueError):
+            v.metadata(dict(kind="youtube",url="https://127.0.0.1/"))
+    def test_commons_metadata(self):
+        data={"query":{"pages":{"1":{"imageinfo":[{"extmetadata":{"Artist":{"value":"<a>Docente</a>"},"LicenseShortName":{"value":"CC BY 4.0"}}}]}}}}
+        with patch.object(v,"metadata_json",return_value=data):
+            m=v.metadata(dict(kind="commons",sourcePage="https://commons.wikimedia.org/wiki/File:Video.mp4"))
+            self.assertEqual(m["author"],"Docente")
+            self.assertEqual(m["license"],"CC BY 4.0")
+    def test_social_empty_attribution_requires_permission(self):
+        import base64
+        raw=b"\x00\x00\x00\x18ftyp"+b"x"*20
+        req=dict(kind="social",url="https://www.instagram.com/reel/Abc123/",consent=True,authorized=True,students=24,file=base64.b64encode(raw).decode())
+        with patch.object(v,"archive_paths"),patch.object(v,"verify_file"):
+            descriptor,_=v.source(req)
+            self.assertIn("permiso de copia declarado",descriptor["attribution"])
+            with self.assertRaises(ValueError):
+                v.source(dict(req,authorized=False))
+
+    def test_auto_social_pending_commit(self):
+        import hashlib
+        raw=b"\x00\x00\x00\x18ftyp"+b"x"*20
+        req=dict(kind="social",url="https://www.facebook.com/share/r/abc/",consent=True,authorized=True,autoAuthorized=True,students=24)
+        with patch.dict("os.environ",{"LUDO_SOCIAL_AUTO":"yes"}),patch.object(v,"archive_paths"),patch.object(v,"verify_file"),patch("media_engine.fetch",return_value=(raw,"Canal EF")) as fetch,patch("providers.generate",return_value=dict(game=self.game,plan=self.plan)) as provider:
+            with self.assertRaises(ValueError):
+                v.analyze(dict(req,authorized=False),self.secret,[])
+            fetch.assert_not_called()
+            result=v.analyze(req,self.secret,[])
+            self.assertIn("Canal EF",result["source"]["attribution"])
+            self.assertEqual(result["source"]["pending"],hashlib.sha256(raw).hexdigest())
+            self.assertIn("inlineData",provider.call_args.args[1]["contents"][0]["parts"][1])
+            with patch.object(v,"archive",return_value=("/media/videos/a.mp4","/media/images/a.jpg")) as archive:
+                sync=Mock()
+                saved=v.commit(dict(ticket=result["ticket"],game=self.game,plan=self.plan,reviewed=True,authorized=True),self.secret,[],sync)
+                self.assertTrue(saved["localVideo"])
+                self.assertEqual(archive.call_args.args[0],raw)
+                self.assertEqual(fetch.call_count,1)
+                self.assertNotIn(result["source"]["pending"],v.PENDING)
+    def test_social_network_guard(self):
+        import media_engine as m
+        self.assertTrue(m.allowed_host("video.xx.fbcdn.net","facebook"))
+        for host in ("facebook.com.evil.example","localhost","127.0.0.1","metadata.google.internal","instagram.com"):
+            self.assertFalse(m.allowed_host(host,"facebook"))
+        with patch("socket.getaddrinfo",return_value=[(2,1,6,"",("192.168.0.1",443))]):
+            with self.assertRaises(ValueError):
+                m.public_addresses("www.facebook.com","facebook")
+
+    def test_engine_compression_fixture(self):
+        import subprocess
+        import media_engine as m
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        try:
+            from imageio_ffmpeg import get_ffmpeg_exe
+        except ImportError:
+            self.skipTest("FFmpeg no instalado")
+        with TemporaryDirectory() as tmp:
+            src=Path(tmp)/"source.mp4"
+            subprocess.run([get_ffmpeg_exe(),"-hide_banner","-v","error","-f","lavfi","-i",
+                            "color=c=red:s=160x120:d=1:r=12","-c:v","libx264","-pix_fmt","yuv420p",
+                            str(src)],check=True,timeout=15)
+            raw=src.read_bytes()
+            def fake(args,**kwargs):
+                self.assertIn("--no-cookies-from-browser",args)
+                self.assertIn("--no-plugin-dirs",args)
+                self.assertIn("--proxy",args)
+                self.assertNotIn("GEMINI_API_KEY",kwargs["env"])
+                Path(args[args.index("-o")+1]).write_bytes(raw)
+                return subprocess.CompletedProcess(args,0,stdout=b'"Cuenta EF"\n',stderr=b'')
+            shim=Mock(run=fake,SubprocessError=subprocess.SubprocessError)
+            with patch.dict("os.environ",{"LUDO_SOCIAL_AUTO":"yes"}),patch.object(m,"subprocess",shim):
+                data,author=m.fetch("facebook","https://www.facebook.com/share/r/abc")
+            self.assertEqual(author,"Cuenta EF")
+            self.assertLess(len(data),v.MAX_VIDEO)
+            v.verify_file(data)
+            with self.assertRaises(ValueError):
+                m.fetch("facebook","https://127.0.0.1/")
+
+    def test_slalom_first_turn(self):
+        plan=dict(layout="rows",movement="slalom",lanes=2,materials=dict(cone=10,ball=2,stick=2,goal=2))
+        objects=v.scene(plan,24)
+        self.assertEqual(len(objects),40)
+        pupils=[o for o in objects if o["kind"]=="alumno"]
+        self.assertEqual(len(pupils),24)
+        active=[o for o in pupils if o["path"]]
+        self.assertEqual(len(active),2)
+        cones=[o for o in objects if o["kind"]=="cono"]
+        self.assertEqual(len({o["y"] for o in cones}),2)
+        for player,ball in zip(active,[o for o in objects if o["kind"]=="balon"]):
+            self.assertEqual(len(player["path"]),len(ball["path"]))
+            self.assertTrue(all(b["x"]-p["x"]==12 and b["y"]==p["y"] for p,b in zip(player["path"],ball["path"])))
+        self.assertTrue(all(o["x"]>690 for o in objects if o["kind"]=="porteria"))
+        for o in objects:
+            for p in [o,*o["path"]]:
+                self.assertTrue(20<=p["x"]<=780 and 20<=p["y"]<=460)
+        with self.assertRaises(ValueError):
+            v.scene(dict(plan,lanes=1),24)
+
+    def test_disc_distinct_from_cone(self):
+        plan=dict(layout="rows",movement="slalom",lanes=2,materials=dict(cone=4,disc=8,ball=2))
+        objects=v.scene(plan,24)
+        self.assertEqual(len(objects),38)
+        self.assertEqual(sum(o["kind"]=="chino" for o in objects),8)
+        self.assertEqual(sum(o["kind"]=="cono" for o in objects),4)
+        self.assertEqual(len({o["y"] for o in objects if o["kind"]=="chino"}),2)
+        from ludo_ai import validate_diagram_items,diagram_limits
+        validate_diagram_items([dict(kind="disc",x=100,y=100)])
+        self.assertEqual(diagram_limits(dict(students=24,counts=dict(disc=8)))["disc"],8)

@@ -1,0 +1,20 @@
+# Optional: only new import directories are writable, not the legacy media library.
+services:
+  app:
+    environment:
+      LUDO_VIDEO_ARCHIVE: "yes"
+      LUDO_SOCIAL_AUTO: ${LUDO_SOCIAL_AUTO:-yes}
+      LUDO_FACEBOOK_READ_TOKEN: ${LUDO_FACEBOOK_READ_TOKEN:-}
+      LUDO_INSTAGRAM_READ_TOKEN: ${LUDO_INSTAGRAM_READ_TOKEN:-}
+      LUDO_META_API_VERSION: ${LUDO_META_API_VERSION:-v27.0}
+    volumes:
+      - type: bind
+        source: ${LUDO_MEDIA_DIR:?Indica el directorio privado de medios}/videos/ludo-importados
+        target: /srv/media/videos/ludo-importados
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${LUDO_MEDIA_DIR:?Indica el directorio privado de medios}/images/ludo-importados
+        target: /srv/media/images/ludo-importados
+        bind:
+          create_host_path: false

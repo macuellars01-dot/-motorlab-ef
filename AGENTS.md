@@ -1,0 +1,3 @@
+# LUDOMUNDO 2.0
+Trabajar sobre ludomundo-2-final y revisar SPEC.md, PLAN.md y STATUS.md antes de continuar. Conservar main, Alpha, Beta, identificadores, fuentes, formatos e importaciones. Nunca borrar datos para resolver conflictos. No incorporar datos privados, credenciales ni copias a Git. Usar proyectos Compose, puertos y volúmenes de pruebas exclusivos. No acceder al NAS ni desplegar sin aprobación final. Simular proveedores, prohibido generar gasto.
+Ejecutar python -B -m unittest discover -s backend, comprobar JS con node --check y repetir los flujos de navegador afectados. Registrar evidencias, fallos y diferencias entre simulación y ejecución real. No anunciar éxito antes de confirmar persistencia. Entregar una sola instalación validada.
