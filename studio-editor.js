@@ -1297,7 +1297,7 @@ function setupStudio3D(){
    body.rotation.x=(running?.13:.045)*gait;body.rotation.z=Math.sin(phase)*.027*gait;head.rotation.x=-body.rotation.x*.6;
    if(ballSkill){
     const pulse=((clock-(cue?.from||0)*seconds/100)*1.75%1+1)%1;
-    if(action==='bounce'){arms[1].rotation.x=-.48-.55*(1-Math.abs(2*pulse-1));arms[1].rotation.z=.22;arms[1].userData.joint.rotation.x=-.32-.55*Math.cos(pulse*Math.PI)**2;}
+    if(action==='bounce'){const high=Math.cos(pulse*Math.PI)**2;arms[1].rotation.x=-.50-.92*high;arms[1].rotation.z=.22;arms[1].userData.joint.rotation.x=-.35-.75*high;}
     else{arms[0].rotation.z=-.29;arms[1].rotation.z=.29;head.rotation.x=.18;}
    }
   }else if(action==='jump'){
@@ -1423,8 +1423,15 @@ function setupStudio3D(){
     const foot=carryAction==='dribble';
     const forward=(foot?.53+.17*Math.sin(pulse*Math.PI*2):.28)*s,side=(foot?.10*Math.cos(pulse*Math.PI*2):.30)*s;
     const x=p.x+Math.sin(yaw)*forward+Math.cos(yaw)*side,z=p.z+Math.cos(yaw)*forward-Math.sin(yaw)*side;
-    const height=foot?0:.48*s*Math.abs(2*pulse-1)**.78;
-    m.g.position.set(base.x+(x-base.x)*blend,height*blend,base.z+(z-base.z)*blend);
+    const hand=foot?null:arm.userData.tip.getWorldPosition(new T.Vector3());
+    // At the high point the upper surface of the ball meets the hand;
+    // at the low point the ball rests on the court.
+    const ballScale=o.scale||1;
+    const high=foot?0:Math.max(0,hand.y-.47*ballScale-.035*s);
+    const height=foot?0:high*Math.abs(2*pulse-1)**.78;
+    const px=foot?x:hand.x,pz=foot?z:hand.z;
+    m.g.position.set(base.x+(px-base.x)*blend,height*blend,base.z+(pz-base.z)*blend);
+    m.g.rotation.y=yaw;
     if(m.spin)m.spin.rotation.set(foot?elapsed*5:elapsed*2,0,0);
     continue;
    }
