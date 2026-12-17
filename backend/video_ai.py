@@ -396,7 +396,16 @@ def clean_plan(plan,students):
         fail("Selecciona entre uno y seis circuitos.")
     if plan["movement"] in ("slalom","relay") and math.ceil(students/lanes)>12:
         fail("Máximo 12 alumnos por fila; aumenta el número de circuitos.")
-    return dict(layout=plan["layout"],movement=plan["movement"],materials=materials,lanes=lanes)
+    skill=plan.get("skill","none")
+    if skill not in ("none","bounce","dribble","air_pass"):
+        fail("Selecciona una habilidad de balón válida.")
+    if skill!="none" and not materials["ball"]:
+        fail("La habilidad seleccionada necesita al menos un balón.")
+    if skill in ("bounce","dribble") and plan["movement"] not in ("slalom","relay"):
+        fail("El bote o la conducción de esta plantilla requiere calles o slalom.")
+    if skill=="air_pass" and (plan["movement"]!="pass" or students<2):
+        fail("El pase aéreo necesita una actividad de pases y dos alumnos.")
+    return dict(layout=plan["layout"],movement=plan["movement"],materials=materials,lanes=lanes,skill=skill)
 
 def circuit_scene(plan,students):
     """First turn of parallel lanes, with waiting students and linked equipment.
@@ -428,12 +437,15 @@ def circuit_scene(plan,students):
         # First participant in each lane moves; the rest wait for the next turn.
         count=split(students,i)
         start=(220,y)
+        runner=None
         for j in range(count):
-            if j==0:add("alumno",palette[i],*start,route)
+            if j==0:
+                add("alumno",palette[i],*start,route)
+                runner=objects[-1]
             else:
                 col=(j-1)%5;row=(j-1)//5
                 add("alumno",palette[i],182-col*29,y+(row-1)*min(21,lane_height*.24))
-        routes.append((start,route,count))
+        routes.append((start,route,count,runner))
         for x,key in zip(xs,markers):
             kind,color=MATERIALS[key]
             add(kind,color,x,y)
@@ -443,9 +455,13 @@ def circuit_scene(plan,students):
         if key in ("cone","disc","goal"):continue
         kind,color=MATERIALS[key]
         for i in range(n):
-            (x,y),route,players=routes[i]
+            (x,y),route,players,runner=routes[i]
             for k in range(split(count,i)):
-                if key in ("ball","stick") and k==0 and players:
+                if key=="ball" and k==0 and runner and plan["skill"] in ("bounce","dribble"):
+                    add(kind,color,x,y)
+                    objects[-1]["carryCues"]=[{"player":runner["id"],"from":0,"to":100}]
+                    runner["motionCues"]=[{"action":plan["skill"],"from":0,"to":100}]
+                elif key in ("ball","stick") and k==0 and players:
                     dx,dy=(12,0) if key=="ball" else (-5,12)
                     add(kind,color,x+dx,y+dy,[(a+dx,b+dy) for a,b in route])
                 elif key=="hoop":
@@ -513,7 +529,19 @@ def scene(plan,students):
                 first=positions[2*k]
                 second=positions[min(2*k+1,students-1)]
                 x,y=(first[0]+second[0])/2+18,(first[1]+second[1])/2
-            if key=="ball" and movement=="pass" and students>=2:
+            if key=="ball" and movement=="pass" and students>=2 and plan["skill"]=="air_pass":
+                # One physical ball per disjoint pair; spare balls remain parked.
+                if k<students//2:
+                    first,second=2*k,2*k+1
+                    p,q=positions[first],positions[second]
+                    add(kind,color,*p,[q])
+                    objects[-1].update(start=25,end=65,passLink={"from":objects[first]["id"],"to":objects[second]["id"]})
+                    for a,b in ((first,second),(second,first)):
+                        dx=positions[b][0]-positions[a][0];dy=positions[b][1]-positions[a][1]
+                        objects[a]["angle"]=round((-math.degrees(math.atan2(dx,dy)))%360,4)%360
+                    j+=1
+                    continue
+            elif key=="ball" and movement=="pass" and students>=2:
                 p=positions[(k*2)%students]; q=positions[(k*2+1)%students]
                 x,y=p
                 route=[q,p]
@@ -586,7 +614,7 @@ def analyze(payload,secret,existing):
         "Edad, curso, objetivos, adaptaciones, variantes y seguridad son propuestas docentes revisables. "
         "Devuelve JSON con reply, game (todos estos campos de texto no vacíos: "+", ".join(FIELDS)+"), "
         "y plan: layout (circle, pairs, rows, teams, spread), movement (none, short, forward, circle, relay, pass, slalom), lanes (entero de 1 a 6 para circuitos), "
-        "materials (objeto de cantidades enteras para "+", ".join(MATERIALS)+"). "
+        "materials (objeto de cantidades enteras para "+", ".join(MATERIALS)+"), skill (none, bounce, dribble, air_pass). Usa bounce solo si se observa bote con la mano en calles o slalom; dribble solo si se observa conducción con el pie en calles o slalom; air_pass solo si se observa pase aéreo de un alumno a otro en una actividad pass. Si no se distingue con claridad, usa none. No confundas transportar, botar, conducir, rodar y lanzar. "
         "Distingue disc (chinos, conos bajos flexibles o setas) de cone (conos altos). Para conducción en zigzag con conos o chinos usa slalom, para relevos por calles usa relay. Ajusta lanes para no superar 12 alumnos por fila. Estas plantillas representan un primer turno: un alumno activo por calle, compañeros esperando, balón/pica acompañando al participante y porterías al final. "
         "Usa el movimiento específico solo cuando lo justifique el vídeo. La representación es una adaptación ilustrativa para "+str(students)+" alumnos, no una copia exacta. "
         "No inventes material observado; si las cantidades no son visibles, propón cantidades y acláralo. "
@@ -679,7 +707,7 @@ def commit(payload,secret,existing,sync):
                     source=(SOCIAL_NAMES[descriptor["platform"]]+" · " if descriptor["kind"]=="social" else "")+"Vídeo autorizado · "+descriptor["attribution"],imageUrls=[poster])
     scene_id=key+"-studio"
     record=dict(id=scene_id,gameId=key,title=game["title"],name="Representación ilustrativa · "+game["title"][:90],
-                duration=12 if plan["movement"] in ("slalom","relay") else 6,speed=1,loop=False,objects=objects,updated=stamp)
+                duration=12 if plan["movement"] in ("slalom","relay") or plan["skill"]=="air_pass" else 6,speed=1,loop=False,objects=objects,updated=stamp)
     def row(kind,id,data):
         return dict(type=kind,id=id,data=data,updatedAt=stamp,deleted=False,version=0)
     # Both linked records are committed in one database transaction.
