@@ -167,3 +167,5 @@ dialog [data-create-animation]{white-space:normal;overflow-wrap:anywhere;max-wid
 #studioView.studio-simple .studio-workspace{grid-template-columns:minmax(0,1fr)}
 #studioView.studio-simple :is(.studio-creation,.studio-inspector,.studio-advanced-only,.studio-library){display:none!important}
 #studioView.studio-simple .studio-stage{max-width:1100px;width:100%;margin-inline:auto}
+
+.studio-generation-status:not(:empty){padding:10px 14px;border:1px solid var(--border,#d9e0ed);border-radius:8px;margin:6px 0 12px;font-size:.92rem;background:var(--card,#fff)}
