@@ -498,7 +498,7 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
     # Live NAS test: Gemini Flash Lite returned HTTP 503 for the nested
     # presentation schema, but HTTP 200 for the same request in JSON mode.
     # Keep JSON output and all local validation; avoid a second API call.
-    if presentation:
+    if diagram:
         body["generationConfig"].pop("responseJsonSchema", None)
     from providers import generate
     output = generate(payload.get("provider","auto"),body,model,key)
