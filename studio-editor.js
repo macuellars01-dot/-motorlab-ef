@@ -429,6 +429,18 @@ function decodeChoreography(p,decoded){
  if(!Array.isArray(actions)||!Array.isArray(transports)||actions.length>600||transports.length>200)throw Error('Secuencia 3D no válida.');
  const board=decoded.map((o,i)=>({...o,id:i}));
  const integerIndex=i=>Number.isInteger(i)&&i>=0&&i<board.length;
+ for(let i=0;i<board.length;i++){
+  const link=p.items[i].passLink;
+  if(link===undefined)continue;
+  const ball=board[i];
+  if(ball.kind!=="balon"||!ball.path.length||ball.start===undefined||!link||Object.keys(link).length!==2||
+     !integerIndex(link.from)||!integerIndex(link.to)||link.from===link.to||
+     board[link.from].kind!=="alumno"||board[link.to].kind!=="alumno")throw Error("Pase de balón no válido.");
+  ball.passLink={from:link.from,to:link.to};
+  const a=basePositionAt(board[link.from],ball.start/100),b=basePositionAt(board[link.to],ball.end/100);
+  if(Math.hypot(a.x-b.x,a.y-b.y)<1)throw Error("Origen y destino del pase coinciden.");
+  ball.x=a.x;ball.y=a.y;ball.path[ball.path.length-1]={x:b.x,y:b.y};
+ }
  for(const cue of actions){
   if(!cue||Object.keys(cue).length!==4||!integerIndex(cue.player)||board[cue.player].kind!=='alumno')throw Error('Acción 3D sin alumno válido.');
   (board[cue.player].motionCues??=[]).push({action:cue.action,from:cue.from,to:cue.to});
@@ -764,7 +776,7 @@ tool('template').onclick=()=>{
 };
 
 function loadDraft(id,items,name){
- setSimpleStudio(false);reset();presentation={title:"",cues:[]};studio3D?.refreshPresentation();const ids=new Map(items.map((o,i)=>[o.id??i,++serial]));objects=items.map((o,i)=>({...structuredClone(o),id:ids.get(o.id??i),...(o.carryCues?{carryCues:o.carryCues.map(c=>({...c,player:ids.get(c.player)}))}:{})}));selected=null;group.clear();
+ setSimpleStudio(false);reset();presentation={title:"",cues:[]};studio3D?.refreshPresentation();const ids=new Map(items.map((o,i)=>[o.id??i,++serial]));objects=items.map((o,i)=>({...structuredClone(o),id:ids.get(o.id??i),...(o.carryCues?{carryCues:o.carryCues.map(c=>({...c,player:ids.get(c.player)}))}:{}),...(o.passLink?{passLink:{from:ids.get(o.passLink.from),to:ids.get(o.passLink.to)}}:{})}));selected=null;group.clear();
  history=[];redo=[];opened=null;openedStamp=null;q("[data-update]").disabled=true;
  q("[data-name]").value=name;q("[data-game-search]").value="";gameOptions(id);
  mode="move";render();draft=null;aq("[data-ai-apply]").disabled=true;
@@ -1313,6 +1325,36 @@ function setupStudio3D(){
   m.footHeight=(floor+body.position.y)*(o.scale||1);
 
  }
+ // Passes reuse the saved path and timing. Their airborne endpoints are in
+ // front of the participants at chest height, instead of at floor level.
+ // The trajectory is an illustrative arc rather than a physics simulation.
+ function passAnchor(player,other,t,seconds){
+  const pos=toWorld(basePositionAt(player,t)),target=toWorld(basePositionAt(other,t)),s=player.scale||1;
+  const dx=target.x-pos.x,dz=target.z-pos.z,dist=Math.hypot(dx,dz);
+  const yaw=dist>.001?Math.atan2(dx,dz):pathFacing(player,t,seconds);
+  return {x:pos.x+Math.sin(yaw)*.27*s,z:pos.z+Math.cos(yaw)*.27*s,y:.84*s};
+ }
+ function passPose(ball,m,seconds,players){
+  const source=players.get(ball.passLink.from),target=players.get(ball.passLink.to);
+  if(!source||!target)return;
+  const start=(ball.start??0)/100,end=(ball.end??100)/100;
+  if(!(end>start))return;
+  const k=Math.max(0,Math.min(1,(progress-start)/(end-start)));
+  const height=.24*(ball.scale||1);
+  if(progress<=start||progress>=end){
+   const first=progress<=start,anchor=passAnchor(first?source:target,first?target:source,progress,seconds);
+   m.g.position.set(anchor.x,Math.max(0,anchor.y-height),anchor.z);
+   return;
+  }
+  const a=passAnchor(source,target,start,seconds),b=passAnchor(target,source,end,seconds);
+  const sourceGround=toWorld(basePositionAt(source,start)),targetGround=toWorld(basePositionAt(target,end));
+  const q=toWorld(basePositionAt(ball,progress));
+  const arc=Math.min(.85,Math.max(.22,Math.hypot(b.x-a.x,b.z-a.z)*.18));
+  m.g.position.set(q.x+(a.x-sourceGround.x)*(1-k)+(b.x-targetGround.x)*k,
+   Math.max(0,a.y*(1-k)+b.y*k+4*arc*k*(1-k)-height),
+   q.z+(a.z-sourceGround.z)*(1-k)+(b.z-targetGround.z)*k);
+  m.g.rotation.x=k*Math.PI*4;m.g.rotation.z=k*Math.PI*.7;
+ }
  function draw(){
   if(!active||!renderer)return;
   applyQuality();
@@ -1326,11 +1368,12 @@ function setupStudio3D(){
    const p=positionAt(o,progress),q=toWorld(p),a=positionAt(o,Math.max(0,progress-.001)),b=positionAt(o,Math.min(1,progress+.001));
    const moving=progress>=(o.start??0)/100&&progress<(o.end??100)/100&&(Math.hypot(b.x-a.x,b.y-a.y)>.0001||(o.kind==='alumno'&&points(o).some((p,i,pts)=>i&&Math.hypot(p.x-pts[i-1].x,p.y-pts[i-1].y)>.0001)));
    m.g.position.set(q.x,0,q.z);m.g.scale.setScalar(o.scale||1);
-   m.g.rotation.y=-(o.angle||0)*Math.PI/180;
+   m.g.rotation.set(0,-(o.angle||0)*Math.PI/180,0);
    if(o.kind==='alumno'&&o.path.length)m.g.rotation.y=pathFacing(o,progress,seconds);
    if(m.pose)posePupil(m,o,moving,seconds);
-   if(o.kind==='balon'&&moving&&o.passLink){const start=(o.start??0)/100,end=(o.end??100)/100,k=Math.max(0,Math.min(1,(progress-start)/(end-start)));m.g.position.y=Math.sin(k*Math.PI)*.65}
   }
+  const players=new Map(objects.filter(o=>o.kind==='alumno').map(o=>[o.id,o]));
+  for(const ball of objects)if(ball.kind==='balon'&&ball.passLink)passPose(ball,models.get(ball.id),seconds,players);
   // Update all players first, then attach held material to the articulated hand.
   scene.updateMatrixWorld(true);
   for(const o of objects){
@@ -1361,6 +1404,7 @@ function setupStudio3D(){
   panel.dataset.maxFootHeight=String(heights.length?Math.max(...heights):0);
   // Optional test instrumentation checks actual transformed shoe vertices,
   // not just the analytic support value. No extra vertex work in normal playback.
+  if(panel.dataset.inspectPass==="1")panel.dataset.passPositions=JSON.stringify(objects.filter(o=>o.passLink).map(o=>({id:o.id,...models.get(o.id).g.position.toArray().reduce((a,v,i)=>(a[['x','y','z'][i]]=v,a),{})})));
   if(panel.dataset.inspectFeet==="1"){
    const actual=[];
    for(const m of models.values())if(m.pose){
