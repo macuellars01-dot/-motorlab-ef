@@ -1,6 +1,6 @@
 (()=>{"use strict";
 const root=document.getElementById("studioView"),svg=root.querySelector("svg"),ns="http://www.w3.org/2000/svg";
-const motionNames={walk:"Caminar",run:"Correr",jump:"Saltar",crouch:"Agacharse",pick:"Gesto de recoger",throw:"Gesto de lanzar",catch:"Gesto de recibir",arms:"Brazos arriba",turn:"Girar",idle:"Quieto"};
+const motionNames={walk:"Caminar",run:"Correr",jump:"Saltar",crouch:"Agacharse",pick:"Gesto de recoger",throw:"Gesto de lanzar",catch:"Gesto de recibir",arms:"Brazos arriba",turn:"Girar",idle:"Quieto",bounce:"Botar balón con la mano",dribble:"Conducir balón con el pie"};
 const carryKinds=new Set(["balon","aro","cono","chino","pica","cuerda","raqueta"]);
 let objects=[],selected=null,mode="move",history=[],drag=null,serial=0,studio3D=null,presentation={title:"",cues:[]};
 const handles=elPlaceholder();
@@ -1267,32 +1267,39 @@ function setupStudio3D(){
   const travel=Math.max(0,Math.min(1,(progress-start)/Math.max(.001,end-start)));
   const scale=o.scale||1,speed=length/Math.max(.01,seconds*(end-start))/scale;
   const action=cue?.action||(moving?(speed<1.6?'walk':'run'):'idle');
+  const ballSkill=action==='bounce'||action==='dribble';
+  const gaitAction=ballSkill?(speed<1.6?'walk':'run'):action;
   const k=cue?Math.max(0,Math.min(1,(t-cue.from)/(cue.to-cue.from))):0;
   // Match gait phase to distance rather than frame rate; blend in/out of a path.
   const ease=smooth01;
   const ramp=Math.min(.18,.22/Math.max(.01,seconds*(end-start)));
   const gait=moving?ease(travel/ramp)*ease((1-travel)/ramp):cue?Math.sin(Math.PI*k):0;
-  const stride=action==='walk'?.57:.92;
-  const phase=moving?travel*length/scale/stride*Math.PI*2+(o.id%5)*.24:progress*seconds*Math.PI*2*(action==='walk'?1.2:1.9)+(o.id%5)*.24;
+  const stride=gaitAction==='walk'?.57:.92;
+  const phase=moving?travel*length/scale/stride*Math.PI*2+(o.id%5)*.24:progress*seconds*Math.PI*2*(gaitAction==='walk'?1.2:1.9)+(o.id%5)*.24;
   const e=Math.sin(Math.PI*k);
   const {body,legs,arms,head,eyeGroups}=m.pose;
   body.position.y=0;body.rotation.set(0,0,0);let lift=0;
   const clock=progress*seconds;const blink=(clock+(o.id%11)*.29)%4.3;const openness=blink<.15?Math.max(.06,Math.abs(blink-.075)/.075):1;
   eyeGroups.forEach(eye=>eye.scale.y=openness);head.rotation.set(0,0,0);
   for(let i=0;i<2;i++){legs[i].rotation.set(0,0,0);legs[i].userData.joint.rotation.x=0;legs[i].userData.tip.rotation.x=0;arms[i].rotation.set(0,0,i===0?-.12:.12);arms[i].userData.joint.rotation.x=0;arms[i].userData.tip.rotation.x=0;}
-  if(action==='run'||action==='walk'){
-   const running=action==='run',amp=(running?.7:.36)*gait;
+  if(gaitAction==='run'||gaitAction==='walk'){
+   const running=gaitAction==='run',amp=(running?.7:.36)*(ballSkill&&!moving?0:gait);
    for(let i=0;i<2;i++){
     const cycle=phase+i*Math.PI,s=Math.sin(cycle);
     // Contact, mid-stance, toe-off and swing: interpolated local joint poses.
     const u=((cycle/(2*Math.PI))%1+1)%1;
     const poses=running?[[0,-.68,.22,.07],[.22,.04,.42,-.10],[.44,.66,.54,-.27],[.65,.18,1.52,.12],[.83,-.59,.78,.18],[1,-.68,.22,.07]]:[[0,-.39,.10,.08],[.25,.03,.20,-.06],[.55,.37,.45,-.20],[.72,.05,.80,.14],[.88,-.30,.35,.09],[1,-.39,.10,.08]];
     let a=poses[0],b=poses[1];for(let j=1;j<poses.length;j++){if(u<=poses[j][0]){a=poses[j-1];b=poses[j];break}}
-    const mix=ease((u-a[0])/(b[0]-a[0])),sample=j=>(a[j]+(b[j]-a[j])*mix)*gait;
+    const mix=ease((u-a[0])/(b[0]-a[0])),sample=j=>(a[j]+(b[j]-a[j])*mix)*(ballSkill&&!moving?0:gait);
     legs[i].rotation.x=sample(1);legs[i].userData.joint.rotation.x=sample(2);legs[i].userData.tip.rotation.x=-sample(1)-sample(2)+sample(3);
     arms[i].rotation.x=-amp*s*.76;arms[i].userData.joint.rotation.x=-(running?.82+.14*Math.cos(cycle):.25+.08*Math.cos(cycle))*gait;
    }
    body.rotation.x=(running?.13:.045)*gait;body.rotation.z=Math.sin(phase)*.027*gait;head.rotation.x=-body.rotation.x*.6;
+   if(ballSkill){
+    const pulse=((clock-(cue?.from||0)*seconds/100)*1.75%1+1)%1;
+    if(action==='bounce'){arms[1].rotation.x=-.48-.55*(1-Math.abs(2*pulse-1));arms[1].rotation.z=.22;arms[1].userData.joint.rotation.x=-.32-.55*Math.cos(pulse*Math.PI)**2;}
+    else{arms[0].rotation.z=-.29;arms[1].rotation.z=.29;head.rotation.x=.18;}
+   }
   }else if(action==='jump'){
    const prep=k<.2?Math.sin(k/.2*Math.PI):0,flight=k>=.2&&k<=.8?4*((k-.2)/.6)*(1-(k-.2)/.6):0,land=k>.8?Math.sin((k-.8)/.2*Math.PI):0,compress=Math.max(prep,land);
    lift=.40*flight;body.rotation.x=.24*compress;
@@ -1407,6 +1414,20 @@ function setupStudio3D(){
    if(!carrier?.pose)continue;
    const arm=carrier.pose.arms[1],joint=arm.userData.joint;
    const carryAction=(held.player.motionCues||[]).find(c=>progress*100>=c.from&&progress*100<c.to)?.action;
+   if(o.kind==='balon'&&['bounce','dribble'].includes(carryAction)){
+    const p=carrier.g.position,yaw=carrier.g.rotation.y,s=held.player.scale||1;
+    const cue=held.player.motionCues.find(c=>progress*100>=c.from&&progress*100<c.to);
+    const elapsed=(progress-cue.from/100)*seconds,pulse=((elapsed*1.75)%1+1)%1;
+    const k=(progress*100-held.cue.from)/(held.cue.to-held.cue.from),blend=smooth01(Math.min(k*10,(1-k)*10));
+    const start=toWorld(state.rest),end=toWorld(basePositionAt(held.player,held.cue.to/100)),base=k<.1?start:k>.9?end:p;
+    const foot=carryAction==='dribble';
+    const forward=(foot?.53+.17*Math.sin(pulse*Math.PI*2):.28)*s,side=(foot?.10*Math.cos(pulse*Math.PI*2):.30)*s;
+    const x=p.x+Math.sin(yaw)*forward+Math.cos(yaw)*side,z=p.z+Math.cos(yaw)*forward-Math.sin(yaw)*side;
+    const height=foot?0:.48*s*Math.abs(2*pulse-1)**.78;
+    m.g.position.set(base.x+(x-base.x)*blend,height*blend,base.z+(z-base.z)*blend);
+    if(m.spin)m.spin.rotation.set(foot?elapsed*5:elapsed*2,0,0);
+    continue;
+   }
    if(!['pick','crouch','throw','catch','arms','jump'].includes(carryAction)){arm.rotation.x=-.44;arm.rotation.z=.10;joint.rotation.x=-.86;carrier.g.updateMatrixWorld(true)}
    const hand=arm.userData.tip.getWorldPosition(new T.Vector3());
    // The material's model has its own ground-origin height. Place the origin
@@ -1427,6 +1448,7 @@ function setupStudio3D(){
   panel.dataset.maxFootHeight=String(heights.length?Math.max(...heights):0);
   // Optional test instrumentation checks actual transformed shoe vertices,
   // not just the analytic support value. No extra vertex work in normal playback.
+  if(panel.dataset.inspectBallSkill==="1")panel.dataset.ballSkillPositions=JSON.stringify(objects.filter(o=>o.kind==="balon"&&o.carryCues?.length).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));
   if(panel.dataset.inspectPass==="1")panel.dataset.passPositions=JSON.stringify(objects.filter(o=>o.passLink).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));
   if(panel.dataset.inspectFeet==="1"){
    const actual=[];
