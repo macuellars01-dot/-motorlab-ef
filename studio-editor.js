@@ -1034,6 +1034,7 @@ function setupStudio3D(){
   const a=len*.51,b=len-a;
   const rounded=(parent,length,radius,material,y)=>mesh(parent,new T.CapsuleGeometry(radius,Math.max(.001,length-2*radius),5,10),material,0,y,0);
   rounded(pivot,a,r*.91,upper,-a/2);
+  const cuff=cylinder(pivot,r*.90,r*.88,.018,upper,0,-a*.72,0);
   const joint=new T.Group();joint.position.y=-a;pivot.add(joint);
   ball(joint,r*.9,lower);
   rounded(joint,b,r*.78,lower,-b/2);
@@ -1069,24 +1070,29 @@ function setupStudio3D(){
   }
   cylinder(body,.068,.078,.115,skin,0,.895,0);
   const head=new T.Group();head.position.y=1.095;head.scale.setScalar(.87);body.add(head);
-  const face=ball(head,.245,skin);face.scale.set(.96,1.04,.94);
+  const face=ball(head,.245,skin);face.scale.set(.94,1.06,.94);
+  const jaw=ball(head,.165,skin,0,-.091,.035);jaw.scale.set(1,.82,.96);
   const cap=mesh(head,new T.SphereGeometry(.251,24,16,0,Math.PI*2,0,Math.PI*.56),hair,0,.016,-.016);
   cap.scale.set(.99,1,.98);
   const back=ball(head,.22,hair,0,.025,-.09);back.scale.set(.98,1,.72);
-  const style=i%4;
+  const style=i%6;
   if(style===0){for(let j=0;j<4;j++){const tuft=ball(head,.088,hair,-.135+j*.084,.157,.142);tuft.scale.set(1,.76,1.06)}}
   if(style===1){for(let k=0;k<7;k++){const a=k*Math.PI*2/7;ball(head,.092,hair,Math.cos(a)*.15,.202,Math.sin(a)*.15)}}
   if(style===2){const tail=ball(head,.105,hair,0,.02,-.27);tail.scale.set(.8,1.45,.8);ball(head,.049,shirt,0,.095,-.24)}
   if(style===3){for(let j=0;j<3;j++){const lock=ball(head,.085,hair,-.14+j*.08,.14,.172);lock.rotation.z=.45;lock.scale.set(.8,1.2,.7)}}
+  if(style===4){for(const sign of [-1,1]){const lock=ball(head,.096,hair,sign*.169,.055,-.121);lock.scale.set(.9,1.6,.8);lock.rotation.z=sign*.12}for(let j=0;j<4;j++){const curl=ball(head,.085,hair,-.126+j*.084,.20,.09);curl.scale.set(1,.9,1.1)}}
+  if(style===5){for(let j=0;j<5;j++){const lock=ball(head,.081,hair,-.145+j*.069,.17,.142);lock.scale.set(.95,.74,1.1);lock.rotation.z=-.42}}
   const whites=mat(0xfffaf3),iris=mat(i%3===0?0x493423:0x39464d),mouthMat=mat(0x7b4238);
+  const earInner=mat(new T.Color(skin.color).lerp(new T.Color(0xb45d54),.24));
   const eyeGroups=[];
   for(const sign of [-1,1]){
    const x=sign*.085;
    const eye=new T.Group();eye.position.set(x,.019,.212);head.add(eye);eyeGroups.push(eye);
-   const sclera=ball(eye,.044,whites);sclera.scale.set(1,.79,.42);
-   ball(eye,.022,iris,0,0,.016);ball(eye,.013,eyes,0,0,.033);ball(eye,.006,whites,-.007,.008,.043);
+   const sclera=ball(eye,.038,whites);sclera.scale.set(1,.72,.42);
+   ball(eye,.020,iris,0,0,.014);ball(eye,.011,eyes,0,0,.029);ball(eye,.005,whites,-.006,.007,.038);
    const brow=ball(head,.034,hair,x,.073,.207);brow.scale.set(1.25,.25,.35);brow.rotation.z=sign*.1;
-   const ear=ball(head,.043,skin,sign*.227,-.02,0);ear.scale.set(.72,1.22,.81);
+   const ear=ball(head,.043,skin,sign*.218,-.02,0);ear.scale.set(.72,1.22,.81);
+   const inner=ball(head,.024,earInner,sign*.234,-.02,.022);inner.scale.set(.43,1.2,.65);
   }
   const nose=ball(head,.032,skin,0,-.031,.226);nose.scale.set(.77,.85,1.12);
   const smileCurve=new T.QuadraticBezierCurve3(new T.Vector3(-.052,-.079,.209),new T.Vector3(0,-.113,.231),new T.Vector3(.052,-.079,.209));
@@ -1095,6 +1101,7 @@ function setupStudio3D(){
   const arms=[limb(body,-.198,.81,0,.36,.050,shirt,skin),limb(body,.198,.81,0,.36,.050,shirt,skin)];
   for(let j=0;j<2;j++){const shoulder=ball(body,.074,shirt,j===0?-.176:.176,.80,0);shoulder.scale.set(1,1.05,.94);arms[j].rotation.z=j===0?-.12:.12}
   const collar=ring(body,.081,.012,mat(0xecefe6),0,.875,0);collar.scale.y=.82;
+  for(const leg of legs){const seam=ring(leg,.062,.007,mat(0x3d5065),0,-.16,0);seam.scale.z=.82;}
   return {body,legs,arms,head,eyeGroups};
  }
  // Batch opaque rigid parts within each local joint. Do not merge across
@@ -1349,8 +1356,25 @@ function setupStudio3D(){
   if(["follow","orbit","group"].includes(cameraChoice.value))updateCamera();
   renderer.autoClear=true;renderer.render(scene,camera);
   panel.dataset.drawCalls=String(renderer.info.render.calls);
-  panel.dataset.minFootHeight=String(Math.min(...[...models.values()].filter(m=>m.pose).map(m=>m.footHeight),0));
-  panel.dataset.maxFootHeight=String(Math.max(...[...models.values()].filter(m=>m.pose).map(m=>m.footHeight),0));
+  const heights=[...models.values()].filter(m=>m.pose).map(m=>m.footHeight);
+  panel.dataset.minFootHeight=String(heights.length?Math.min(...heights):0);
+  panel.dataset.maxFootHeight=String(heights.length?Math.max(...heights):0);
+  // Optional test instrumentation checks actual transformed shoe vertices,
+  // not just the analytic support value. No extra vertex work in normal playback.
+  if(panel.dataset.inspectFeet==="1"){
+   const actual=[];
+   for(const m of models.values())if(m.pose){
+    let bottom=Infinity;
+    for(const leg of m.pose.legs)leg.userData.tip.traverse(n=>{
+     if(!n.isMesh)return;
+     const p=n.geometry.getAttribute("position"),e=n.matrixWorld.elements;
+     for(let i=0;i<p.count;i++)bottom=Math.min(bottom,e[1]*p.getX(i)+e[5]*p.getY(i)+e[9]*p.getZ(i)+e[13]);
+    });
+    actual.push(bottom);
+   }
+   panel.dataset.actualFootMin=String(actual.length?Math.min(...actual):0);
+   panel.dataset.actualFootMax=String(actual.length?Math.max(...actual):0);
+  }
   panel.dataset.batchedParts=String([...models.values()].reduce((n,m)=>n+m.batch.before-m.batch.after,0));
   drawOverlay();if(overlayScene){renderer.autoClear=false;renderer.clearDepth();renderer.render(overlayScene,overlayCamera);renderer.autoClear=true}
   narrate();
