@@ -75,7 +75,7 @@ def validate_scene(data):
             raise ValueError
         if "motionCues" in obj:
             cues = obj["motionCues"]
-            allowed = {"walk","run","jump","crouch","pick","throw","catch","arms","turn","idle","bounce","dribble"}
+            allowed = {"walk","run","jump","crouch","pick","throw","catch","arms","turn","idle","bounce","dribble","kick","hurdle"}
             if obj["kind"] != "alumno" or not isinstance(cues, list) or len(cues) > 20:
                 raise ValueError
             previous = 0
@@ -89,7 +89,7 @@ def validate_scene(data):
         if "carryCues" in obj:
             cues = obj["carryCues"]
             if (obj["kind"] not in {"balon","aro","cono","chino","pica","cuerda","raqueta"}
-                    or obj["path"] or "passLink" in obj
+                    or obj["path"] or "passLink" in obj or "shotLink" in obj
                     or not isinstance(cues, list) or len(cues) > 20):
                 raise ValueError
             previous = 0
@@ -110,6 +110,15 @@ def validate_scene(data):
                     or not isinstance(link, dict) or set(link) != {"from", "to"}
                     or any(type(i) is not int or i not in players for i in link.values())
                     or link["from"] == link["to"]):
+                raise ValueError
+        if "shotLink" in obj:
+            link=obj["shotLink"]
+            goals={o["id"] for o in objects if o["kind"]=="porteria" and not o["path"]}
+            if (obj["kind"]!="balon" or not obj["path"] or obj.get("closed") or "passLink" in obj
+                    or not isinstance(link,dict) or set(link)!={"from","goal","style"}
+                    or type(link["from"]) is not int or link["from"] not in players
+                    or type(link["goal"]) is not int or link["goal"] not in goals
+                    or link["style"] not in ("kick","throw")):
                 raise ValueError
         for point in [obj,*obj["path"]]:
             if not bounded(point["x"],20,780) or not bounded(point["y"],20,460):
