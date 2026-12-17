@@ -31,6 +31,20 @@ class ChoreographyTest(unittest.TestCase):
             items[0]["angle"]=invalid
             with self.assertRaises(AIValidationError):
                 validate_diagram_items(items)
+    def test_linked_air_pass(self):
+        items=[{"kind":"blue","x":100,"y":100,"path":[]},
+               {"kind":"red","x":200,"y":100,"path":[]},
+               {"kind":"ball","x":100,"y":100,"path":[{"x":200,"y":100}],
+                "start":20,"end":40,"passLink":{"from":0,"to":1}}]
+        validate_diagram_items(items)
+        for link in ({"from":0,"to":0},{"from":2,"to":1},{"from":0,"to":3},{"from":True,"to":1},None):
+            items[-1]["passLink"]=link
+            with self.assertRaises(AIValidationError):
+                validate_diagram_items(items)
+        items[-1]["passLink"]={"from":0,"to":1}
+        items[-1]["path"]=[]
+        with self.assertRaises(AIValidationError):
+            validate_diagram_items(items)
     def test_timed_transport(self):
         items=[{"kind":"blue","x":100,"y":100,"path":[{"x":200,"y":100}],"start":50,"end":90},{"kind":"disc","x":100,"y":100,"path":[]}]
         proposal={"items":items,"actions":[],"transports":[{"item":1,"player":0,"from":40,"to":90}]}
