@@ -16,7 +16,7 @@ const fs=require('node:fs');
     {kind:'red',x:380,y:140,path:[{x:300,y:140}]},
     {kind:'blue',x:200,y:200,path:[]},{kind:'red',x:390,y:200,path:[]},
     {kind:'disc',x:120,y:140,path:[]},{kind:'cone',x:350,y:180,path:[]},
-    {kind:'hoop',x:250,y:160,path:[]},{kind:'ball',x:380,y:140,path:[]}
+    {kind:'hoop',x:250,y:160,path:[]},{kind:'ball',x:200,y:200,path:[{x:390,y:200}],start:25,end:75,passLink:{from:2,to:3}}
    ],
    actions:[{player:0,action:'pick',from:0,to:10},{player:0,action:'run',from:10,to:100},
             {player:1,action:'jump',from:30,to:55}],
@@ -55,7 +55,17 @@ const fs=require('node:fs');
   await snapshot(425,'05-salto','follow','wide');
   const airborne=await panel.evaluate(p=>({min:Number(p.dataset.actualFootMin),max:Number(p.dataset.actualFootMax)}));
   assert.ok(airborne.min>=-.015&&airborne.max>.32,JSON.stringify(airborne));
-  await panel.evaluate(p=>delete p.dataset.inspectFeet);
+  await panel.evaluate(p=>{delete p.dataset.inspectFeet;p.dataset.inspectPass="1"});
+  const passAt=async t=>{
+   await studio.locator('[data-time]').evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}))},t);
+   return await panel.evaluate(p=>JSON.parse(p.dataset.passPositions)[0]);
+  };
+  const ready=await passAt(200),flight=await passAt(500),received=await passAt(800);
+  assert.ok(ready&&flight&&received,"Pass references lost during draft ID remap");
+  assert.ok(ready.x<flight.x&&flight.x<received.x,JSON.stringify({ready,flight,received}));
+  assert.ok(ready.y>.5&&received.y>.5&&flight.y>ready.y+.2,JSON.stringify({ready,flight,received}));
+  await panel.evaluate(p=>delete p.dataset.inspectPass);
+  console.log("Verified linked ball travels from sender to receiver at chest height",JSON.stringify({ready,flight,received}));
   console.log('Verified actual articulated shoe vertices: grounded and airborne',JSON.stringify({grounded,airborne}));
   await snapshot(450,'02-transporte','follow','wide');
   await snapshot(800,'03-entrega','group','portrait');
