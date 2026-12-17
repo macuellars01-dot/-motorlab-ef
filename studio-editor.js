@@ -1,6 +1,6 @@
 (()=>{"use strict";
 const root=document.getElementById("studioView"),svg=root.querySelector("svg"),ns="http://www.w3.org/2000/svg";
-const motionNames={walk:"Caminar",run:"Correr",jump:"Saltar",crouch:"Agacharse",pick:"Gesto de recoger",throw:"Gesto de lanzar",catch:"Gesto de recibir",arms:"Brazos arriba",turn:"Girar",idle:"Quieto",bounce:"Botar balón con la mano",dribble:"Conducir balón con el pie"};
+const motionNames={walk:"Caminar",run:"Correr",jump:"Saltar",crouch:"Agacharse",pick:"Gesto de recoger",throw:"Gesto de lanzar",catch:"Gesto de recibir",arms:"Brazos arriba",turn:"Girar",idle:"Quieto",bounce:"Botar balón con la mano",dribble:"Conducir balón con el pie",kick:"Golpear con el pie",hurdle:"Saltar obstáculo bajo"};
 const carryKinds=new Set(["balon","aro","cono","chino","pica","cuerda","raqueta"]);
 let objects=[],selected=null,mode="move",history=[],drag=null,serial=0,studio3D=null,presentation={title:"",cues:[]};
 const handles=elPlaceholder();
@@ -154,9 +154,16 @@ option('animated-svg').onclick=()=>exportSvg(true);
 function points(o){return o.closed?[o,...o.path,o]:[o,...o.path]}
 function refreshPassLinks(){
  const playerIds=new Set(objects.filter(o=>o.kind==="alumno").map(o=>o.id));
- for(const o of objects)if(o.carryCues){if(!carryKinds.has(o.kind)||o.path.length||o.passLink){delete o.carryCues;continue}o.carryCues=o.carryCues.filter(c=>playerIds.has(c.player));if(!o.carryCues.length)delete o.carryCues;}
+ for(const o of objects)if(o.carryCues){if(!carryKinds.has(o.kind)||o.path.length||o.passLink||o.shotLink){delete o.carryCues;continue}o.carryCues=o.carryCues.filter(c=>playerIds.has(c.player));if(!o.carryCues.length)delete o.carryCues;}
  const players=new Map(objects.filter(o=>o.kind==='alumno').map(o=>[o.id,o]));
  for(const ball of objects){
+   if(ball.shotLink){
+     const link=ball.shotLink,source=players.get(link.from),goal=objects.find(o=>o.id===link.goal&&o.kind==="porteria"&&!o.path.length);
+     if(!source||!goal||ball.kind!=="balon"||!ball.path.length||ball.closed||ball.passLink){delete ball.shotLink;continue}
+     const a=basePositionAt(source,(ball.start??0)/100),b=basePositionAt(goal,(ball.end??100)/100);
+     ball.x=a.x;ball.y=a.y;Object.assign(ball.path.at(-1),{x:b.x,y:b.y});
+     continue;
+   }
    if(!ball.passLink)continue;
    const source=players.get(ball.passLink.from),target=players.get(ball.passLink.to);
    if(!source||!target||source===target||ball.kind!=='balon'||ball.closed||!ball.path.length){
@@ -167,15 +174,15 @@ function refreshPassLinks(){
    ball.x=a.x;ball.y=a.y;
    Object.assign(ball.path.at(-1),{x:b.x,y:b.y});
  }
- option('unlink').hidden=!current()?.passLink;
+ option('unlink').hidden=!(current()?.passLink||current()?.shotLink);
 }
 option('unlink').onclick=()=>{
- if(!current()?.passLink)return;
- reset();snapshot();delete current().passLink;render();
+ if(!(current()?.passLink||current()?.shotLink))return;
+ reset();snapshot();delete current().passLink;delete current().shotLink;render();
  status.textContent='Balón independiente. Se conserva el recorrido.';
 };
 function addPoint(o,p){
- if(o.passLink)o.path.splice(-1,0,p);
+ if(o.passLink||o.shotLink)o.path.splice(-1,0,p);
  else o.path.push(p);
 }
 function render(){refreshPassLinks();layer.replaceChildren();paths.replaceChildren();for(const o of objects){if(o.path.length){const line=el("polyline",{points:points(o).map(p=>p.x+","+p.y).join(" "),fill:"none",stroke:o.color,"stroke-width":3,"stroke-dasharray":"7 5","marker-end":"url(#studioArrow)"});paths.append(line)}const g=el("g",{transform:transform(o),"data-object":o.id,tabindex:0,role:"button","aria-label":o.kind+" "+o.id});g.append(el("circle",{r:22,fill:"transparent",stroke:o.id===selected||group.has(o.id)?"#fde047":"transparent","stroke-width":3}));if(o.kind==="chino")g.append(el("path",{d:symbols.chino,fill:o.color,stroke:"#fff","stroke-width":1.4}));else if(Object.hasOwn(symbols,o.kind))g.append(el("path",{d:symbols[o.kind],stroke:o.color,"stroke-width":3,fill:"none","stroke-linecap":"round"}));else if(o.kind==="aro")g.append(el("circle",{r:15,fill:"none",stroke:o.color,"stroke-width":5}));else if(o.kind==="cono")g.append(el("path",{d:"M0 -15 L-12 12 H12 Z",fill:o.color,stroke:"#fff"}));else if(o.kind==="balon")g.append(el("circle",{r:9,fill:o.color,stroke:"#fff","stroke-width":2}));else{g.append(el("circle",{cy:-10,r:6,fill:o.color,stroke:"#fff"}));g.append(el("path",{d:"M0 -3 V9 M-10 2 L0 -1 L10 2 M-7 19 L0 9 L7 19",fill:"none",stroke:o.color,"stroke-width":5,"stroke-linecap":"round"}))}layer.append(g)}status.textContent=current()?current().kind+" seleccionado · "+mode:"Selecciona o añade un objeto";root.querySelector("[data-act=color]").value=current()?.color||"#38bdf8";refreshInspector();renderHandles();studio3D?.refreshPlayers();studio3D?.draw()}
@@ -193,11 +200,11 @@ root.querySelectorAll("[data-act]").forEach(b=>{if(b.dataset.act==="color"){b.on
  const copies=structuredClone(selection());if(copies.length+objects.length>500)return;
  snapshot();group.clear();
  for(const n of copies){
-  delete n.passLink;delete n.carryCues;n.id=++serial;
+  delete n.passLink;delete n.shotLink;delete n.carryCues;n.id=++serial;
   for(const p of [n,...n.path]){p.x=Math.min(780,p.x+30);p.y=Math.min(460,p.y+30)}
   objects.push(n);selected=n.id;if(copies.length>1)group.add(n.id);
  }
-}break;case "redo":if(redo.length){history.push(JSON.stringify(objects));objects=JSON.parse(redo.pop());group.clear();selected=null}break;case "undo":if(history.length){redo.push(JSON.stringify(objects));objects=JSON.parse(history.pop());group.clear();selected=null}break;case "clearpath":if(o){snapshot();o.path=[];delete o.passLink;o.closed=false}break}render();if(historyAction)preview()}});
+}break;case "redo":if(redo.length){history.push(JSON.stringify(objects));objects=JSON.parse(redo.pop());group.clear();selected=null}break;case "undo":if(history.length){redo.push(JSON.stringify(objects));objects=JSON.parse(history.pop());group.clear();selected=null}break;case "clearpath":if(o){snapshot();o.path=[];delete o.passLink;delete o.shotLink;o.closed=false}break}render();if(historyAction)preview()}});
 svg.addEventListener("pointerdown",e=>{if(e.button!==0)return;const handle=e.target.closest("[data-waypoint]");if(handle&&current()){snapshot();drag={id:e.pointerId,waypoint:Number(handle.dataset.waypoint)};svg.setPointerCapture(e.pointerId);return}const hit=e.target.closest("[data-object]");if(hit){
  const id=Number(hit.dataset.object);
  if(option('multiple').checked||e.shiftKey){
@@ -208,12 +215,12 @@ svg.addEventListener("pointerdown",e=>{if(e.button!==0)return;const handle=e.tar
  }
  if(!option("multiple").checked&&!e.shiftKey)group.clear();
  selected=id;if(progress>0){render();preview();svg.focus({preventScroll:true});return}if(mode==="move"){snapshot();const p=point(e),o=current();drag={id:e.pointerId,dx:o.x-p.x,dy:o.y-p.y};svg.setPointerCapture(e.pointerId)}render();svg.focus({preventScroll:true})}else if(mode==="path"&&current()&&current().path.length<500){snapshot();addPoint(current(),point(e));render()}});
-svg.addEventListener("pointermove",e=>{if(!drag||drag.id!==e.pointerId||!current())return;const p=point(e),o=current();if(drag.waypoint!==undefined){if(drag.waypoint===o.path.length-1)delete o.passLink;o.path[drag.waypoint]=p;render();return}const members=selection(),all=members.flatMap(v=>[v,...(members.length>1?v.path:[])]);
+svg.addEventListener("pointermove",e=>{if(!drag||drag.id!==e.pointerId||!current())return;const p=point(e),o=current();if(drag.waypoint!==undefined){if(drag.waypoint===o.path.length-1){delete o.passLink;delete o.shotLink;}o.path[drag.waypoint]=p;render();return}const members=selection(),all=members.flatMap(v=>[v,...(members.length>1?v.path:[])]);
  let dx=p.x+drag.dx-o.x,dy=p.y+drag.dy-o.y;
  for(const v of all){
   dx=Math.max(20-v.x,Math.min(780-v.x,dx));dy=Math.max(20-v.y,Math.min(460-v.y,dy));
  }
- if(members.length===1&&(dx||dy))delete o.passLink;
+ if(members.length===1&&(dx||dy)){delete o.passLink;delete o.shotLink;}
  for(const v of all){v.x+=dx;v.y+=dy}render()});
 for(const event of ["pointerup","pointercancel","lostpointercapture"])svg.addEventListener(event,()=>drag=null);
 svg.setAttribute("tabindex","0");
@@ -245,7 +252,7 @@ function validCarryBoard(board){
  const players=new Set(board.filter(o=>o?.kind==='alumno').map(o=>o.id)),busy=new Map();
  for(const o of board){
   if(o?.carryCues===undefined)continue;
-  if(!carryKinds.has(o.kind)||!Array.isArray(o.path)||o.path.length||o.passLink||!Array.isArray(o.carryCues)||o.carryCues.length>20)return false;
+  if(!carryKinds.has(o.kind)||!Array.isArray(o.path)||o.path.length||o.passLink||o.shotLink||!Array.isArray(o.carryCues)||o.carryCues.length>20)return false;
   let previous=0;
   for(const cue of o.carryCues){
    if(!cue||Object.keys(cue).length!==3||!players.has(cue.player)||!Number.isInteger(cue.from)||!Number.isInteger(cue.to)||cue.from<previous||cue.from>=cue.to||cue.to>100)return false;
@@ -441,6 +448,19 @@ function decodeChoreography(p,decoded){
   if(Math.hypot(a.x-b.x,a.y-b.y)<1)throw Error("Origen y destino del pase coinciden.");
   ball.x=a.x;ball.y=a.y;ball.path[ball.path.length-1]={x:b.x,y:b.y};
  }
+ for(let i=0;i<board.length;i++){
+  const link=p.items[i].shotLink;
+  if(link===undefined)continue;
+  const ball=board[i];
+  if(ball.kind!=="balon"||ball.passLink||!ball.path.length||ball.start===undefined||!link||Object.keys(link).length!==3||
+     !integerIndex(link.from)||!integerIndex(link.goal)||board[link.from].kind!=="alumno"||
+     board[link.goal].kind!=="porteria"||board[link.goal].path.length||!["kick","throw"].includes(link.style))
+    throw Error("Tiro a portería no válido.");
+  ball.shotLink={from:link.from,goal:link.goal,style:link.style};
+  const a=basePositionAt(board[link.from],ball.start/100),b=basePositionAt(board[link.goal],ball.end/100);
+  if(Math.hypot(a.x-b.x,a.y-b.y)<26)throw Error("El origen del tiro está demasiado cerca de la portería.");
+  ball.x=a.x;ball.y=a.y;ball.path[ball.path.length-1]={x:b.x,y:b.y};
+ }
  for(const cue of actions){
   if(!cue||Object.keys(cue).length!==4||!integerIndex(cue.player)||board[cue.player].kind!=='alumno')throw Error('Acción 3D sin alumno válido.');
   (board[cue.player].motionCues??=[]).push({action:cue.action,from:cue.from,to:cue.to});
@@ -450,7 +470,12 @@ function decodeChoreography(p,decoded){
   (board[cue.item].carryCues??=[]).push({player:cue.player,from:cue.from,to:cue.to});
  }
  for(const o of board){o.motionCues?.sort((a,b)=>a.from-b.from);o.carryCues?.sort((a,b)=>a.from-b.from)}
- if(board.some(o=>!validCues(o))||!validCarryBoard(board))throw Error('Acciones o transportes 3D no válidos.');
+ if(board.some(o=>!validCues(o))||!validCarryBoard(board)||!validShotBoard(board))throw Error('Acciones o transportes 3D no válidos.');
+ for(const ball of board)if(ball.shotLink&&!board[ball.shotLink.from].motionCues?.some(c=>c.action===ball.shotLink.style&&c.from<ball.start&&ball.start<c.to))throw Error("El tiro necesita un gesto sincronizado.");
+ for(const player of board)for(const cue of player.motionCues||[])if(cue.action==="hurdle"){
+  const a=basePositionAt(player,cue.from/100),b=basePositionAt(player,cue.to/100),mid=basePositionAt(player,(cue.from+cue.to)/200);
+  if(Math.hypot(a.x-b.x,a.y-b.y)<10||!board.some(o=>["cono","chino","banco","pica"].includes(o.kind)&&!o.path.length&&Math.hypot(o.x-mid.x,o.y-mid.y)<=16))throw Error("El salto de obstáculo necesita un recorrido sobre un obstáculo bajo.");
+ }
  for(const player of board)for(const cue of player.motionCues||[]){
   if(!['bounce','dribble'].includes(cue.action))continue;
   if(!board.some(o=>o.kind==='balon'&&o.carryCues?.some(c=>c.player===player.id&&c.from<=cue.from&&c.to>=cue.to)))
@@ -756,7 +781,7 @@ tool('template').onclick=()=>{
  const motion=tool('motion').value,distance=Number(tool('length').value);
  const ids=new Set(group);if(selected!==null)ids.add(selected);
  let list=Array.from(ids,id=>objects.find(o=>o.id===id)).filter(Boolean);
- if(!list.length||list.some(o=>o.passLink))return notice('Selecciona objetos sin pases vinculados.');
+ if(!list.length||list.some(o=>o.passLink||o.shotLink))return notice('Selecciona objetos sin pases vinculados.');
  let plan;
  if(motion==='pass'){
    const balls=list.filter(o=>o.kind==='balon');
@@ -783,7 +808,7 @@ tool('template').onclick=()=>{
 };
 
 function loadDraft(id,items,name){
- setSimpleStudio(false);reset();presentation={title:"",cues:[]};studio3D?.refreshPresentation();const ids=new Map(items.map((o,i)=>[o.id??i,++serial]));objects=items.map((o,i)=>({...structuredClone(o),id:ids.get(o.id??i),...(o.carryCues?{carryCues:o.carryCues.map(c=>({...c,player:ids.get(c.player)}))}:{}),...(o.passLink?{passLink:{from:ids.get(o.passLink.from),to:ids.get(o.passLink.to)}}:{})}));selected=null;group.clear();
+ setSimpleStudio(false);reset();presentation={title:"",cues:[]};studio3D?.refreshPresentation();const ids=new Map(items.map((o,i)=>[o.id??i,++serial]));objects=items.map((o,i)=>({...structuredClone(o),id:ids.get(o.id??i),...(o.carryCues?{carryCues:o.carryCues.map(c=>({...c,player:ids.get(c.player)}))}:{}),...(o.passLink?{passLink:{from:ids.get(o.passLink.from),to:ids.get(o.passLink.to)}}:{}),...(o.shotLink?{shotLink:{from:ids.get(o.shotLink.from),goal:ids.get(o.shotLink.goal),style:o.shotLink.style}}:{})}));selected=null;group.clear();
  history=[];redo=[];opened=null;openedStamp=null;q("[data-update]").disabled=true;
  q("[data-name]").value=name;q("[data-game-search]").value="";gameOptions(id);
  mode="move";render();draft=null;aq("[data-ai-apply]").disabled=true;
@@ -814,7 +839,16 @@ aq("[data-ai-apply]").onclick=()=>{
 
 const syncBox=document.createElement("section");syncBox.innerHTML='<button type="button" class="primary" data-studio-sync>Sincronizar representaciones con el NAS</button><p role="status"></p>';library.append(syncBox);
 const syncButton=syncBox.querySelector("button"),syncStatus=syncBox.querySelector("p"),tombKey=key+"_deleted";let tombs={};try{tombs=JSON.parse(localStorage.getItem(tombKey)||"{}");if(!tombs||Array.isArray(tombs)||typeof tombs!=="object")throw Error()}catch{storageOK=false}
-function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&["alumno","aro","balon","cono",...Object.keys(symbols)].includes(o.kind)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint)&&validCues(o))&&validCarryBoard(r.objects)&&validPresentation(r.presentation)}
+function validShotBoard(board){
+ const byId=new Map(board.map(o=>[o.id,o]));
+ return board.every(o=>{
+  if(o.shotLink===undefined)return true;
+  const l=o.shotLink;
+  return !!(l&&Object.keys(l).length===3&&o.kind==="balon"&&!o.passLink&&!o.carryCues&&!o.closed&&o.path.length&&
+   byId.get(l.from)?.kind==="alumno"&&byId.get(l.goal)?.kind==="porteria"&&!byId.get(l.goal).path.length&&["kick","throw"].includes(l.style));
+ });
+}
+function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&["alumno","aro","balon","cono",...Object.keys(symbols)].includes(o.kind)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint)&&validCues(o))&&validCarryBoard(r.objects)&&validShotBoard(r.objects)&&validPresentation(r.presentation)}
 function validPoint(p){return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=20&&p.x<=780&&p.y>=20&&p.y<=460}
 function writeTombs(next){try{localStorage.setItem(tombKey,JSON.stringify(next));tombs=next;return true}catch(e){msg("No se pudo registrar la eliminación.");return false}}
 function mergeStudio(items){if(!items.some(r=>r.type==="studio-representation"))return;const map=new Map(records.map(r=>[r.id,r])),deleted={...tombs};for(const item of items){if(item.type!=="studio-representation"||typeof item.id!=="string"||!item.id.startsWith("studio:")||!Number.isFinite(Date.parse(item.updatedAt)))continue;const id=item.id.slice(7),remote=Date.parse(item.updatedAt),local=Date.parse(map.get(id)?.updated||"")||0,tomb=Date.parse(deleted[id]||"")||0;if(item.deleted){map.delete(id);deleted[id]=item.updatedAt}else if(validRecord(item.data)&&item.data.id===id){map.set(id,{...item.data,updated:item.updatedAt});delete deleted[id]}}if(!writeTombs(deleted)||!persist([...map.values()]))throw Error("No se pudo guardar la sincronización local.");if(opened&&!records.some(r=>r.id===opened)){opened=null;q("[data-update]").disabled=true}listRecords()}
@@ -842,7 +876,7 @@ function refreshCarryInspector(o){
  picker.replaceChildren(new Option('Selecciona un alumno',''));
  for(const p of objects.filter(p=>p.kind==='alumno'))picker.add(new Option('Alumno '+p.id,String(p.id)));
  if([...picker.options].some(x=>x.value===previous))picker.value=previous;
- iq('[data-carry-add]').disabled=!!o.path.length||!!o.passLink;
+ iq('[data-carry-add]').disabled=!!o.path.length||!!o.passLink||!!o.shotLink;
  (o.carryCues||[]).forEach((cue,i)=>{
   const row=document.createElement('div');row.className='studio-recent-item';
   const label=document.createElement('span');label.textContent='Alumno '+cue.player+' · '+cue.from+'–'+cue.to+' %';
@@ -854,7 +888,7 @@ function refreshCarryInspector(o){
 iq('[data-carry-add]').onclick=()=>{
  const o=current(),player=objects.find(p=>String(p.id)===iq('[data-carry-player]').value&&p.kind==='alumno');
  const from=iq('[data-carry-from]').valueAsNumber,to=iq('[data-carry-to]').valueAsNumber,notice=iq('[data-carry-status]');
- if(!o||!player||!carryKinds.has(o.kind)||o.path.length||o.passLink){notice.textContent='Selecciona un material sin trayectoria y un alumno.';return}
+ if(!o||!player||!carryKinds.has(o.kind)||o.path.length||o.passLink||o.shotLink){notice.textContent='Selecciona un material sin trayectoria y un alumno.';return}
  const draft={...o,carryCues:[...(o.carryCues||[]),{player:player.id,from,to}].sort((a,b)=>a.from-b.from)};
  const board=objects.map(p=>p===o?draft:p);
  if(!validCarryBoard(board)){notice.textContent='Intervalo incorrecto o solapado: cada alumno transporta un objeto a la vez.';return}
@@ -883,10 +917,10 @@ iq('[data-cue-add]').onclick=()=>{
  reset();snapshot();pupils.forEach((o,i)=>o.motionCues=proposed[i].motionCues);render();
  iq('[data-cue-status]').textContent='Acción aplicada a '+pupils.length+' participante(s).';
 };
-function refreshInspector(){const picker=iq("[data-object-picker]");picker.replaceChildren(new Option("Selecciona un objeto",""));for(const o of objects)picker.add(new Option(o.kind+" "+o.id,String(o.id)));picker.value=selected===null?"":String(selected);const o=current();refreshMotionInspector(o);refreshCarryInspector(o);iq("[data-object-fields]").hidden=!o;const list=iq("[data-waypoints]");list.replaceChildren();if(!o)return;iq("[data-pos-x]").value=Math.round(o.x);iq("[data-pos-y]").value=Math.round(o.y);o.path.forEach((p,i)=>{const row=document.createElement("div");row.className="studio-recent-item";const label=document.createElement("span");label.textContent="Punto "+(i+1);row.append(label);for(const axis of ["x","y"]){const input=document.createElement("input");input.type="number";input.min=20;input.max=axis==="x"?780:460;input.value=Math.round(p[axis]);input.setAttribute("aria-label","Punto "+(i+1)+" "+axis);input.onchange=()=>{if(input.value===""||!input.checkValidity())return;reset();snapshot();if(i===o.path.length-1)delete o.passLink;p[axis]=Number(input.value);render()};row.append(input)}const remove=document.createElement("button");remove.type="button";remove.textContent="Eliminar punto";remove.onclick=()=>{reset();snapshot();if(i===o.path.length-1)delete o.passLink;o.path.splice(i,1);render()};row.append(remove);list.append(row)})}
+function refreshInspector(){const picker=iq("[data-object-picker]");picker.replaceChildren(new Option("Selecciona un objeto",""));for(const o of objects)picker.add(new Option(o.kind+" "+o.id,String(o.id)));picker.value=selected===null?"":String(selected);const o=current();refreshMotionInspector(o);refreshCarryInspector(o);iq("[data-object-fields]").hidden=!o;const list=iq("[data-waypoints]");list.replaceChildren();if(!o)return;iq("[data-pos-x]").value=Math.round(o.x);iq("[data-pos-y]").value=Math.round(o.y);o.path.forEach((p,i)=>{const row=document.createElement("div");row.className="studio-recent-item";const label=document.createElement("span");label.textContent="Punto "+(i+1);row.append(label);for(const axis of ["x","y"]){const input=document.createElement("input");input.type="number";input.min=20;input.max=axis==="x"?780:460;input.value=Math.round(p[axis]);input.setAttribute("aria-label","Punto "+(i+1)+" "+axis);input.onchange=()=>{if(input.value===""||!input.checkValidity())return;reset();snapshot();if(i===o.path.length-1){delete o.passLink;delete o.shotLink;}p[axis]=Number(input.value);render()};row.append(input)}const remove=document.createElement("button");remove.type="button";remove.textContent="Eliminar punto";remove.onclick=()=>{reset();snapshot();if(i===o.path.length-1){delete o.passLink;delete o.shotLink;}o.path.splice(i,1);render()};row.append(remove);list.append(row)})}
 iq("[data-object-picker]").onchange=()=>{pause();group.clear();selected=iq("[data-object-picker]").value?Number(iq("[data-object-picker]").value):null;render();preview()};
 iq("[data-object-delete]").onclick=()=>deleteSelected();
-iq("[data-pos-apply]").onclick=()=>{const o=current(),x=iq("[data-pos-x]"),y=iq("[data-pos-y]");if(!o||!x.value||!y.value||!x.checkValidity()||!y.checkValidity())return;reset();snapshot();delete o.passLink;o.x=Number(x.value);o.y=Number(y.value);render()};
+iq("[data-pos-apply]").onclick=()=>{const o=current(),x=iq("[data-pos-x]"),y=iq("[data-pos-y]");if(!o||!x.value||!y.value||!x.checkValidity()||!y.checkValidity())return;reset();snapshot();delete o.passLink;delete o.shotLink;o.x=Number(x.value);o.y=Number(y.value);render()};
 iq("[data-waypoint-add]").onclick=()=>{const o=current();if(!o||o.path.length>=500)return;reset();snapshot();const p=o.path.at(-1)||o;addPoint(o,{x:p.x>730?p.x-50:p.x+50,y:p.y});render()};
 
 function renderHandles(){handles.replaceChildren();const o=current();if(!o||mode!=="path")return;o.path.forEach((p,i)=>{const g=el("g",{"data-waypoint":i,transform:"translate("+p.x+" "+p.y+")",style:"cursor:grab;touch-action:none"});g.append(el("circle",{r:15,fill:"#fde047",stroke:"#172554","stroke-width":2}));const t=el("text",{"text-anchor":"middle",y:4,fill:"#172554","font-size":12,"pointer-events":"none"});t.textContent=String(i+1);g.append(t);handles.append(g)})}
@@ -1307,13 +1341,23 @@ function setupStudio3D(){
     if(action==='bounce'){const high=Math.cos(pulse*Math.PI)**2;arms[1].rotation.x=-.50-.92*high;arms[1].rotation.z=.22;arms[1].userData.joint.rotation.x=-.35-.75*high;}
     else{arms[0].rotation.z=-.29;arms[1].rotation.z=.29;head.rotation.x=.18;}
    }
-  }else if(action==='jump'){
+  }else if(action==='jump'||action==='hurdle'){
    const prep=k<.2?Math.sin(k/.2*Math.PI):0,flight=k>=.2&&k<=.8?4*((k-.2)/.6)*(1-(k-.2)/.6):0,land=k>.8?Math.sin((k-.8)/.2*Math.PI):0,compress=Math.max(prep,land);
-   lift=.40*flight;body.rotation.x=.24*compress;
+   lift=(action==='hurdle'?.66:.40)*flight;body.rotation.x=.24*compress;
    for(let i=0;i<2;i++){legs[i].rotation.x=-.45*flight-.65*compress;legs[i].userData.joint.rotation.x=.7*flight+1.15*compress;arms[i].rotation.x=-1.65*flight+.45*prep-.35*land;}
   }else if(action==='crouch'||action==='pick'){
    body.rotation.x=.30*e;
    for(let i=0;i<2;i++){legs[i].rotation.x=-.85*e;legs[i].userData.joint.rotation.x=1.5*e;arms[i].rotation.x=-(action==='pick' ? .8 : .45)*e;}
+  }else if(action==='kick'){
+   const wind=k<.38?smooth01(k/.38):1-smooth01((k-.38)/.18);
+   const swing=k<.38?0:k<.62?smooth01((k-.38)/.24):1-smooth01((k-.62)/.38);
+   legs[1].rotation.x=.55*wind-.98*swing;
+   legs[1].userData.joint.rotation.x=1.1*wind+.12*swing;
+   legs[1].userData.tip.rotation.x=-.25*swing;
+   legs[0].rotation.x=-.14*e;legs[0].userData.joint.rotation.x=.26*e;
+   arms[0].rotation.x=-.55*swing;arms[1].rotation.x=.36*swing;
+   arms[0].rotation.z=-.42*e;arms[1].rotation.z=.36*e;
+   body.rotation.x=-.12*swing+.09*wind;body.rotation.z=-.06*e;head.rotation.x=.15*e;
   }else if(action==='throw'){
    // Wind-up, release and follow-through. The animation illustrates a gesture;
    // ball trajectories remain governed by the saved representation.
@@ -1392,6 +1436,24 @@ function setupStudio3D(){
    q.z+(a.z-sourceGround.z)*(1-k)+(b.z-targetGround.z)*k);
   if(m.spin)m.spin.rotation.set(k*Math.PI*4,0,k*Math.PI*.7);
  }
+ function shotPose(ball,m,byId){
+  const source=byId.get(ball.shotLink.from),goal=byId.get(ball.shotLink.goal);
+  if(!source||!goal||!m)return;
+  const start=(ball.start??0)/100,end=(ball.end??100)/100,foot=ball.shotLink.style==="kick";
+  if(!(end>start))return;
+  const dest=toWorld(basePositionAt(goal,end)),s=source.scale||1,r=.24*(ball.scale||1);
+  const a=toWorld(basePositionAt(source,start)),p=toWorld(basePositionAt(source,Math.min(progress,start)));
+  const yaw=Math.atan2(dest.x-a.x,dest.z-a.z),offset=(foot?.50:.30)*s;
+  const dx=Math.sin(yaw)*offset,dz=Math.cos(yaw)*offset;
+  const actor=models.get(source.id),cue=(source.motionCues||[]).find(c=>progress*100>=c.from&&progress*100<c.to&&c.action===ball.shotLink.style);
+  if(actor?.pose&&cue)actor.g.rotation.y=yaw;
+  const h=foot?0:Math.max(0,.84*s-r);
+  if(progress<=start){m.g.position.set(p.x+dx,h,p.z+dz);return}
+  if(progress>=end){m.g.position.set(dest.x,0,dest.z);return}
+  const k=(progress-start)/(end-start),q=toWorld(basePositionAt(ball,progress));
+  m.g.position.set(q.x+dx*(1-k),Math.max(0,h*(1-k)+(foot?.08:.36)*4*k*(1-k)),q.z+dz*(1-k));
+  m.g.rotation.y=yaw;if(m.spin)m.spin.rotation.x=k*Math.PI*5;
+ }
  function draw(){
   if(!active||!renderer)return;
   applyQuality();
@@ -1411,6 +1473,8 @@ function setupStudio3D(){
   }
   const players=new Map(objects.filter(o=>o.kind==='alumno').map(o=>[o.id,o]));
   for(const ball of objects)if(ball.kind==='balon'&&ball.passLink){posePassParticipants(ball,seconds,players);passPose(ball,models.get(ball.id),seconds,players)}
+  const byId=new Map(objects.map(o=>[o.id,o]));
+  for(const ball of objects)if(ball.shotLink)shotPose(ball,models.get(ball.id),byId);
   // Update all players first, then attach held material to the articulated hand.
   scene.updateMatrixWorld(true);
   for(const o of objects){
@@ -1463,6 +1527,7 @@ function setupStudio3D(){
   // Optional test instrumentation checks actual transformed shoe vertices,
   // not just the analytic support value. No extra vertex work in normal playback.
   if(panel.dataset.inspectBallSkill==="1")panel.dataset.ballSkillPositions=JSON.stringify(objects.filter(o=>o.kind==="balon"&&o.carryCues?.length).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));
+  if(panel.dataset.inspectShot==="1")panel.dataset.shotPositions=JSON.stringify(objects.filter(o=>o.shotLink).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));
   if(panel.dataset.inspectPass==="1")panel.dataset.passPositions=JSON.stringify(objects.filter(o=>o.passLink).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));
   if(panel.dataset.inspectFeet==="1"){
    const actual=[];
