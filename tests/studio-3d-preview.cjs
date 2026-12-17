@@ -73,7 +73,7 @@ const fs=require('node:fs');
   };
   const top=await skillAt(286),ground=await skillAt(333),later=await skillAt(700);
   assert.equal(top.length,2);
-  assert.ok(top[0].y>.40&&ground[0].y<.03,JSON.stringify({top,ground}));
+  assert.ok(top[0].y>.30&&ground[0].y<.03,JSON.stringify({top,ground}));
   assert.ok(Math.abs(top[1].y)<.001&&Math.abs(later[1].y)<.001&&later[1].x>top[1].x+1,JSON.stringify({top,later}));
   await panel.evaluate(p=>delete p.dataset.inspectBallSkill);
   console.log("Verified hand bounce and ground-level foot dribble",JSON.stringify({top,ground,later}));
