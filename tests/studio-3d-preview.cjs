@@ -125,6 +125,39 @@ const fs=require('node:fs');
   assert.ok(probe.streams.some(s=>s.codec_type==='video'));
   assert.ok(probe.streams.some(s=>s.codec_type==='audio'));
   console.log('Verified video export contains both video and audio tracks.');
+  // A small synthetic sequence exercises shot selection without changing the catalog.
+  await page.evaluate(()=>window.reviewStudioDiagram({
+    format:'ludomundo-diagram-v1',gameId:'120j-001',
+    items:[
+      {kind:'blue',x:90,y:100,path:[{x:190,y:100}],start:10,end:22},
+      {kind:'red',x:245,y:170,path:[]},
+      {kind:'blue',x:400,y:170,path:[]},
+      {kind:'ball',x:245,y:170,path:[{x:400,y:170}],start:52,end:62,passLink:{from:1,to:2}}
+    ],
+    actions:[{player:0,action:'walk',from:10,to:22},{player:1,action:'jump',from:25,to:35}],
+    transports:[]
+  }));
+  await studio.locator('[data-ai-apply]').click();
+  await studio.locator('[data-duration]').fill('30');
+  await studio.locator('[data-render-mode]').selectOption('3d');
+  if(!await canvas.isVisible())await studio.locator('[data-play]').click();
+  await canvas.waitFor({state:'visible',timeout:15000});
+  await panel.evaluate(p=>p.dataset.inspectDirector='1');
+  async function directorAt(t,file,format='wide'){
+   await snapshot(t,file,'auto',format);
+   return await panel.evaluate(p=>({mode:p.dataset.directorShot,ids:JSON.parse(p.dataset.directorIds),extent:Number(p.dataset.directorFrameExtent)}));
+  }
+  assert.equal((await directorAt(20,'09-auto-organizacion')).mode,'wide');
+  const follow=await directorAt(150,'10-auto-seguimiento');
+  assert.equal(follow.mode,'follow');assert.equal(follow.ids.length,1);assert.ok(follow.extent<1);
+  const close=await directorAt(300,'11-auto-habilidad');
+  assert.equal(close.mode,'close');assert.equal(close.ids.length,1);assert.ok(close.extent<1);
+  const group=await directorAt(570,'12-auto-pase','portrait');
+  assert.equal(group.mode,'group');assert.equal(group.ids.length,3);assert.ok(group.extent<1);
+  assert.equal((await directorAt(950,'13-auto-final')).mode,'wide');
+  assert.deepEqual(await directorAt(570,'14-auto-pase-repetido','portrait'),group);
+  await panel.evaluate(p=>delete p.dataset.inspectDirector);
+  console.log('Verified deterministic automatic director, group pass framing and portrait composition.',JSON.stringify({follow,close,group}));
   assert.deepEqual(errors,[]);
   console.log('Verified WebGL canvas and captured three preview frames.');
  }finally{await browser.close()}
