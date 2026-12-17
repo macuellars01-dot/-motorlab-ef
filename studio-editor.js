@@ -1,6 +1,6 @@
 (()=>{"use strict";
 const root=document.getElementById("studioView"),svg=root.querySelector("svg"),ns="http://www.w3.org/2000/svg";
-const motionNames={walk:"Caminar",run:"Correr",jump:"Saltar",crouch:"Agacharse",pick:"Gesto de recoger",throw:"Gesto de lanzar",catch:"Gesto de recibir",arms:"Brazos arriba",turn:"Girar",idle:"Quieto",bounce:"Botar balón con la mano",dribble:"Conducir balón con el pie",kick:"Golpear con el pie",hurdle:"Saltar obstáculo bajo"};
+const motionNames={walk:"Caminar",run:"Correr",jump:"Saltar",crouch:"Agacharse",pick:"Gesto de recoger",throw:"Gesto de lanzar",catch:"Gesto de recibir",arms:"Brazos arriba",turn:"Girar",idle:"Quieto",bounce:"Botar balón con la mano",dribble:"Conducir balón con el pie",kick:"Golpear con el pie",hurdle:"Saltar obstáculo bajo",reach_left:"Alcanzar con brazo izquierdo",reach_right:"Alcanzar con brazo derecho",balance_left:"Equilibrio sobre la pierna derecha",balance_right:"Equilibrio sobre la pierna izquierda"};
 const carryKinds=new Set(["balon","aro","cono","chino","pica","cuerda","raqueta"]);
 let objects=[],selected=null,mode="move",history=[],drag=null,serial=0,studio3D=null,presentation={title:"",cues:[]};
 const handles=elPlaceholder();
@@ -282,7 +282,7 @@ const msg=s=>q("[data-message]").textContent=s;
 try{const raw=JSON.parse(localStorage.getItem(key)||"[]");if(!Array.isArray(raw))throw Error("Formato incorrecto");records=raw}catch(e){storageOK=false;msg("No se pudo leer la biblioteca. No se sobrescribirán los datos.")}
 const norm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 function catalog(){return typeof games!=="undefined"?games.filter(g=>!["page-review","fragment-review"].includes(g.kind)&&!["review","reference"].includes(g.visibility)):[]}
-function gameOptions(keep=q("[data-game]").value){const select=q("[data-game]"),terms=norm(q("[data-game-search]").value).trim().split(/\s+/).filter(Boolean);select.replaceChildren(new Option("Selecciona un juego",""));const all=catalog();for(const g of all.filter(g=>String(g.id)===keep||terms.every(t=>norm(g.title+" "+g.id).includes(t))).sort((a,b)=>String(a.title).localeCompare(String(b.title),"es")))select.add(new Option(g.title,String(g.id)));select.value=keep}
+function gameOptions(keep=q("[data-game]").value){const select=q("[data-game]"),terms=norm(q("[data-game-search]").value).trim().split(/\s+/).filter(Boolean);select.replaceChildren(new Option("Selecciona un juego",""));const all=catalog();for(const g of all.filter(g=>String(g.id)===keep||terms.every(t=>norm(g.title+" "+g.id).includes(t))).sort((a,b)=>String(a.title).localeCompare(String(b.title),"es")))select.add(new Option(g.title+" · "+g.id,String(g.id)));select.value=keep}
 function persist(next){if(!storageOK){msg("Almacenamiento no disponible.");return false}try{localStorage.setItem(key,JSON.stringify(next));records=next;if(typeof markPending==="function"&&syncState!=="syncing")markPending();return true}catch(e){msg("No se pudo guardar: "+e.message);return false}}
 function openRecord(r,play3D=false){
  if(!validRecord(r)){msg("Representación no válida.");return}
@@ -379,6 +379,10 @@ window.studioForGame=(id,container)=>{
   catch(e){quickStatus.textContent=e.message}finally{quick.disabled=false}
  };
  section.append(quick,quickStatus,add,animate);
+ if(String(id)==="120j-007"){
+   const demo=document.createElement("button");demo.type="button";demo.className="ghost";demo.textContent="Demostración local de parejas (sin IA)";
+   demo.onclick=()=>openMirrorDemo(gameDialog);section.append(demo);
+ }
  if(String(id).startsWith("video-")){
    const circuit=document.createElement("button");circuit.type="button";circuit.className="ghost";circuit.textContent="Crear circuito sin IA";
    circuit.onclick=()=>openCircuitDialog(id);section.append(circuit);
@@ -398,7 +402,38 @@ q("[data-save]").onclick=()=>save(false);q("[data-update]").onclick=()=>save(tru
 new MutationObserver(()=>{if(!root.classList.contains("hidden")){gameOptions();listRecords()}}).observe(root,{attributes:true,attributeFilter:["class"]});listRecords();
 
 const aiBox=document.createElement("fieldset");aiBox.innerHTML='<legend>Generar representación con IA</legend><label><input type="checkbox" data-animated> Pedir animación con desplazamientos</label><label><input type="checkbox" data-choreography checked> Generar acciones y transportes 3D según las reglas (requiere animación)</label><label>Alumnos <input type="number" min="1" max="60" value="25" data-ai-students></label><label>Material y organización <textarea maxlength="1000" data-ai-notes placeholder="Ej.: 5 grupos, 5 aros"></textarea></label><button type="button" class="primary" data-ai-generate>Generar propuesta</button><button type="button" data-ai-apply disabled>Aplicar a una nueva pizarra</button><p role="status" data-ai-status></p>';library.insertBefore(aiBox,q("[data-save]"));
-const aq=s=>aiBox.querySelector(s),aiStatus=s=>aq("[data-ai-status]").textContent=s;let draft=null;
+const aq=s=>aiBox.querySelector(s),aiStatus=s=>{aq("[data-ai-status]").textContent=s;studioGenerationStatus.textContent=s};let draft=null;
+// The scene source remains visible even in simple playback mode.
+const studioGenerationStatus=document.createElement("p");studioGenerationStatus.className="studio-generation-status";studioGenerationStatus.setAttribute("role","status");
+const mirrorDemoButton=document.createElement("button");mirrorDemoButton.type="button";mirrorDemoButton.className="ghost";mirrorDemoButton.textContent="Demostración local de El espejo · sin IA";
+mirrorDemoButton.onclick=()=>openMirrorDemo();aiBox.append(mirrorDemoButton);
+function mirrorDemo(){
+ const g=catalog().find(game=>String(game.id)==="120j-007");
+ if(!g||norm(g.title)!=="el espejo"||!norm(g.description).includes("imitar"))throw Error("La ficha de El espejo no está disponible o ha cambiado.");
+ const items=[];const schedule=[["arms",0,15],["reach_left",16,32],["crouch",33,49],["balance_right",50,66],["reach_right",67,83],["jump",84,100]];
+ const mirrored={reach_left:"reach_right",reach_right:"reach_left",balance_left:"balance_right",balance_right:"balance_left"};
+ const actions=[];
+ for(const [x,y] of [[150,100],[450,100],[150,260],[450,260]]){
+  const i=items.length;items.push({kind:"blue",x:x-32,y,angle:270,path:[]},{kind:"red",x:x+32,y,angle:90,path:[]});
+  for(const [action,from,to] of schedule){actions.push({player:i,action,from,to},{player:i+1,action:mirrored[action]||action,from,to})}
+ }
+ return decodeDiagram({format:"ludomundo-diagram-v1",gameId:"120j-007",items,actions,transports:[]},"120j-007");
+}
+function openMirrorDemo(dialog){
+ try{
+  const board=mirrorDemo();
+  if(objects.length&&!confirm("¿Abrir la demostración local? Guarda antes los cambios que quieras conservar."))return;
+  if(dialog?.open)dialog.close();
+  loadDraft("120j-007",board,"El espejo · demostración local (sin IA)");
+  controls.querySelector("[data-duration]").value=16;controls.querySelector("[data-speed]").value="1";controls.querySelector("[data-loop]").checked=true;
+  presentation={title:"El espejo · demostración local",cues:[{at:0,text:"Por parejas, uno realiza gestos y el compañero los imita.",blue:null,red:null},{at:33,text:"Imita también las flexiones y los equilibrios.",blue:null,red:null},{at:67,text:"Copia los movimientos de brazos y los saltos.",blue:null,red:null}]};
+  studio3D?.refreshPresentation();switchView("studio");setSimpleStudio(true);
+  const camera=root.querySelector("[data-camera-3d]");camera.value="pair";camera.dispatchEvent(new Event("change"));
+  root.querySelector("[data-render-mode]").value="3d";
+  aiStatus("Demostración local de El espejo · 8 alumnos, 4 parejas, 48 acciones coordinadas. Sin Gemini. No guardada.");
+  stage.scrollIntoView({block:"start"});play.click();
+ }catch(e){aiStatus(e.message)}
+}
 const diagramLabels={blue:'Equipo azul',red:'Equipo rojo',moving:'Alumnado en movimiento',
  ball:'Balones',hoop:'Aros',cone:'Conos',disc:'Chinos (conos bajos)',stick:'Picas',rope:'Cuerdas',bench:'Bancos',
  mat:'Colchonetas',racket:'Raquetas',goal:'Porterías'};
@@ -537,7 +572,7 @@ function autoPreference(){
 function saveAutoPreference(p){localStorage.setItem(autoPreferenceKey,JSON.stringify(p))}
 window.studioAutoControls=()=>{
  const panel=document.createElement("fieldset");panel.className="full";
- panel.innerHTML='<legend>Representación 3D automática</legend><label><input type="checkbox" data-auto3d-enabled> Crear una animación 3D al guardar una ficha nueva</label><label>Alumnos habituales <input type="number" min="1" max="60" data-auto3d-students></label><p>Se usa el número explícito de la ficha si existe; en caso contrario, el número habitual. Una solicitud a Gemini por ficha, sujeta a la cuota gratuita configurada. La escena se guarda como propuesta para revisar, sin sustituir el editor ni las representaciones previas. Mantén abierta la aplicación mientras se genera.</p>';
+ panel.innerHTML='<legend>Representación 3D automática</legend><label><input type="checkbox" data-auto3d-enabled> Crear una animación 3D al guardar una ficha nueva</label><label>Alumnos habituales <input type="number" min="1" max="60" data-auto3d-students></label><p>Se usa el número explícito de la ficha si existe; en caso contrario, el número habitual. Una solicitud a Gemini por ficha; un único reintento si devuelve HTTP 503. Cada intento cuenta en la cuota gratuita. La escena se guarda como propuesta para revisar, sin sustituir el editor ni las representaciones previas. Mantén abierta la aplicación mientras se genera.</p>';
  const enabled=panel.querySelector("[data-auto3d-enabled]"),students=panel.querySelector("[data-auto3d-students]"),pref=autoPreference();
  enabled.checked=pref.enabled;students.value=String(pref.students);
  const update=()=>{if(!students.checkValidity()||!students.value)return;try{saveAutoPreference({enabled:enabled.checked,students:students.valueAsNumber})}catch{enabled.checked=false;alert("No se pudo guardar la preferencia en este navegador.")}};
@@ -651,9 +686,9 @@ aq("[data-ai-generate]").onclick=async()=>{const revision=diagramRevision;const 
 if(aq('[data-animated]').checked&&!hasRealAnimation(decoded))throw Error('La propuesta es estática. Pide una trayectoria o acción motriz real.');
 const summary=choreographySummary(decoded);const count=decoded.filter(o=>o.kind==="alumno").length;if(count!==students)throw Error("El número de participantes no coincide. Revisa la solicitud.");draft={id,objects:decoded,generated:true};aq("[data-ai-apply]").disabled=false;aiStatus(aiProviderLabel(data)+" · "+(data.fallbackReason?data.fallbackReason+" ":"")+"Propuesta: "+count+" alumnos de "+students+" solicitados, "+decoded.length+" objetos. "+(count!==students?"Revisa la diferencia de alumnado. ":"")+"Comprueba materiales y trayectorias antes de guardar.");
 if(previousBoard===boardSignature()&&!root.classList.contains("hidden")){
- applyDiagramDraft();aiStatus(aiProviderLabel(data)+" · "+count+" alumnos, "+decoded.length+" objetos · "+summary+". Propuesta abierta; aún no guardada. Revisa las acciones.");
+ applyDiagramDraft();if(aq("[data-animated]").checked)controls.querySelector("[data-duration]").value=16;aiStatus(aiProviderLabel(data)+" · "+count+" alumnos, "+decoded.length+" objetos · "+summary+". Propuesta abierta; aún no guardada. Revisa las acciones.");
 }else aiStatus("Propuesta lista. La pizarra o la vista ha cambiado; pulsa Aplicar a una nueva pizarra cuando quieras abrirla.");
-}catch(e){aiStatus(e.message)}finally{button.disabled=false}};
+}catch(e){aiStatus(e.message+" No se ha creado una propuesta nueva; la pizarra anterior se conserva.")}finally{button.disabled=false}};
 const extraMaterials={chino:{label:"Chino",color:"#facc15",shape:symbols.chino},pica:{label:"Pica",color:"#fde047",shape:"M-17 0H17"},cuerda:{label:"Cuerda",color:"#f472b6",shape:"M-16 0Q-8 -15 0 0T16 0"},banco:{label:"Banco",color:"#d97706",shape:"M-18 -6H18V6H-18Z"},colchoneta:{label:"Colchoneta",color:"#60a5fa",shape:"M-18 -12H18V12H-18Z"},raqueta:{label:"Raqueta",color:"#c084fc",shape:"M0 4V18M0 4C-15 4 -15 -17 0 -17S15 4 0 4Z"}};
 // Distribución orientativa: solo agrupaciones explícitas y verificables.
 function layoutGroups(n, grouping){
@@ -945,6 +980,8 @@ function setSimpleStudio(enabled){
  simpleHint.textContent=enabled?"Reproduce, elige cámara y descarga. Abre el editor avanzado solo si quieres modificar la escena.":"Añade o modifica objetos y trayectorias; puedes volver a una vista centrada en el vídeo.";
 }
 simpleButton.onclick=()=>setSimpleStudio(!root.classList.contains("studio-simple"));
+simpleBar.after(studioGenerationStatus);
+const generationJump=document.createElement("button");generationJump.type="button";generationJump.className="ghost";generationJump.textContent="Ir a generación con IA";generationJump.onclick=()=>{setSimpleStudio(false);aiBox.scrollIntoView({block:"center"})};simpleBar.append(generationJump);
 setSimpleStudio(false);
 const help=Array.from(root.children).find(n=>n.tagName==="P"&&n.textContent.startsWith("Modo trayectoria:"));if(help)help.textContent="Selecciona Trayectoria para dibujar y arrastrar puntos. Para borrar, selecciona un objeto y pulsa Eliminar o Supr; puedes deshacer y continuar desde el mismo momento. Pulsa Reiniciar para editar posiciones iniciales. Guarda la representación para conservar los cambios.";
 
@@ -962,7 +999,7 @@ function setupStudio3D(){
  message.setAttribute('role','status');
  panel.append(message);svg.before(panel);
  const settings=document.createElement('div');settings.className='studio-tools';
- settings.innerHTML='<label>Reproducción <select data-render-mode><option value="3d" selected>3D animado</option><option value="2d">Pizarra 2D</option></select></label><button type="button" data-edit-2d>Volver a editar en 2D</button><label>Cámara <select data-camera-3d><option value="wide">Perspectiva general</option><option value="auto">Realización automática</option><option value="vertical">Desde el fondo</option><option value="top">Vista aérea</option><option value="orbit">Giro cinematográfico</option><option value="group">Encuadre de la actividad</option><option value="follow">Seguir a un alumno</option><option value="close">Plano cercano del alumno</option></select></label><label>Escenario <select data-venue-3d><option value="gym">Pabellón deportivo</option><option value="outdoor">Pista exterior</option><option value="simple">Pista sencilla</option></select></label><label data-follow-label hidden>Alumno <select data-follow-player></select></label><label>Calidad <select data-quality-3d><option value="auto" selected>Automática</option><option value="high">Alta</option><option value="smooth">Fluida</option></select></label><label>Formato <select data-format-3d><option value="wide">Horizontal</option><option value="portrait">Vertical 9:16</option></select></label><label><input type="checkbox" data-export-voice> Incluir voz local del NAS en el vídeo</label><button type="button" data-record-3d disabled>Grabar vídeo 3D</button><button type="button" data-subtitles-3d>Exportar subtítulos SRT</button><label><input type="checkbox" data-narrate-3d> Narración durante la reproducción</label><label>Voz <select data-voice-3d><option value="">Español automático</option></select></label><p data-narration-status role="status">Para grabar con voz, activa la voz local del NAS (sintética).</p>';
+ settings.innerHTML='<label>Reproducción <select data-render-mode><option value="3d" selected>3D animado</option><option value="2d">Pizarra 2D</option></select></label><button type="button" data-edit-2d>Volver a editar en 2D</button><label>Cámara <select data-camera-3d><option value="wide">Perspectiva general</option><option value="auto">Realización automática</option><option value="vertical">Desde el fondo</option><option value="top">Vista aérea</option><option value="orbit">Giro cinematográfico</option><option value="group">Encuadre de la actividad</option><option value="follow">Seguir a un alumno</option><option value="close">Plano cercano del alumno</option><option value="pair">Plano de pareja / interacción</option></select></label><label>Escenario <select data-venue-3d><option value="gym">Pabellón deportivo</option><option value="outdoor">Pista exterior</option><option value="simple">Pista sencilla</option></select></label><label data-follow-label hidden>Alumno <select data-follow-player></select></label><label>Calidad <select data-quality-3d><option value="auto" selected>Automática</option><option value="high">Alta</option><option value="smooth">Fluida</option></select></label><label>Formato <select data-format-3d><option value="wide">Horizontal</option><option value="portrait">Vertical 9:16</option></select></label><label><input type="checkbox" data-export-voice> Incluir voz local del NAS en el vídeo</label><button type="button" data-record-3d disabled>Grabar vídeo 3D</button><button type="button" data-subtitles-3d>Exportar subtítulos SRT</button><label><input type="checkbox" data-narrate-3d> Narración durante la reproducción</label><label>Voz <select data-voice-3d><option value="">Español automático</option></select></label><p data-narration-status role="status">Para grabar con voz, activa la voz local del NAS (sintética).</p>';
  controls.before(settings);
  const presentationEditor=document.createElement("details");presentationEditor.className="studio-recent studio-advanced-only";presentationEditor.innerHTML='<summary>Textos y marcador del vídeo</summary><p>Los textos y las puntuaciones son programados por el docente; no se calculan automáticamente.</p><label>Título del vídeo <input data-presentation-title maxlength="100" placeholder="Nombre del juego"></label><label>Momento (%) <input data-presentation-at type="number" min="0" max="100" value="0"></label><label>Texto explicativo <input data-presentation-text maxlength="150" placeholder="Ej.: empieza el relevo"></label><label>Azul <input data-presentation-blue type="number" min="0" max="999" placeholder="Sin cambio"></label><label>Rojo <input data-presentation-red type="number" min="0" max="999" placeholder="Sin cambio"></label><button type="button" data-presentation-add>Añadir momento</button><div data-presentation-list></div><p data-presentation-status role="status"></p>';settings.after(presentationEditor);
  const pq=k=>presentationEditor.querySelector("[data-presentation-"+k+"]");
@@ -972,7 +1009,7 @@ function setupStudio3D(){
  let overlayScene,overlayCamera,overlayTexture,overlayCanvas,overlayKey="";
  const models=new Map();
  const qualityChoice=settings.querySelector("[data-quality-3d]"),venueChoice=settings.querySelector("[data-venue-3d]");let qualityKey="";
- const usesPlayerCamera=()=>["follow","close"].includes(cameraChoice.value);
+ const usesPlayerCamera=()=>["follow","close","pair"].includes(cameraChoice.value);
  function applyQuality(){if(!renderer)return;const pupils=objects.filter(o=>o.kind==="alumno").length;const smooth=qualityChoice.value==="smooth"||(qualityChoice.value==="auto"&&pupils>=18);const key=smooth?"smooth":"high";if(key===qualityKey)return;qualityKey=key;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,smooth?1:1.5));renderer.shadowMap.enabled=!smooth;for(const m of models.values())m.g.traverse(n=>{if(n.isMesh)n.material.needsUpdate=true});renderer.setSize(Math.max(1,panel.clientWidth),Math.max(1,panel.clientHeight),false)}
  let audioClock=null,preparingAudio=false;
  function recordProgress(){return audioClock?Math.min(1,Math.max(0,(audioClock.context.currentTime-audioClock.start)/audioClock.duration)):null}
@@ -1465,6 +1502,11 @@ function setupStudio3D(){
   if(usesPlayerCamera()){
    const pupil=objects.find(o=>o.kind==="alumno"&&String(o.id)===followPlayer.value)||objects.find(o=>o.kind==="alumno");
    if(pupil){
+    if(cameraChoice.value==="pair"){
+     const p=positionAt(pupil,progress);
+     const other=objects.filter(o=>o.kind==="alumno"&&o.id!==pupil.id).map(o=>({o,d:Math.hypot(positionAt(o,progress).x-p.x,positionAt(o,progress).y-p.y)})).sort((a,b)=>a.d-b.d||a.o.id-b.o.id)[0]?.o;
+     if(other&&frameDirected({mode:"close",ids:[pupil.id,other.id]},aspect))return;
+    }
     const p=toWorld(positionAt(pupil,progress)),s=pupil.scale||1,close=cameraChoice.value==="close";
     const span=(close?Math.max(1.15,1.15/aspect):Math.max(3,3/aspect))*s;
     const yaw=close?(models.get(pupil.id)?.g.rotation.y??0)+.65:.62;
@@ -1596,6 +1638,15 @@ function setupStudio3D(){
    for(const a of arms){a.rotation.x=-1.2*e;a.userData.joint.rotation.x=-.6*e}
   }else if(action==='arms'){
    for(const a of arms)a.rotation.x=-2.8*e;
+  }else if(action==='reach_left'||action==='reach_right'){
+   const i=action==='reach_left'?0:1,sign=i===0?-1:1,gesture=smooth01(Math.min(k*3,(1-k)*3));
+   arms[i].rotation.x=-1.85*gesture;arms[i].rotation.z=sign*.65*gesture;arms[i].userData.joint.rotation.x=-.30*gesture;
+   arms[1-i].rotation.z=-sign*.30*gesture;body.rotation.z=sign*.10*gesture;head.rotation.z=-body.rotation.z*.6;
+  }else if(action==='balance_left'||action==='balance_right'){
+   const i=action==='balance_left'?0:1,sign=i===0?-1:1,gesture=smooth01(Math.min(k*3,(1-k)*3));
+   legs[i].rotation.x=-1.22*gesture;legs[i].userData.joint.rotation.x=1.48*gesture;legs[i].userData.tip.rotation.x=-.26*gesture;
+   body.rotation.z=-sign*.13*gesture;head.rotation.z=-body.rotation.z*.75;
+   arms[0].rotation.z=-1.12*gesture;arms[1].rotation.z=1.12*gesture;
   }else if(action==='turn'){
    m.g.rotation.y+=k*Math.PI*2;
   }else if(action==="idle"){
