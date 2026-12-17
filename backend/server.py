@@ -75,7 +75,7 @@ def validate_scene(data):
             raise ValueError
         if "motionCues" in obj:
             cues = obj["motionCues"]
-            allowed = {"walk","run","jump","crouch","pick","throw","catch","arms","turn","idle","bounce","dribble","kick","hurdle"}
+            allowed = {"walk","run","jump","crouch","pick","throw","catch","arms","turn","idle","bounce","dribble","kick","hurdle","reach_left","reach_right","balance_left","balance_right"}
             if obj["kind"] != "alumno" or not isinstance(cues, list) or len(cues) > 20:
                 raise ValueError
             previous = 0
