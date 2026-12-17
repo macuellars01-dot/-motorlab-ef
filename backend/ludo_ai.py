@@ -71,6 +71,16 @@ def validate_diagram_items(items):
             for point in path:
                 if not isinstance(point, dict) or any(type(point.get(k)) not in (int,float) or not 15 <= point[k] <= upper for k,upper in (("x",585),("y",345))):
                     raise AIValidationError("Punto de trayectoria no válido.")
+    # Reuse Studio's existing persisted passLink format, with proposal indices.
+    for item in items:
+        if "passLink" not in item:
+            continue
+        link=item["passLink"]
+        if (item["kind"]!="ball" or not item.get("path") or "tx" in item
+                or not isinstance(link,dict) or set(link)!={"from","to"}
+                or any(type(i) is not int or not 0<=i<len(items) or items[i]["kind"] not in ("blue","red") for i in link.values())
+                or link["from"]==link["to"] or "start" not in item):
+            raise AIValidationError("Pase de balón no válido.")
 
 def validate_choreography(proposal, required=False):
     """Validate optional indexed actions before sending any draft to the editor."""
@@ -348,7 +358,7 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
         prompt += "\nCantidades exactas. students es el total de blue y red. moving cuenta alumnos con desplazamiento real. " + json.dumps(limits)
         prompt += "\nUsa exclusivamente el formato de representación del esquema de respuesta. Cada objeto contiene kind, x, y y path. Cada punto de path es un objeto con x e y numéricos; x entre 15 y 585, y entre 15 y 345, incluso durante giros. No uses tx ni ty en esta solicitud. Usa de uno a tres puntos para los objetos móviles y [] para los inmóviles. Distribuye los grupos por la pista con espacio suficiente. Revisa las cantidades y coordenadas de todos los objetos antes de responder."
         if choreography:
-            prompt += "\nIncluye arrays actions y transports en proposal. Los índices player e item empiezan en 0 y corresponden al orden exacto de items. actions: {player,action,from,to}; solo jugadores blue/red, acciones walk,run,jump,crouch,pick,throw,catch,arms,turn,idle. transports: {item,player,from,to}; solo ball,hoop,cone,disc,stick,rope,racket sin path propio. from y to son porcentajes enteros 0–100, sin solapes por jugador ni objeto. El jugador debe estar junto al material al recogerlo, el material queda donde termina el jugador. Añade solo acciones justificadas por las reglas del catálogo o las instrucciones explícitas del docente. No inventes movimientos, transportes ni reglas; devuelve [] si no se justifican. No simules lanzamientos físicos con transports. Los gestos son ilustrativos y editables."
+            prompt += "\nIncluye arrays actions y transports en proposal. Los índices player e item empiezan en 0 y corresponden al orden exacto de items. actions: {player,action,from,to}; solo jugadores blue/red, acciones walk,run,jump,crouch,pick,throw,catch,arms,turn,idle. transports: {item,player,from,to}; solo ball,hoop,cone,disc,stick,rope,racket sin path propio. from y to son porcentajes enteros 0–100, sin solapes por jugador ni objeto. El jugador debe estar junto al material al recogerlo, el material queda donde termina el jugador. Añade solo acciones justificadas por las reglas del catálogo o las instrucciones explícitas del docente. No inventes movimientos, transportes ni reglas; devuelve [] si no se justifican. No simules lanzamientos físicos con transports. Los gestos son ilustrativos y editables. Si la ficha describe un pase aéreo entre dos alumnos, puedes incluir en un item ball un passLink:{from,to} con índices de ambos alumnos distintos, start y end del vuelo y path con el destino. Un solo vuelo por balón. No uses passLink para conducción, bote, rodadura ni lanzamientos a portería. No dupliques el material ni inventes pases."
     if presentation:
         prompt += "\\nIncluye presentation: {duration,captions}. duration: segundos enteros 20–60. captions: 1–6 objetos {at,text}; at es porcentaje entero creciente 0–99, empieza en 0. Cada item también incluye start y end, porcentajes enteros 0–100 con start menor que end. Define cuándo se desplaza cada participante o material: deja a los alumnos inmóviles mientras esperan turno, coordina relevos y recogidas con esos intervalos. Para objetos inmóviles usa start=0,end=100. Incluye angle (grados numéricos 0–360) en los alumnos que no se desplazan para que miren a sus compañeros o al material según la ficha: 0 mira hacia y creciente, 90 hacia x decreciente, 180 hacia y decreciente y 270 hacia x creciente. En parejas enfrentadas usa orientaciones opuestas. Cada texto explica solo una acción visible o una instrucción fiel a la ficha, en español sencillo, máximo 110 caracteres y 16 palabras. Deja al menos tres segundos y como máximo dos palabras por segundo hasta el siguiente texto o fin. No inventes resultados, reglas, puntuaciones ni ganadores. Si solo puedes representar una parte del juego, dilo en el texto. No añadas ninguna puntuación."
     structured = payload.get("operation") == "generate_session"
