@@ -63,6 +63,28 @@ class ChoreographyTest(unittest.TestCase):
         items[1]["kind"]="disc"
         with self.assertRaises(AIValidationError):
             self.check(proposal)
+    def test_goal_shot(self):
+        items=[{"kind":"blue","x":100,"y":100,"path":[]},
+               {"kind":"goal","x":300,"y":100,"path":[]},
+               {"kind":"ball","x":100,"y":100,"path":[{"x":300,"y":100}],
+                "start":25,"end":65,"shotLink":{"from":0,"goal":1,"style":"kick"}}]
+        proposal={"items":items,"actions":[{"player":0,"action":"kick","from":10,"to":40}],"transports":[]}
+        self.assertTrue(self.check(proposal))
+        proposal["actions"][0]["to"]=20
+        with self.assertRaises(AIValidationError):
+            self.check(proposal)
+        proposal["actions"][0]["to"]=40
+        items[2]["shotLink"]["goal"]=0
+        with self.assertRaises(AIValidationError):
+            self.check(proposal)
+    def test_low_obstacle(self):
+        items=[{"kind":"blue","x":100,"y":100,"path":[{"x":200,"y":100}]},
+               {"kind":"cone","x":150,"y":100,"path":[]}]
+        proposal={"items":items,"actions":[{"player":0,"action":"hurdle","from":30,"to":70}],"transports":[]}
+        self.assertTrue(self.check(proposal))
+        items[1]["y"]=200
+        with self.assertRaises(AIValidationError):
+            self.check(proposal)
     def test_timed_transport(self):
         items=[{"kind":"blue","x":100,"y":100,"path":[{"x":200,"y":100}],"start":50,"end":90},{"kind":"disc","x":100,"y":100,"path":[]}]
         proposal={"items":items,"actions":[],"transports":[{"item":1,"player":0,"from":40,"to":90}]}
