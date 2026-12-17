@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -227,25 +228,38 @@ def generate(provider, body, model, key):
 
     if not key or not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
         return unavailable("Gemini sin configurar.")
-    day=reserve_free()
-    if not day:
-        return unavailable("Cuota de Gemini agotada o proyecto gratuito sin confirmar.")
+    try:
+        retry_503 = json.loads(content).get("operation") == "generate_diagram"
+    except (ValueError, AttributeError):
+        retry_503 = False
     request = urllib.request.Request(
         "https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",
         data=json.dumps(body).encode(),headers={"Content-Type":"application/json","x-goog-api-key":key})
-    try:
-        with urllib.request.urlopen(request,timeout=90) as response:
-            result=json.load(response)
-    except (json.JSONDecodeError, UnicodeError):
-        raise ProviderNotice("Gemini devolvió una respuesta ilegible. Revisa la petición.") from None
-    except urllib.error.HTTPError as exc:
-        if exc.code == 429:
-            return unavailable("Gemini ha alcanzado su límite de solicitudes.")
-        if exc.code >= 500:
-            return unavailable("Gemini no está disponible.")
-        raise ProviderNotice("Gemini rechazó la petición. Revisa la configuración y el contenido.") from None
-    except (urllib.error.URLError, TimeoutError):
-        return unavailable("Gemini no respondió.")
+    deadline = time.monotonic()+80
+    for attempt in range(2 if retry_503 else 1):
+        day=reserve_free()
+        if not day:
+            return unavailable("Cuota de Gemini agotada o proyecto gratuito sin confirmar.")
+        try:
+            with urllib.request.urlopen(request,timeout=max(1,deadline-time.monotonic()) if retry_503 else 90) as response:
+                result=json.load(response)
+            break
+        except (json.JSONDecodeError, UnicodeError):
+            raise ProviderNotice("Gemini devolvió una respuesta ilegible. Revisa la petición.") from None
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                return unavailable("Gemini ha alcanzado su límite de solicitudes.")
+            if exc.code == 503 and retry_503:
+                exc.close()
+                if attempt == 0 and deadline-time.monotonic()>10:
+                    time.sleep(2)
+                    continue
+                return unavailable("Gemini no está disponible (HTTP 503). No se ha generado una escena nueva; se conserva la anterior.")
+            if exc.code >= 500:
+                return unavailable("Gemini no está disponible.")
+            raise ProviderNotice("Gemini rechazó la petición. Revisa la configuración y el contenido.") from None
+        except (urllib.error.URLError, TimeoutError):
+            return unavailable("Gemini no respondió.")
     if not isinstance(result, dict):
         raise ProviderNotice("Gemini devolvió una respuesta vacía o incorrecta.")
     log_free(day[0],result)

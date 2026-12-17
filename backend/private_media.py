@@ -15,7 +15,9 @@ ROOT = Path("/srv/media")
 TYPES = {".avi":"video/x-msvideo", ".mkv":"video/x-matroska", ".jpg":"image/jpeg", ".jpeg":"image/jpeg", ".png":"image/png",
          ".webp":"image/webp", ".gif":"image/gif", ".avif":"image/avif",
          ".webm":"video/webm", ".mp4":"video/mp4", ".m4v":"video/mp4", ".mov":"video/quicktime"}
-NAME = "__Host-LudoMedia"
+NAME = os.getenv("LUDO_MEDIA_COOKIE_NAME", "__Host-LudoMedia")
+if not re.fullmatch(r"__Host-LudoMedia(?:-[A-Za-z0-9_-]{1,48})?", NAME):
+    raise ValueError("Nombre de cookie multimedia no válido.")
 
 
 def signature(key, expires):

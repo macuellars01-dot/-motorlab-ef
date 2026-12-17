@@ -280,6 +280,26 @@ function sourceLabel(g){
   }
   return source||'Fuente no especificada';
 }
+function gameCreationOrigins(g){
+  const id=String(g.id||''),source=normalize(g.source),origins=new Set();
+  const ai=/creacion original mediante ia|propuesta de chatgpt|ludo ia|inteligencia artificial/.test(source);
+  const own=/creacion propia|elaboracion propia/.test(source);
+  const video=id.startsWith('video-')||/ludo video ia/.test(source);
+  if(ai||id.startsWith('ai-'))origins.add('ai');
+  if(own||((g.manual===true||id.startsWith('manual-'))&&!ai&&!video))origins.add('own');
+  if(video)origins.add('video');
+  const platforms=[['facebook',['facebook.com','fb.watch']],['instagram',['instagram.com']],['tiktok',['tiktok.com']],['youtube',['youtube.com','youtu.be','youtube-nocookie.com']]];
+  for(const [name,domains] of platforms){
+    if(source===name||source.startsWith(name+' ·')||source.startsWith(name+' -'))origins.add(name);
+    for(const url of [g.videoSource,g.videoUrl]){
+      try{
+        const u=new URL(url),host=u.hostname.toLowerCase();
+        if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&domains.some(domain=>host===domain||host.endsWith('.'+domain)))origins.add(name);
+      }catch(_){}
+    }
+  }
+  return origins;
+}
 function sourceOptions(){
   return uniqSorted([...games.map(sourceLabel),...VIDEO_SOURCES,'Creación propia','Creación original mediante IA','Propuesta de ChatGPT revisada en LUDOMUNDO']);
 }
@@ -342,7 +362,7 @@ function buildFilters(){
     block.innerHTML='<label>Curso indicado<select data-field="course"><option value="">Todos los cursos</option>'+courseOptions+'</select></label>'+
       '<label>Tipo de juego<input data-field="type" type="search" placeholder="Ej. cooperativo"></label>'+
       '<label>Descripción<input data-field="description" type="search" placeholder="Ej. saltar aros"></label>'+
-      '<label>Origen de creación<select data-field="creation"><option value="">Todos</option><option value="video">LUDO Vídeo IA</option></select></label>';
+      '<label>Origen de creación<select data-field="creation"><option value="">Todos</option><option value="own">Creación propia</option><option value="ai">Creación mediante IA</option><option value="video">LUDO Vídeo IA</option><option value="facebook">Facebook</option><option value="youtube">YouTube</option><option value="instagram">Instagram</option><option value="tiktok">TikTok</option></select></label>';
     age.after(block);
   }
   $('#filters').addEventListener('input',renderGames);
@@ -390,7 +410,7 @@ function catalogMatcher(){
   $('#filterToggle').textContent='☰ Filtrar juegos'+(total?' ('+total+')':'');
   return g=>{
     if((favorites&&!g.favorite)||(review&&!g.needsReview))return false;
-    if(fields.creation==='video'&&!String(g.id||'').startsWith('video-'))return false;
+    if(fields.creation&&!gameCreationOrigins(g).has(fields.creation))return false;
     if(fields.course&&!includesCourse(g,fields.course)&&!(String(g.id||'').startsWith('video-')&&!g.course&&ageCompatible(g,Number(fields.course)<=2?'1.º-2.º Primaria':Number(fields.course)<=4?'3.º-4.º Primaria':'5.º-6.º Primaria')))return false;
     if(!types.every(word=>normalize(g.type).includes(word)))return false;
     if(!descriptions.every(word=>normalize(g.description).includes(word)))return false;
@@ -521,7 +541,7 @@ function videoPosterUrl(url){
   try{
     url=displayMedia(url);
     const u=new URL(url,location.href);
-    if(u.origin===location.origin && /^\/media\/videos\/ludo-importados\/[a-f0-9]{64}\.mp4$/.test(u.pathname)){
+    if(u.origin===location.origin && /^\/(?:motorlab\/)?media\/videos\/ludo-importados\/[a-f0-9]{64}\.mp4$/.test(u.pathname)){
       return u.pathname.replace('/videos/','/images/').replace(/\.mp4$/,'-poster.jpg');
     }
     if(configuredVideo(u) && /\.mp4$/i.test(u.pathname)){
@@ -538,7 +558,7 @@ function videoThumbMarkup(url,extraClass='',posterUrl=''){
   const id=youtubeVideoId(url);
   const nasPoster=videoPosterUrl(url);
   const poster=posterUrl||nasPoster||(id?'https://img.youtube.com/vi/'+encodeURIComponent(id)+'/hqdefault.jpg':'');
-  if(poster)return '<div class="video-thumb '+extraClass+'" data-video-url="'+esc(url)+'" data-poster-url="'+esc(poster)+'" style="background-image:url(\''+esc(poster)+'\');background-size:cover;background-position:center"><img src="'+esc(poster)+'" alt="Miniatura del vídeo" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block"><span class="video-play">▶</span></div>';
+  if(poster)return '<div class="video-thumb '+extraClass+'" data-video-url="'+esc(url)+'" data-poster-url="'+esc(poster)+'"><img src="'+esc(poster)+'" alt="Miniatura del vídeo" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block"><span class="video-play">▶</span></div>';
   return '<div class="video-thumb '+extraClass+'" data-video-url="'+esc(url)+'"><div class="video-thumb-loading">Cargando vídeo…</div><span class="video-play">▶</span></div>';
 }
 function videoPreviewUrl(url){
@@ -625,7 +645,7 @@ favorite.textContent=g.favorite?'★':'☆';favorite.setAttribute('aria-label','
 favorite.setAttribute('aria-pressed',String(!!g.favorite));
 favorite.onclick=e=>{e.stopPropagation();g.favorite=!g.favorite;g.updatedAt=now();persistGame(g);renderGames()};
 card.querySelector('.card-foot').prepend(favorite);
-card.querySelector('.age').textContent=g.age||'Edad variable';card.querySelector('.ocr-badge').classList.toggle('hidden',!g.needsReview);card.querySelector('.custom-badge').classList.toggle('hidden',!g.manual);card.querySelector('h3').textContent=g.title;card.querySelector('.desc').textContent=g.description;card.querySelector('.material').textContent=materialTags(g.material).join(' · ');card.querySelector('.space').textContent=g.space||'No especificado';card.querySelector('.intensity').textContent=inferIntensity(g);card.querySelector('.source').textContent=sourceLabel(g)+' · pág. '+(g.page||'—');card.querySelector('.chips').insertAdjacentHTML('beforeend',groupingValues(g).slice(0,1).map(v=>'<span class="chip grouping-chip">'+esc(v)+'</span>').join(''));card.querySelector('.chips').insertAdjacentHTML('beforeend',objectiveValues(g).slice(0,2).map(v=>'<span class="chip objective-chip">'+esc(v)+'</span>').join(''));if(g.videoUrl){card.querySelector('h3').insertAdjacentHTML('beforebegin',videoThumbMarkup(g.videoUrl));hydrateVideoThumbnail(card.querySelector('.video-thumb'),g.videoUrl)}else{const imageMarkup=imageCardMarkup(g.imageUrls,'card-images');if(imageMarkup)card.querySelector('h3').insertAdjacentHTML('beforebegin',imageMarkup)}const addBtn=card.querySelector('.add-btn');addBtn.textContent=sessionAddMode?(sessionSelection.has(g.id)?'✓':'＋'):'＋';addBtn.classList.toggle('selected',sessionAddMode&&sessionSelection.has(g.id));addBtn.onclick=e=>{e.stopPropagation();sessionAddMode?toggleSessionSelection(g.id):addToSession(g.id)};card.classList.toggle('session-selected',sessionAddMode&&sessionSelection.has(g.id));card.querySelector('.details').onclick=e=>{e.stopPropagation();openGame(g.id)};card.onclick=()=>openGame(g.id);card.ondragstart=e=>e.dataTransfer.setData('text/plain',g.id);grid.appendChild(n)});$('#empty').classList.toggle('hidden',list.length>0);$('#totalGames').textContent=visibleCatalog.length;updateSessionAddBar()}
+card.querySelector('.age').textContent=g.age||'Edad variable';card.querySelector('.ocr-badge').classList.toggle('hidden',!g.needsReview);card.querySelector('.custom-badge').classList.toggle('hidden',!g.manual);card.querySelector('h3').textContent=g.title;card.querySelector('.desc').textContent=g.description;card.querySelector('.material').textContent=materialTags(g.material).join(' · ');card.querySelector('.space').textContent=g.space||'No especificado';card.querySelector('.intensity').textContent=inferIntensity(g);card.querySelector('.source').textContent=sourceLabel(g)+' · pág. '+(g.page||'—');card.querySelector('.chips').insertAdjacentHTML('beforeend',groupingValues(g).slice(0,1).map(v=>'<span class="chip grouping-chip">'+esc(v)+'</span>').join(''));card.querySelector('.chips').insertAdjacentHTML('beforeend',objectiveValues(g).slice(0,2).map(v=>'<span class="chip objective-chip">'+esc(v)+'</span>').join(''));if(g.videoUrl){card.querySelector('h3').insertAdjacentHTML('beforebegin',videoThumbMarkup(g.videoUrl,'',displayMedia(firstImageUrl(g.imageUrls))));hydrateVideoThumbnail(card.querySelector('.video-thumb'),g.videoUrl)}else{const imageMarkup=imageCardMarkup(g.imageUrls,'card-images');if(imageMarkup)card.querySelector('h3').insertAdjacentHTML('beforebegin',imageMarkup)}const addBtn=card.querySelector('.add-btn');addBtn.textContent=sessionAddMode?(sessionSelection.has(g.id)?'✓':'＋'):'＋';addBtn.classList.toggle('selected',sessionAddMode&&sessionSelection.has(g.id));addBtn.onclick=e=>{e.stopPropagation();sessionAddMode?toggleSessionSelection(g.id):addToSession(g.id)};card.classList.toggle('session-selected',sessionAddMode&&sessionSelection.has(g.id));card.querySelector('.details').onclick=e=>{e.stopPropagation();openGame(g.id)};card.onclick=()=>openGame(g.id);card.ondragstart=e=>e.dataTransfer.setData('text/plain',g.id);grid.appendChild(n)});$('#empty').classList.toggle('hidden',list.length>0);$('#totalGames').textContent=visibleCatalog.length;updateSessionAddBar()}
 
 const fichaFields={course:'Curso',type:'Tipo de juego',organization:'Organización inicial',development:'Desarrollo',rules:'Reglas',variants:'Variantes',adaptations:'Adaptaciones',safety:'Seguridad'};
 function fichaExtras(g,edit){
@@ -681,7 +701,7 @@ $('#gameForm [name=videoUrl]').addEventListener('input',()=>{delete $('#gameForm
 const videoInput=$('#gameForm [name=videoUrl]');const imageInput=$('#gameForm [name=imageUrls]');const refreshVideoPreview=()=>{const box=$('#editorVideoPreview');const url=videoInput.value.trim();box.innerHTML=url?videoThumbMarkup(url,'editor-video-thumb'): '<div class="video-empty">Aquí aparecerá la miniatura del vídeo</div>';if(url)hydrateVideoThumbnail(box.querySelector('.video-thumb'),url)};videoInput.addEventListener('input',refreshVideoPreview);const refreshImagePreview=()=>{const box=$('#editorImagePreview');const urls=normalizeImageUrls(imageInput.value);box.innerHTML=urls.length?imageThumbMarkup(urls,'editor-images'):'<div class="image-empty">Aquí aparecerán las miniaturas de las imágenes</div>';refreshVideoPreview()};imageInput.addEventListener('input',refreshImagePreview);refreshImagePreview();$('#gameForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);if(f.get('videoUrl').trim()&&!normalizeNasMediaUrl(f.get('videoUrl'))){alert('URL de vídeo no válida');return}if(id&&JSON.stringify(stable(games.find(x=>x.id===id)))!==gameSnapshot){
  alert('La ficha cambió durante la edición. Copia tus cambios y vuelve a abrirla para comparar.');return;
 }
-const updated={...g,...(f.has('approveGame')?{needsReview:false}:{}),...Object.fromEntries(Object.keys(fichaFields).map(k=>[k,String(f.get(k)??g[k]??'').trim()])),title:f.get('title').trim(),age:f.get('age').trim(),material:f.get('material').trim(),space:f.get('space').trim(),intensity:f.get('intensity'),source:(g.manual||!id)?(g.source||'Creación propia'):(f.get('source').trim()||'Fuente no especificada'),page:f.get('page').trim()||'—',description:f.get('description').trim(),videoUrl:f.get('videoUrl').trim(),videoSource:e.target.dataset.videoSource||'',imageUrls:normalizeImageUrls(f.get('imageUrls')),updatedAt:now(),manual:g.manual||!id};games=games.map(x=>x.id===updated.id?updated:x);if(!id)games.push(updated);persistGame(updated);renderGames();editGameDialog.close();openGame(updated.id)};editGameDialog.showModal()}
+const updated={...g,...(f.has('approveGame')?{needsReview:false}:{}),...Object.fromEntries(Object.keys(fichaFields).map(k=>[k,String(f.get(k)??g[k]??'').trim()])),title:f.get('title').trim(),age:f.get('age').trim(),material:f.get('material').trim(),space:f.get('space').trim(),intensity:f.get('intensity'),source:(g.manual||!id)?(g.source||'Creación propia'):(f.get('source').trim()||'Fuente no especificada'),page:f.get('page').trim()||'—',description:f.get('description').trim(),videoUrl:f.get('videoUrl').trim(),videoSource:e.target.dataset.videoSource||'',imageUrls:normalizeImageUrls(f.get('imageUrls')),updatedAt:now(),manual:g.manual||!id};games=games.map(x=>x.id===updated.id?updated:x);if(!id)games.push(updated);persistGame(updated);renderGames();editGameDialog.close();openGame(updated.id);if(g.needsReview&&!updated.needsReview&&window.studioAutoEnabled?.()){const button=[...document.querySelectorAll('[data-auto3d-game]')].find(b=>b.dataset.auto3dGame===String(updated.id));if(button?.nextElementSibling)window.studioAutoAfterSave([updated],button.nextElementSibling)}};editGameDialog.showModal()}
 function sessionMetaFromUI(){return{name:$('#sessionName').value.trim(),date:$('#sessionDate').value,group:$('#sessionGroup').value.trim(),students:$('#studentCount')?.value||'',duration:$('#sessionDuration')?.value||'',grouping:$('#sessionGrouping')?.value||'Gran grupo',unitId:$('#sessionUnit')?.value||'',objectives:$('#sessionObjectives')?.value.trim()||'',competencies:$('#sessionCompetencies')?.value.trim()||'',observations:$('#sessionObservations')?.value.trim()||''}}
 function addToSession(id){if(!session.some(x=>x.id===id)){session.push({id,phase:'Sin asignar',minutes:'',grouping:$('#sessionGrouping')?.value||'Gran grupo',note:''});markPending()}renderSession();$('#sessionCount').textContent=session.length}
 function removeFromSession(i){session.splice(i,1);renderSession();$('#sessionCount').textContent=session.length;markPending()}
