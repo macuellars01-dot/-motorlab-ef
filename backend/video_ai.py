@@ -459,8 +459,11 @@ def circuit_scene(plan,students):
             for k in range(split(count,i)):
                 if key=="ball" and k==0 and runner and plan["skill"] in ("bounce","dribble"):
                     add(kind,color,x,y)
-                    objects[-1]["carryCues"]=[{"player":runner["id"],"from":0,"to":100}]
-                    runner["motionCues"]=[{"action":plan["skill"],"from":0,"to":100}]
+                    # Reserve a short introduction and final frame for the
+                    # explanation, keeping the skill and the route in sync.
+                    runner.update(start=15,end=85)
+                    objects[-1]["carryCues"]=[{"player":runner["id"],"from":15,"to":85}]
+                    runner["motionCues"]=[{"action":plan["skill"],"from":15,"to":85}]
                 elif key in ("ball","stick") and k==0 and players:
                     dx,dy=(12,0) if key=="ball" else (-5,12)
                     add(kind,color,x+dx,y+dy,[(a+dx,b+dy) for a,b in route])
@@ -548,6 +551,32 @@ def scene(plan,students):
             add(kind,color,x,y,route)
             j+=1
     return objects
+
+def video_presentation(plan,title,objects):
+    """Describe only the locally generated, reviewed animation.
+    This is not a transcript or a frame-by-frame reconstruction of the source.
+    """
+    skill=plan["skill"]
+    if skill in ("bounce","dribble"):
+        active=sum(any(c["action"]==skill for c in o.get("motionCues",[])) for o in objects)
+        if not active:
+            return None
+        intro="Primer turno: "+("un alumno inicia el recorrido." if active==1 else "varios alumnos inician sus recorridos.")
+        action=("El balón bota junto a la mano durante el desplazamiento." if skill=="bounce" else
+                "Los alumnos activos conducen el balón con el pie." if active>1 else
+                "El alumno conduce el balón con el pie.")
+        cues=[(0,"Organización del circuito."),(15,intro),(35,action),(85,"Final del turno representado.")]
+        # Introduction and closing are three seconds, action captions have
+        # at least four seconds. Narration uses the existing local NAS voice.
+        seconds=24
+    elif skill=="air_pass" and any(o.get("passLink") for o in objects):
+        cues=[(0,"Organización de los participantes."),(25,"Los balones realizan un pase aéreo entre compañeros."),
+              (65,"Los receptores reciben el balón."),(85,"Final de la demostración.")]
+        seconds=24
+    else:
+        return None
+    return dict(duration=seconds,presentation=dict(title=title[:100],
+                cues=[dict(at=at,text=text,blue=None,red=None) for at,text in cues]))
 
 def identity(descriptor):
     # One game per video/file in the first version; repeat imports cannot overwrite it.
@@ -708,10 +737,13 @@ def commit(payload,secret,existing,sync):
     scene_id=key+"-studio"
     record=dict(id=scene_id,gameId=key,title=game["title"],name="Representación ilustrativa · "+game["title"][:90],
                 duration=12 if plan["movement"] in ("slalom","relay") or plan["skill"]=="air_pass" else 6,speed=1,loop=False,objects=objects,updated=stamp)
+    explained=video_presentation(plan,game["title"],objects)
+    if explained:
+        record.update(explained)
     def row(kind,id,data):
         return dict(type=kind,id=id,data=data,updatedAt=stamp,deleted=False,version=0)
     # Both linked records are committed in one database transaction.
     sync([row("game",key,game),row("studio-representation","studio:"+scene_id,record)],insert_only=True)
     if descriptor.get("pending"): PENDING.pop(descriptor["pending"],None)
     return dict(saved=True,id=key,title=game["title"],representation=scene_id,
-                localVideo=descriptor["kind"]!="youtube",objects=len(objects))
+                localVideo=descriptor["kind"]!="youtube",objects=len(objects),narratedTemplate=bool(explained))
