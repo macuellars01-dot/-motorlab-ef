@@ -1164,8 +1164,10 @@ function setupStudio3D(){
   const nose=ball(head,.032,skin,0,-.031,.226);nose.scale.set(.77,.85,1.12);
   const smileCurve=new T.QuadraticBezierCurve3(new T.Vector3(-.052,-.079,.209),new T.Vector3(0,-.113,.231),new T.Vector3(.052,-.079,.209));
   const mouth=new T.Group();mouth.position.set(0,-.087,.216);head.add(mouth);
-  const smile=mesh(mouth,new T.TubeGeometry(smileCurve,12,.006,5,false),mouthMat,0,.087,-.216);
-  const breathingMouth=ball(mouth,.025,mouthMat,0,-.005,.002);breathingMouth.scale.set(1.16,.45,.22);breathingMouth.visible=false;
+  const smile=mesh(mouth,new T.TubeGeometry(smileCurve,12,.006,5,false).translate(0,.087,-.216),mouthMat);
+  // These two animated shapes must never be merged by rigid mesh batching.
+  const mouthMotion=new T.Group();mouth.add(mouthMotion);
+  const breathingMouth=ball(mouthMotion,.025,mouthMat,0,-.005,.002);breathingMouth.scale.set(1.16,.45,.22);breathingMouth.visible=false;
   const legs=[limb(body,-.092,.54,0,.48,.073,shorts,skin,shoe),limb(body,.092,.54,0,.48,.073,shorts,skin,shoe)];
   const arms=[limb(body,-.198,.81,0,.36,.050,shirt,skin),limb(body,.198,.81,0,.36,.050,shirt,skin)];
   for(let j=0;j<2;j++){const shoulder=ball(body,.074,shirt,j===0?-.176:.176,.80,0);shoulder.scale.set(1,1.05,.94);arms[j].rotation.z=j===0?-.12:.12}
