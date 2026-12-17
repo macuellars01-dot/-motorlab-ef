@@ -957,16 +957,17 @@ function setupStudio3D(){
  message.setAttribute('role','status');
  panel.append(message);svg.before(panel);
  const settings=document.createElement('div');settings.className='studio-tools';
- settings.innerHTML='<label>Reproducción <select data-render-mode><option value="3d" selected>3D animado</option><option value="2d">Pizarra 2D</option></select></label><button type="button" data-edit-2d>Volver a editar en 2D</button><label>Cámara <select data-camera-3d><option value="wide">Perspectiva general</option><option value="vertical">Desde el fondo</option><option value="top">Vista aérea</option><option value="orbit">Giro cinematográfico</option><option value="group">Encuadre de la actividad</option><option value="follow">Seguir a un alumno</option></select></label><label data-follow-label hidden>Alumno <select data-follow-player></select></label><label>Calidad <select data-quality-3d><option value="auto" selected>Automática</option><option value="high">Alta</option><option value="smooth">Fluida</option></select></label><label>Formato <select data-format-3d><option value="wide">Horizontal</option><option value="portrait">Vertical 9:16</option></select></label><label><input type="checkbox" data-export-voice> Incluir voz local del NAS en el vídeo</label><button type="button" data-record-3d disabled>Grabar vídeo 3D</button><button type="button" data-subtitles-3d>Exportar subtítulos SRT</button><label><input type="checkbox" data-narrate-3d> Narración durante la reproducción</label><label>Voz <select data-voice-3d><option value="">Español automático</option></select></label><p data-narration-status role="status">Para grabar con voz, activa la voz local del NAS (sintética).</p>';
+ settings.innerHTML='<label>Reproducción <select data-render-mode><option value="3d" selected>3D animado</option><option value="2d">Pizarra 2D</option></select></label><button type="button" data-edit-2d>Volver a editar en 2D</button><label>Cámara <select data-camera-3d><option value="wide">Perspectiva general</option><option value="vertical">Desde el fondo</option><option value="top">Vista aérea</option><option value="orbit">Giro cinematográfico</option><option value="group">Encuadre de la actividad</option><option value="follow">Seguir a un alumno</option><option value="close">Plano cercano del alumno</option></select></label><label>Escenario <select data-venue-3d><option value="gym">Pabellón deportivo</option><option value="outdoor">Pista exterior</option><option value="simple">Pista sencilla</option></select></label><label data-follow-label hidden>Alumno <select data-follow-player></select></label><label>Calidad <select data-quality-3d><option value="auto" selected>Automática</option><option value="high">Alta</option><option value="smooth">Fluida</option></select></label><label>Formato <select data-format-3d><option value="wide">Horizontal</option><option value="portrait">Vertical 9:16</option></select></label><label><input type="checkbox" data-export-voice> Incluir voz local del NAS en el vídeo</label><button type="button" data-record-3d disabled>Grabar vídeo 3D</button><button type="button" data-subtitles-3d>Exportar subtítulos SRT</button><label><input type="checkbox" data-narrate-3d> Narración durante la reproducción</label><label>Voz <select data-voice-3d><option value="">Español automático</option></select></label><p data-narration-status role="status">Para grabar con voz, activa la voz local del NAS (sintética).</p>';
  controls.before(settings);
  const presentationEditor=document.createElement("details");presentationEditor.className="studio-recent studio-advanced-only";presentationEditor.innerHTML='<summary>Textos y marcador del vídeo</summary><p>Los textos y las puntuaciones son programados por el docente; no se calculan automáticamente.</p><label>Título del vídeo <input data-presentation-title maxlength="100" placeholder="Nombre del juego"></label><label>Momento (%) <input data-presentation-at type="number" min="0" max="100" value="0"></label><label>Texto explicativo <input data-presentation-text maxlength="150" placeholder="Ej.: empieza el relevo"></label><label>Azul <input data-presentation-blue type="number" min="0" max="999" placeholder="Sin cambio"></label><label>Rojo <input data-presentation-red type="number" min="0" max="999" placeholder="Sin cambio"></label><button type="button" data-presentation-add>Añadir momento</button><div data-presentation-list></div><p data-presentation-status role="status"></p>';settings.after(presentationEditor);
  const pq=k=>presentationEditor.querySelector("[data-presentation-"+k+"]");
  const followPlayer=settings.querySelector("[data-follow-player]"),followLabel=settings.querySelector("[data-follow-label]");
  const mode3d=settings.querySelector('[data-render-mode]'),cameraChoice=settings.querySelector('[data-camera-3d]'),formatChoice=settings.querySelector('[data-format-3d]'),recordButton=settings.querySelector('[data-record-3d]');
- let T,renderer,scene,camera,loadPromise,active=false,requested=false,recorder=null,chunks=[],failed=false,generation=0,playPending=false,playToken=0;
+ let T,renderer,scene,camera,loadPromise,venue,contactShadows,shadowDummy,courtFloor,courtApron,worldGround,keyLight,fillLight,skyLight,active=false,requested=false,recorder=null,chunks=[],failed=false,generation=0,playPending=false,playToken=0;
  let overlayScene,overlayCamera,overlayTexture,overlayCanvas,overlayKey="";
  const models=new Map();
- const qualityChoice=settings.querySelector("[data-quality-3d]");let qualityKey="";
+ const qualityChoice=settings.querySelector("[data-quality-3d]"),venueChoice=settings.querySelector("[data-venue-3d]");let qualityKey="";
+ const usesPlayerCamera=()=>["follow","close"].includes(cameraChoice.value);
  function applyQuality(){if(!renderer)return;const pupils=objects.filter(o=>o.kind==="alumno").length;const smooth=qualityChoice.value==="smooth"||(qualityChoice.value==="auto"&&pupils>=18);const key=smooth?"smooth":"high";if(key===qualityKey)return;qualityKey=key;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,smooth?1:1.5));renderer.shadowMap.enabled=!smooth;for(const m of models.values())m.g.traverse(n=>{if(n.isMesh)n.material.needsUpdate=true});renderer.setSize(Math.max(1,panel.clientWidth),Math.max(1,panel.clientHeight),false)}
  let audioClock=null,preparingAudio=false;
  function recordProgress(){return audioClock?Math.min(1,Math.max(0,(audioClock.context.currentTime-audioClock.start)/audioClock.duration)):null}
@@ -1218,19 +1219,117 @@ function setupStudio3D(){
   return {g,pose,spin,batch,key:o.kind+'|'+o.color};
  }
  function disposeModel(model){const materials=new Set(),textures=new Set();model.g.traverse(n=>{if(n.isMesh){n.geometry.dispose();materials.add(n.material);if(n.material.map)textures.add(n.material.map)}});textures.forEach(t=>t.dispose());materials.forEach(m=>m.dispose());scene.remove(model.g)}
+ // Local, procedural venues: no external assets, downloads or paid API calls.
+ function floorTexture(){
+  const canvas=document.createElement("canvas");canvas.width=1024;canvas.height=640;
+  const ctx=canvas.getContext("2d");let seed=23;
+  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+  ctx.fillStyle="#c99359";ctx.fillRect(0,0,1024,640);
+  for(let row=0;row<32;row++){
+   const shift=(row%3)*51;
+   for(let x=-shift;x<1024;x+=153){
+    const light=56+rand()*12;ctx.fillStyle="hsl("+(28+rand()*7)+", 46%, "+light+"%)";
+    ctx.fillRect(x,row*20,153,20);
+    ctx.strokeStyle="rgba(79,48,29,.13)";ctx.strokeRect(x+.5,row*20+.5,152,19);
+    for(let i=0;i<5;i++){
+     const y=row*20+2+rand()*16;ctx.fillStyle="rgba(91,55,25,.05)";
+     ctx.fillRect(x+rand()*60,y,25+rand()*65,.65);
+    }
+   }
+  }
+  const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return tex;
+ }
+ function makeContactShadows(){
+  const cv=document.createElement("canvas");cv.width=cv.height=64;
+  const ctx=cv.getContext("2d"),grad=ctx.createRadialGradient(32,32,1,32,32,32);
+  grad.addColorStop(0,"rgba(35,26,20,.45)");grad.addColorStop(.45,"rgba(35,26,20,.25)");grad.addColorStop(1,"rgba(35,26,20,0)");
+  ctx.fillStyle=grad;ctx.fillRect(0,0,64,64);
+  const texture=new T.CanvasTexture(cv);texture.colorSpace=T.SRGBColorSpace;
+  const geometry=new T.PlaneGeometry(1,1);geometry.rotateX(-Math.PI/2);
+  contactShadows=new T.InstancedMesh(geometry,new T.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,toneMapped:false}),500);
+  contactShadows.count=0;contactShadows.frustumCulled=false;contactShadows.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  contactShadows.renderOrder=1;scene.add(contactShadows);shadowDummy=new T.Object3D();
+ }
+ function updateContactShadows(){
+  if(!contactShadows)return;
+  let i=0;
+  for(const m of models.values())if(m.pose){
+   const s=m.g.scale.x,spread=1+Math.min(.6,m.footHeight||0)*.35;
+   shadowDummy.position.set(m.g.position.x,.019,m.g.position.z);
+   shadowDummy.rotation.y=m.g.rotation.y;shadowDummy.scale.set(.65*s*spread,1,.48*s*spread);
+   shadowDummy.updateMatrix();contactShadows.setMatrixAt(i++,shadowDummy.matrix);
+  }
+  contactShadows.count=i;contactShadows.instanceMatrix.needsUpdate=true;
+  panel.dataset.contactShadows=String(i);
+ }
  function court(){
-  scene.background=new T.Color(0x4c8790);
-  const ground=mat(0x428d98),line=mat(0xecefe6),yellow=mat(0xe8c66c);
-  box(scene,80,.12,80,mat(0x498c96),0,-.17,0);
-  box(scene,W,.14,D,ground,0,-.08,0);
+  worldGround=box(scene,80,.12,80,mat(0x498c96),0,-.17,0);
+  courtApron=box(scene,23,.06,15,mat(0x708e98),0,-.09,0);
+  courtFloor=box(scene,W,.14,D,mat(0x428d98),0,-.08,0);
+  const line=mat(0xecefe6),yellow=mat(0xe8c66c);
   function stripe(x,z,w,d,m=line){const n=box(scene,w,.008,d,m,x,.005,z);n.castShadow=false}
   for(const x of [-9.5,9.5])stripe(x,0,.055,11);
   for(const z of [-5.5,5.5])stripe(0,z,19,.055);
   stripe(0,0,.055,11);
   const center=ring(scene,1.63,.023,line,0,.012,0);center.castShadow=false;
   for(const x of [-7.8,7.8]){stripe(x,0,.045,5.6,yellow);stripe(x<0?-8.65:8.65,-2.8,1.7,.045,yellow);stripe(x<0?-8.65:8.65,2.8,1.7,.045,yellow)}
-  scene.add(new T.HemisphereLight(0xfff8ec,0x536e80,2.0));
-  const sun=new T.DirectionalLight(0xfff1dc,2.5);sun.position.set(-8,15,7);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14,near:.5,far:45});sun.shadow.bias=-.0002;scene.add(sun);
+  skyLight=new T.HemisphereLight(0xfff8ec,0x536e80,1.55);scene.add(skyLight);
+  keyLight=new T.DirectionalLight(0xfff1dc,2.5);keyLight.position.set(-8,15,7);
+  keyLight.castShadow=true;keyLight.shadow.mapSize.set(1024,1024);
+  Object.assign(keyLight.shadow.camera,{left:-14,right:14,top:14,bottom:-14,near:.5,far:45});
+  keyLight.shadow.normalBias=.018;keyLight.shadow.bias=-.0002;scene.add(keyLight);
+  fillLight=new T.DirectionalLight(0xdce9ff,.65);fillLight.position.set(6,7,-10);scene.add(fillLight);
+  makeContactShadows();setVenue();
+ }
+ function setVenue(){
+  if(!scene||!courtFloor)return;
+  if(venue){
+   const materials=new Set();
+   venue.traverse(n=>{if(n.isMesh){n.geometry.dispose();materials.add(n.material)}});
+   materials.forEach(m=>m.dispose());scene.remove(venue);
+  }
+  const mode=venueChoice.value;
+  venue=new T.Group();scene.add(venue);
+  const old=courtFloor.material;old.map?.dispose();old.dispose();
+  const gym=mode==="gym",outdoor=mode==="outdoor";
+  courtFloor.material=gym?new T.MeshStandardMaterial({map:floorTexture(),color:0xffffff,roughness:.67}):mat(outdoor?0x4c8381:0x428d98);
+  courtApron.material.color.set(gym?0x426576:outdoor?0xc38c69:0x498c96);
+  worldGround.material.color.set(gym?0xb7b9b8:outdoor?0x879a71:0x498c96);
+  scene.background=new T.Color(gym?0xc5d2d7:outdoor?0xb9dced:0x4c8790);
+  skyLight.color.set(gym?0xfaf2e4:0xd9edff);skyLight.groundColor.set(gym?0x8c7c69:0x6a795d);
+  skyLight.intensity=gym?1.65:1.75;keyLight.intensity=gym?2.05:2.55;fillLight.intensity=gym?.65:.40;
+  if(mode!=="simple"){
+   for(let side=0;side<4;side++){
+    const wall=new T.Group();wall.userData.side=side;venue.add(wall);
+    const long=side<2,length=long?23:15;
+    wall.position.set(long?0:side===2?-11.6:11.6,0,long?side===0?-7.6:7.6:0);
+    if(!long)wall.rotation.y=Math.PI/2;
+    const piece=(w,h,d,col,x,y,z=0)=>box(wall,w,h,d,mat(col),x,y,z);
+    if(gym){
+     piece(length,1.0,.22,0x42667a,0,.5);piece(length,2.25,.18,0xe3e6e2,0,2.125);
+     piece(length,.08,.28,0x7299a5,0,1.04);piece(length,.12,.28,0x8d9ba4,0,3.28);
+     for(let x=-length/2+1.5;x<length/2-2;x+=3){
+      piece(.10,3.3,.28,0xb7c4c7,x,1.65);
+      const face=side===0||side===3?1:-1;
+      piece(1.85,.85,.045,0x9ebdce,x+1.38,2.43,.13*face);
+      piece(.055,.90,.065,0xeaf0ee,x+1.38,2.43,.17*face);
+     }
+    }else{
+     piece(length,.12,.1,0x526d61,0,.15);piece(length,.08,.08,0x658476,0,1.10);
+     for(let x=-length/2+.1;x<length/2;x+=.85)piece(.035,1.1,.035,0x729286,x,.60);
+     for(let x=-length/2+.1;x<length/2;x+=3.4)piece(.10,1.28,.10,0x496a5f,x,.65);
+    }
+    batchRigidParts(wall);wall.traverse(n=>{if(n.isMesh)n.castShadow=false});
+   }
+  }
+  panel.dataset.venue=mode;
+ }
+ function updateVenueVisibility(){
+  if(!venue||!camera)return;
+  for(const wall of venue.children){
+   const s=wall.userData.side,p=camera.position;
+   wall.visible=s===0?p.z>=0:s===1?p.z<0:s===2?p.x>=0:p.x<0;
+  }
  }
  function resize(){
   if(!renderer||!active)return;
@@ -1251,9 +1350,16 @@ function setupStudio3D(){
    const span=Math.max(2.2,hh,hw/aspect)*1.22;
    camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;camera.updateProjectionMatrix();return;
   }
-  if(cameraChoice.value==="follow"){
+  if(usesPlayerCamera()){
    const pupil=objects.find(o=>o.kind==="alumno"&&String(o.id)===followPlayer.value)||objects.find(o=>o.kind==="alumno");
-   if(pupil){const p=toWorld(positionAt(pupil,progress)),span=Math.max(3,3/aspect)*(pupil.scale||1);camera.position.set(p.x+5,5,p.z+7);camera.up.set(0,1,0);camera.lookAt(p.x,.65*(pupil.scale||1),p.z);camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;camera.updateProjectionMatrix();return}
+   if(pupil){
+    const p=toWorld(positionAt(pupil,progress)),s=pupil.scale||1,close=cameraChoice.value==="close";
+    const span=(close?Math.max(1.15,1.15/aspect):Math.max(3,3/aspect))*s;
+    const yaw=close?(models.get(pupil.id)?.g.rotation.y??0)+.65:.62;
+    camera.position.set(p.x+Math.sin(yaw)*(close?6:8.6),close?2.8*s:5,p.z+Math.cos(yaw)*(close?6:8.6));
+    camera.up.set(0,1,0);camera.lookAt(p.x,.65*s,p.z);
+    camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;camera.updateProjectionMatrix();return
+   }
   }
   if(orbit){const theta=(-.25+progress*.65)*Math.PI;camera.position.set(Math.sin(theta)*23,20,Math.cos(theta)*23)}else camera.position.set(top?0:vertical?20:3,top?24:vertical?24:21,top ? .001 : vertical ? 0 : 16);
   camera.up.set(0,1,0);camera.lookAt(0,0,0);
@@ -1518,7 +1624,8 @@ function setupStudio3D(){
    m.g.position.set(base.x+(hand.x-base.x)*blend,Math.max(0,hand.y-.12*(o.scale||1))*blend,base.z+(hand.z-base.z)*blend);
    m.g.rotation.y=carrier.g.rotation.y;
   }
-  if(["follow","orbit","group"].includes(cameraChoice.value))updateCamera();
+  if(["follow","close","orbit","group"].includes(cameraChoice.value))updateCamera();
+  updateVenueVisibility();updateContactShadows();
   renderer.autoClear=true;renderer.render(scene,camera);
   panel.dataset.drawCalls=String(renderer.info.render.calls);
   const heights=[...models.values()].filter(m=>m.pose).map(m=>m.footHeight);
@@ -1583,8 +1690,9 @@ function setupStudio3D(){
  settings.querySelector('[data-edit-2d]').onclick=()=>{setSimpleStudio(false);pause();stop();preview();svg.focus({preventScroll:true})};
  controls.querySelector('[data-reset]').onclick=()=>{stop();reset()};
  mode3d.onchange=()=>{if(mode3d.value==='2d'){setSimpleStudio(false);stop()}else start()};
- cameraChoice.onchange=()=>{followLabel.hidden=cameraChoice.value!=="follow";resize()};followPlayer.onchange=resize;qualityChoice.onchange=()=>{applyQuality();draw()};
- formatChoice.onchange=()=>{if(formatChoice.value==='portrait'&&['wide','orbit'].includes(cameraChoice.value))cameraChoice.value='group';followLabel.hidden=cameraChoice.value!=='follow';panel.style.aspectRatio=formatChoice.value==='portrait'?'9/16':'5/3';panel.style.maxWidth=formatChoice.value==='portrait'?'430px':'none';panel.style.margin='0 auto';resize()};
+ cameraChoice.onchange=()=>{followLabel.hidden=!usesPlayerCamera();resize()};followPlayer.onchange=resize;qualityChoice.onchange=()=>{applyQuality();draw()};
+ venueChoice.onchange=()=>{if(scene){setVenue();draw()}};
+ formatChoice.onchange=()=>{if(formatChoice.value==='portrait'&&['wide','orbit'].includes(cameraChoice.value))cameraChoice.value='group';followLabel.hidden=!usesPlayerCamera();panel.style.aspectRatio=formatChoice.value==='portrait'?'9/16':'5/3';panel.style.maxWidth=formatChoice.value==='portrait'?'430px':'none';panel.style.margin='0 auto';resize()};
  if(window.ResizeObserver)new ResizeObserver(resize).observe(panel);
  window.addEventListener('resize',resize);
  // Record only the clean canvas. Browser support determines the container.
