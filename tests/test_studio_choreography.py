@@ -199,5 +199,43 @@ class ChoreographyTest(unittest.TestCase):
         p["items"][1]["path"]=[{"x":130,"y":100}]
         with self.assertRaises(AIValidationError): self.check(p)
 
+class DiagramProviderRetryTest(unittest.TestCase):
+    def test_http_503_is_retried_only_once_and_charged_to_free_quota(self):
+        import io, json, os, urllib.error
+        from datetime import date
+        import providers
+        items=[{"kind":"blue","x":100,"y":100,"angle":270,"path":[]},
+               {"kind":"red","x":160,"y":100,"angle":90,"path":[]}]
+        proposal={"format":"ludomundo-diagram-v1","gameId":"120j-007","items":items,
+                  "actions":[{"player":0,"action":"reach_left","from":0,"to":40},
+                             {"player":1,"action":"reach_right","from":0,"to":40},
+                             {"player":0,"action":"balance_right","from":40,"to":100},
+                             {"player":1,"action":"balance_left","from":40,"to":100}],
+                  "transports":[]}
+        raw=json.dumps({"candidates":[{"content":{"parts":[{"text":json.dumps({"reply":"OK","proposal":proposal})}]}}]}).encode()
+        payload=dict(operation="generate_diagram",provider="gemini",students=2,counts={},
+                     animated=True,choreography=True,prompt="Imitación en parejas",
+                     catalog=[{"id":"120j-007","title":"El espejo","description":"Imitar los gestos del compañero"}])
+        def http(code):
+            return urllib.error.HTTPError("https://example.invalid",code,"test",{},io.BytesIO(b"{}"))
+        for codes in ([503,200],[503,503],[429],[400]):
+            effects=[io.BytesIO(raw) if code==200 else http(code) for code in codes]
+            with self.subTest(codes=codes), patch.dict(os.environ,{"GEMINI_API_KEY":"test-not-real","GEMINI_MODEL":"test-model","ALLOW_GPT_FALLBACK":"no"}), patch.object(providers,"reserve_free",return_value=(date.today(),)) as quota, patch.object(providers,"log_free"), patch.object(providers.time,"sleep"), patch.object(providers.urllib.request,"urlopen",side_effect=effects) as request, patch.object(providers,"gpt") as paid:
+                if codes[-1]==200:
+                    self.assertEqual(chat(payload)["proposal"],proposal)
+                else:
+                    with self.assertRaises(providers.ProviderNotice):
+                        chat(payload)
+                self.assertEqual(quota.call_count,len(codes))
+                self.assertEqual(request.call_count,len(codes))
+                paid.assert_not_called()
+                body=json.loads(request.call_args.args[0].data)
+                self.assertEqual(body["generationConfig"],{"responseMimeType":"application/json","maxOutputTokens":4096})
+                self.assertNotIn("Para sesiones",body["systemInstruction"]["parts"][0]["text"])
+        with patch.dict(os.environ,{"GEMINI_API_KEY":"test-not-real","GEMINI_MODEL":"test-model","ALLOW_GPT_FALLBACK":"no"}), patch.object(providers,"reserve_free",side_effect=[(date.today(),),None]), patch.object(providers.time,"sleep"), patch.object(providers.urllib.request,"urlopen",side_effect=[http(503)]) as request:
+            with self.assertRaisesRegex(providers.ProviderNotice,"Cuota"):
+                chat(payload)
+            self.assertEqual(request.call_count,1)
+
 if __name__=="__main__":
     unittest.main()
