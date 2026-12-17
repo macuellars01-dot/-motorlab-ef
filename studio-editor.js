@@ -1125,8 +1125,18 @@ function setupStudio3D(){
   }
   cylinder(body,.068,.078,.115,skin,0,.895,0);
   const head=new T.Group();head.position.y=1.095;head.scale.setScalar(.87);body.add(head);
-  const face=ball(head,.245,skin);face.scale.set(.94,1.06,.94);
-  const jaw=ball(head,.165,skin,0,-.091,.035);jaw.scale.set(1,.82,.96);
+  // One continuous face surface instead of overlapping spheres for the jaw.
+  // Lower half tapers toward the chin; subtle cheeks broaden the mid-face.
+  const faceGeometry=new T.SphereGeometry(.245,32,24),fp=faceGeometry.getAttribute("position");
+  const width=.94+(i%3-1)*.025;
+  for(let n=0;n<fp.count;n++){
+   const x=fp.getX(n),y=fp.getY(n),z=fp.getZ(n),v=y/.245;
+   const taper=v<-.25?1-.19*Math.pow((-v-.25)/.75,1.3):1;
+   const cheek=Math.exp(-Math.pow((v+.22)/.28,2))*.035;
+   fp.setXYZ(n,x*width*taper*(1+cheek),y*1.06,z*(.94+(v<0?.035:0)));
+  }
+  fp.needsUpdate=true;faceGeometry.computeVertexNormals();
+  mesh(head,faceGeometry,skin);
   const cap=mesh(head,new T.SphereGeometry(.251,24,16,0,Math.PI*2,0,Math.PI*.56),hair,0,.016,-.016);
   cap.scale.set(.99,1,.98);
   const back=ball(head,.22,hair,0,.025,-.09);back.scale.set(.98,1,.72);
@@ -1139,25 +1149,29 @@ function setupStudio3D(){
   if(style===5){for(let j=0;j<5;j++){const lock=ball(head,.081,hair,-.145+j*.069,.17,.142);lock.scale.set(.95,.74,1.1);lock.rotation.z=-.42}}
   const whites=mat(0xfffaf3),iris=mat(i%3===0?0x493423:0x39464d),mouthMat=mat(0x7b4238);
   const earInner=mat(new T.Color(skin.color).lerp(new T.Color(0xb45d54),.24));
-  const eyeGroups=[];
+  const eyeGroups=[],gazeGroups=[],brows=[];
   for(const sign of [-1,1]){
    const x=sign*.085;
    const eye=new T.Group();eye.position.set(x,.019,.212);head.add(eye);eyeGroups.push(eye);
    const sclera=ball(eye,.038,whites);sclera.scale.set(1,.72,.42);
-   ball(eye,.020,iris,0,0,.014);ball(eye,.011,eyes,0,0,.029);ball(eye,.005,whites,-.006,.007,.038);
-   const brow=ball(head,.034,hair,x,.073,.207);brow.scale.set(1.25,.25,.35);brow.rotation.z=sign*.1;
+   const gaze=new T.Group();eye.add(gaze);gazeGroups.push(gaze);
+   ball(gaze,.020,iris,0,0,.014);ball(gaze,.011,eyes,0,0,.029);ball(gaze,.005,whites,-.006,.007,.038);
+   const brow=new T.Group();brow.position.set(x,.073,.207);head.add(brow);brows.push(brow);
+   const browMesh=ball(brow,.034,hair);browMesh.scale.set(1.25,.25,.35);brow.rotation.z=sign*.1;
    const ear=ball(head,.043,skin,sign*.218,-.02,0);ear.scale.set(.72,1.22,.81);
    const inner=ball(head,.024,earInner,sign*.234,-.02,.022);inner.scale.set(.43,1.2,.65);
   }
   const nose=ball(head,.032,skin,0,-.031,.226);nose.scale.set(.77,.85,1.12);
   const smileCurve=new T.QuadraticBezierCurve3(new T.Vector3(-.052,-.079,.209),new T.Vector3(0,-.113,.231),new T.Vector3(.052,-.079,.209));
-  mesh(head,new T.TubeGeometry(smileCurve,12,.006,5,false),mouthMat);
+  const mouth=new T.Group();mouth.position.set(0,-.087,.216);head.add(mouth);
+  const smile=mesh(mouth,new T.TubeGeometry(smileCurve,12,.006,5,false),mouthMat,0,.087,-.216);
+  const breathingMouth=ball(mouth,.025,mouthMat,0,-.005,.002);breathingMouth.scale.set(1.16,.45,.22);breathingMouth.visible=false;
   const legs=[limb(body,-.092,.54,0,.48,.073,shorts,skin,shoe),limb(body,.092,.54,0,.48,.073,shorts,skin,shoe)];
   const arms=[limb(body,-.198,.81,0,.36,.050,shirt,skin),limb(body,.198,.81,0,.36,.050,shirt,skin)];
   for(let j=0;j<2;j++){const shoulder=ball(body,.074,shirt,j===0?-.176:.176,.80,0);shoulder.scale.set(1,1.05,.94);arms[j].rotation.z=j===0?-.12:.12}
   const collar=ring(body,.081,.012,mat(0xecefe6),0,.875,0);collar.scale.y=.82;
   for(const leg of legs){const seam=ring(leg,.062,.007,mat(0x3d5065),0,-.16,0);seam.scale.z=.82;}
-  return {body,legs,arms,head,eyeGroups};
+  return {body,legs,arms,head,eyeGroups,gazeGroups,brows,smile,breathingMouth};
  }
  // Batch opaque rigid parts within each local joint. Do not merge across
  // articulated groups or textured jersey labels. Vertex colours preserve the
@@ -1425,7 +1439,7 @@ function setupStudio3D(){
   const stride=gaitAction==='walk'?.57:.92;
   const phase=moving?travel*length/scale/stride*Math.PI*2+(o.id%5)*.24:progress*seconds*Math.PI*2*(gaitAction==='walk'?1.2:1.9)+(o.id%5)*.24;
   const e=Math.sin(Math.PI*k);
-  const {body,legs,arms,head,eyeGroups}=m.pose;
+  const {body,legs,arms,head,eyeGroups,gazeGroups,brows,smile,breathingMouth}=m.pose;
   body.position.y=0;body.rotation.set(0,0,0);let lift=0;
   const clock=progress*seconds;const blink=(clock+(o.id%11)*.29)%4.3;const openness=blink<.15?Math.max(.06,Math.abs(blink-.075)/.075):1;
   eyeGroups.forEach(eye=>eye.scale.y=openness);head.rotation.set(0,0,0);
@@ -1453,8 +1467,16 @@ function setupStudio3D(){
    lift=(action==='hurdle'?.66:.40)*flight;body.rotation.x=.24*compress;
    for(let i=0;i<2;i++){legs[i].rotation.x=-.45*flight-.65*compress;legs[i].userData.joint.rotation.x=.7*flight+1.15*compress;arms[i].rotation.x=-1.65*flight+.45*prep-.35*land;}
   }else if(action==='crouch'||action==='pick'){
-   body.rotation.x=.30*e;
-   for(let i=0;i<2;i++){legs[i].rotation.x=-.85*e;legs[i].userData.joint.rotation.x=1.5*e;arms[i].rotation.x=-(action==='pick' ? .8 : .45)*e;}
+   const pick=action==='pick',bend=pick?smooth01(e):e;
+   body.rotation.x=(pick?.58:.30)*bend;
+   for(let i=0;i<2;i++){
+    legs[i].rotation.x=-(pick?1.12:.85)*bend;
+    legs[i].userData.joint.rotation.x=(pick?1.95:1.5)*bend;
+    legs[i].userData.tip.rotation.x=-legs[i].rotation.x-legs[i].userData.joint.rotation.x-body.rotation.x;
+    arms[i].rotation.x=-(pick?.08:.45)*bend;
+    arms[i].rotation.z=(i===0?-.12:.12)*(1-.55*bend);
+   }
+   head.rotation.x=(pick?.12:-.15)*bend;
   }else if(action==='kick'){
    const wind=k<.38?smooth01(k/.38):1-smooth01((k-.38)/.18);
    const swing=k<.38?0:k<.62?smooth01((k-.38)/.24):1-smooth01((k-.62)/.38);
@@ -1485,6 +1507,17 @@ function setupStudio3D(){
    head.rotation.y=Math.sin(clock*.75+o.id)*.07;head.rotation.z=-body.rotation.z*.7;
    for(let i=0;i<2;i++){arms[i].rotation.x=-.055+.025*Math.sin(clock*1.5+o.id+i);arms[i].userData.joint.rotation.x=-.12}
   }
+  // Expressions are deterministic at the same timeline position, including
+  // seeking and video export. No randomized face changes between replays.
+  const exertion=action==="run"?gait:ballSkill&&moving?.6*gait:0;
+  const focus=["pick","dribble","bounce","kick","catch","throw"].includes(action)?Math.max(e,.35):0;
+  const smileWeight=Math.max(.35,1-.55*focus-.35*exertion);
+  smile.scale.set(1,smileWeight,1);
+  breathingMouth.visible=exertion>.45;
+  smile.visible=!breathingMouth.visible;
+  breathingMouth.scale.y=.35+.26*(1+Math.sin(clock*4.8))*exertion;
+  gazeGroups.forEach(g=>{g.position.x=.006*Math.sin(clock*.85+o.id);g.position.y=-.008*focus});
+  brows.forEach((b,i)=>{const sign=i===0?-1:1;b.position.y=.073+.006*exertion;b.rotation.z=sign*(.10-.22*focus)});
   const floor=Math.min(...legs.map(leg=>footFloor(leg,body)));
   body.position.y=.006-floor+lift;
   m.footHeight=(floor+body.position.y)*(o.scale||1);
@@ -1651,6 +1684,7 @@ function setupStudio3D(){
    panel.dataset.actualFootMin=String(actual.length?Math.min(...actual):0);
    panel.dataset.actualFootMax=String(actual.length?Math.max(...actual):0);
   }
+  if(panel.dataset.inspectFaces==='1')panel.dataset.faces=JSON.stringify([...models.values()].filter(m=>m.pose).map(m=>({eyes:m.pose.eyeGroups.map(g=>g.scale.y),gaze:m.pose.gazeGroups.map(g=>g.position.y),smile:m.pose.smile.scale.y,mouthOpen:m.pose.breathingMouth.visible})));
   panel.dataset.batchedParts=String([...models.values()].reduce((n,m)=>n+m.batch.before-m.batch.after,0));
   drawOverlay();if(overlayScene){renderer.autoClear=false;renderer.clearDepth();renderer.render(overlayScene,overlayCamera);renderer.autoClear=true}
   narrate();
