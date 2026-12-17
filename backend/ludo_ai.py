@@ -92,7 +92,7 @@ def validate_choreography(proposal, required=False):
         raise AIValidationError("Secuencia 3D no válida.")
     pupils = {i for i,o in enumerate(items) if o["kind"] in ("blue","red")}
     carryable = {"ball","hoop","cone","disc","stick","rope","racket"}
-    allowed = {"walk","run","jump","crouch","pick","throw","catch","arms","turn","idle"}
+    allowed = {"walk","run","jump","crouch","pick","throw","catch","arms","turn","idle","bounce","dribble"}
     def interval(cue):
         return type(cue.get("from")) is int and type(cue.get("to")) is int and 0 <= cue["from"] < cue["to"] <= 100
     def add_interval(table,key,cue):
@@ -128,6 +128,17 @@ def validate_choreography(proposal, required=False):
             raise AIValidationError("El material transportado no puede tener recorrido propio.")
         add_interval(busy_materials,cue["item"],cue)
         add_interval(busy_players,cue["player"],cue)
+    for action in actions:
+        if action["action"] not in ("bounce","dribble"):
+            continue
+        if not any(c["player"]==action["player"] and items[c["item"]]["kind"]=="ball" and
+                   c["from"]<=action["from"] and c["to"]>=action["to"] for c in transports):
+            raise AIValidationError("El bote o la conducción necesita un balón vinculado durante toda la acción.")
+        if action["action"]=="dribble":
+            player=items[action["player"]]
+            if action["from"]<player.get("start",0) or action["to"]>player.get("end",100) or not any(
+                hypot(p["x"]-player["x"],p["y"]-player["y"])>.1 for p in (player.get("path") or ([{"x":player["tx"],"y":player["ty"]}] if "tx" in player else []))):
+                raise AIValidationError("La conducción necesita un recorrido del alumno.")
     resting={}
     for cue in sorted(transports,key=lambda c:c["from"]):
         index=cue["item"]
@@ -358,7 +369,7 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
         prompt += "\nCantidades exactas. students es el total de blue y red. moving cuenta alumnos con desplazamiento real. " + json.dumps(limits)
         prompt += "\nUsa exclusivamente el formato de representación del esquema de respuesta. Cada objeto contiene kind, x, y y path. Cada punto de path es un objeto con x e y numéricos; x entre 15 y 585, y entre 15 y 345, incluso durante giros. No uses tx ni ty en esta solicitud. Usa de uno a tres puntos para los objetos móviles y [] para los inmóviles. Distribuye los grupos por la pista con espacio suficiente. Revisa las cantidades y coordenadas de todos los objetos antes de responder."
         if choreography:
-            prompt += "\nIncluye arrays actions y transports en proposal. Los índices player e item empiezan en 0 y corresponden al orden exacto de items. actions: {player,action,from,to}; solo jugadores blue/red, acciones walk,run,jump,crouch,pick,throw,catch,arms,turn,idle. transports: {item,player,from,to}; solo ball,hoop,cone,disc,stick,rope,racket sin path propio. from y to son porcentajes enteros 0–100, sin solapes por jugador ni objeto. El jugador debe estar junto al material al recogerlo, el material queda donde termina el jugador. Añade solo acciones justificadas por las reglas del catálogo o las instrucciones explícitas del docente. No inventes movimientos, transportes ni reglas; devuelve [] si no se justifican. No simules lanzamientos físicos con transports. Los gestos son ilustrativos y editables."
+            prompt += "\nIncluye arrays actions y transports en proposal. Los índices player e item empiezan en 0 y corresponden al orden exacto de items. actions: {player,action,from,to}; solo jugadores blue/red, acciones walk,run,jump,crouch,pick,throw,catch,arms,turn,idle,bounce (bote con la mano),dribble (conducción con el pie). transports: {item,player,from,to}; solo ball,hoop,cone,disc,stick,rope,racket sin path propio. from y to son porcentajes enteros 0–100, sin solapes por jugador ni objeto. El jugador debe estar junto al material al recogerlo, el material queda donde termina el jugador. Añade solo acciones justificadas por las reglas del catálogo o las instrucciones explícitas del docente. No inventes movimientos, transportes ni reglas; devuelve [] si no se justifican. Para bounce o dribble usa un solo ball sin trayectoria propia, vinculado al mismo alumno mediante transports durante todo ese intervalo; no dupliques el balón. Para dribble usa un desplazamiento real del alumno durante ese intervalo. No simules lanzamientos físicos con transports. Los gestos son ilustrativos y editables."
     if presentation:
         prompt += "\\nIncluye presentation: {duration,captions}. duration: segundos enteros 20–60. captions: 1–6 objetos {at,text}; at es porcentaje entero creciente 0–99, empieza en 0. Cada item también incluye start y end, porcentajes enteros 0–100 con start menor que end. Define cuándo se desplaza cada participante o material: deja a los alumnos inmóviles mientras esperan turno, coordina relevos y recogidas con esos intervalos. Para objetos inmóviles usa start=0,end=100. Incluye angle (grados numéricos 0–360) en los alumnos que no se desplazan para que miren a sus compañeros o al material según la ficha: 0 mira hacia y creciente, 90 hacia x decreciente, 180 hacia y decreciente y 270 hacia x creciente. En parejas enfrentadas usa orientaciones opuestas. Si la ficha describe un pase aéreo entre dos alumnos, puedes incluir en un item ball un passLink:{from,to} con índices de ambos alumnos distintos, start y end del vuelo y path con el destino. Un solo vuelo por balón. No uses passLink para conducción, bote, rodadura ni lanzamientos a portería. No dupliques el material ni inventes pases. Cada texto explica solo una acción visible o una instrucción fiel a la ficha, en español sencillo, máximo 110 caracteres y 16 palabras. Deja al menos tres segundos y como máximo dos palabras por segundo hasta el siguiente texto o fin. No inventes resultados, reglas, puntuaciones ni ganadores. Si solo puedes representar una parte del juego, dilo en el texto. No añadas ninguna puntuación."
     structured = payload.get("operation") == "generate_session"
