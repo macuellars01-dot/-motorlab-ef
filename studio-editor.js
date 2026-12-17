@@ -1224,16 +1224,23 @@ function setupStudio3D(){
  }
  const smooth01=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
  function pathFacing(o,t,seconds){
-  const from=(o.start??0)/100,to=(o.end??100)/100,at=Math.max(from,Math.min(to,t));
-  const window=Math.min((to-from)*.25,.25/seconds);
-  const a=basePositionAt(o,Math.max(from,at-window)),b=basePositionAt(o,at),c=basePositionAt(o,Math.min(to,at+window));
-  const d1=Math.hypot(b.x-a.x,b.y-a.y),d2=Math.hypot(c.x-b.x,c.y-b.y);
-  if(d1<.00001&&d2<.00001)return -(o.angle||0)*Math.PI/180;
-  const before=Math.atan2(b.x-a.x,b.y-a.y),after=Math.atan2(c.x-b.x,c.y-b.y);
-  if(d1<.00001)return after;if(d2<.00001)return before;
-  // Interpolate headings rather than averaging positions at a reversal.
-  const delta=((after-before+3*Math.PI)%(2*Math.PI))-Math.PI;
-  return before+delta*.5;
+  const pts=points(o),segments=[];let total=0;
+  for(let i=1;i<pts.length;i++){
+   const dx=pts[i].x-pts[i-1].x,dy=pts[i].y-pts[i-1].y,len=Math.hypot(dx,dy);
+   if(len>1e-6){segments.push({start:total,len,angle:Math.atan2(dx,dy)});total+=len}
+  }
+  if(!segments.length)return -(o.angle||0)*Math.PI/180;
+  const from=(o.start??0)/100,to=(o.end??100)/100;
+  const distance=total*Math.max(0,Math.min(1,(t-from)/Math.max(.001,to-from)));
+  const look=total*.30/Math.max(.01,seconds*(to-from));
+  for(let i=1;i<segments.length;i++){
+   const prev=segments[i-1],next=segments[i],radius=Math.min(prev.len*.45,next.len*.45,look);
+   if(radius>1e-6&&Math.abs(distance-next.start)<=radius){
+    const delta=((next.angle-prev.angle+3*Math.PI)%(2*Math.PI))-Math.PI;
+    return prev.angle+delta*smooth01((distance-next.start+radius)/(2*radius));
+   }
+  }
+  return (segments.find(s=>distance<s.start+s.len)||segments.at(-1)).angle;
  }
  function posePupil(m,o,moving,seconds){
   const t=progress*100,cue=(o.motionCues||[]).find(c=>t>=c.from&&t<c.to);
@@ -1297,7 +1304,7 @@ function setupStudio3D(){
   const floor=Math.min(...legs.map(leg=>footFloor(leg,body)));
   body.position.y=.006-floor+lift;
   m.footHeight=(floor+body.position.y)*(o.scale||1);
-  m.expectedFootHeight=(.006+lift)*(o.scale||1);
+
  }
  function draw(){
   if(!active||!renderer)return;
@@ -1310,7 +1317,7 @@ function setupStudio3D(){
    if(m&&m.key!==o.kind+'|'+o.color){disposeModel(m);models.delete(o.id);m=null}
    if(!m){m=model(o);models.set(o.id,m)}
    const p=positionAt(o,progress),q=toWorld(p),a=positionAt(o,Math.max(0,progress-.001)),b=positionAt(o,Math.min(1,progress+.001));
-   const moving=progress>=(o.start??0)/100&&progress<(o.end??100)/100&&Math.hypot(b.x-a.x,b.y-a.y)>.0001;
+   const moving=progress>=(o.start??0)/100&&progress<(o.end??100)/100&&(Math.hypot(b.x-a.x,b.y-a.y)>.0001||(o.kind==='alumno'&&points(o).some((p,i,pts)=>i&&Math.hypot(p.x-pts[i-1].x,p.y-pts[i-1].y)>.0001)));
    m.g.position.set(q.x,0,q.z);m.g.scale.setScalar(o.scale||1);
    m.g.rotation.y=-(o.angle||0)*Math.PI/180;
    if(o.kind==='alumno'&&o.path.length)m.g.rotation.y=pathFacing(o,progress,seconds);
