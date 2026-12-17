@@ -423,7 +423,7 @@ function checkDiagramCounts(items,counts){
    if(actual!==expected)throw Error(diagramLabels[kind]+' · se pidieron '+expected+' y se recibieron '+actual+'.');
  }
 }
-function decodeDiagram(p,id){if(!p||p.format!=="ludomundo-diagram-v1"||String(p.gameId)!==id||!Array.isArray(p.items)||p.items.length<1||p.items.length>100)throw Error("Propuesta gráfica no válida.");const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=15&&x<=585&&y>=15&&y<=345;const map=(x,y)=>({x:20+(x-15)*760/570,y:20+(y-15)*440/330});const kinds={blue:["alumno","#38bdf8"],red:["alumno","#fb7185"],cone:["cono","#fb923c"],disc:["chino","#facc15"],hoop:["aro","#fbbf24"],ball:["balon","#ffffff"],stick:["pica","#fef08a"],rope:["cuerda","#fda4af"],bench:["banco","#fed7aa"],mat:["colchoneta","#93c5fd"],racket:["raqueta","#86efac"],goal:["porteria","#ffffff"]};const decoded=p.items.map(item=>{if(!item||!Object.hasOwn(kinds,item.kind)||!valid(item.x,item.y))throw Error("Objeto o posición no válida.");const has=item.tx!==undefined||item.ty!==undefined;if(item.path!==undefined&&(has||!Array.isArray(item.path)||item.path.length>12||item.path.some(p=>!p||!valid(p.x,p.y))))throw Error("Trayectoria inválida");if(has&&!valid(item.tx,item.ty))throw Error("Destino no válido.");if((item.start===undefined)!==(item.end===undefined)||(item.start!==undefined&&(!Number.isInteger(item.start)||!Number.isInteger(item.end)||item.start<0||item.end>100||item.start>=item.end)))throw Error("Intervalo de desplazamiento no válido.");const [kind,color]=kinds[item.kind];return {kind,color,...map(item.x,item.y),...(item.start!==undefined?{start:item.start,end:item.end}:{}),path:has?[map(item.tx,item.ty)]:(item.path||[]).map(p=>map(p.x,p.y))}});return decodeChoreography(p,decoded)}
+function decodeDiagram(p,id){if(!p||p.format!=="ludomundo-diagram-v1"||String(p.gameId)!==id||!Array.isArray(p.items)||p.items.length<1||p.items.length>100)throw Error("Propuesta gráfica no válida.");const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=15&&x<=585&&y>=15&&y<=345;const map=(x,y)=>({x:20+(x-15)*760/570,y:20+(y-15)*440/330});const kinds={blue:["alumno","#38bdf8"],red:["alumno","#fb7185"],cone:["cono","#fb923c"],disc:["chino","#facc15"],hoop:["aro","#fbbf24"],ball:["balon","#ffffff"],stick:["pica","#fef08a"],rope:["cuerda","#fda4af"],bench:["banco","#fed7aa"],mat:["colchoneta","#93c5fd"],racket:["raqueta","#86efac"],goal:["porteria","#ffffff"]};const decoded=p.items.map(item=>{if(!item||!Object.hasOwn(kinds,item.kind)||!valid(item.x,item.y))throw Error("Objeto o posición no válida.");const has=item.tx!==undefined||item.ty!==undefined;if(item.path!==undefined&&(has||!Array.isArray(item.path)||item.path.length>12||item.path.some(p=>!p||!valid(p.x,p.y))))throw Error("Trayectoria inválida");if(has&&!valid(item.tx,item.ty))throw Error("Destino no válido.");if((item.start===undefined)!==(item.end===undefined)||(item.start!==undefined&&(!Number.isInteger(item.start)||!Number.isInteger(item.end)||item.start<0||item.end>100||item.start>=item.end)))throw Error("Intervalo de desplazamiento no válido.");if(item.angle!==undefined&&(!Number.isFinite(item.angle)||item.angle<0||item.angle>360))throw Error("Orientación no válida.");const [kind,color]=kinds[item.kind];return {kind,color,...map(item.x,item.y),...(item.angle!==undefined?{angle:item.angle}:{}),...(item.start!==undefined?{start:item.start,end:item.end}:{}),path:has?[map(item.tx,item.ty)]:(item.path||[]).map(p=>map(p.x,p.y))}});return decodeChoreography(p,decoded)}
 function decodeChoreography(p,decoded){
  const actions=p.actions===undefined?[]:p.actions,transports=p.transports===undefined?[]:p.transports;
  if(!Array.isArray(actions)||!Array.isArray(transports)||actions.length>600||transports.length>200)throw Error('Secuencia 3D no válida.');
@@ -1047,7 +1047,7 @@ function setupStudio3D(){
    const hand=ball(tip,r*1.03,lower);hand.scale.set(.82,1.25,.78);
    const thumb=ball(tip,r*.42,lower,x<0?.035:-.035,-.005,.014);thumb.rotation.z=x<0?-.3:.3;
   }
-  pivot.userData.joint=joint;pivot.userData.tip=tip;pivot.userData.length=len;
+  pivot.userData.joint=joint;pivot.userData.tip=tip;pivot.userData.length=len;pivot.userData.radius=r;
   return pivot;
  }
  function pupil(o,g){
@@ -1206,6 +1206,35 @@ function setupStudio3D(){
   const span=Math.max(halfH,halfW/aspect)*1.09;
   camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;camera.updateProjectionMatrix();
  }
+ // Analytic foot support for the articulated shoes. Compute the lowest point
+ // of the two ellipsoids (shoe and sole), including hip/knee/ankle and trunk
+ // rotations. This avoids sinking into the court and floating during crouches.
+ function footFloor(leg,body){
+  const hip=leg.rotation.x,knee=leg.userData.joint.rotation.x,ankle=leg.userData.tip.rotation.x,
+        a=leg.userData.length*.51,b=leg.userData.length-a,r=leg.userData.radius,
+        theta=hip+knee+ankle,rx=body.rotation.x,rz=body.rotation.z,
+        X=Math.sin(rz)*Math.cos(rx),Y=Math.cos(rz)*Math.cos(rx),Z=-Math.sin(rx),
+        y=leg.position.y-a*Math.cos(hip)-b*Math.cos(hip+knee),
+        z=leg.position.z-a*Math.sin(hip)-b*Math.sin(hip+knee),
+        A=Y*Math.cos(theta)+Z*Math.sin(theta),B=-Y*Math.sin(theta)+Z*Math.cos(theta),
+        center=X*leg.position.x+Y*y+Z*z;
+  const bottom=(dy,dz,sx,sy,sz)=>center+A*dy+B*dz-Math.hypot(X*sx,A*sy,B*sz);
+  return Math.min(bottom(0,.045,r*1.23*.93,r*1.23*.65,r*1.23*1.75),
+                  bottom(-.035,.052,r*1.2*.97,r*1.2*.23,r*1.2*1.72));
+ }
+ const smooth01=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+ function pathFacing(o,t,seconds){
+  const from=(o.start??0)/100,to=(o.end??100)/100,at=Math.max(from,Math.min(to,t));
+  const window=Math.min((to-from)*.25,.25/seconds);
+  const a=basePositionAt(o,Math.max(from,at-window)),b=basePositionAt(o,at),c=basePositionAt(o,Math.min(to,at+window));
+  const d1=Math.hypot(b.x-a.x,b.y-a.y),d2=Math.hypot(c.x-b.x,c.y-b.y);
+  if(d1<.00001&&d2<.00001)return -(o.angle||0)*Math.PI/180;
+  const before=Math.atan2(b.x-a.x,b.y-a.y),after=Math.atan2(c.x-b.x,c.y-b.y);
+  if(d1<.00001)return after;if(d2<.00001)return before;
+  // Interpolate headings rather than averaging positions at a reversal.
+  const delta=((after-before+3*Math.PI)%(2*Math.PI))-Math.PI;
+  return before+delta*.5;
+ }
  function posePupil(m,o,moving,seconds){
   const t=progress*100,cue=(o.motionCues||[]).find(c=>t>=c.from&&t<c.to);
   const path=points(o),length=path.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-path[i].x,p.y-path[i].y)*unit,0),start=(o.start??0)/100,end=(o.end??100)/100;
@@ -1214,14 +1243,14 @@ function setupStudio3D(){
   const action=cue?.action||(moving?(speed<1.6?'walk':'run'):'idle');
   const k=cue?Math.max(0,Math.min(1,(t-cue.from)/(cue.to-cue.from))):0;
   // Match gait phase to distance rather than frame rate; blend in/out of a path.
-  const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+  const ease=smooth01;
   const ramp=Math.min(.18,.22/Math.max(.01,seconds*(end-start)));
   const gait=moving?ease(travel/ramp)*ease((1-travel)/ramp):cue?Math.sin(Math.PI*k):0;
   const stride=action==='walk'?.57:.92;
   const phase=moving?travel*length/scale/stride*Math.PI*2+(o.id%5)*.24:progress*seconds*Math.PI*2*(action==='walk'?1.2:1.9)+(o.id%5)*.24;
   const e=Math.sin(Math.PI*k);
   const {body,legs,arms,head,eyeGroups}=m.pose;
-  body.position.y=0;body.rotation.x=0;body.rotation.z=0;
+  body.position.y=0;body.rotation.set(0,0,0);let lift=0;
   const clock=progress*seconds;const blink=(clock+(o.id%11)*.29)%4.3;const openness=blink<.15?Math.max(.06,Math.abs(blink-.075)/.075):1;
   eyeGroups.forEach(eye=>eye.scale.y=openness);head.rotation.set(0,0,0);
   for(let i=0;i<2;i++){legs[i].rotation.set(0,0,0);legs[i].userData.joint.rotation.x=0;legs[i].userData.tip.rotation.x=0;arms[i].rotation.set(0,0,i===0?-.12:.12);arms[i].userData.joint.rotation.x=0;arms[i].userData.tip.rotation.x=0;}
@@ -1237,23 +1266,38 @@ function setupStudio3D(){
     legs[i].rotation.x=sample(1);legs[i].userData.joint.rotation.x=sample(2);legs[i].userData.tip.rotation.x=-sample(1)-sample(2)+sample(3);
     arms[i].rotation.x=-amp*s*.76;arms[i].userData.joint.rotation.x=-(running?.82+.14*Math.cos(cycle):.25+.08*Math.cos(cycle))*gait;
    }
-   body.rotation.x=(running?.13:.045)*gait;body.position.y=(1-Math.cos(phase*2))*(running?.024:.012)*gait;body.rotation.z=Math.sin(phase)*.027*gait;head.rotation.x=-body.rotation.x*.6;
+   body.rotation.x=(running?.13:.045)*gait;body.rotation.z=Math.sin(phase)*.027*gait;head.rotation.x=-body.rotation.x*.6;
   }else if(action==='jump'){
    const prep=k<.2?Math.sin(k/.2*Math.PI):0,flight=k>=.2&&k<=.8?4*((k-.2)/.6)*(1-(k-.2)/.6):0,land=k>.8?Math.sin((k-.8)/.2*Math.PI):0,compress=Math.max(prep,land);
-   body.position.y=.46*flight-.12*compress;body.rotation.x=.24*compress;
+   lift=.40*flight;body.rotation.x=.24*compress;
    for(let i=0;i<2;i++){legs[i].rotation.x=-.45*flight-.65*compress;legs[i].userData.joint.rotation.x=.7*flight+1.15*compress;arms[i].rotation.x=-1.65*flight+.45*prep-.35*land;}
   }else if(action==='crouch'||action==='pick'){
-   body.position.y=-.23*e;body.rotation.x=.30*e;
+   body.rotation.x=.30*e;
    for(let i=0;i<2;i++){legs[i].rotation.x=-.85*e;legs[i].userData.joint.rotation.x=1.5*e;arms[i].rotation.x=-(action==='pick' ? .8 : .45)*e;}
   }else if(action==='throw'){
-   arms[1].rotation.x=-2.6*e;arms[1].userData.joint.rotation.x=-1.0*Math.sin(Math.PI*Math.min(1,k*2));body.rotation.z=-.12*e;
+   // Wind-up, release and follow-through. The animation illustrates a gesture;
+   // ball trajectories remain governed by the saved representation.
+   const wind=k<.32?smooth01(k/.32):1-smooth01((k-.32)/.23);
+   const release=k<.32?0:k<.57?smooth01((k-.32)/.25):1-smooth01((k-.57)/.43);
+   arms[1].rotation.x=.85*wind-2.25*release;arms[1].rotation.z=.22*wind;
+   arms[1].userData.joint.rotation.x=-1.45*wind-.25*release;
+   arms[0].rotation.x=-.48*e;body.rotation.z=-.08*release;body.rotation.x=-.12*wind+.16*release;head.rotation.x=-body.rotation.x*.6;
   }else if(action==='catch'){
    for(const a of arms){a.rotation.x=-1.2*e;a.userData.joint.rotation.x=-.6*e}
   }else if(action==='arms'){
    for(const a of arms)a.rotation.x=-2.8*e;
   }else if(action==='turn'){
    m.g.rotation.y+=k*Math.PI*2;
-  }else if(action==="idle"){body.position.y=Math.sin(clock*2.2+o.id)*.008;head.rotation.y=Math.sin(clock*.75+o.id)*.045}
+  }else if(action==="idle"){
+   const sway=Math.sin(clock*1.1+o.id);
+   body.rotation.z=.014*sway;body.rotation.x=.018;
+   head.rotation.y=Math.sin(clock*.75+o.id)*.07;head.rotation.z=-body.rotation.z*.7;
+   for(let i=0;i<2;i++){arms[i].rotation.x=-.055+.025*Math.sin(clock*1.5+o.id+i);arms[i].userData.joint.rotation.x=-.12}
+  }
+  const floor=Math.min(...legs.map(leg=>footFloor(leg,body)));
+  body.position.y=.006-floor+lift;
+  m.footHeight=(floor+body.position.y)*(o.scale||1);
+  m.expectedFootHeight=(.006+lift)*(o.scale||1);
  }
  function draw(){
   if(!active||!renderer)return;
@@ -1269,11 +1313,7 @@ function setupStudio3D(){
    const moving=progress>=(o.start??0)/100&&progress<(o.end??100)/100&&Math.hypot(b.x-a.x,b.y-a.y)>.0001;
    m.g.position.set(q.x,0,q.z);m.g.scale.setScalar(o.scale||1);
    m.g.rotation.y=-(o.angle||0)*Math.PI/180;
-   if(o.kind==='alumno'&&o.path.length){
-    const from=(o.start??0)/100,to=(o.end??100)/100,t=Math.max(from,Math.min(to,progress)),look=Math.min((to-from)*.2,.25/seconds);
-    const prev=basePositionAt(o,Math.max(from,t-look)),next=basePositionAt(o,Math.min(to,t+look));
-    if(Math.hypot(next.x-prev.x,next.y-prev.y)>.0001)m.g.rotation.y=Math.atan2(next.x-prev.x,next.y-prev.y);
-   }
+   if(o.kind==='alumno'&&o.path.length)m.g.rotation.y=pathFacing(o,progress,seconds);
    if(m.pose)posePupil(m,o,moving,seconds);
    if(o.kind==='balon'&&moving&&o.passLink){const start=(o.start??0)/100,end=(o.end??100)/100,k=Math.max(0,Math.min(1,(progress-start)/(end-start)));m.g.position.y=Math.sin(k*Math.PI)*.65}
   }
@@ -1302,6 +1342,8 @@ function setupStudio3D(){
   if(["follow","orbit","group"].includes(cameraChoice.value))updateCamera();
   renderer.autoClear=true;renderer.render(scene,camera);
   panel.dataset.drawCalls=String(renderer.info.render.calls);
+  panel.dataset.minFootHeight=String(Math.min(...[...models.values()].filter(m=>m.pose).map(m=>m.footHeight),0));
+  panel.dataset.maxFootHeight=String(Math.max(...[...models.values()].filter(m=>m.pose).map(m=>m.footHeight),0));
   panel.dataset.batchedParts=String([...models.values()].reduce((n,m)=>n+m.batch.before-m.batch.after,0));
   drawOverlay();if(overlayScene){renderer.autoClear=false;renderer.clearDepth();renderer.render(overlayScene,overlayCamera);renderer.autoClear=true}
   narrate();
