@@ -21,7 +21,7 @@ DB = PROJECT + "-db-1"
 ROOT_PREFIX = "/volume1/docker/studio3d-prueba."
 FILES = (
     "app.js", "studio-editor.js", "studio-theme.css", "ludo-ai.js", "video-ai.js",
-    "sw.js", "video-poster.js", "backend/ludo_ai.py", "backend/server.py", "backend/video_ai.py",
+    "sw.js", "video-poster.js", "backend/ludo_ai.py", "backend/server.py", "backend/video_ai.py", "backend/providers.py",
 )
 def run(*args, capture=False):
     return subprocess.run(args, check=True, text=True, stdout=subprocess.PIPE if capture else None).stdout
