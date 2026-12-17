@@ -288,7 +288,7 @@ function openRecord(r,play3D=false){
  if(!validRecord(r)){msg("Representación no válida.");return}
  if((!play3D||objects.length)&&!confirm("¿Abrir esta representación? Los cambios sin guardar se perderán."))return;reset();setSimpleStudio(play3D);controls.querySelector("[data-duration]").value=r.duration||6;controls.querySelector("[data-speed]").value=String(r.speed||1);controls.querySelector("[data-loop]").checked=r.loop===true;objects=JSON.parse(JSON.stringify(r.objects));presentation=structuredClone(r.presentation||{title:"",cues:[]});studio3D?.refreshPresentation();serial=Math.max(serial,...objects.map(o=>o.id),0);selected=null;group.clear();history=[];redo=[];opened=r.id;openedStamp=r.updated;q("[data-name]").value=r.name;q("[data-game-search]").value="";gameOptions(r.gameId);q("[data-update]").disabled=false;render();msg("Representación abierta.")
  switchView("studio");stage.scrollIntoView({block:"start"});
- if(play3D){const mode=root.querySelector("[data-render-mode]");if(mode)mode.value="3d";const camera=root.querySelector("[data-camera-3d]");if(camera&&r.id.startsWith("auto3d-")){camera.value="auto";camera.dispatchEvent(new Event("change"))}play.click()}
+ if(play3D){const mode=root.querySelector("[data-render-mode]");if(mode)mode.value="3d";const camera=root.querySelector("[data-camera-3d]");if(camera&&(r.id.startsWith("auto3d-")||(r.id===r.gameId+"-studio"&&r.presentation?.cues?.length))){camera.value="auto";camera.dispatchEvent(new Event("change"))}play.click()}
 }
 function openCircuitDialog(id){
  const g=catalog().find(game=>String(game.id)===String(id));
@@ -330,6 +330,10 @@ function openCircuitDialog(id){
  };
  dialog.showModal();
 }
+function readyAutoRecord(id){
+ return records.find(r=>r.id==="auto3d-"+id)||
+        records.find(r=>r.id===id+"-studio"&&r.gameId===String(id)&&String(id).startsWith("video-")&&r.presentation?.cues?.length);
+}
 window.studioForGame=(id,container)=>{
  const matches=records.filter(r=>r.gameId===String(id));
  const section=document.createElement("section"),title=document.createElement("h3");
@@ -366,9 +370,9 @@ window.studioForGame=(id,container)=>{
  animate.textContent='Crear animación';animate.className='ghost';
  animate.onclick=()=>window.prepareGameAnimation(id,gameDialog);
  const quick=document.createElement("button"),quickStatus=document.createElement("p");
- quick.type="button";quick.className="primary";quick.textContent=records.some(r=>r.id==="auto3d-"+id)?"Ver 3D automático":"Generar 3D automáticamente";quick.dataset.auto3dGame=String(id);quickStatus.setAttribute("role","status");
+ quick.type="button";quick.className="primary";quick.textContent=readyAutoRecord(id)?"Ver 3D automático":"Generar 3D automáticamente";quick.dataset.auto3dGame=String(id);quickStatus.setAttribute("role","status");
  quick.onclick=async()=>{
-  const ready=records.find(r=>r.id==="auto3d-"+id);
+  const ready=readyAutoRecord(id);
   if(ready){gameDialog.close();openRecord(ready,true);return}
   quick.disabled=true;quickStatus.textContent="Generando con Gemini…";
   try{const result=await window.studioAutoGenerate(id);quickStatus.textContent=result.message;if(result.record)quick.textContent="Ver 3D automático"}
@@ -560,14 +564,14 @@ window.studioAutoGenerate=(gameId,options={})=>{
  const task=autoQueue.catch(()=>{}).then(async()=>{
   const existingId="auto3d-"+id;
   if(existingId.length>150)throw Error("Identificador de juego demasiado largo.");
-  const old=records.find(r=>r.id===existingId);
+  const old=readyAutoRecord(id);
   if(old)return {record:old,message:"Ya existe una representación automática. Se conserva sin modificar."};
   if(tombs[existingId])throw Error("La representación automática fue eliminada. Usa Crear animación para generar otra.");
   const cfg=getSettings();
   if(!cfg.token||new URL(cfg.url).origin!==location.origin)throw Error("Configura la sincronización con el NAS.");
   if(activeSync)await activeSync;
   if(!await syncNow())throw Error("La ficha debe estar sincronizada antes de generar la representación.");
-  const remote=records.find(r=>r.id===existingId);
+  const remote=readyAutoRecord(id);
   if(remote)return {record:remote,message:"Representación automática existente en el NAS."};
   if(tombs[existingId])throw Error("La representación automática fue eliminada.");
   const g=catalog().find(game=>String(game.id)===id);
