@@ -16,11 +16,13 @@ const fs=require('node:fs');
     {kind:'red',x:380,y:140,path:[{x:300,y:140}]},
     {kind:'blue',x:200,y:200,path:[]},{kind:'red',x:390,y:200,path:[]},
     {kind:'disc',x:120,y:140,path:[]},{kind:'cone',x:350,y:180,path:[]},
-    {kind:'hoop',x:250,y:160,path:[]},{kind:'ball',x:200,y:200,path:[{x:390,y:200}],start:25,end:75,passLink:{from:2,to:3}}
+    {kind:'hoop',x:250,y:160,path:[]},{kind:'ball',x:200,y:200,path:[{x:390,y:200}],start:25,end:75,passLink:{from:2,to:3}},
+    {kind:'blue',x:120,y:280,path:[]},{kind:'ball',x:120,y:280,path:[]},
+    {kind:'red',x:250,y:300,path:[{x:450,y:300}]},{kind:'ball',x:250,y:300,path:[]}
    ],
    actions:[{player:0,action:'pick',from:0,to:10},{player:0,action:'run',from:10,to:100},
-            {player:1,action:'jump',from:30,to:55}],
-   transports:[{item:4,player:0,from:0,to:75}]
+            {player:1,action:'jump',from:30,to:55},{player:8,action:'bounce',from:0,to:100},{player:10,action:'dribble',from:0,to:100}],
+   transports:[{item:4,player:0,from:0,to:75},{item:9,player:8,from:0,to:100},{item:11,player:10,from:0,to:100}]
   }));
   const studio=page.locator('#studioView');
   await studio.locator('[data-ai-apply]').click();
@@ -64,7 +66,17 @@ const fs=require('node:fs');
   assert.ok(ready&&flight&&received,"Pass references lost during draft ID remap");
   assert.ok(ready.x<flight.x&&flight.x<received.x,JSON.stringify({ready,flight,received}));
   assert.ok(ready.y>.5&&received.y>.5&&flight.y>ready.y+.2,JSON.stringify({ready,flight,received}));
-  await panel.evaluate(p=>delete p.dataset.inspectPass);
+  await panel.evaluate(p=>{delete p.dataset.inspectPass;p.dataset.inspectBallSkill="1"});
+  const skillAt=async t=>{
+   await studio.locator('[data-time]').evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}))},t);
+   return await panel.evaluate(p=>JSON.parse(p.dataset.ballSkillPositions));
+  };
+  const top=await skillAt(286),ground=await skillAt(333),later=await skillAt(700);
+  assert.equal(top.length,2);
+  assert.ok(top[0].y>.40&&ground[0].y<.03,JSON.stringify({top,ground}));
+  assert.ok(Math.abs(top[1].y)<.001&&Math.abs(later[1].y)<.001&&later[1].x>top[1].x+1,JSON.stringify({top,later}));
+  await panel.evaluate(p=>delete p.dataset.inspectBallSkill);
+  console.log("Verified hand bounce and ground-level foot dribble",JSON.stringify({top,ground,later}));
   console.log("Verified linked ball travels from sender to receiver at chest height",JSON.stringify({ready,flight,received}));
   console.log('Verified actual articulated shoe vertices: grounded and airborne',JSON.stringify({grounded,airborne}));
   await snapshot(450,'02-transporte','follow','wide');
