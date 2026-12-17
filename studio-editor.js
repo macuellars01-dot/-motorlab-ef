@@ -1476,48 +1476,99 @@ function setupStudio3D(){
   panel.dataset.directorIds=JSON.stringify(shot.ids);
   return shot;
  }
- function frameDirected(shot,aspect){
-  const coords=shot.ids.map(id=>{
+ // Compute an orthographic view from action bounds. The automatic overview
+ // shows the actual group, not empty sections of the whole sports hall.
+ function frameCoordinates(ids){
+  return ids.map(id=>{
    const o=objects.find(o=>o.id===id),m=models.get(id);
    if(!o)return null;
    const p=m?m.g.position:toWorld(positionAt(o,progress)),s=o.scale||1;
    return {x:p.x,z:p.z,y:p.y||0,s,kind:o.kind};
   }).filter(Boolean);
+ }
+ function frameCorners(coords){
+  const vertices=[];
+  for(const p of coords){
+   // Full body, outstretched limbs, and the maximum supported jump height.
+   const radius=(p.kind==="alumno"?.74:.65)*p.s,h=(p.kind==="alumno"?2.05:.95)*p.s;
+   for(const dx of [-radius,radius])for(const dz of [-radius,radius])
+    for(const y of [0,p.y+h])vertices.push(new T.Vector3(p.x+dx,y,p.z+dz));
+  }
+  return vertices;
+ }
+ function fitSpan(vertices,aspect){
+  camera.updateMatrixWorld(true);
+  let hw=0,hh=0;
+  for(const vertex of vertices){
+   const v=vertex.clone().applyMatrix4(camera.matrixWorldInverse);
+   hw=Math.max(hw,Math.abs(v.x));hh=Math.max(hh,Math.abs(v.y));
+  }
+  return Math.max(hh,hw/aspect);
+ }
+ function setFrameSpan(span,aspect){
+  camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;camera.updateProjectionMatrix();
+ }
+ function captureView(){
+  return {position:camera.position.clone(),orientation:camera.quaternion.clone(),span:camera.top};
+ }
+ function frameDirected(shot,aspect){
+  const coords=frameCoordinates(shot.ids);
   if(!coords.length)return false;
   const minX=Math.min(...coords.map(p=>p.x-p.s*.65)),maxX=Math.max(...coords.map(p=>p.x+p.s*.65));
   const minZ=Math.min(...coords.map(p=>p.z-p.s*.65)),maxZ=Math.max(...coords.map(p=>p.z+p.s*.65));
   const x=(minX+maxX)/2,z=(minZ+maxZ)/2;
   const height=Math.max(...coords.map(p=>p.y+(p.kind==="alumno"?2.05:.95)*p.s));
-  const close=shot.mode==="close",follow=shot.mode==="follow";
-  // A fixed camera direction within each shot avoids dizzying turns while
-  // following the active group. The complete action stays inside the frame.
-  camera.position.set(x+(close?4:follow?5:7),close?3.5:follow?6:11,z+(close?6:follow?8:12));
-  camera.up.set(0,1,0);camera.lookAt(x,height*.43,z);camera.updateMatrixWorld(true);
-  let hw=0,hh=0;
-  for(const px of [minX,maxX])for(const pz of [minZ,maxZ])for(const py of [0,height]){
-   const v=new T.Vector3(px,py,pz).applyMatrix4(camera.matrixWorldInverse);
-   hw=Math.max(hw,Math.abs(v.x));hh=Math.max(hh,Math.abs(v.y));
+  const close=shot.mode==="close",follow=shot.mode==="follow",wide=shot.mode==="wide";
+  let ox=close?3.5:follow?5:wide?4:7,oz=close?7:follow?8:wide?14:12;
+  let cy=close?1.95:follow?4.8:wide?12:8.5;
+  // With two participants, view their interaction from the side, not
+  // through the back of one child. Fixed orientation for stationary pairs.
+  if(close&&coords.length===2&&coords.every(p=>p.kind==="alumno")){
+   const dx=coords[1].x-coords[0].x,dz=coords[1].z-coords[0].z,d=Math.hypot(dx,dz);
+   if(d>.1){const side=dx>=0?1:-1;ox=(-dz/d*7)*side;oz=(dx/d*7)*side;cy=2.15}
   }
-  const span=Math.max(close?1.05:follow?2.45:2.1,hh,hw/aspect)*1.24;
-  camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;camera.updateProjectionMatrix();
+  camera.position.set(x+ox,cy,z+oz);camera.up.set(0,1,0);camera.lookAt(x,height*.43,z);
+  const span=Math.max(close?1.05:follow?2.45:wide?2.8:2.1,fitSpan(frameCorners(coords),aspect))*(wide?1.14:1.13);
+  setFrameSpan(span,aspect);
+  if(panel.dataset.inspectDirector==="1")inspectFrame(coords);
+  return true;
+ }
+ function inspectFrame(coords){
+  const bounds=frameCorners(coords).map(v=>{v.project(camera);return Math.max(Math.abs(v.x),Math.abs(v.y))});
+  panel.dataset.directorFrameExtent=String(bounds.length?Math.max(...bounds):0);
+ }
+ function autoCamera(aspect){
+  const shot=directorShot();
+  const whole=objects.map(o=>o.id);
+  if(!whole.length)return false;
+  if(!frameDirected({mode:"wide",ids:whole},aspect))return false;
+  const overview=captureView();
+  if(shot.mode==="wide"){
+   if(panel.dataset.inspectDirector==="1")panel.dataset.cameraBlend="0";
+   return true;
+  }
+  if(!frameDirected(shot,aspect))return false;
+  const target=captureView(),seconds=directorPlan.seconds;
+  const fade=Math.min(.70,(shot.end-shot.start)*seconds*.28);
+  const mix=smooth01(Math.min((progress-shot.start)*seconds/fade,(shot.end-progress)*seconds/fade,1));
+  // A common overview at both ends of a shot produces a continuous camera
+  // path even when the next action is elsewhere. It is timeline-derived:
+  // scrubbing, replaying and recording yield identical framing.
+  camera.position.copy(overview.position).lerp(target.position,mix);
+  camera.quaternion.copy(overview.orientation).slerp(target.orientation,mix);
+  const coords=frameCoordinates(shot.ids);
+  const span=Math.max(overview.span+(target.span-overview.span)*mix,fitSpan(frameCorners(coords),aspect)*1.13);
+  setFrameSpan(span,aspect);
   if(panel.dataset.inspectDirector==="1"){
-   const bounds=[];
-   for(const p of coords){
-    const h=p.kind==="alumno"?2.05*p.s:.95*p.s;
-    for(const dx of [-.65*p.s,.65*p.s])for(const dz of [-.65*p.s,.65*p.s])for(const y of [0,p.y+h]){
-     const v=new T.Vector3(p.x+dx,y,p.z+dz).project(camera);bounds.push(Math.max(Math.abs(v.x),Math.abs(v.y)));
-    }
-   }
-   panel.dataset.directorFrameExtent=String(Math.max(...bounds));
+   inspectFrame(coords);panel.dataset.cameraBlend=String(mix);
   }
   return true;
  }
  function updateCamera(){
   const aspect=Math.max(1,panel.clientWidth)/Math.max(1,panel.clientHeight);
   if(cameraChoice.value==="auto"){
-   const shot=directorShot();
-   if(shot.mode!=="wide"&&frameDirected(shot,aspect))return;
-  }else{delete panel.dataset.directorShot;delete panel.dataset.directorIds;}
+   if(autoCamera(aspect))return;
+  }else{delete panel.dataset.directorShot;delete panel.dataset.directorIds;delete panel.dataset.cameraBlend;}
   const vertical=cameraChoice.value==='vertical',top=cameraChoice.value==='top',orbit=cameraChoice.value==='orbit';
   if(cameraChoice.value==="group"&&objects.length){
    const coords=objects.map(o=>({p:toWorld(positionAt(o,progress)),s:o.scale||1}));
@@ -1896,6 +1947,8 @@ function setupStudio3D(){
    panel.dataset.actualFootMin=String(actual.length?Math.min(...actual):0);
    panel.dataset.actualFootMax=String(actual.length?Math.max(...actual):0);
   }
+  if(panel.dataset.inspectDirector==="1")panel.dataset.cameraPose=JSON.stringify({position:camera.position.toArray(),quaternion:camera.quaternion.toArray(),span:camera.top});
+  if(panel.dataset.inspectMotion==="1")panel.dataset.motionPose=JSON.stringify([...models.values()].filter(m=>m.pose).map(m=>({arms:m.pose.arms.map(a=>[a.rotation.x,a.rotation.z,a.userData.joint.rotation.x,a.userData.tip.rotation.x]),legs:m.pose.legs.map(l=>[l.rotation.x,l.userData.joint.rotation.x]),head:m.pose.head.rotation.y,feet:m.footHeight})));
   if(panel.dataset.inspectFaces==='1')panel.dataset.faces=JSON.stringify([...models.values()].filter(m=>m.pose).map(m=>({eyes:m.pose.eyeGroups.map(g=>g.scale.y),gaze:m.pose.gazeGroups.map(g=>g.position.y),smile:m.pose.smile.scale.y,mouthOpen:m.pose.breathingMouth.visible})));
   panel.dataset.batchedParts=String([...models.values()].reduce((n,m)=>n+m.batch.before-m.batch.after,0));
   drawOverlay();if(overlayScene){renderer.autoClear=false;renderer.clearDepth();renderer.render(overlayScene,overlayCamera);renderer.autoClear=true}
