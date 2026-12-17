@@ -159,6 +159,34 @@ const fs=require('node:fs');
   assert.deepEqual(await directorAt(570,'14-auto-pase-repetido','portrait'),group);
   await panel.evaluate(p=>delete p.dataset.inspectDirector);
   console.log('Verified deterministic automatic director, group pass framing and portrait composition.',JSON.stringify({follow,close,group}));
+  // A real catalogue entry, not a generated test game. Local demonstration
+  // must be clearly attributed, keep both partners in frame and remain editable.
+  page.once('dialog',d=>d.accept());
+  await studio.getByRole('button',{name:'Demostración local de El espejo · sin IA'}).click();
+  await canvas.waitFor({state:'visible',timeout:15000});
+  await page.waitForFunction(()=>document.querySelector('[data-play]').textContent.includes('Pausar'));
+  assert.equal(await studio.locator('[data-camera-3d]').inputValue(),'pair');
+  assert.match(await studio.locator('.studio-generation-status').innerText(),/8 alumnos, 4 parejas, 48 acciones coordinadas.*Sin Gemini/);
+  assert.equal(await studio.locator('svg .objects [data-object]').count(),8);
+  await panel.evaluate(p=>p.dataset.inspectDirector='1');
+  await snapshot(240,'15-espejo-brazos','pair','wide');
+  assert.ok(Number(await panel.getAttribute('data-director-frame-extent'))<1);
+  await snapshot(580,'16-espejo-equilibrio','pair','wide');
+  assert.ok(Number(await panel.getAttribute('data-director-frame-extent'))<1);
+  await studio.getByRole('button',{name:'Ir a generación con IA'}).click();
+  assert.ok(await studio.locator('[data-ai-generate]').isVisible());
+  await studio.locator('[data-save]').click();
+  const mirror=await page.evaluate(()=>JSON.parse(localStorage.getItem('ludomundo_final_studio_v1')).find(r=>r.name==='El espejo · demostración local (sin IA)'));
+  assert.equal(mirror.gameId,'120j-007');
+  assert.equal(mirror.objects.length,8);
+  for(let i=0;i<8;i+=2){
+    const [a,b]=mirror.objects.slice(i,i+2);
+    assert.deepEqual([a.angle,b.angle],[270,90]);
+    assert.deepEqual(a.motionCues.map(c=>c.action),['arms','reach_left','crouch','balance_right','reach_right','jump']);
+    assert.deepEqual(b.motionCues.map(c=>c.action),['arms','reach_right','crouch','balance_left','reach_left','jump']);
+    assert.deepEqual(a.motionCues.map(c=>[c.from,c.to]),b.motionCues.map(c=>[c.from,c.to]));
+  }
+  console.log('Verified local mirror scene, both partners framed, coordinated gestures and advanced controls accessible.');
   assert.deepEqual(errors,[]);
   console.log('Verified WebGL canvas and captured three preview frames.');
  }finally{await browser.close()}
