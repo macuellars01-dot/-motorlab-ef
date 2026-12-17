@@ -1157,10 +1157,10 @@ function setupStudio3D(){
  }
  function model(o){
   const g=new T.Group(),m=mat(o.color),white=mat(0xf4f3e7),dark=mat(0x36434a);
-  let pose=null;
+  let pose=null,spin=null;
   switch(o.kind){
    case 'alumno':pose=pupil(o,g);break;
-   case 'balon':ball(g,.23,m,0,.24,0);for(let i=0;i<3;i++){const n=ring(g,.229,.012,dark,0,.24,0);n.rotation.set(i*Math.PI/3,0,i*Math.PI/3)}break;
+   case 'balon':spin=new T.Group();spin.position.y=.24;g.add(spin);ball(spin,.23,m);for(let i=0;i<3;i++){const n=ring(spin,.229,.012,dark);n.rotation.set(i*Math.PI/3,0,i*Math.PI/3)}break;
    case 'aro':ring(g,.39,.043,m,0,.05,0);break;
    case 'cono':box(g,.62,.055,.62,m,0,.028,0);cylinder(g,.065,.25,.48,m,0,.27,0);cylinder(g,.11,.15,.07,white,0,.34,0);cylinder(g,.18,.22,.07,white,0,.17,0);break;
    case 'chino':cylinder(g,.13,.32,.11,m,0,.065,0);ring(g,.12,.02,white,0,.13,0);break;
@@ -1174,7 +1174,7 @@ function setupStudio3D(){
   }
   const batch=batchRigidParts(g);
   scene.add(g);
-  return {g,pose,batch,key:o.kind+'|'+o.color};
+  return {g,pose,spin,batch,key:o.kind+'|'+o.color};
  }
  function disposeModel(model){const materials=new Set(),textures=new Set();model.g.traverse(n=>{if(n.isMesh){n.geometry.dispose();materials.add(n.material);if(n.material.map)textures.add(n.material.map)}});textures.forEach(t=>t.dispose());materials.forEach(m=>m.dispose());scene.remove(model.g)}
  function court(){
@@ -1334,6 +1334,29 @@ function setupStudio3D(){
   const yaw=dist>.001?Math.atan2(dx,dz):pathFacing(player,t,seconds);
   return {x:pos.x+Math.sin(yaw)*.27*s,z:pos.z+Math.cos(yaw)*.27*s,y:.84*s};
  }
+ function posePassParticipants(ball,seconds,players){
+  const source=players.get(ball.passLink.from),target=players.get(ball.passLink.to);
+  if(!source||!target)return;
+  const start=(ball.start??0)/100,end=(ball.end??100)/100,fade=.36/seconds;
+  const roles=[[source,target,1-smooth01((progress-start)/fade)],[target,source,smooth01((progress-end+fade)/fade)]];
+  for(const [player,other,weight] of roles){
+   const model=models.get(player.id),cue=(player.motionCues||[]).find(c=>progress*100>=c.from&&progress*100<c.to);
+   const moving=player.path.length&&progress>(player.start??0)/100&&progress<(player.end??100)/100;
+   if(!model?.pose||weight<=0||moving||(cue&&cue.action!=="idle")||
+      objects.some(o=>o.carryCues?.some(c=>c.player===player.id&&progress*100>=c.from&&progress*100<c.to)))continue;
+   const a=basePositionAt(player,progress),b=basePositionAt(other,progress),dx=b.x-a.x,dz=b.y-a.y;
+   if(Math.hypot(dx,dz)>.001){
+    const yaw=Math.atan2(dx,dz),delta=((yaw-model.g.rotation.y+3*Math.PI)%(2*Math.PI))-Math.PI;
+    model.g.rotation.y+=delta*weight;
+   }
+   for(let i=0;i<2;i++){
+    const arm=model.pose.arms[i];
+    arm.rotation.x+=(-1.32-arm.rotation.x)*weight;
+    arm.rotation.z+=((i===0?.34:-.34)-arm.rotation.z)*weight;
+    arm.userData.joint.rotation.x+=(-.48-arm.userData.joint.rotation.x)*weight;
+   }
+  }
+ }
  function passPose(ball,m,seconds,players){
   const source=players.get(ball.passLink.from),target=players.get(ball.passLink.to);
   if(!source||!target)return;
@@ -1353,7 +1376,7 @@ function setupStudio3D(){
   m.g.position.set(q.x+(a.x-sourceGround.x)*(1-k)+(b.x-targetGround.x)*k,
    Math.max(0,a.y*(1-k)+b.y*k+4*arc*k*(1-k)-height),
    q.z+(a.z-sourceGround.z)*(1-k)+(b.z-targetGround.z)*k);
-  m.g.rotation.x=k*Math.PI*4;m.g.rotation.z=k*Math.PI*.7;
+  if(m.spin)m.spin.rotation.set(k*Math.PI*4,0,k*Math.PI*.7);
  }
  function draw(){
   if(!active||!renderer)return;
@@ -1368,12 +1391,12 @@ function setupStudio3D(){
    const p=positionAt(o,progress),q=toWorld(p),a=positionAt(o,Math.max(0,progress-.001)),b=positionAt(o,Math.min(1,progress+.001));
    const moving=progress>=(o.start??0)/100&&progress<(o.end??100)/100&&(Math.hypot(b.x-a.x,b.y-a.y)>.0001||(o.kind==='alumno'&&points(o).some((p,i,pts)=>i&&Math.hypot(p.x-pts[i-1].x,p.y-pts[i-1].y)>.0001)));
    m.g.position.set(q.x,0,q.z);m.g.scale.setScalar(o.scale||1);
-   m.g.rotation.set(0,-(o.angle||0)*Math.PI/180,0);
+   m.g.rotation.set(0,-(o.angle||0)*Math.PI/180,0);if(m.spin)m.spin.rotation.set(0,0,0);
    if(o.kind==='alumno'&&o.path.length)m.g.rotation.y=pathFacing(o,progress,seconds);
    if(m.pose)posePupil(m,o,moving,seconds);
   }
   const players=new Map(objects.filter(o=>o.kind==='alumno').map(o=>[o.id,o]));
-  for(const ball of objects)if(ball.kind==='balon'&&ball.passLink)passPose(ball,models.get(ball.id),seconds,players);
+  for(const ball of objects)if(ball.kind==='balon'&&ball.passLink){posePassParticipants(ball,seconds,players);passPose(ball,models.get(ball.id),seconds,players)}
   // Update all players first, then attach held material to the articulated hand.
   scene.updateMatrixWorld(true);
   for(const o of objects){
@@ -1404,7 +1427,7 @@ function setupStudio3D(){
   panel.dataset.maxFootHeight=String(heights.length?Math.max(...heights):0);
   // Optional test instrumentation checks actual transformed shoe vertices,
   // not just the analytic support value. No extra vertex work in normal playback.
-  if(panel.dataset.inspectPass==="1")panel.dataset.passPositions=JSON.stringify(objects.filter(o=>o.passLink).map(o=>({id:o.id,...models.get(o.id).g.position.toArray().reduce((a,v,i)=>(a[['x','y','z'][i]]=v,a),{})})));
+  if(panel.dataset.inspectPass==="1")panel.dataset.passPositions=JSON.stringify(objects.filter(o=>o.passLink).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));
   if(panel.dataset.inspectFeet==="1"){
    const actual=[];
    for(const m of models.values())if(m.pose){
