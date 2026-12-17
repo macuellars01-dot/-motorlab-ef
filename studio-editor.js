@@ -375,7 +375,7 @@ window.studioForGame=(id,container)=>{
   const ready=readyAutoRecord(id);
   if(ready){gameDialog.close();openRecord(ready,true);return}
   quick.disabled=true;quickStatus.textContent="Generando con Gemini…";
-  try{const result=await window.studioAutoGenerate(id);quickStatus.textContent=result.message;if(result.record)quick.textContent="Ver 3D automático"}
+  try{const result=await window.studioAutoGenerate(id);quickStatus.textContent=result.message;if(result.record){quick.textContent="Ver 3D automático";if(gameDialog.open&&quick.isConnected){gameDialog.close();openRecord(result.record,true)}}}
   catch(e){quickStatus.textContent=e.message}finally{quick.disabled=false}
  };
  section.append(quick,quickStatus,add,animate);
@@ -428,7 +428,7 @@ function openMirrorDemo(dialog){
   controls.querySelector("[data-duration]").value=16;controls.querySelector("[data-speed]").value="1";controls.querySelector("[data-loop]").checked=true;
   presentation={title:"El espejo · demostración local",cues:[{at:0,text:"Por parejas, uno realiza gestos y el compañero los imita.",blue:null,red:null},{at:33,text:"Imita también las flexiones y los equilibrios.",blue:null,red:null},{at:67,text:"Copia los movimientos de brazos y los saltos.",blue:null,red:null}]};
   studio3D?.refreshPresentation();switchView("studio");setSimpleStudio(true);
-  const camera=root.querySelector("[data-camera-3d]");camera.value="pair";camera.dispatchEvent(new Event("change"));
+  const camera=root.querySelector("[data-camera-3d]");camera.value="auto";camera.dispatchEvent(new Event("change"));
   root.querySelector("[data-render-mode]").value="3d";
   aiStatus("Demostración local de El espejo · 8 alumnos, 4 parejas, 48 acciones coordinadas. Sin Gemini. No guardada.");
   stage.scrollIntoView({block:"start"});play.click();
@@ -1399,6 +1399,22 @@ function setupStudio3D(){
  }
  // A deterministic shot list derived from the existing choreography. It
  // never writes to the scene and needs no additional AI request.
+ // For stationary imitation exercises, detect actual reciprocal orientations.
+ // Only use the paired director when the whole scene is a material-free pair
+ // exercise. This avoids inferring relationships in unrelated team games.
+ function stationaryPairs(pupils){
+  const fixed=pupils.filter(o=>!o.path.some(p=>Math.hypot(p.x-o.x,p.y-o.y)>.01)&&Number.isFinite(o.angle));
+  const nearest=new Map();
+  for(const a of fixed){
+   const heading=-(a.angle||0)*Math.PI/180;
+   const options=fixed.filter(b=>b!==a).map(b=>{
+    const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),yaw=Math.atan2(dx,dy);
+    return {b,d,faces:Math.cos(yaw-heading)>.88&&Math.cos(yaw+Math.PI+(b.angle||0)*Math.PI/180)>.88};
+   }).filter(v=>v.faces&&v.d>=25&&v.d<=150).sort((a,b)=>a.d-b.d||a.b.id-b.b.id);
+   if(options.length)nearest.set(a.id,options[0].b.id);
+  }
+  return [...nearest].filter(([a,b])=>a<b&&nearest.get(b)===a).map(([a,b])=>[a,b]);
+ }
  function planShots(seconds){
   if(seconds<9)return [{start:0,end:1,mode:"wide",ids:[]}];
   const bookend=Math.min(3,seconds*.2)/seconds;
@@ -1406,6 +1422,8 @@ function setupStudio3D(){
   const result=[{start:0,end:bookend,mode:"wide",ids:[]}];
   const overlap=(a,b,start,end)=>a<end&&b>start;
   const pupils=objects.filter(o=>o.kind==="alumno");
+  const pairs=objects.length===pupils.length?stationaryPairs(pupils):[];
+  const allPaired=pairs.length>0&&pairs.length*2===pupils.length;
   const validIds=new Set(objects.map(o=>o.id));
   for(let i=0;i<count;i++){
    const start=bookend+(1-2*bookend)*i/count,end=bookend+(1-2*bookend)*(i+1)/count;
@@ -1432,6 +1450,10 @@ function setupStudio3D(){
    let mode="wide";
    if(actors.size>0&&actors.size<=3&&ids.length<=7){
     mode=actors.size>1||linked.size||props.size>1?"group":moving.size?"follow":detail.size?"close":"group";
+   }
+   if(allPaired&&!props.size){
+    const activePairs=pairs.filter(pair=>pair.every(id=>detail.has(id)));
+    if(activePairs.length){result.push({start,end,mode:"close",ids:activePairs[i%activePairs.length]});continue}
    }
    result.push({start,end,mode,ids:mode==="wide"?[]:ids});
   }
@@ -1504,7 +1526,8 @@ function setupStudio3D(){
    if(pupil){
     if(cameraChoice.value==="pair"){
      const p=positionAt(pupil,progress);
-     const other=objects.filter(o=>o.kind==="alumno"&&o.id!==pupil.id).map(o=>({o,d:Math.hypot(positionAt(o,progress).x-p.x,positionAt(o,progress).y-p.y)})).sort((a,b)=>a.d-b.d||a.o.id-b.o.id)[0]?.o;
+     const pair=stationaryPairs(objects.filter(o=>o.kind==="alumno")).find(ids=>ids.includes(pupil.id));
+     const other=(pair&&objects.find(o=>o.id===pair.find(id=>id!==pupil.id)))||objects.filter(o=>o.kind==="alumno"&&o.id!==pupil.id).map(o=>({o,d:Math.hypot(positionAt(o,progress).x-p.x,positionAt(o,progress).y-p.y)})).sort((a,b)=>a.d-b.d||a.o.id-b.o.id)[0]?.o;
      if(other&&frameDirected({mode:"close",ids:[pupil.id,other.id]},aspect))return;
     }
     const p=toWorld(positionAt(pupil,progress)),s=pupil.scale||1,close=cameraChoice.value==="close";
