@@ -175,6 +175,29 @@ const fs=require('node:fs');
   assert.ok(Number(await panel.getAttribute('data-director-frame-extent'))<1);
   await snapshot(580,'16-espejo-equilibrio','pair','wide');
   assert.ok(Number(await panel.getAttribute('data-director-frame-extent'))<1);
+  // Timeline-derived poses and camera transitions must be deterministic.
+  // Check both sides of the first automatic camera boundary (3/16).
+  await panel.evaluate(p=>p.dataset.inspectMotion='1');
+  async function seek(t){
+   await studio.locator('[data-time]').evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}))},t);
+   return await panel.evaluate(p=>({camera:JSON.parse(p.dataset.cameraPose),blend:Number(p.dataset.cameraBlend),motion:JSON.parse(p.dataset.motionPose)}));
+  }
+  await studio.locator('[data-camera-3d]').selectOption('auto');
+  const before=await seek(187),after=await seek(188);
+  assert.ok(Math.hypot(...before.camera.position.map((v,i)=>v-after.camera.position[i]))<.1,'Camera jumped at shot boundary');
+  assert.ok(Math.abs(before.camera.span-after.camera.span)<.1,'Camera zoom jumped at shot boundary');
+  const zoom=await seek(260);
+  assert.ok(zoom.blend>.9&&zoom.camera.span<before.camera.span*.8,'Close view should progressively zoom into pair');
+  const repeated=await seek(260);
+  assert.deepEqual(repeated,zoom,'Camera and gesture must be timeline deterministic');
+  // Arm movement uses physical time and holds, rather than a very slow
+  // sinusoid across the entire cue. Check symmetric one-arm poses.
+  const up=await seek(65),held=await seek(95),reach=await seek(240),balance=await seek(580);
+  assert.ok(up.motion[0].arms.every(a=>a[0]<-2.4));
+  assert.deepEqual(up.motion[0].arms,held.motion[0].arms);
+  assert.ok(reach.motion[0].arms[0][0]<-1.6&&reach.motion[1].arms[1][0]<-1.6);
+  assert.ok(balance.motion[0].legs[1][0]<-1&&balance.motion[1].legs[0][0]<-1);
+  console.log('Verified physical-time arm holds, mirrored limbs, deterministic camera blends and progressive zoom.');
   await studio.getByRole('button',{name:'Ir a generación con IA'}).click();
   assert.ok(await studio.locator('[data-ai-generate]').isVisible());
   await studio.locator('[data-save]').click();
