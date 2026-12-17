@@ -37,14 +37,14 @@ const assert = require('node:assert/strict');
    let jpegRequests=0,videoRequests=0;
    await page.route('**/motorlab/thumbnail?*',async route=>{
      jpegRequests++;
-     await route.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII=','base64')});
+     await route.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAAF0lEQVR4nGMUqchjIAUwkaR6VAOtNAAAvaUBDMNoVeMAAAAASUVORK5CYII=','base64')});
    });
    await page.route('**/media/videos/ludo-thumb-test.mp4*',route=>{videoRequests++;return route.abort()});
    await page.evaluate(()=>{
      const host=document.createElement('div');host.id='thumb-test';host.style.cssText='position:fixed;top:80px;left:8px;width:180px;height:110px;z-index:10000';document.body.append(host);
      hydrateVideoThumbnail(host,'/media/videos/ludo-thumb-test.mp4');
    });
-   await page.waitForFunction(()=>document.querySelector('#thumb-test img')?.src.startsWith('blob:'));
+   await page.waitForFunction(()=>document.querySelector('#thumb-test img')?.naturalWidth===16);
    assert.equal(jpegRequests,1);assert.equal(videoRequests,0);
    await page.evaluate(()=>document.querySelector('#thumb-test').remove());
    // Older manual and imported cards must remain discoverable by origin.
