@@ -14,6 +14,25 @@ const assert = require('node:assert/strict');
    await page.locator('#homeGames').waitFor({state:'visible'});
    assert.ok(Number(await page.locator('#homeGames').textContent())>0);
    assert.equal(await page.locator('#homeSessions').textContent(),'0');
+   // The library must not request full video files just to draw a thumbnail.
+   assert.deepEqual(await page.evaluate(()=>{
+     const host=document.createElement('div');
+     const original=window.renderVideoFrame;
+     let previewRequests=0;
+     window.renderVideoFrame=()=>{previewRequests++};
+     try{
+       hydrateVideoThumbnail(host,'/media/videos/test.mp4');
+       const withoutPoster=host.textContent.includes('Pulsa para reproducir');
+       const img=document.createElement('img');
+       Object.defineProperty(img,'complete',{value:false});
+       host.replaceChildren(img);
+       hydrateVideoThumbnail(host,'/media/videos/test.mp4');
+       const posterPreserved=host.contains(img);
+       img.dispatchEvent(new Event('error'));
+       return {withoutPoster,posterPreserved,failedPoster:host.textContent.includes('Pulsa para reproducir'),previewRequests,videoCount:host.querySelectorAll('video').length};
+     }finally{window.renderVideoFrame=original}
+   }),{withoutPoster:true,posterPreserved:true,failedPoster:true,previewRequests:0,videoCount:0});
+
    // Older manual and imported cards must remain discoverable by origin.
    assert.deepEqual(await page.evaluate(()=>[
      {id:'manual-test',manual:true,source:'Creación propia'},
