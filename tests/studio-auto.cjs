@@ -69,6 +69,22 @@ const {chromium}=require('playwright');
   assert.equal(video.pending,true);
   assert.equal(video.record.objects[0].motionCues[0].action,'jump');
   assert.match(video.status,/guardada en el NAS/);
+  const local=await page.evaluate(async()=>{
+   const id='video-test-template',stamp='2026-12-17T00:00:00Z';
+   games.push({id,title:'Circuito de prueba',description:'Conducción',needsReview:true,updatedAt:stamp});
+   const record={id:id+'-studio',gameId:id,title:'Circuito de prueba',name:'Representación ilustrativa',duration:24,speed:1,loop:false,updated:stamp,
+    objects:[{id:1,kind:'alumno',color:'#38bdf8',x:100,y:100,path:[{x:200,y:100}],start:15,end:85,motionCues:[{action:'dribble',from:15,to:85}]},
+             {id:2,kind:'balon',color:'#ffffff',x:100,y:100,path:[],carryCues:[{player:1,from:15,to:85}]}],
+    presentation:{title:'Circuito de prueba',cues:[{at:0,text:'Organización del circuito',blue:null,red:null}]}};
+   studioSync.apply([{type:'studio-representation',id:'studio:'+record.id,data:record,updatedAt:stamp,deleted:false}]);
+   let calls=0;
+   const native=window.fetch;
+   window.fetch=(url,options)=>{if(String(url).endsWith('/api/ai/chat')){calls++;throw Error('No debe consultar Gemini')};return native(url,options)};
+   const result=await window.studioAutoGenerate(id);
+   const host=document.createElement('div');window.studioForGame(id,host);
+   return {id:result.record.id,calls,label:host.querySelector('[data-auto3d-game]').textContent};
+  });
+  assert.equal(local.id,'video-test-template-studio');assert.equal(local.calls,0);assert.equal(local.label,'Ver 3D automático');
   assert.deepEqual(errors,[]);
   console.log('Automatic 3D draft, explicit quantities, editor isolation, deduplication and review guard verified with simulated provider/sync.');
  }finally{await browser.close()}
