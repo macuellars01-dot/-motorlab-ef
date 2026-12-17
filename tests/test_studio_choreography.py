@@ -85,6 +85,30 @@ class ChoreographyTest(unittest.TestCase):
         items[1]["y"]=200
         with self.assertRaises(AIValidationError):
             self.check(proposal)
+    def test_video_ball_skills(self):
+        from video_ai import scene, clean_plan
+        plan={"layout":"rows","movement":"slalom","materials":{"ball":3,"disc":9},"lanes":3}
+        for skill in ("bounce","dribble"):
+            objects=scene(dict(plan,skill=skill),25)
+            pupils=[o for o in objects if o["kind"]=="alumno"]
+            balls=[o for o in objects if o["kind"]=="balon"]
+            self.assertEqual(len(pupils),25)
+            self.assertEqual(len(balls),3)
+            self.assertEqual(len([o for o in pupils if o.get("motionCues")]),3)
+            for ball in balls:
+                self.assertEqual(ball["path"],[])
+                carrier=next(p for p in pupils if p["id"]==ball["carryCues"][0]["player"])
+                self.assertEqual(carrier["motionCues"][0]["action"],skill)
+                self.assertTrue(carrier["path"])
+        p={"layout":"pairs","movement":"pass","materials":{"ball":3},"skill":"air_pass"}
+        objects=scene(p,5)
+        balls=[o for o in objects if o["kind"]=="balon"]
+        self.assertEqual(len(balls),3)
+        self.assertEqual(len([o for o in balls if "passLink" in o]),2)
+        self.assertEqual(len({n for o in balls if "passLink" in o for n in o["passLink"].values()}),4)
+        self.assertEqual(clean_plan(plan,25)["skill"],"none")
+        with self.assertRaises(AIValidationError):
+            clean_plan(dict(plan,skill="air_pass"),25)
     def test_timed_transport(self):
         items=[{"kind":"blue","x":100,"y":100,"path":[{"x":200,"y":100}],"start":50,"end":90},{"kind":"disc","x":100,"y":100,"path":[]}]
         proposal={"items":items,"actions":[],"transports":[{"item":1,"player":0,"from":40,"to":90}]}
