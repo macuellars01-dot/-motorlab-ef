@@ -1,27 +1,23 @@
-// A supplied poster takes priority. Decode a silent preview only near the viewport.
+// Keep library thumbnails lightweight: never open a video merely to paint a card.
+// Existing posters remain visible; a missing poster offers click-to-play.
 function hydrateVideoThumbnail(container, value){
   const url=displayMedia(value);
-  if(!container || !url || youtubeVideoId(url))return;
-  const preview=()=>{
+  if(!container || !url)return;
+  const placeholder=()=>{
     if(container.dataset.playing==='1')return;
-    if(!('IntersectionObserver' in window)){
-      renderVideoFrame(container,url);
-      return;
-    }
-    const observer=new IntersectionObserver(entries=>{
-      if(!entries.some(entry=>entry.isIntersecting))return;
-      observer.disconnect();
-      if(container.isConnected && container.dataset.playing!=='1'){
-        renderVideoFrame(container,url);
-      }
-    },{rootMargin:'120px'});
-    observer.observe(container);
+    container.replaceChildren();
+    const label=document.createElement('div');
+    label.className='video-thumb-loading';
+    label.textContent='Pulsa para reproducir el vídeo';
+    const play=document.createElement('span');
+    play.className='video-play';play.textContent='▶';
+    container.append(label,play);
   };
   const poster=container.querySelector('img');
-  if(!poster)return preview();
+  if(!poster)return placeholder();
   if(poster.complete){
-    if(!poster.naturalWidth)preview();
+    if(!poster.naturalWidth)placeholder();
   }else{
-    poster.addEventListener('error',preview,{once:true});
+    poster.addEventListener('error',placeholder,{once:true});
   }
 }
