@@ -288,7 +288,7 @@ function openRecord(r,play3D=false){
  if(!validRecord(r)){msg("Representación no válida.");return}
  if((!play3D||objects.length)&&!confirm("¿Abrir esta representación? Los cambios sin guardar se perderán."))return;reset();setSimpleStudio(play3D);controls.querySelector("[data-duration]").value=r.duration||6;controls.querySelector("[data-speed]").value=String(r.speed||1);controls.querySelector("[data-loop]").checked=r.loop===true;objects=JSON.parse(JSON.stringify(r.objects));presentation=structuredClone(r.presentation||{title:"",cues:[]});studio3D?.refreshPresentation();serial=Math.max(serial,...objects.map(o=>o.id),0);selected=null;group.clear();history=[];redo=[];opened=r.id;openedStamp=r.updated;q("[data-name]").value=r.name;q("[data-game-search]").value="";gameOptions(r.gameId);q("[data-update]").disabled=false;render();msg("Representación abierta.")
  switchView("studio");stage.scrollIntoView({block:"start"});
- if(play3D){const mode=root.querySelector("[data-render-mode]");if(mode)mode.value="3d";play.click()}
+ if(play3D){const mode=root.querySelector("[data-render-mode]");if(mode)mode.value="3d";const camera=root.querySelector("[data-camera-3d]");if(camera&&r.id.startsWith("auto3d-")){camera.value="auto";camera.dispatchEvent(new Event("change"))}play.click()}
 }
 function openCircuitDialog(id){
  const g=catalog().find(game=>String(game.id)===String(id));
@@ -958,7 +958,7 @@ function setupStudio3D(){
  message.setAttribute('role','status');
  panel.append(message);svg.before(panel);
  const settings=document.createElement('div');settings.className='studio-tools';
- settings.innerHTML='<label>Reproducción <select data-render-mode><option value="3d" selected>3D animado</option><option value="2d">Pizarra 2D</option></select></label><button type="button" data-edit-2d>Volver a editar en 2D</button><label>Cámara <select data-camera-3d><option value="wide">Perspectiva general</option><option value="vertical">Desde el fondo</option><option value="top">Vista aérea</option><option value="orbit">Giro cinematográfico</option><option value="group">Encuadre de la actividad</option><option value="follow">Seguir a un alumno</option><option value="close">Plano cercano del alumno</option></select></label><label>Escenario <select data-venue-3d><option value="gym">Pabellón deportivo</option><option value="outdoor">Pista exterior</option><option value="simple">Pista sencilla</option></select></label><label data-follow-label hidden>Alumno <select data-follow-player></select></label><label>Calidad <select data-quality-3d><option value="auto" selected>Automática</option><option value="high">Alta</option><option value="smooth">Fluida</option></select></label><label>Formato <select data-format-3d><option value="wide">Horizontal</option><option value="portrait">Vertical 9:16</option></select></label><label><input type="checkbox" data-export-voice> Incluir voz local del NAS en el vídeo</label><button type="button" data-record-3d disabled>Grabar vídeo 3D</button><button type="button" data-subtitles-3d>Exportar subtítulos SRT</button><label><input type="checkbox" data-narrate-3d> Narración durante la reproducción</label><label>Voz <select data-voice-3d><option value="">Español automático</option></select></label><p data-narration-status role="status">Para grabar con voz, activa la voz local del NAS (sintética).</p>';
+ settings.innerHTML='<label>Reproducción <select data-render-mode><option value="3d" selected>3D animado</option><option value="2d">Pizarra 2D</option></select></label><button type="button" data-edit-2d>Volver a editar en 2D</button><label>Cámara <select data-camera-3d><option value="wide">Perspectiva general</option><option value="auto">Realización automática</option><option value="vertical">Desde el fondo</option><option value="top">Vista aérea</option><option value="orbit">Giro cinematográfico</option><option value="group">Encuadre de la actividad</option><option value="follow">Seguir a un alumno</option><option value="close">Plano cercano del alumno</option></select></label><label>Escenario <select data-venue-3d><option value="gym">Pabellón deportivo</option><option value="outdoor">Pista exterior</option><option value="simple">Pista sencilla</option></select></label><label data-follow-label hidden>Alumno <select data-follow-player></select></label><label>Calidad <select data-quality-3d><option value="auto" selected>Automática</option><option value="high">Alta</option><option value="smooth">Fluida</option></select></label><label>Formato <select data-format-3d><option value="wide">Horizontal</option><option value="portrait">Vertical 9:16</option></select></label><label><input type="checkbox" data-export-voice> Incluir voz local del NAS en el vídeo</label><button type="button" data-record-3d disabled>Grabar vídeo 3D</button><button type="button" data-subtitles-3d>Exportar subtítulos SRT</button><label><input type="checkbox" data-narrate-3d> Narración durante la reproducción</label><label>Voz <select data-voice-3d><option value="">Español automático</option></select></label><p data-narration-status role="status">Para grabar con voz, activa la voz local del NAS (sintética).</p>';
  controls.before(settings);
  const presentationEditor=document.createElement("details");presentationEditor.className="studio-recent studio-advanced-only";presentationEditor.innerHTML='<summary>Textos y marcador del vídeo</summary><p>Los textos y las puntuaciones son programados por el docente; no se calculan automáticamente.</p><label>Título del vídeo <input data-presentation-title maxlength="100" placeholder="Nombre del juego"></label><label>Momento (%) <input data-presentation-at type="number" min="0" max="100" value="0"></label><label>Texto explicativo <input data-presentation-text maxlength="150" placeholder="Ej.: empieza el relevo"></label><label>Azul <input data-presentation-blue type="number" min="0" max="999" placeholder="Sin cambio"></label><label>Rojo <input data-presentation-red type="number" min="0" max="999" placeholder="Sin cambio"></label><button type="button" data-presentation-add>Añadir momento</button><div data-presentation-list></div><p data-presentation-status role="status"></p>';settings.after(presentationEditor);
  const pq=k=>presentationEditor.querySelector("[data-presentation-"+k+"]");
@@ -1068,7 +1068,9 @@ function setupStudio3D(){
   overlayScene=new T.Scene();overlayCamera=new T.OrthographicCamera(-1,1,1,-1,.1,10);overlayCamera.position.z=2;
   overlayScene.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:overlayTexture,transparent:true,depthWrite:false,depthTest:false,toneMapped:false})));
  }
+ let directorPlan=null;
  function refreshPlayers(){
+  directorPlan=null;
   const previous=followPlayer.value;followPlayer.replaceChildren(new Option('Primer alumno disponible',''));
   for(const p of objects.filter(p=>p.kind==='alumno'))followPlayer.add(new Option('Alumno '+p.id,String(p.id)));
   if([...followPlayer.options].some(o=>o.value===previous))followPlayer.value=previous;
@@ -1354,8 +1356,97 @@ function setupStudio3D(){
   renderer.setSize(w,h,false);
   updateCamera();draw();
  }
+ // A deterministic shot list derived from the existing choreography. It
+ // never writes to the scene and needs no additional AI request.
+ function planShots(seconds){
+  if(seconds<9)return [{start:0,end:1,mode:"wide",ids:[]}];
+  const bookend=Math.min(3,seconds*.2)/seconds;
+  const count=Math.max(1,Math.round((1-2*bookend)*seconds/4));
+  const result=[{start:0,end:bookend,mode:"wide",ids:[]}];
+  const overlap=(a,b,start,end)=>a<end&&b>start;
+  const pupils=objects.filter(o=>o.kind==="alumno");
+  const validIds=new Set(objects.map(o=>o.id));
+  for(let i=0;i<count;i++){
+   const start=bookend+(1-2*bookend)*i/count,end=bookend+(1-2*bookend)*(i+1)/count;
+   const actors=new Set(),props=new Set(),linked=new Set(),detail=new Set(),moving=new Set();
+   for(const p of pupils){
+    if(p.path.some(q=>Math.hypot(q.x-p.x,q.y-p.y)>.01)&&overlap((p.start??0)/100,(p.end??100)/100,start,end)){actors.add(p.id);moving.add(p.id)}
+    for(const cue of p.motionCues||[])if(cue.action!=="idle"&&overlap(cue.from/100,cue.to/100,start,end)){
+     actors.add(p.id);if(!["walk","run"].includes(cue.action))detail.add(p.id);
+    }
+   }
+   for(const o of objects){
+    const l=o.passLink||o.shotLink;
+    if(l&&overlap((o.start??0)/100,(o.end??100)/100,start,end)){
+     actors.add(l.from);linked.add(l.from);props.add(o.id);
+     if(o.passLink){actors.add(l.to);linked.add(l.to)}else props.add(l.goal);
+    }
+    for(const cue of o.carryCues||[])if(overlap(cue.from/100,cue.to/100,start,end)){
+     actors.add(cue.player);props.add(o.id);
+    }
+    // A material moving independently is also part of the explanation.
+    if(o.kind!=="alumno"&&o.path.length&&!l&&overlap((o.start??0)/100,(o.end??100)/100,start,end))props.add(o.id);
+   }
+   const ids=[...new Set([...actors,...props])].filter(id=>validIds.has(id));
+   let mode="wide";
+   if(actors.size>0&&actors.size<=3&&ids.length<=7){
+    mode=actors.size>1||linked.size||props.size>1?"group":moving.size?"follow":detail.size?"close":"group";
+   }
+   result.push({start,end,mode,ids:mode==="wide"?[]:ids});
+  }
+  result.push({start:1-bookend,end:1,mode:"wide",ids:[]});
+  return result;
+ }
+ function directorShot(){
+  const seconds=Math.max(1,Math.min(180,Number(controls.querySelector("[data-duration]").value)||6));
+  if(!directorPlan||directorPlan.seconds!==seconds)directorPlan={seconds,shots:planShots(seconds)};
+  const shot=directorPlan.shots.find(s=>progress>=s.start&&progress<s.end)||directorPlan.shots.at(-1);
+  panel.dataset.directorShot=shot.mode;
+  panel.dataset.directorIds=JSON.stringify(shot.ids);
+  return shot;
+ }
+ function frameDirected(shot,aspect){
+  const coords=shot.ids.map(id=>{
+   const o=objects.find(o=>o.id===id),m=models.get(id);
+   if(!o)return null;
+   const p=m?m.g.position:toWorld(positionAt(o,progress)),s=o.scale||1;
+   return {x:p.x,z:p.z,y:p.y||0,s,kind:o.kind};
+  }).filter(Boolean);
+  if(!coords.length)return false;
+  const minX=Math.min(...coords.map(p=>p.x-p.s*.65)),maxX=Math.max(...coords.map(p=>p.x+p.s*.65));
+  const minZ=Math.min(...coords.map(p=>p.z-p.s*.65)),maxZ=Math.max(...coords.map(p=>p.z+p.s*.65));
+  const x=(minX+maxX)/2,z=(minZ+maxZ)/2;
+  const height=Math.max(...coords.map(p=>p.y+(p.kind==="alumno"?2.05:.95)*p.s));
+  const close=shot.mode==="close",follow=shot.mode==="follow";
+  // A fixed camera direction within each shot avoids dizzying turns while
+  // following the active group. The complete action stays inside the frame.
+  camera.position.set(x+(close?4:follow?5:7),close?3.5:follow?6:11,z+(close?6:follow?8:12));
+  camera.up.set(0,1,0);camera.lookAt(x,height*.43,z);camera.updateMatrixWorld(true);
+  let hw=0,hh=0;
+  for(const px of [minX,maxX])for(const pz of [minZ,maxZ])for(const py of [0,height]){
+   const v=new T.Vector3(px,py,pz).applyMatrix4(camera.matrixWorldInverse);
+   hw=Math.max(hw,Math.abs(v.x));hh=Math.max(hh,Math.abs(v.y));
+  }
+  const span=Math.max(close?1.05:follow?2.45:2.1,hh,hw/aspect)*1.24;
+  camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;camera.updateProjectionMatrix();
+  if(panel.dataset.inspectDirector==="1"){
+   const bounds=[];
+   for(const p of coords){
+    const h=p.kind==="alumno"?2.05*p.s:.95*p.s;
+    for(const dx of [-.65*p.s,.65*p.s])for(const dz of [-.65*p.s,.65*p.s])for(const y of [0,p.y+h]){
+     const v=new T.Vector3(p.x+dx,y,p.z+dz).project(camera);bounds.push(Math.max(Math.abs(v.x),Math.abs(v.y)));
+    }
+   }
+   panel.dataset.directorFrameExtent=String(Math.max(...bounds));
+  }
+  return true;
+ }
  function updateCamera(){
   const aspect=Math.max(1,panel.clientWidth)/Math.max(1,panel.clientHeight);
+  if(cameraChoice.value==="auto"){
+   const shot=directorShot();
+   if(shot.mode!=="wide"&&frameDirected(shot,aspect))return;
+  }else{delete panel.dataset.directorShot;delete panel.dataset.directorIds;}
   const vertical=cameraChoice.value==='vertical',top=cameraChoice.value==='top',orbit=cameraChoice.value==='orbit';
   if(cameraChoice.value==="group"&&objects.length){
    const coords=objects.map(o=>({p:toWorld(positionAt(o,progress)),s:o.scale||1}));
@@ -1660,7 +1751,7 @@ function setupStudio3D(){
    m.g.position.set(base.x+(hand.x-base.x)*blend,Math.max(0,hand.y-.12*(o.scale||1))*blend,base.z+(hand.z-base.z)*blend);
    m.g.rotation.y=carrier.g.rotation.y;
   }
-  if(["follow","close","orbit","group"].includes(cameraChoice.value))updateCamera();
+  if(["auto","follow","close","orbit","group"].includes(cameraChoice.value))updateCamera();
   updateVenueVisibility();updateContactShadows();
   renderer.autoClear=true;renderer.render(scene,camera);
   panel.dataset.drawCalls=String(renderer.info.render.calls);
