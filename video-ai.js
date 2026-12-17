@@ -146,7 +146,9 @@
        out.textContent='Guardado confirmado por el NAS: '+response.title+' · '+response.objects+' elementos · '+(response.localVideo?'MP4 y miniatura archivados.':'Enlace de YouTube asociado.')+(synced?'':' Revisa la sincronización de este navegador.');
        const savedGame=games.find(g=>g.id===response.id);
        if(synced&&savedGame)openGame(response.id);
-       if(synced&&savedGame&&window.studioAutoEnabled?.()){
+       if(response.narratedTemplate){
+         out.textContent+=' · 3D con textos y narración local disponible desde la ficha.';
+       }else if(synced&&savedGame&&window.studioAutoEnabled?.()){
          const counts=Object.fromEntries(Object.keys(names).map(k=>[k,plan.materials[k]||0]));
          await window.studioAutoAfterSave([savedGame],out,{students:result.students,counts,reviewedVideo:true});
        }
