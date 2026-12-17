@@ -34,19 +34,29 @@ const assert = require('node:assert/strict');
    }),{withoutPoster:true,posterPreserved:true,failedPoster:true,previewRequests:0,videoCount:0});
 
    // A visible video with no poster must fetch only a small authenticated image.
-   let jpegRequests=0,videoRequests=0;
-   await page.route('**/motorlab/thumbnail?*',async route=>{
-     jpegRequests++;
-     await route.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAAF0lEQVR4nGMUqchjIAUwkaR6VAOtNAAAvaUBDMNoVeMAAAAASUVORK5CYII=','base64')});
-   });
-   await page.route('**/media/videos/ludo-thumb-test.mp4*',route=>{videoRequests++;return route.abort()});
-   await page.evaluate(()=>{
-     const host=document.createElement('div');host.id='thumb-test';host.style.cssText='position:fixed;top:80px;left:8px;width:180px;height:110px;z-index:10000';document.body.append(host);
-     hydrateVideoThumbnail(host,'/media/videos/ludo-thumb-test.mp4');
-   });
-   await page.waitForFunction(()=>document.querySelector('#thumb-test img')?.naturalWidth===16);
-   assert.equal(jpegRequests,1);assert.equal(videoRequests,0);
-   await page.evaluate(()=>document.querySelector('#thumb-test').remove());
+   // Serve a real local fixture instead of intercepting the request: WebKit
+   // may bypass Playwright routing for requests from a service-worker client.
+   const fs=require('node:fs'),path=require('node:path');
+   const dir=path.resolve('motorlab'),fixture=path.join(dir,'thumbnail');
+   const existed=fs.existsSync(dir);
+   if(!existed)fs.mkdirSync(dir);
+   let created=false;
+   try{
+    fs.writeFileSync(fixture,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAAF0lEQVR4nGMUqchjIAUwkaR6VAOtNAAAvaUBDMNoVeMAAAAASUVORK5CYII=','base64'),{flag:'wx'});
+    created=true;
+    let videoRequests=0;
+    page.on('request',req=>{if(new URL(req.url()).pathname==='/media/videos/ludo-thumb-test.mp4')videoRequests++});
+    await page.evaluate(()=>{
+      const host=document.createElement('div');host.id='thumb-test';host.style.cssText='position:fixed;top:80px;left:8px;width:180px;height:110px;z-index:10000';document.body.append(host);
+      hydrateVideoThumbnail(host,'/media/videos/ludo-thumb-test.mp4');
+    });
+    try{await page.waitForFunction(()=>document.querySelector('#thumb-test img')?.naturalWidth===16)}
+    catch(err){console.log(engine.name(),'thumbnail diagnostics',await page.evaluate(()=>({html:document.querySelector('#thumb-test')?.outerHTML,queue:thumbnailQueue.length,busy:thumbnailBusy,endpoint:localThumbnail('/media/videos/ludo-thumb-test.mp4')})));throw err}
+    assert.equal(videoRequests,0);
+    assert.equal(await page.locator('#thumb-test video').count(),0);
+    assert.match(await page.locator('#thumb-test img').getAttribute('src'),/\/motorlab\/thumbnail\?file=ludo-thumb-test\.mp4$/);
+    await page.evaluate(()=>document.querySelector('#thumb-test').remove());
+   }finally{if(created)fs.unlinkSync(fixture);if(!existed)fs.rmdirSync(dir)}
    // Older manual and imported cards must remain discoverable by origin.
    assert.deepEqual(await page.evaluate(()=>[
      {id:'manual-test',manual:true,source:'Creación propia'},
