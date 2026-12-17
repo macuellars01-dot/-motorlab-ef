@@ -451,6 +451,13 @@ function decodeChoreography(p,decoded){
  }
  for(const o of board){o.motionCues?.sort((a,b)=>a.from-b.from);o.carryCues?.sort((a,b)=>a.from-b.from)}
  if(board.some(o=>!validCues(o))||!validCarryBoard(board))throw Error('Acciones o transportes 3D no válidos.');
+ for(const player of board)for(const cue of player.motionCues||[]){
+  if(!['bounce','dribble'].includes(cue.action))continue;
+  if(!board.some(o=>o.kind==='balon'&&o.carryCues?.some(c=>c.player===player.id&&c.from<=cue.from&&c.to>=cue.to)))
+   throw Error('El bote o la conducción necesita un balón vinculado durante toda la acción.');
+  if(cue.action==='dribble'&&(cue.from<(player.start??0)||cue.to>(player.end??100)||
+      !player.path.some(p=>Math.hypot(p.x-player.x,p.y-player.y)>.1)))throw Error('La conducción necesita un recorrido del alumno.');
+ }
  for(const o of board)for(const cue of o.carryCues||[]){
   const before=carryState(o,cue.from/100,board).rest,at=basePositionAt(board[cue.player],cue.from/100);
   if(Math.hypot(before.x-at.x,before.y-at.y)>45)throw Error('El alumno está demasiado lejos del material al recogerlo.');
