@@ -1109,9 +1109,9 @@ function setupStudio3D(){
   overlayScene=new T.Scene();overlayCamera=new T.OrthographicCamera(-1,1,1,-1,.1,10);overlayCamera.position.z=2;
   overlayScene.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:overlayTexture,transparent:true,depthWrite:false,depthTest:false,toneMapped:false})));
  }
- let directorPlan=null;
+ let directorPlan=null,interactionPairs=null;
  function refreshPlayers(){
-  directorPlan=null;
+  directorPlan=null;interactionPairs=null;
   const previous=followPlayer.value;followPlayer.replaceChildren(new Option('Primer alumno disponible',''));
   for(const p of objects.filter(p=>p.kind==='alumno'))followPlayer.add(new Option('Alumno '+p.id,String(p.id)));
   if([...followPlayer.options].some(o=>o.value===previous))followPlayer.value=previous;
@@ -1131,8 +1131,11 @@ function setupStudio3D(){
   const pivot=new T.Group();pivot.position.set(x,y,z);parent.add(pivot);
   const a=len*.51,b=len-a;
   const rounded=(parent,length,radius,material,y)=>mesh(parent,new T.CapsuleGeometry(radius,Math.max(.001,length-2*radius),5,10),material,0,y,0);
-  rounded(pivot,a,r*.91,upper,-a/2);
-  const cuff=cylinder(pivot,r*.90,r*.88,.018,upper,0,-a*.72,0);
+  // A continuous upper arm with a short sports sleeve, rather than a
+  // separate cylinder for the whole shirt-coloured upper limb.
+  rounded(pivot,a,r*.91,shoe?upper:lower,-a/2);
+  if(!shoe)rounded(pivot,a*.66,r*1.08,upper,-a*.24);
+  cylinder(pivot,r*.94,r*.91,.018,upper,0,-a*(shoe?.72:.51),0);
   const joint=new T.Group();joint.position.y=-a;pivot.add(joint);
   ball(joint,r*.9,lower);
   rounded(joint,b,r*.78,lower,-b/2);
@@ -1143,7 +1146,12 @@ function setupStudio3D(){
    const sole=ball(tip,r*1.2,mat(0x415065),0,-.035,.052);sole.scale.set(.97,.23,1.72);
    const accent=ball(tip,r*.7,upper,0,.025,.055);accent.scale.set(.95,.28,1.15);
   }else{
-   const hand=ball(tip,r*1.03,lower);hand.scale.set(.82,1.25,.78);
+   const hand=ball(tip,r*1.03,lower,0,-.013,0);hand.scale.set(.82,1.08,.67);
+   // Joined, softly rounded fingers, not a closed spherical fist.
+   for(let f=0;f<4;f++){
+    const digit=ball(tip,r*.24,lower,(f-1.5)*r*.36,-.040+(f===0||f===3?.005:0),.005);
+    digit.scale.set(.90,1.70,.96);digit.rotation.z=(f-1.5)*.045;
+   }
    const thumb=ball(tip,r*.42,lower,x<0?.035:-.035,-.005,.014);thumb.rotation.z=x<0?-.3:.3;
   }
   pivot.userData.joint=joint;pivot.userData.tip=tip;pivot.userData.length=len;pivot.userData.radius=r;
@@ -1601,11 +1609,15 @@ function setupStudio3D(){
   const stride=gaitAction==='walk'?.57:.92;
   const phase=moving?travel*length/scale/stride*Math.PI*2+(o.id%5)*.24:progress*seconds*Math.PI*2*(gaitAction==='walk'?1.2:1.9)+(o.id%5)*.24;
   const e=Math.sin(Math.PI*k);
+  const cueSeconds=cue?Math.max(.01,(cue.to-cue.from)*seconds/100):0;
+  // Use real seconds for ordinary gestures: long instructions hold a pose,
+  // they do not stretch a single arm lift into twenty seconds.
+  const gesture=smooth01(Math.min(k*cueSeconds/.46,(1-k)*cueSeconds/.46,1));
   const {body,legs,arms,head,eyeGroups,gazeGroups,brows,smile,breathingMouth}=m.pose;
   body.position.y=0;body.rotation.set(0,0,0);let lift=0;
   const clock=progress*seconds;const blink=(clock+(o.id%11)*.29)%4.3;const openness=blink<.15?Math.max(.06,Math.abs(blink-.075)/.075):1;
   eyeGroups.forEach(eye=>eye.scale.y=openness);head.rotation.set(0,0,0);
-  for(let i=0;i<2;i++){legs[i].rotation.set(0,0,0);legs[i].userData.joint.rotation.x=0;legs[i].userData.tip.rotation.x=0;arms[i].rotation.set(0,0,i===0?-.12:.12);arms[i].userData.joint.rotation.x=0;arms[i].userData.tip.rotation.x=0;}
+  for(let i=0;i<2;i++){legs[i].rotation.set(0,0,0);legs[i].userData.joint.rotation.x=0;legs[i].userData.tip.rotation.x=0;arms[i].rotation.set(0,0,i===0?-.12:.12);arms[i].userData.joint.rotation.x=0;arms[i].userData.tip.rotation.set(0,0,0);}
   if(gaitAction==='run'||gaitAction==='walk'){
    const running=gaitAction==='run',amp=(running?.7:.36)*(ballSkill&&!moving?0:gait);
    for(let i=0;i<2;i++){
@@ -1625,11 +1637,22 @@ function setupStudio3D(){
     else{arms[0].rotation.z=-.29;arms[1].rotation.z=.29;head.rotation.x=.18;}
    }
   }else if(action==='jump'||action==='hurdle'){
-   const prep=k<.2?Math.sin(k/.2*Math.PI):0,flight=k>=.2&&k<=.8?4*((k-.2)/.6)*(1-(k-.2)/.6):0,land=k>.8?Math.sin((k-.8)/.2*Math.PI):0,compress=Math.max(prep,land);
+   // A jump is an impulse, not a prolonged levitation. Centre its physical
+   // takeoff and landing on the scheduled action/obstacle midpoint.
+   const j=Math.max(0,Math.min(1,.5+(k-.5)*Math.max(1,cueSeconds/1.30)));
+   const flight=j>=.23&&j<=.77?4*((j-.23)/.54)*(1-(j-.23)/.54):0;
+   const prep=j<.23?smooth01(j/.17):j<.37?1-smooth01((j-.23)/.14):0;
+   const land=j<.77?0:j<.85?smooth01((j-.77)/.08):1-smooth01((j-.85)/.15);
+   const compress=Math.max(prep,land);
    lift=(action==='hurdle'?.66:.40)*flight;body.rotation.x=.24*compress;
-   for(let i=0;i<2;i++){legs[i].rotation.x=-.45*flight-.65*compress;legs[i].userData.joint.rotation.x=.7*flight+1.15*compress;arms[i].rotation.x=-1.65*flight+.45*prep-.35*land;}
+   for(let i=0;i<2;i++){
+    legs[i].rotation.x=-.45*flight-.65*compress;legs[i].userData.joint.rotation.x=.7*flight+1.15*compress;
+    legs[i].userData.tip.rotation.x=-legs[i].rotation.x-legs[i].userData.joint.rotation.x-body.rotation.x;
+    arms[i].rotation.x=-1.65*flight+.45*prep-.35*land;
+    arms[i].userData.joint.rotation.x=-.45*flight-.30*compress;
+   }
   }else if(action==='crouch'||action==='pick'){
-   const pick=action==='pick',bend=pick?smooth01(e):e;
+   const pick=action==='pick',bend=pick?smooth01(e):gesture;
    body.rotation.x=(pick?.58:.30)*bend;
    for(let i=0;i<2;i++){
     legs[i].rotation.x=-(pick?1.12:.85)*bend;
@@ -1660,16 +1683,23 @@ function setupStudio3D(){
   }else if(action==='catch'){
    for(const a of arms){a.rotation.x=-1.2*e;a.userData.joint.rotation.x=-.6*e}
   }else if(action==='arms'){
-   for(const a of arms)a.rotation.x=-2.8*e;
+   body.rotation.x=-.045*gesture;head.rotation.x=.045*gesture;
+   for(let i=0;i<2;i++){
+    const a=arms[i],sign=i===0?-1:1;
+    a.rotation.x=-2.62*gesture;a.rotation.z=sign*(.12+.32*gesture);
+    a.userData.joint.rotation.x=-.25*gesture;a.userData.tip.rotation.x=.16*gesture;
+   }
   }else if(action==='reach_left'||action==='reach_right'){
-   const i=action==='reach_left'?0:1,sign=i===0?-1:1,gesture=smooth01(Math.min(k*3,(1-k)*3));
+   const i=action==='reach_left'?0:1,sign=i===0?-1:1;
    arms[i].rotation.x=-1.85*gesture;arms[i].rotation.z=sign*.65*gesture;arms[i].userData.joint.rotation.x=-.30*gesture;
    arms[1-i].rotation.z=-sign*.30*gesture;body.rotation.z=sign*.10*gesture;head.rotation.z=-body.rotation.z*.6;
+   arms[i].userData.tip.rotation.x=.20*gesture;head.rotation.x=-.07*gesture;
   }else if(action==='balance_left'||action==='balance_right'){
-   const i=action==='balance_left'?0:1,sign=i===0?-1:1,gesture=smooth01(Math.min(k*3,(1-k)*3));
+   const i=action==='balance_left'?0:1,sign=i===0?-1:1;
    legs[i].rotation.x=-1.22*gesture;legs[i].userData.joint.rotation.x=1.48*gesture;legs[i].userData.tip.rotation.x=-.26*gesture;
    body.rotation.z=-sign*.13*gesture;head.rotation.z=-body.rotation.z*.75;
-   arms[0].rotation.z=-1.12*gesture;arms[1].rotation.z=1.12*gesture;
+   arms[0].rotation.z=-.12-1.00*gesture;arms[1].rotation.z=.12+1.00*gesture;
+   for(const a of arms){a.userData.joint.rotation.x=-.18*gesture;a.userData.tip.rotation.x=.09*gesture}
   }else if(action==='turn'){
    m.g.rotation.y+=k*Math.PI*2;
   }else if(action==="idle"){
@@ -1783,6 +1813,17 @@ function setupStudio3D(){
    if(m.pose)posePupil(m,o,moving,seconds);
   }
   const players=new Map(objects.filter(o=>o.kind==='alumno').map(o=>[o.id,o]));
+  // Facing stationary partners are detected once per scene; looking at the
+  // other child adds attention without altering any saved positions/actions.
+  if(!interactionPairs)interactionPairs=stationaryPairs([...players.values()]);
+  for(const pair of interactionPairs)for(let i=0;i<2;i++){
+   const a=models.get(pair[i]),b=models.get(pair[1-i]);
+   if(!a?.pose||!b?.pose)continue;
+   const dx=b.g.position.x-a.g.position.x,dz=b.g.position.z-a.g.position.z;
+   const delta=((Math.atan2(dx,dz)-a.g.rotation.y+3*Math.PI)%(2*Math.PI))-Math.PI;
+   if(Math.abs(delta)<.65){a.pose.head.rotation.y=delta*.52-a.pose.head.rotation.y*.15;
+    for(const eye of a.pose.gazeGroups)eye.position.x=.018*Math.sin(delta)}
+  }
   for(const ball of objects)if(ball.kind==='balon'&&ball.passLink){posePassParticipants(ball,seconds,players);passPose(ball,models.get(ball.id),seconds,players)}
   const byId=new Map(objects.map(o=>[o.id,o]));
   for(const ball of objects)if(ball.shotLink)shotPose(ball,models.get(ball.id),byId);
@@ -1829,7 +1870,7 @@ function setupStudio3D(){
    m.g.position.set(base.x+(hand.x-base.x)*blend,Math.max(0,hand.y-.12*(o.scale||1))*blend,base.z+(hand.z-base.z)*blend);
    m.g.rotation.y=carrier.g.rotation.y;
   }
-  if(["auto","follow","close","orbit","group"].includes(cameraChoice.value))updateCamera();
+  if(["auto","follow","close","pair","orbit","group"].includes(cameraChoice.value))updateCamera();
   updateVenueVisibility();updateContactShadows();
   renderer.autoClear=true;renderer.render(scene,camera);
   panel.dataset.drawCalls=String(renderer.info.render.calls);
