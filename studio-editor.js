@@ -265,7 +265,7 @@ function validCarryBoard(board){
  return true;
 }
 function sync2DPositions(){const byId=new Map(objects.map(o=>[o.id,o]));for(const g of layer.children){const o=byId.get(Number(g.dataset.object));if(o){const p=positionAt(o,progress);g.setAttribute("transform",transform(o,p))}}}
-function preview(){if(svg.style.display!=="none")sync2DPositions();time.value=Math.round(progress*1000);studio3D?.draw()}
+function preview(){sync2DPositions();time.value=Math.round(progress*1000);studio3D?.draw()}
 function pause(){if(playing)studio3D?.stopAudioRecording();playing=false;cancelAnimationFrame(frame);last=null;play.textContent="▶ Reproducir";studio3D?.stopNarration()}
 function reset(){pause();progress=0;preview()}
 function tick(t){if(!playing)return;const audioProgress=studio3D?.recordProgress();if(audioProgress!==null&&audioProgress!==undefined)progress=audioProgress;else if(last!==null)progress+=Math.max(0,t-last)*Number(controls.querySelector("[data-speed]").value)/(1000*Math.max(1,Math.min(180,Number(controls.querySelector("[data-duration]").value)||6)));last=t;if(progress>=1){if(controls.querySelector("[data-loop]").checked){progress%=1;studio3D?.stopNarration()}else{progress=1;preview();pause();return}}preview();frame=requestAnimationFrame(tick)}
