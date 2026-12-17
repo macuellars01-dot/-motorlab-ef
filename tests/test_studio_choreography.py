@@ -146,7 +146,7 @@ class ChoreographyTest(unittest.TestCase):
             self.assertEqual(seen[-1]["responseMimeType"],"application/json")
             self.assertNotIn("responseJsonSchema",seen[-1])
             chat(dict(payload,presentation=False))
-            self.assertIn("responseJsonSchema",seen[-1])
+            self.assertNotIn("responseJsonSchema",seen[-1])
             with self.assertRaises(AIValidationError):
                 chat(dict(payload,students=3))
             p["presentation"]["captions"][0]["at"]=10
