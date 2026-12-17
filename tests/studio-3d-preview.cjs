@@ -137,6 +137,7 @@ const fs=require('node:fs');
     actions:[{player:0,action:'walk',from:10,to:22},{player:1,action:'jump',from:25,to:35}],
     transports:[]
   }));
+  page.once('dialog',d=>d.accept());
   await studio.locator('[data-ai-apply]').click();
   await studio.locator('[data-duration]').fill('30');
   await studio.locator('[data-render-mode]').selectOption('3d');
