@@ -18,10 +18,13 @@ const fs=require('node:fs');
     {kind:'disc',x:120,y:140,path:[]},{kind:'cone',x:350,y:180,path:[]},
     {kind:'hoop',x:250,y:160,path:[]},{kind:'ball',x:200,y:200,path:[{x:390,y:200}],start:25,end:75,passLink:{from:2,to:3}},
     {kind:'blue',x:120,y:280,path:[]},{kind:'ball',x:120,y:280,path:[]},
-    {kind:'red',x:250,y:300,path:[{x:450,y:300}]},{kind:'ball',x:250,y:300,path:[]}
+    {kind:'red',x:250,y:300,path:[{x:450,y:300}]},{kind:'ball',x:250,y:300,path:[]},
+    {kind:'blue',x:400,y:60,path:[]},{kind:'goal',x:550,y:60,angle:90,path:[]},
+    {kind:'ball',x:400,y:60,path:[{x:550,y:60}],start:25,end:65,shotLink:{from:12,goal:13,style:'kick'}},
+    {kind:'red',x:50,y:330,path:[{x:140,y:330}]},{kind:'cone',x:95,y:330,path:[]}
    ],
    actions:[{player:0,action:'pick',from:0,to:10},{player:0,action:'run',from:10,to:100},
-            {player:1,action:'jump',from:30,to:55},{player:8,action:'bounce',from:0,to:100},{player:10,action:'dribble',from:0,to:100}],
+            {player:1,action:'jump',from:30,to:55},{player:8,action:'bounce',from:0,to:100},{player:10,action:'dribble',from:0,to:100},{player:12,action:'kick',from:10,to:40},{player:15,action:'hurdle',from:30,to:70}],
    transports:[{item:4,player:0,from:0,to:75},{item:9,player:8,from:0,to:100},{item:11,player:10,from:0,to:100}]
   }));
   const studio=page.locator('#studioView');
@@ -75,7 +78,17 @@ const fs=require('node:fs');
   assert.equal(top.length,2);
   assert.ok(top[0].y>.30&&ground[0].y<.03,JSON.stringify({top,ground}));
   assert.ok(Math.abs(top[1].y)<.001&&Math.abs(later[1].y)<.001&&later[1].x>top[1].x+1,JSON.stringify({top,later}));
-  await panel.evaluate(p=>delete p.dataset.inspectBallSkill);
+  await panel.evaluate(p=>{delete p.dataset.inspectBallSkill;p.dataset.inspectShot="1";p.dataset.inspectFeet="1"});
+  const shotAt=async t=>{
+   await studio.locator('[data-time]').evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}))},t);
+   return await panel.evaluate(p=>({ball:JSON.parse(p.dataset.shotPositions)[0],max:Number(p.dataset.actualFootMax)}));
+  };
+  const set=await shotAt(200),shot=await shotAt(500),goal=await shotAt(800);
+  assert.ok(set.ball.x<shot.ball.x&&shot.ball.x<goal.ball.x,JSON.stringify({set,shot,goal}));
+  assert.ok(set.ball.y<.001&&shot.ball.y<.09&&goal.ball.y<.001,JSON.stringify({set,shot,goal}));
+  assert.ok(shot.max>.6,JSON.stringify(shot));
+  await panel.evaluate(p=>{delete p.dataset.inspectShot;delete p.dataset.inspectFeet});
+  console.log("Verified low obstacle clearance and linked foot shot",JSON.stringify({set,shot,goal}));
   console.log("Verified hand bounce and ground-level foot dribble",JSON.stringify({top,ground,later}));
   console.log("Verified linked ball travels from sender to receiver at chest height",JSON.stringify({ready,flight,received}));
   console.log('Verified actual articulated shoe vertices: grounded and airborne',JSON.stringify({grounded,airborne}));
