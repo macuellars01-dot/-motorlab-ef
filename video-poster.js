@@ -19,13 +19,36 @@ function showVideoPlaceholder(container){
   const play=document.createElement('span');play.className='video-play';play.textContent='▶';
   container.append(label,play);
 }
-function showThumbnail(container,src){
+function showThumbnail(container,image){
   if(container.dataset.playing==='1'||!container.isConnected)return;
-  const image=document.createElement('img');image.alt='Miniatura del vídeo';
+  image.alt='Miniatura del vídeo';
   image.style.cssText='width:100%;height:100%;object-fit:cover;display:block';
-  image.decoding='async';image.src=src;
+  image.decoding='async';
   const play=document.createElement('span');play.className='video-play';play.textContent='▶';
   container.replaceChildren(image,play);
+}
+function loadThumbnail(url){
+  // Native image loading works on Safari/WebKit as well as Chromium.
+  // Never require fetch, AbortSignal.timeout or blob URL support.
+  return new Promise((resolve,reject)=>{
+    const image=new Image();
+    const timer=setTimeout(()=>{image.onload=image.onerror=null;image.removeAttribute('src');reject(Error('timeout'))},18000);
+    image.onload=()=>{clearTimeout(timer);image.onload=image.onerror=null;resolve(image)};
+    image.onerror=()=>{clearTimeout(timer);image.onload=image.onerror=null;reject(Error('image'))};
+    image.src=url;
+  });
+}
+function rememberThumbnail(url,image){
+  try{
+    if(!image.naturalWidth||!image.naturalHeight)return;
+    const canvas=document.createElement('canvas'),s=Math.min(1,640/image.naturalWidth,360/image.naturalHeight);
+    canvas.width=Math.max(1,Math.round(image.naturalWidth*s));canvas.height=Math.max(1,Math.round(image.naturalHeight*s));
+    canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+    const data=canvas.toDataURL('image/jpeg',.78);
+    if(data.length>200000)return;
+    thumbnailCache.set(url,data);
+    if(thumbnailCache.size>100)thumbnailCache.delete(thumbnailCache.keys().next().value);
+  }catch{/* Still use the loaded image if canvas caching is unavailable. */}
 }
 async function drainThumbnails(){
   if(thumbnailBusy)return;
@@ -35,26 +58,18 @@ async function drainThumbnails(){
       const {container,url}=thumbnailQueue.shift();
       if(!container.isConnected||container.dataset.playing==='1')continue;
       try{
-        let cached=thumbnailCache.get(url);
-        if(!cached){
-          let response;
-          for(let attempt=0;attempt<3;attempt++){
-            response=await fetch(url,{credentials:'same-origin',signal:AbortSignal.timeout(18000)});
-            if(response.status!==503)break;
-            if(attempt<2)await new Promise(r=>setTimeout(r,500*(attempt+1)));
+        const cached=thumbnailCache.get(url);
+        let image;
+        if(cached){image=new Image();image.src=cached}
+        else{
+          for(let attempt=0;attempt<2;attempt++){
+            try{image=await loadThumbnail(url);break}
+            catch(err){if(attempt)throw err;await new Promise(r=>setTimeout(r,700))}
           }
-          if(!response.ok||!response.headers.get('content-type')?.startsWith('image/'))continue;
-          const blob=await response.blob();
-          if(!blob.size||blob.size>2*1024*1024)continue;
-          cached=URL.createObjectURL(blob);
-          thumbnailCache.set(url,cached);
-          if(thumbnailCache.size>100){
-            const [key,old]=thumbnailCache.entries().next().value;
-            thumbnailCache.delete(key);URL.revokeObjectURL(old);
-          }
+          rememberThumbnail(url,image);
         }
-        showThumbnail(container,cached);
-      }catch{/* Leave the playable card intact; no full-video preloading. */}
+        showThumbnail(container,image);
+      }catch{/* Keep the playable placeholder if the NAS cannot render a frame. */}
     }
   }finally{thumbnailBusy=false}
 }
