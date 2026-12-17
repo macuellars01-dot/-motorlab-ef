@@ -81,6 +81,18 @@ def validate_diagram_items(items):
                 or any(type(i) is not int or not 0<=i<len(items) or items[i]["kind"] not in ("blue","red") for i in link.values())
                 or link["from"]==link["to"] or "start" not in item):
             raise AIValidationError("Pase de balón no válido.")
+    for item in items:
+        if "shotLink" not in item:
+            continue
+        link=item["shotLink"]
+        if (item["kind"]!="ball" or not item.get("path") or "tx" in item or "passLink" in item
+                or not isinstance(link,dict) or set(link)!={"from","goal","style"}
+                or type(link["from"]) is not int or not 0<=link["from"]<len(items)
+                or items[link["from"]]["kind"] not in ("blue","red")
+                or type(link["goal"]) is not int or not 0<=link["goal"]<len(items)
+                or items[link["goal"]]["kind"]!="goal" or items[link["goal"]].get("path") or "tx" in items[link["goal"]]
+                or link["style"] not in ("kick","throw") or "start" not in item):
+            raise AIValidationError("Tiro a portería no válido.")
 
 def validate_choreography(proposal, required=False):
     """Validate optional indexed actions before sending any draft to the editor."""
@@ -92,7 +104,7 @@ def validate_choreography(proposal, required=False):
         raise AIValidationError("Secuencia 3D no válida.")
     pupils = {i for i,o in enumerate(items) if o["kind"] in ("blue","red")}
     carryable = {"ball","hoop","cone","disc","stick","rope","racket"}
-    allowed = {"walk","run","jump","crouch","pick","throw","catch","arms","turn","idle","bounce","dribble"}
+    allowed = {"walk","run","jump","crouch","pick","throw","catch","arms","turn","idle","bounce","dribble","kick","hurdle"}
     def interval(cue):
         return type(cue.get("from")) is int and type(cue.get("to")) is int and 0 <= cue["from"] < cue["to"] <= 100
     def add_interval(table,key,cue):
@@ -139,6 +151,28 @@ def validate_choreography(proposal, required=False):
             if action["from"]<player.get("start",0) or action["to"]>player.get("end",100) or not any(
                 hypot(p["x"]-player["x"],p["y"]-player["y"])>.1 for p in (player.get("path") or ([{"x":player["tx"],"y":player["ty"]}] if "tx" in player else []))):
                 raise AIValidationError("La conducción necesita un recorrido del alumno.")
+    for action in actions:
+        if action["action"]!="hurdle":
+            continue
+        player=items[action["player"]]
+        mid=(action["from"]+action["to"])/2
+        a,b=position(player,action["from"]),position(player,action["to"])
+        at=position(player,mid)
+        if hypot(a[0]-b[0],a[1]-b[1])<8 or not any(
+            o["kind"] in ("cone","disc","bench","stick") and not o.get("path") and "tx" not in o
+            and hypot(o["x"]-at[0],o["y"]-at[1])<=12 for o in items):
+            raise AIValidationError("El salto de obstáculo necesita un recorrido sobre un obstáculo bajo.")
+    for item in items:
+        link=item.get("shotLink")
+        if link:
+            player=items[link["from"]]
+            goal=items[link["goal"]]
+            a,b=position(player,item["start"]),position(goal,item["end"])
+            if hypot(a[0]-b[0],a[1]-b[1])<20:
+                raise AIValidationError("El origen del tiro está demasiado cerca de la portería.")
+            if not any(c["player"]==link["from"] and c["action"]==link["style"] and
+                       c["from"]<item["start"]<c["to"] for c in actions):
+                raise AIValidationError("El tiro necesita un gesto sincronizado del alumno.")
     resting={}
     for cue in sorted(transports,key=lambda c:c["from"]):
         index=cue["item"]
@@ -369,9 +403,9 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
         prompt += "\nCantidades exactas. students es el total de blue y red. moving cuenta alumnos con desplazamiento real. " + json.dumps(limits)
         prompt += "\nUsa exclusivamente el formato de representación del esquema de respuesta. Cada objeto contiene kind, x, y y path. Cada punto de path es un objeto con x e y numéricos; x entre 15 y 585, y entre 15 y 345, incluso durante giros. No uses tx ni ty en esta solicitud. Usa de uno a tres puntos para los objetos móviles y [] para los inmóviles. Distribuye los grupos por la pista con espacio suficiente. Revisa las cantidades y coordenadas de todos los objetos antes de responder."
         if choreography:
-            prompt += "\nIncluye arrays actions y transports en proposal. Los índices player e item empiezan en 0 y corresponden al orden exacto de items. actions: {player,action,from,to}; solo jugadores blue/red, acciones walk,run,jump,crouch,pick,throw,catch,arms,turn,idle,bounce (bote con la mano),dribble (conducción con el pie). transports: {item,player,from,to}; solo ball,hoop,cone,disc,stick,rope,racket sin path propio. from y to son porcentajes enteros 0–100, sin solapes por jugador ni objeto. El jugador debe estar junto al material al recogerlo, el material queda donde termina el jugador. Añade solo acciones justificadas por las reglas del catálogo o las instrucciones explícitas del docente. No inventes movimientos, transportes ni reglas; devuelve [] si no se justifican. Para bounce o dribble usa un solo ball sin trayectoria propia, vinculado al mismo alumno mediante transports durante todo ese intervalo; no dupliques el balón. Para dribble usa un desplazamiento real del alumno durante ese intervalo. No simules lanzamientos físicos con transports. Los gestos son ilustrativos y editables."
+            prompt += "\nIncluye arrays actions y transports en proposal. Los índices player e item empiezan en 0 y corresponden al orden exacto de items. actions: {player,action,from,to}; solo jugadores blue/red, acciones walk,run,jump,crouch,pick,throw,catch,arms,turn,idle,bounce (bote con la mano),dribble (conducción con el pie), kick (golpeo con el pie), hurdle (salto de obstáculo bajo). Para hurdle el alumno debe desplazarse y pasar sobre un cono, chino, banco bajo o pica fija a mitad del intervalo; no inventes obstáculos. transports: {item,player,from,to}; solo ball,hoop,cone,disc,stick,rope,racket sin path propio. from y to son porcentajes enteros 0–100, sin solapes por jugador ni objeto. El jugador debe estar junto al material al recogerlo, el material queda donde termina el jugador. Añade solo acciones justificadas por las reglas del catálogo o las instrucciones explícitas del docente. No inventes movimientos, transportes ni reglas; devuelve [] si no se justifican. Para bounce o dribble usa un solo ball sin trayectoria propia, vinculado al mismo alumno mediante transports durante todo ese intervalo; no dupliques el balón. Para dribble usa un desplazamiento real del alumno durante ese intervalo. No simules lanzamientos físicos con transports. Los gestos son ilustrativos y editables."
     if presentation:
-        prompt += "\\nIncluye presentation: {duration,captions}. duration: segundos enteros 20–60. captions: 1–6 objetos {at,text}; at es porcentaje entero creciente 0–99, empieza en 0. Cada item también incluye start y end, porcentajes enteros 0–100 con start menor que end. Define cuándo se desplaza cada participante o material: deja a los alumnos inmóviles mientras esperan turno, coordina relevos y recogidas con esos intervalos. Para objetos inmóviles usa start=0,end=100. Incluye angle (grados numéricos 0–360) en los alumnos que no se desplazan para que miren a sus compañeros o al material según la ficha: 0 mira hacia y creciente, 90 hacia x decreciente, 180 hacia y decreciente y 270 hacia x creciente. En parejas enfrentadas usa orientaciones opuestas. Si la ficha describe un pase aéreo entre dos alumnos, puedes incluir en un item ball un passLink:{from,to} con índices de ambos alumnos distintos, start y end del vuelo y path con el destino. Un solo vuelo por balón. No uses passLink para conducción, bote, rodadura ni lanzamientos a portería. No dupliques el material ni inventes pases. Cada texto explica solo una acción visible o una instrucción fiel a la ficha, en español sencillo, máximo 110 caracteres y 16 palabras. Deja al menos tres segundos y como máximo dos palabras por segundo hasta el siguiente texto o fin. No inventes resultados, reglas, puntuaciones ni ganadores. Si solo puedes representar una parte del juego, dilo en el texto. No añadas ninguna puntuación."
+        prompt += "\\nIncluye presentation: {duration,captions}. duration: segundos enteros 20–60. captions: 1–6 objetos {at,text}; at es porcentaje entero creciente 0–99, empieza en 0. Cada item también incluye start y end, porcentajes enteros 0–100 con start menor que end. Define cuándo se desplaza cada participante o material: deja a los alumnos inmóviles mientras esperan turno, coordina relevos y recogidas con esos intervalos. Para objetos inmóviles usa start=0,end=100. Incluye angle (grados numéricos 0–360) en los alumnos que no se desplazan para que miren a sus compañeros o al material según la ficha: 0 mira hacia y creciente, 90 hacia x decreciente, 180 hacia y decreciente y 270 hacia x creciente. En parejas enfrentadas usa orientaciones opuestas. Si la ficha describe un pase aéreo entre dos alumnos, puedes incluir en un item ball un passLink:{from,to} con índices de ambos alumnos distintos, start y end del vuelo y path con el destino. Un solo vuelo por balón. No uses passLink para conducción, bote, rodadura ni lanzamientos a portería. No dupliques el material ni inventes pases. Para un tiro a portería justificado puedes usar en un ball shotLink:{from,goal,style}, índices de alumno y goal inmóvil, style kick o throw, path al destino, start y end del vuelo. Incluye una acción del mismo style en el alumno y sitúa start del balón a mitad del gesto. Orienta la portería hacia el alumno. No combines shotLink con passLink ni transportes; muestra un solo tiro por balón sin marcador ni resultado inventado. Cada texto explica solo una acción visible o una instrucción fiel a la ficha, en español sencillo, máximo 110 caracteres y 16 palabras. Deja al menos tres segundos y como máximo dos palabras por segundo hasta el siguiente texto o fin. No inventes resultados, reglas, puntuaciones ni ganadores. Si solo puedes representar una parte del juego, dilo en el texto. No añadas ninguna puntuación."
     structured = payload.get("operation") == "generate_session"
     if structured:
         resources=session_candidates(payload,catalog)
