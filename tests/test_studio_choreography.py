@@ -86,7 +86,7 @@ class ChoreographyTest(unittest.TestCase):
         with self.assertRaises(AIValidationError):
             self.check(proposal)
     def test_video_ball_skills(self):
-        from video_ai import scene, clean_plan
+        from video_ai import scene, clean_plan, video_presentation
         plan={"layout":"rows","movement":"slalom","materials":{"ball":3,"disc":9},"lanes":3}
         for skill in ("bounce","dribble"):
             objects=scene(dict(plan,skill=skill),25)
@@ -100,6 +100,12 @@ class ChoreographyTest(unittest.TestCase):
                 carrier=next(p for p in pupils if p["id"]==ball["carryCues"][0]["player"])
                 self.assertEqual(carrier["motionCues"][0]["action"],skill)
                 self.assertTrue(carrier["path"])
+                self.assertEqual((carrier["start"],carrier["end"]),(15,85))
+                self.assertEqual((ball["carryCues"][0]["from"],ball["carryCues"][0]["to"]),(15,85))
+            explanation=video_presentation(clean_plan(dict(plan,skill=skill),25),"Circuito",objects)
+            self.assertEqual(explanation["duration"],24)
+            self.assertEqual([c["at"] for c in explanation["presentation"]["cues"]],[0,15,35,85])
+            self.assertIn("bota" if skill=="bounce" else "conducen",explanation["presentation"]["cues"][2]["text"])
         p={"layout":"pairs","movement":"pass","materials":{"ball":3},"skill":"air_pass"}
         objects=scene(p,5)
         balls=[o for o in objects if o["kind"]=="balon"]
@@ -107,6 +113,9 @@ class ChoreographyTest(unittest.TestCase):
         self.assertEqual(len([o for o in balls if "passLink" in o]),2)
         self.assertEqual(len({n for o in balls if "passLink" in o for n in o["passLink"].values()}),4)
         self.assertEqual(clean_plan(plan,25)["skill"],"none")
+        self.assertIsNone(video_presentation(clean_plan(plan,25),"Circuito",scene(plan,25)))
+        explanation=video_presentation(clean_plan(p,5),"Pases",objects)
+        self.assertEqual([c["at"] for c in explanation["presentation"]["cues"]],[0,25,65,85])
         with self.assertRaises(AIValidationError):
             clean_plan(dict(plan,skill="air_pass"),25)
     def test_timed_transport(self):
