@@ -48,7 +48,15 @@ const fs=require('node:fs');
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    await canvas.screenshot({path:'studio-preview/'+file+'.png'});
   }
-  await snapshot(20,'01-recogida','wide','wide');
+  await panel.evaluate(p=>p.dataset.inspectFeet="1");
+  await snapshot(50,'01-recogida','wide','wide');
+  const grounded=await panel.evaluate(p=>({min:Number(p.dataset.actualFootMin),max:Number(p.dataset.actualFootMax)}));
+  assert.ok(grounded.min>=-.015&&grounded.max<=.04,JSON.stringify(grounded));
+  await snapshot(425,'05-salto','follow','wide');
+  const airborne=await panel.evaluate(p=>({min:Number(p.dataset.actualFootMin),max:Number(p.dataset.actualFootMax)}));
+  assert.ok(airborne.min>=-.015&&airborne.max>.32,JSON.stringify(airborne));
+  await panel.evaluate(p=>delete p.dataset.inspectFeet);
+  console.log('Verified actual articulated shoe vertices: grounded and airborne',JSON.stringify({grounded,airborne}));
   await snapshot(450,'02-transporte','follow','wide');
   await snapshot(800,'03-entrega','group','portrait');
   await page.evaluate(()=>sessionStorage.setItem(KEYS.settings,'synthetic'));
