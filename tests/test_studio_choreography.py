@@ -23,6 +23,14 @@ class ChoreographyTest(unittest.TestCase):
         return validate_choreography(p,True)
     def test_valid(self):
         self.assertTrue(self.check(self.proposal()))
+    def test_stationary_orientation(self):
+        items=[{"kind":"blue","x":100,"y":100,"path":[],"angle":270},
+               {"kind":"red","x":200,"y":100,"path":[],"angle":90}]
+        validate_diagram_items(items)
+        for invalid in (-1,361,True,"90",float("nan")):
+            items[0]["angle"]=invalid
+            with self.assertRaises(AIValidationError):
+                validate_diagram_items(items)
     def test_timed_transport(self):
         items=[{"kind":"blue","x":100,"y":100,"path":[{"x":200,"y":100}],"start":50,"end":90},{"kind":"disc","x":100,"y":100,"path":[]}]
         proposal={"items":items,"actions":[],"transports":[{"item":1,"player":0,"from":40,"to":90}]}
