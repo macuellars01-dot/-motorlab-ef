@@ -45,6 +45,24 @@ class ChoreographyTest(unittest.TestCase):
         items[-1]["path"]=[]
         with self.assertRaises(AIValidationError):
             validate_diagram_items(items)
+    def test_ball_skills(self):
+        items=[{"kind":"blue","x":100,"y":100,"path":[{"x":200,"y":100}]},
+               {"kind":"ball","x":100,"y":100,"path":[]}]
+        proposal={"items":items,"actions":[{"player":0,"action":"dribble","from":0,"to":100}],
+                  "transports":[{"item":1,"player":0,"from":0,"to":100}]}
+        self.assertTrue(self.check(proposal))
+        proposal["transports"][0]["to"]=50
+        with self.assertRaises(AIValidationError):
+            self.check(proposal)
+        proposal["transports"][0]["to"]=100
+        items[0]["path"]=[]
+        with self.assertRaises(AIValidationError):
+            self.check(proposal)
+        proposal["actions"][0]["action"]="bounce"
+        self.assertTrue(self.check(proposal))
+        items[1]["kind"]="disc"
+        with self.assertRaises(AIValidationError):
+            self.check(proposal)
     def test_timed_transport(self):
         items=[{"kind":"blue","x":100,"y":100,"path":[{"x":200,"y":100}],"start":50,"end":90},{"kind":"disc","x":100,"y":100,"path":[]}]
         proposal={"items":items,"actions":[],"transports":[{"item":1,"player":0,"from":40,"to":90}]}
