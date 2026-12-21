@@ -1,7 +1,17 @@
 (()=>{"use strict";
 const root=document.getElementById("studioView"),svg=root.querySelector("svg"),ns="http://www.w3.org/2000/svg";
 const motionNames={walk:"Caminar",run:"Correr",jump:"Saltar",crouch:"Agacharse",pick:"Gesto de recoger",throw:"Gesto de lanzar",catch:"Gesto de recibir",arms:"Brazos arriba",turn:"Girar",idle:"Quieto",bounce:"Botar balón con la mano",dribble:"Conducir balón con el pie",kick:"Golpear con el pie",hurdle:"Saltar obstáculo bajo",reach_left:"Alcanzar con brazo izquierdo",reach_right:"Alcanzar con brazo derecho",balance_left:"Equilibrio sobre la pierna derecha",balance_right:"Equilibrio sobre la pierna izquierda"};
-const carryKinds=new Set(["balon","aro","cono","chino","pica","cuerda","raqueta"]);
+const carryKinds=new Set(["balon","aro","cono","chino","pica","cuerda","raqueta","panuelo"]);
+const MAX_PLAYER_ACTIONS=60, MAX_SCENE_ACTIONS=1800;
+const fullBody=["jump","hurdle","crouch","pick","kick","balance_left","balance_right"];
+const motionChannels={walk:["displacement","legs"],run:["displacement","legs"],turn:["orientation"],
+ arms:["arms","trunk"],reach_left:["arms","trunk"],reach_right:["arms","trunk"],
+ throw:["arms","trunk","interaction"],catch:["arms","interaction"],bounce:["arms","interaction"],
+ dribble:["displacement","legs","interaction"],idle:["displacement","orientation","legs","arms","trunk","interaction"],
+ ...Object.fromEntries(fullBody.map(a=>[a,["displacement","legs","arms","trunk"]]))};
+const cueConflict=(a,b)=>a.from<b.to&&b.from<a.to&&motionChannels[a.action].some(c=>motionChannels[b.action].includes(c));
+const activeCues=(o,t)=>(o.motionCues||[]).filter(c=>t>=c.from&&t<c.to);
+const activeSkill=(o,t)=>activeCues(o,t).find(c=>["bounce","dribble"].includes(c.action));
 let objects=[],selected=null,mode="move",history=[],drag=null,serial=0,studio3D=null,presentation={title:"",cues:[]};
 const handles=elPlaceholder();
 function elPlaceholder(){const g=document.createElementNS(ns,"g");g.setAttribute("class","studio-waypoint-handles");svg.append(g);return g}
@@ -13,6 +23,7 @@ function validPresentation(p){return p===undefined||(p&&Object.keys(p).length===
 function snapshot(){redo=[];history.push(JSON.stringify(objects));if(history.length>60)history.shift()}
 function point(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return {x:Math.max(20,Math.min(780,q.x)),y:Math.max(20,Math.min(460,q.y))}}
 const symbols={
+ panuelo:"M-13 -10 Q-5 -14 0 -7 Q7 -3 13 -10 L10 12 Q0 5 -10 12 Z",
  chino:"M-13 3 Q-12 0 -7 -1 L-4 -5 H4 L7 -1 Q12 0 13 3 Q13 7 0 7 Q-13 7 -13 3Z M-4 -5 Q0 -7 4 -5",
  pica:"M-16 -14L16 14", cuerda:"M-18 6 Q-9 -16 0 0 T18 -6",
  banco:"M-19 -5H19V5H-19Z M-14 5V10 M14 5V10",
@@ -21,7 +32,7 @@ const symbols={
  porteria:"M-19 10V-10H19V10 M-12 8V-10 M-6 8V-10 M0 8V-10 M6 8V-10 M12 8V-10"
 };
 for(const kind of Object.keys(symbols)){
- const b=document.createElement("button");b.type="button";b.dataset.add=kind;b.textContent="＋ "+(kind==="chino"?"Chino":kind);
+ const b=document.createElement("button");b.type="button";b.dataset.add=kind;b.textContent="＋ "+(kind==="chino"?"Chino":kind==="panuelo"?"Pañuelo":kind);
  root.querySelector("[data-add=cono]").parentNode.append(b);
 }
 const group=new Set();
@@ -186,7 +197,7 @@ function addPoint(o,p){
  else o.path.push(p);
 }
 function render(){refreshPassLinks();layer.replaceChildren();paths.replaceChildren();for(const o of objects){if(o.path.length){const line=el("polyline",{points:points(o).map(p=>p.x+","+p.y).join(" "),fill:"none",stroke:o.color,"stroke-width":3,"stroke-dasharray":"7 5","marker-end":"url(#studioArrow)"});paths.append(line)}const g=el("g",{transform:transform(o),"data-object":o.id,tabindex:0,role:"button","aria-label":o.kind+" "+o.id});g.append(el("circle",{r:22,fill:"transparent",stroke:o.id===selected||group.has(o.id)?"#fde047":"transparent","stroke-width":3}));if(o.kind==="chino")g.append(el("path",{d:symbols.chino,fill:o.color,stroke:"#fff","stroke-width":1.4}));else if(Object.hasOwn(symbols,o.kind))g.append(el("path",{d:symbols[o.kind],stroke:o.color,"stroke-width":3,fill:"none","stroke-linecap":"round"}));else if(o.kind==="aro")g.append(el("circle",{r:15,fill:"none",stroke:o.color,"stroke-width":5}));else if(o.kind==="cono")g.append(el("path",{d:"M0 -15 L-12 12 H12 Z",fill:o.color,stroke:"#fff"}));else if(o.kind==="balon")g.append(el("circle",{r:9,fill:o.color,stroke:"#fff","stroke-width":2}));else{g.append(el("circle",{cy:-10,r:6,fill:o.color,stroke:"#fff"}));g.append(el("path",{d:"M0 -3 V9 M-10 2 L0 -1 L10 2 M-7 19 L0 9 L7 19",fill:"none",stroke:o.color,"stroke-width":5,"stroke-linecap":"round"}))}layer.append(g)}status.textContent=current()?current().kind+" seleccionado · "+mode:"Selecciona o añade un objeto";root.querySelector("[data-act=color]").value=current()?.color||"#38bdf8";refreshInspector();renderHandles();studio3D?.refreshPlayers();studio3D?.draw()}
-root.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{if(objects.length>=500){status.textContent="La escena ha alcanzado el límite de objetos.";return}reset();snapshot();const kind=b.dataset.add;const colors={alumno:"#38bdf8",balon:"#ffffff",aro:"#fbbf24",cono:"#fb923c",chino:"#facc15"};const o={id:++serial,kind,x:100+(objects.length%8)*75,y:90+(Math.floor(objects.length/8)%5)*70,color:colors[kind]||"#fef08a",path:[]};objects.push(o);group.clear();selected=o.id;mode="move";render()});
+root.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{if(objects.length>=500){status.textContent="La escena ha alcanzado el límite de objetos.";return}reset();snapshot();const kind=b.dataset.add;const colors={panuelo:"#f43f5e",alumno:"#38bdf8",balon:"#ffffff",aro:"#fbbf24",cono:"#fb923c",chino:"#facc15"};const o={id:++serial,kind,x:100+(objects.length%8)*75,y:90+(Math.floor(objects.length/8)%5)*70,color:colors[kind]||"#fef08a",path:[]};objects.push(o);group.clear();selected=o.id;mode="move";render()});
 function deleteSelected(){
  const ids=new Set(selection().map(o=>o.id));
  if(!ids.size){status.textContent="Selecciona el objeto que quieras eliminar.";return}
@@ -277,7 +288,7 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden)pause()});
 new MutationObserver(()=>{if(root.classList.contains("hidden"))reset()}).observe(root,{attributes:true,attributeFilter:["class"]});
 
 const library=document.createElement("section");library.className="studio-recent";library.innerHTML='<h3>Mis representaciones</h3><label>Buscar juego <input type="search" data-game-search placeholder="Nombre del juego"></label><label>Juego <select data-game></select></label><label>Nombre de la representación <input data-name maxlength="120" placeholder="Ej.: 25 alumnos"></label><button class="primary" data-save>Guardar nueva</button><button class="ghost" data-update disabled>Actualizar abierta</button><button class="ghost" data-new>Nueva pizarra</button><hr><label>Buscar representaciones <input type="search" data-find></label><div data-list></div><p role="status" data-message></p>';root.append(library);
-const q=s=>library.querySelector(s),key="ludomundo_final_studio_v1";let records=[],opened=null,openedStamp=null,storageOK=true;
+const q=s=>library.querySelector(s),key="ludomundo_final_studio_v1";let records=[],opened=null,openedStamp=null,storageOK=true,boardGameId="";
 const msg=s=>q("[data-message]").textContent=s;
 try{const raw=JSON.parse(localStorage.getItem(key)||"[]");if(!Array.isArray(raw))throw Error("Formato incorrecto");records=raw}catch(e){storageOK=false;msg("No se pudo leer la biblioteca. No se sobrescribirán los datos.")}
 const norm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
@@ -286,7 +297,7 @@ function gameOptions(keep=q("[data-game]").value){const select=q("[data-game]"),
 function persist(next){if(!storageOK){msg("Almacenamiento no disponible.");return false}try{localStorage.setItem(key,JSON.stringify(next));records=next;if(typeof markPending==="function"&&syncState!=="syncing")markPending();return true}catch(e){msg("No se pudo guardar: "+e.message);return false}}
 function openRecord(r,play3D=false){
  if(!validRecord(r)){msg("Representación no válida.");return}
- if((!play3D||objects.length)&&!confirm("¿Abrir esta representación? Los cambios sin guardar se perderán."))return;reset();setSimpleStudio(play3D);controls.querySelector("[data-duration]").value=r.duration||6;controls.querySelector("[data-speed]").value=String(r.speed||1);controls.querySelector("[data-loop]").checked=r.loop===true;objects=JSON.parse(JSON.stringify(r.objects));presentation=structuredClone(r.presentation||{title:"",cues:[]});studio3D?.refreshPresentation();serial=Math.max(serial,...objects.map(o=>o.id),0);selected=null;group.clear();history=[];redo=[];opened=r.id;openedStamp=r.updated;q("[data-name]").value=r.name;q("[data-game-search]").value="";gameOptions(r.gameId);q("[data-update]").disabled=false;render();msg("Representación abierta.")
+ if((!play3D||objects.length)&&!confirm("¿Abrir esta representación? Los cambios sin guardar se perderán."))return;changedDiagramRequest();reset();setSimpleStudio(play3D);controls.querySelector("[data-duration]").value=r.duration||6;controls.querySelector("[data-speed]").value=String(r.speed||1);controls.querySelector("[data-loop]").checked=r.loop===true;objects=JSON.parse(JSON.stringify(r.objects));presentation=structuredClone(r.presentation||{title:"",cues:[]});studio3D?.refreshPresentation();serial=Math.max(serial,...objects.map(o=>o.id),0);selected=null;group.clear();history=[];redo=[];opened=r.id;openedStamp=r.updated;q("[data-name]").value=r.name;q("[data-game-search]").value="";gameOptions(r.gameId);boardGameId=r.gameId;q("[data-update]").disabled=false;render();msg("Representación abierta.")
  switchView("studio");stage.scrollIntoView({block:"start"});
  if(play3D){const mode=root.querySelector("[data-render-mode]");if(mode)mode.value="3d";const camera=root.querySelector("[data-camera-3d]");if(camera&&(r.id.startsWith("auto3d-")||(r.id===r.gameId+"-studio"&&r.presentation?.cues?.length))){camera.value="auto";camera.dispatchEvent(new Event("change"))}play.click()}
 }
@@ -364,7 +375,7 @@ window.studioForGame=(id,container)=>{
    if(objects.length&&!confirm("¿Abrir una pizarra nueva? Guarda antes los cambios que quieras conservar."))return;
    setSimpleStudio(false);reset();objects=[];presentation={title:"",cues:[]};studio3D?.refreshPresentation();group.clear();selected=null;opened=null;history=[];redo=[];
    q("[data-game-search]").value="";q("[data-name]").value="";q("[data-update]").disabled=true;
-   gameOptions(String(id));gameDialog.close();switchView("studio");render();stage.scrollIntoView({block:"start"});
+   gameOptions(String(id));boardGameId=String(id);changedDiagramRequest();gameDialog.close();switchView("studio");render();stage.scrollIntoView({block:"start"});
  };
  const animate=document.createElement('button');
  animate.textContent='Crear animación';animate.className='ghost';
@@ -397,8 +408,8 @@ function listRecords(){const list=q("[data-list]");list.replaceChildren();const 
    listRecords();msg("Cambio local pendiente de confirmación.");
  }
 }],["Eliminar",()=>{if(confirm("¿Eliminar "+r.name+"?")&&writeTombs({...tombs,[r.id]:new Date().toISOString()})&&persist(records.filter(x=>x.id!==r.id))){if(opened===r.id){opened=null;q("[data-update]").disabled=true}listRecords();msg("Eliminada en este dispositivo. Sincroniza para confirmar la baja en el NAS.")}}]]){const button=document.createElement("button");button.type="button";button.className="ghost";button.textContent=title;button.onclick=action;row.append(button)}list.append(row)}}
-function save(update){if(!validPresentation(presentation)){msg("Revisa los textos y marcadores antes de guardar.");return}if(!validCarryBoard(objects)){msg("Revisa los transportes del material antes de guardar.");return}const g=catalog().find(g=>String(g.id)===q("[data-game]").value),name=q("[data-name]").value.trim();if(!g||!name||!objects.length){msg("Selecciona un juego, escribe un nombre y añade objetos.");return}if(update&&records.find(r=>r.id===opened)?.updated!==openedStamp){msg("El original cambió. Guarda una representación nueva o vuelve a abrirlo.");return}const record={id:update?opened:(globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random()),gameId:String(g.id),title:g.title,name,loop:controls.querySelector("[data-loop]").checked,speed:Number(controls.querySelector("[data-speed]").value),duration:Math.min(180,Math.max(1,Number(controls.querySelector("[data-duration]").value)||6)),objects:JSON.parse(JSON.stringify(objects)),...(presentation.title||presentation.cues.length?{presentation:structuredClone(presentation)}:{}),updated:new Date().toISOString()};if(persist([...records.filter(r=>r.id!==record.id),record])){opened=record.id;openedStamp=record.updated;q("[data-update]").disabled=false;listRecords();msg("Guardada en este navegador.")}}
-q("[data-save]").onclick=()=>save(false);q("[data-update]").onclick=()=>save(true);q("[data-new]").onclick=()=>{if(!confirm("¿Vaciar la pizarra? Los cambios sin guardar se perderán."))return;reset();objects=[];presentation={title:"",cues:[]};studio3D?.refreshPresentation();selected=null;group.clear();history=[];redo=[];opened=null;q("[data-name]").value="";q("[data-update]").disabled=true;render()};q("[data-game-search]").oninput=()=>gameOptions("");q("[data-game]").onfocus=()=>gameOptions();q("[data-find]").oninput=listRecords;
+function save(update){if(!validPresentation(presentation)){msg("Revisa los textos y marcadores antes de guardar.");return}if(!validCarryBoard(objects)){msg("Revisa los transportes del material antes de guardar.");return}const g=catalog().find(g=>String(g.id)===q("[data-game]").value),name=q("[data-name]").value.trim();if(!g||!name||!objects.length){msg("Selecciona un juego, escribe un nombre y añade objetos.");return}if(boardGameId&&boardGameId!==String(g.id)){msg("La pizarra pertenece a otro juego. Abre una pizarra nueva antes de guardar.");return}if(update&&(records.find(r=>r.id===opened)?.gameId!==String(g.id)||records.find(r=>r.id===opened)?.updated!==openedStamp)){msg("El original cambió. Guarda una representación nueva o vuelve a abrirlo.");return}const record={id:update?opened:(globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random()),gameId:String(g.id),title:g.title,name,loop:controls.querySelector("[data-loop]").checked,speed:Number(controls.querySelector("[data-speed]").value),duration:Math.min(180,Math.max(1,Number(controls.querySelector("[data-duration]").value)||6)),objects:JSON.parse(JSON.stringify(objects)),...(presentation.title||presentation.cues.length?{presentation:structuredClone(presentation)}:{}),updated:new Date().toISOString()};if(!validRecord(record)){msg("Revisa los objetos, acciones y referencias antes de guardar.");return}if(persist([...records.filter(r=>r.id!==record.id),record])){opened=record.id;openedStamp=record.updated;boardGameId=record.gameId;q("[data-update]").disabled=false;listRecords();msg("Guardada en este navegador.")}}
+q("[data-save]").onclick=()=>save(false);q("[data-update]").onclick=()=>save(true);q("[data-new]").onclick=()=>{if(!confirm("¿Vaciar la pizarra? Los cambios sin guardar se perderán."))return;reset();objects=[];presentation={title:"",cues:[]};studio3D?.refreshPresentation();selected=null;group.clear();history=[];redo=[];opened=null;boardGameId=q("[data-game]").value;changedDiagramRequest();q("[data-name]").value="";q("[data-update]").disabled=true;render()};q("[data-game-search]").oninput=()=>gameOptions("");q("[data-game]").onfocus=()=>gameOptions();q("[data-find]").oninput=listRecords;
 new MutationObserver(()=>{if(!root.classList.contains("hidden")){gameOptions();listRecords()}}).observe(root,{attributes:true,attributeFilter:["class"]});listRecords();
 
 const aiBox=document.createElement("fieldset");aiBox.innerHTML='<legend>Generar representación con IA</legend><label><input type="checkbox" data-animated> Pedir animación con desplazamientos</label><label><input type="checkbox" data-choreography checked> Generar acciones y transportes 3D según las reglas (requiere animación)</label><label>Alumnos <input type="number" min="1" max="60" value="25" data-ai-students></label><label>Material y organización <textarea maxlength="1000" data-ai-notes placeholder="Ej.: 5 grupos, 5 aros"></textarea></label><button type="button" class="primary" data-ai-generate>Generar propuesta</button><button type="button" data-ai-apply disabled>Aplicar a una nueva pizarra</button><p role="status" data-ai-status></p>';library.insertBefore(aiBox,q("[data-save]"));
@@ -436,7 +447,7 @@ function openMirrorDemo(dialog){
 }
 const diagramLabels={blue:'Equipo azul',red:'Equipo rojo',moving:'Alumnado en movimiento',
  ball:'Balones',hoop:'Aros',cone:'Conos',disc:'Chinos (conos bajos)',stick:'Picas',rope:'Cuerdas',bench:'Bancos',
- mat:'Colchonetas',racket:'Raquetas',goal:'Porterías'};
+ mat:'Colchonetas',racket:'Raquetas',goal:'Porterías',scarf:'Pañuelos'};
 const quantities=document.createElement('details');
 quantities.innerHTML='<summary>Equipos, movimientos y material</summary><p>Deja en blanco las cantidades libres. Escribe 0 para excluir un elemento. Máximo de 100 elementos en total.</p><div class="studio-counts"></div>';
 for(const [kind,label] of Object.entries(diagramLabels)){
@@ -470,10 +481,10 @@ function checkDiagramCounts(items,counts){
    if(actual!==expected)throw Error(diagramLabels[kind]+' · se pidieron '+expected+' y se recibieron '+actual+'.');
  }
 }
-function decodeDiagram(p,id){if(!p||p.format!=="ludomundo-diagram-v1"||String(p.gameId)!==id||!Array.isArray(p.items)||p.items.length<1||p.items.length>100)throw Error("Propuesta gráfica no válida.");const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=15&&x<=585&&y>=15&&y<=345;const map=(x,y)=>({x:20+(x-15)*760/570,y:20+(y-15)*440/330});const kinds={blue:["alumno","#38bdf8"],red:["alumno","#fb7185"],cone:["cono","#fb923c"],disc:["chino","#facc15"],hoop:["aro","#fbbf24"],ball:["balon","#ffffff"],stick:["pica","#fef08a"],rope:["cuerda","#fda4af"],bench:["banco","#fed7aa"],mat:["colchoneta","#93c5fd"],racket:["raqueta","#86efac"],goal:["porteria","#ffffff"]};const decoded=p.items.map(item=>{if(!item||!Object.hasOwn(kinds,item.kind)||!valid(item.x,item.y))throw Error("Objeto o posición no válida.");const has=item.tx!==undefined||item.ty!==undefined;if(item.path!==undefined&&(has||!Array.isArray(item.path)||item.path.length>12||item.path.some(p=>!p||!valid(p.x,p.y))))throw Error("Trayectoria inválida");if(has&&!valid(item.tx,item.ty))throw Error("Destino no válido.");if((item.start===undefined)!==(item.end===undefined)||(item.start!==undefined&&(!Number.isInteger(item.start)||!Number.isInteger(item.end)||item.start<0||item.end>100||item.start>=item.end)))throw Error("Intervalo de desplazamiento no válido.");if(item.angle!==undefined&&(!Number.isFinite(item.angle)||item.angle<0||item.angle>360))throw Error("Orientación no válida.");const [kind,color]=kinds[item.kind];return {kind,color,...map(item.x,item.y),...(item.angle!==undefined?{angle:item.angle}:{}),...(item.start!==undefined?{start:item.start,end:item.end}:{}),path:has?[map(item.tx,item.ty)]:(item.path||[]).map(p=>map(p.x,p.y))}});return decodeChoreography(p,decoded)}
+function decodeDiagram(p,id){if(!p||p.format!=="ludomundo-diagram-v1"||String(p.gameId)!==id||!Array.isArray(p.items)||p.items.length<1||p.items.length>100)throw Error("Propuesta gráfica no válida.");const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=15&&x<=585&&y>=15&&y<=345;const map=(x,y)=>({x:20+(x-15)*760/570,y:20+(y-15)*440/330});const kinds={blue:["alumno","#38bdf8"],red:["alumno","#fb7185"],cone:["cono","#fb923c"],disc:["chino","#facc15"],hoop:["aro","#fbbf24"],ball:["balon","#ffffff"],stick:["pica","#fef08a"],rope:["cuerda","#fda4af"],bench:["banco","#fed7aa"],mat:["colchoneta","#93c5fd"],racket:["raqueta","#86efac"],goal:["porteria","#ffffff"],scarf:["panuelo","#f43f5e"]};const decoded=p.items.map(item=>{if(!item||!Object.hasOwn(kinds,item.kind)||!valid(item.x,item.y))throw Error("Objeto o posición no válida.");const has=item.tx!==undefined||item.ty!==undefined;if(item.path!==undefined&&(has||!Array.isArray(item.path)||item.path.length>12||item.path.some(p=>!p||!valid(p.x,p.y))))throw Error("Trayectoria inválida");if(has&&!valid(item.tx,item.ty))throw Error("Destino no válido.");if((item.start===undefined)!==(item.end===undefined)||(item.start!==undefined&&(!Number.isInteger(item.start)||!Number.isInteger(item.end)||item.start<0||item.end>100||item.start>=item.end)))throw Error("Intervalo de desplazamiento no válido.");if(item.angle!==undefined&&(!Number.isFinite(item.angle)||item.angle<0||item.angle>360))throw Error("Orientación no válida.");const [kind,color]=kinds[item.kind];return {kind,color,...map(item.x,item.y),...(item.angle!==undefined?{angle:item.angle}:{}),...(item.start!==undefined?{start:item.start,end:item.end}:{}),path:has?[map(item.tx,item.ty)]:(item.path||[]).map(p=>map(p.x,p.y))}});return decodeChoreography(p,decoded)}
 function decodeChoreography(p,decoded){
  const actions=p.actions===undefined?[]:p.actions,transports=p.transports===undefined?[]:p.transports;
- if(!Array.isArray(actions)||!Array.isArray(transports)||actions.length>600||transports.length>200)throw Error('Secuencia 3D no válida.');
+ if(!Array.isArray(actions)||!Array.isArray(transports)||actions.length>MAX_SCENE_ACTIONS||transports.length>200)throw Error('Secuencia 3D no válida.');
  const board=decoded.map((o,i)=>({...o,id:i}));
  const integerIndex=i=>Number.isInteger(i)&&i>=0&&i<board.length;
  for(let i=0;i<board.length;i++){
@@ -535,6 +546,7 @@ function choreographySummary(items){
  return a+' acciones 3D · '+b+' transportes';
 }
 window.reviewStudioDiagram=p=>{
+ changedDiagramRequest();
  const id=String(p.gameId);
  if(!catalog().some(g=>String(g.id)===id))throw Error("Juego no encontrado");
  draft={id,objects:decodeDiagram(p,id)};
@@ -550,7 +562,7 @@ function cardDiagramDefaults(g){
  const unique=[...new Set(pupils)];
  const students=unique.length===1&&unique[0]>=1&&unique[0]<=60?unique[0]:null;
  const material=norm([g.material].flat().filter(Boolean).join(" ")).trim();
- const aliases={ball:"pelotas?|balon(?:es)?",hoop:"aros?",cone:"conos?(?! (?:chinos?|bajos?|planos?))",disc:"(?:conos? (?:chinos?|bajos?|planos?)|chinos?|setas?)",stick:"picas?",rope:"cuerdas?|combas?",bench:"bancos?",mat:"colchonetas?",racket:"raquetas?",goal:"porterias?"};
+ const aliases={ball:"pelotas?|balon(?:es)?",hoop:"aros?",cone:"conos?(?! (?:chinos?|bajos?|planos?))",disc:"(?:conos? (?:chinos?|bajos?|planos?)|chinos?|setas?)",stick:"picas?",rope:"cuerdas?|combas?",bench:"bancos?",mat:"colchonetas?",racket:"raquetas?",goal:"porterias?",scarf:"panuelos?"};
  const counts={};
  if(/^(?:sin material(?:es)?|ninguno|ninguna)[. ]*$/.test(material)){
    for(const kind of Object.keys(aliases))counts[kind]=0;
@@ -673,23 +685,33 @@ window.prepareGameAnimation=(gameId,dialog)=>{
 let diagramRevision=0;
 function changedDiagramRequest(){
  diagramRevision++;
- if(draft?.generated){
+ if(draft){
    draft=null;
    aq("[data-ai-apply]").disabled=true;
    aiStatus("Ha cambiado la solicitud. Genera otra propuesta para revisarla.");
  }
 }
 aiBox.addEventListener("input",changedDiagramRequest);
-q("[data-game]").addEventListener("change",changedDiagramRequest);
+q("[data-game]").addEventListener("change",()=>{
+ const id=q("[data-game]").value;
+ if(boardGameId&&id&&id!==boardGameId&&objects.length){
+   if(!confirm("¿Abrir una pizarra vacía para este juego? Las representaciones guardadas se conservan.")){
+     gameOptions(boardGameId);return;
+   }
+   loadDraft(id,[],"");
+ }
+ if(id)boardGameId=id;
+ changedDiagramRequest();
+});
 q("[data-game-search]").addEventListener("input",changedDiagramRequest);
-aq("[data-ai-generate]").onclick=async()=>{const revision=diagramRevision;const id=q("[data-game]").value,g=catalog().find(g=>String(g.id)===id),students=Number(aq("[data-ai-students]").value);if(!g||!Number.isInteger(students)||students<1||students>60){aiStatus("Selecciona un juego y un número válido de alumnos.");return}let counts;try{counts=requestedCounts(students)}catch(err){aiStatus(err.message);return}let cfg;try{cfg=getSettings();const u=new URL(cfg.url);if(u.origin!==location.origin||!cfg.token)throw Error()}catch{aiStatus("Configura primero el acceso al NAS en LUDO IA.");return}const previousBoard=boardSignature();if(!confirm("¿Generar y abrir una propuesta en la pizarra? Se aplican los límites del NAS."+(objects.length?" Los cambios actuales sin guardar se sustituirán si la pizarra no cambia durante la solicitud.":"")))return;const button=aq("[data-ai-generate]");button.disabled=true;aq("[data-ai-apply]").disabled=true;draft=null;aiStatus("Generando propuesta…");try{const response=await fetch(cfg.url.replace(/\/$/,"")+"/ai/chat",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({operation:"generate_diagram",students,counts,animated:aq("[data-animated]").checked,choreography:aq("[data-animated]").checked&&aq("[data-choreography]").checked,provider:document.querySelector("#aiProvider")?.value||"auto",prompt:"Genera exclusivamente una propuesta ludomundo-diagram-v1 para el juego "+id+". Representa "+students+" alumnos, respetando las reglas. Material y organización: "+aq("[data-ai-notes]").value.trim(),catalog:[{id:g.id,title:g.title,description:g.description,rules:g.rules,organization:g.organization,development:g.development,material:g.material,space:g.space,age:g.age}]})});const data=await response.json();if(!response.ok)throw Error(data.error||"Error del servidor");if(revision!==diagramRevision||q("[data-game]").value!==id)throw Error("La solicitud cambió durante la generación.");if(aq("[data-animated]").checked&&aq("[data-choreography]").checked&&(!Array.isArray(data.proposal?.actions)||!Array.isArray(data.proposal?.transports)))throw Error("El servidor no ha devuelto la secuencia 3D solicitada.");const decoded=decodeDiagram(data.proposal,id);checkDiagramCounts(data.proposal.items,counts);
+aq("[data-ai-generate]").onclick=async()=>{const revision=diagramRevision;const id=q("[data-game]").value,g=catalog().find(g=>String(g.id)===id),students=Number(aq("[data-ai-students]").value);if(!g||!Number.isInteger(students)||students<1||students>60){aiStatus("Selecciona un juego y un número válido de alumnos.");return}let counts;try{counts=requestedCounts(students)}catch(err){aiStatus(err.message);return}let cfg;try{cfg=getSettings();const u=new URL(cfg.url);if(u.origin!==location.origin||!cfg.token)throw Error()}catch{aiStatus("Configura primero el acceso al NAS en LUDO IA.");return}const previousBoard=boardSignature();if(!confirm("¿Generar y abrir una propuesta en la pizarra? Se aplican los límites del NAS."+(objects.length?" Los cambios actuales sin guardar se sustituirán si la pizarra no cambia durante la solicitud.":"")))return;const button=aq("[data-ai-generate]");button.disabled=true;aq("[data-ai-apply]").disabled=true;draft=null;aiStatus("Generando propuesta…");try{const response=await fetch(cfg.url.replace(/\/$/,"")+"/ai/chat",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({operation:"generate_diagram",students,counts,animated:aq("[data-animated]").checked,choreography:aq("[data-animated]").checked&&aq("[data-choreography]").checked,provider:document.querySelector("#aiProvider")?.value==="gpt"?"gpt":"gemini",prompt:"Genera exclusivamente una propuesta ludomundo-diagram-v1 para el juego "+id+". Representa "+students+" alumnos, respetando las reglas. Material y organización: "+aq("[data-ai-notes]").value.trim(),catalog:[{id:g.id,title:g.title,description:g.description,rules:g.rules,organization:g.organization,development:g.development,material:g.material,space:g.space,age:g.age}]})});const data=await response.json();if(!response.ok)throw Error(data.error||"Error del servidor");if(revision!==diagramRevision||q("[data-game]").value!==id)throw Error("La solicitud cambió durante la generación.");if(aq("[data-animated]").checked&&aq("[data-choreography]").checked&&(!Array.isArray(data.proposal?.actions)||!Array.isArray(data.proposal?.transports)))throw Error("El servidor no ha devuelto la secuencia 3D solicitada.");const decoded=decodeDiagram(data.proposal,id);checkDiagramCounts(data.proposal.items,counts);
 if(aq('[data-animated]').checked&&!hasRealAnimation(decoded))throw Error('La propuesta es estática. Pide una trayectoria o acción motriz real.');
 const summary=choreographySummary(decoded);const count=decoded.filter(o=>o.kind==="alumno").length;if(count!==students)throw Error("El número de participantes no coincide. Revisa la solicitud.");draft={id,objects:decoded,generated:true};aq("[data-ai-apply]").disabled=false;aiStatus(aiProviderLabel(data)+" · "+(data.fallbackReason?data.fallbackReason+" ":"")+"Propuesta: "+count+" alumnos de "+students+" solicitados, "+decoded.length+" objetos. "+(count!==students?"Revisa la diferencia de alumnado. ":"")+"Comprueba materiales y trayectorias antes de guardar.");
 if(previousBoard===boardSignature()&&!root.classList.contains("hidden")){
- applyDiagramDraft();if(aq("[data-animated]").checked)controls.querySelector("[data-duration]").value=16;aiStatus(aiProviderLabel(data)+" · "+count+" alumnos, "+decoded.length+" objetos · "+summary+". Propuesta abierta; aún no guardada. Revisa las acciones.");
+ applyDiagramDraft();if(aq("[data-animated]").checked)controls.querySelector("[data-duration]").value=16;aiStatus(aiProviderLabel(data)+" · "+count+" alumnos, "+decoded.length+" objetos · "+summary+". "+(data.choreographyRepairs?.length?"Ajustes temporales: "+data.choreographyRepairs.length+". ":"")+"Propuesta abierta; aún no guardada. Revisa las acciones.");
 }else aiStatus("Propuesta lista. La pizarra o la vista ha cambiado; pulsa Aplicar a una nueva pizarra cuando quieras abrirla.");
 }catch(e){aiStatus(e.message+" No se ha creado una propuesta nueva; la pizarra anterior se conserva.")}finally{button.disabled=false}};
-const extraMaterials={chino:{label:"Chino",color:"#facc15",shape:symbols.chino},pica:{label:"Pica",color:"#fde047",shape:"M-17 0H17"},cuerda:{label:"Cuerda",color:"#f472b6",shape:"M-16 0Q-8 -15 0 0T16 0"},banco:{label:"Banco",color:"#d97706",shape:"M-18 -6H18V6H-18Z"},colchoneta:{label:"Colchoneta",color:"#60a5fa",shape:"M-18 -12H18V12H-18Z"},raqueta:{label:"Raqueta",color:"#c084fc",shape:"M0 4V18M0 4C-15 4 -15 -17 0 -17S15 4 0 4Z"}};
+const extraMaterials={panuelo:{label:"Pañuelo",color:"#f43f5e",shape:symbols.panuelo},chino:{label:"Chino",color:"#facc15",shape:symbols.chino},pica:{label:"Pica",color:"#fde047",shape:"M-17 0H17"},cuerda:{label:"Cuerda",color:"#f472b6",shape:"M-16 0Q-8 -15 0 0T16 0"},banco:{label:"Banco",color:"#d97706",shape:"M-18 -6H18V6H-18Z"},colchoneta:{label:"Colchoneta",color:"#60a5fa",shape:"M-18 -12H18V12H-18Z"},raqueta:{label:"Raqueta",color:"#c084fc",shape:"M0 4V18M0 4C-15 4 -15 -17 0 -17S15 4 0 4Z"}};
 // Distribución orientativa: solo agrupaciones explícitas y verificables.
 function layoutGroups(n, grouping){
  const t=norm(grouping);let sizes=[];
@@ -850,12 +872,12 @@ tool('template').onclick=()=>{
 function loadDraft(id,items,name){
  setSimpleStudio(false);reset();presentation={title:"",cues:[]};studio3D?.refreshPresentation();const ids=new Map(items.map((o,i)=>[o.id??i,++serial]));objects=items.map((o,i)=>({...structuredClone(o),id:ids.get(o.id??i),...(o.carryCues?{carryCues:o.carryCues.map(c=>({...c,player:ids.get(c.player)}))}:{}),...(o.passLink?{passLink:{from:ids.get(o.passLink.from),to:ids.get(o.passLink.to)}}:{}),...(o.shotLink?{shotLink:{from:ids.get(o.shotLink.from),goal:ids.get(o.shotLink.goal),style:o.shotLink.style}}:{})}));selected=null;group.clear();
  history=[];redo=[];opened=null;openedStamp=null;q("[data-update]").disabled=true;
- q("[data-name]").value=name;q("[data-game-search]").value="";gameOptions(id);
+ q("[data-name]").value=name;q("[data-game-search]").value="";gameOptions(id);boardGameId=String(id);
  mode="move";render();draft=null;aq("[data-ai-apply]").disabled=true;
  aiStatus("Propuesta cargada, editable y aún no guardada.");
 }
 function boardSignature(){
- return JSON.stringify([objects,presentation,opened,q("[data-name]").value,
+ return JSON.stringify([objects,presentation,opened,q("[data-game]").value,q("[data-name]").value,
    controls.querySelector("[data-duration]").value,controls.querySelector("[data-speed]").value,
    controls.querySelector("[data-loop]").checked]);
 }
@@ -903,7 +925,10 @@ syncButton.onclick=async()=>{syncStatus.textContent=await syncNow()?'Confirmado 
 
 function validCues(o){
  if(o.motionCues===undefined)return true;
- return o.kind==='alumno'&&Array.isArray(o.motionCues)&&o.motionCues.length<=20&&o.motionCues.every((cue,i,a)=>cue&&Object.keys(cue).length===3&&Object.hasOwn(motionNames,cue.action)&&Number.isInteger(cue.from)&&Number.isInteger(cue.to)&&cue.from>=0&&cue.to<=100&&cue.from<cue.to&&(!i||a[i-1].to<=cue.from));
+ const cues=o.motionCues;
+ return o.kind==='alumno'&&Array.isArray(cues)&&cues.length<=MAX_PLAYER_ACTIONS&&
+ cues.every(cue=>cue&&Object.keys(cue).length===3&&Object.hasOwn(motionChannels,cue.action)&&Number.isInteger(cue.from)&&Number.isInteger(cue.to)&&cue.from>=0&&cue.to<=100&&cue.from<cue.to)&&
+ cues.every((cue,i)=>!cues.slice(0,i).some(prev=>cueConflict(prev,cue)));
 }
 const inspector=document.createElement("section");inspector.className="studio-recent";inspector.innerHTML='<h3>Editar objeto y trayectoria</h3><label>Objeto <select data-object-picker></select></label><div data-object-fields hidden><label>Posición X <input type="number" min="20" max="780" data-pos-x></label><label>Posición Y <input type="number" min="20" max="460" data-pos-y></label><button type="button" data-pos-apply>Aplicar posición</button><button type="button" data-object-delete>Eliminar objeto seleccionado</button><div data-waypoints></div><button type="button" data-waypoint-add>Añadir punto</button><fieldset data-motion-editor hidden><legend>Acciones del personaje (3D)</legend><p>Elige una acción y el intervalo de la representación. Para transportar un objeto, selecciónalo y configura su transporte por un alumno.</p><label>Acción <select data-cue-action></select></label><label>Desde (%) <input type="number" min="0" max="99" value="0" data-cue-from></label><label>Hasta (%) <input type="number" min="1" max="100" value="100" data-cue-to></label><button type="button" data-cue-add>Añadir acción</button><div data-cue-list></div><p data-cue-status role="status"></p></fieldset><fieldset data-carry-editor hidden><legend>Recoger y transportar material</legend><p>El material seguirá al alumno durante el intervalo y quedará en el suelo donde termine. Solo materiales sin recorrido propio.</p><label>Alumno <select data-carry-player></select></label><label>Recoger (%) <input type="number" min="0" max="99" value="0" data-carry-from></label><label>Soltar (%) <input type="number" min="1" max="100" value="100" data-carry-to></label><button type="button" data-carry-add>Añadir transporte</button><div data-carry-list></div><p data-carry-status role="status"></p></fieldset></div>';svg.before(inspector);
 const iq=s=>inspector.querySelector(s);
@@ -953,7 +978,7 @@ iq('[data-cue-add]').onclick=()=>{
  if(!pupils.length)return;
  const from=iq('[data-cue-from]').valueAsNumber,to=iq('[data-cue-to]').valueAsNumber,action=iq('[data-cue-action]').value;
  const proposed=pupils.map(o=>({...o,motionCues:[...(o.motionCues||[]),{from,to,action}].sort((a,b)=>a.from-b.from)}));
- if(proposed.some(o=>!validCues(o))){iq('[data-cue-status]').textContent='Intervalo incorrecto, solapado o más de 20 acciones.';return}
+ if(proposed.some(o=>!validCues(o))){iq('[data-cue-status]').textContent='Intervalo incorrecto, acciones incompatibles en un canal o más de 60 acciones por alumno.';return}
  reset();snapshot();pupils.forEach((o,i)=>o.motionCues=proposed[i].motionCues);render();
  iq('[data-cue-status]').textContent='Acción aplicada a '+pupils.length+' participante(s).';
 };
@@ -1275,6 +1300,7 @@ function setupStudio3D(){
    case 'cono':box(g,.62,.055,.62,m,0,.028,0);cylinder(g,.065,.25,.48,m,0,.27,0);cylinder(g,.11,.15,.07,white,0,.34,0);cylinder(g,.18,.22,.07,white,0,.17,0);break;
    case 'chino':cylinder(g,.13,.32,.11,m,0,.065,0);ring(g,.12,.02,white,0,.13,0);break;
    case 'pica':{const n=cylinder(g,.035,.035,.95,m,0,.045,0);n.rotation.z=Math.PI/2;break}
+   case 'panuelo':{const n=box(g,.35,.025,.32,m,0,.025,0);n.rotation.y=.35;break}
    case 'cuerda':{const pts=[];for(let i=0;i<=24;i++)pts.push(new T.Vector3((i-12)*.047,.042,Math.sin(i/24*Math.PI*2)*.13));mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(pts),24,.025,6,false),m);break}
    case 'banco':box(g,1.15,.10,.34,m,0,.38,0);for(const x of [-.41,.41])box(g,.11,.34,.29,dark,x,.17,0);break;
    case 'colchoneta':box(g,1,.08,.65,m,0,.05,0);break;
@@ -1645,15 +1671,26 @@ function setupStudio3D(){
   return (segments.find(s=>distance<s.start+s.len)||segments.at(-1)).angle;
  }
  function posePupil(m,o,moving,seconds){
-  const t=progress*100,cue=(o.motionCues||[]).find(c=>t>=c.from&&t<c.to);
+  const t=progress*100,active=activeCues(o,t);
   const path=points(o),length=path.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-path[i].x,p.y-path[i].y)*unit,0),start=(o.start??0)/100,end=(o.end??100)/100;
   const travel=Math.max(0,Math.min(1,(progress-start)/Math.max(.001,end-start)));
   const scale=o.scale||1,speed=length/Math.max(.01,seconds*(end-start))/scale;
+  const primary=active.find(c=>motionChannels[c.action].includes("legs"));
+  const skill=activeSkill(o,t);
+  const base=primary||skill||null;
+  const layers=base?[base,...active.filter(c=>c!==base)]:[null,...active];
+  const clock=progress*seconds;
+  let exertion=0,focus=0;
+  const {body,legs,arms,head,eyeGroups,gazeGroups,brows,smile,breathingMouth}=m.pose;
+  body.position.y=0;body.rotation.set(0,0,0);let lift=0;
+  const blink=(clock+(o.id%11)*.29)%4.3;const openness=blink<.15?Math.max(.06,Math.abs(blink-.075)/.075):1;
+  eyeGroups.forEach(eye=>eye.scale.y=openness);head.rotation.set(0,0,0);
+  for(let i=0;i<2;i++){legs[i].rotation.set(0,0,0);legs[i].userData.joint.rotation.x=0;legs[i].userData.tip.rotation.x=0;arms[i].rotation.set(0,0,i===0?-.12:.12);arms[i].userData.joint.rotation.x=0;arms[i].userData.tip.rotation.set(0,0,0);}
+  for(const cue of layers){
   const action=cue?.action||(moving?(speed<1.6?'walk':'run'):'idle');
   const ballSkill=action==='bounce'||action==='dribble';
   const gaitAction=ballSkill?(speed<1.6?'walk':'run'):action;
   const k=cue?Math.max(0,Math.min(1,(t-cue.from)/(cue.to-cue.from))):0;
-  // Match gait phase to distance rather than frame rate; blend in/out of a path.
   const ease=smooth01;
   const ramp=Math.min(.18,.22/Math.max(.01,seconds*(end-start)));
   const gait=moving?ease(travel/ramp)*ease((1-travel)/ramp):cue?Math.sin(Math.PI*k):0;
@@ -1661,15 +1698,13 @@ function setupStudio3D(){
   const phase=moving?travel*length/scale/stride*Math.PI*2+(o.id%5)*.24:progress*seconds*Math.PI*2*(gaitAction==='walk'?1.2:1.9)+(o.id%5)*.24;
   const e=Math.sin(Math.PI*k);
   const cueSeconds=cue?Math.max(.01,(cue.to-cue.from)*seconds/100):0;
-  // Use real seconds for ordinary gestures: long instructions hold a pose,
-  // they do not stretch a single arm lift into twenty seconds.
   const gesture=smooth01(Math.min(k*cueSeconds/.46,(1-k)*cueSeconds/.46,1));
-  const {body,legs,arms,head,eyeGroups,gazeGroups,brows,smile,breathingMouth}=m.pose;
-  body.position.y=0;body.rotation.set(0,0,0);let lift=0;
-  const clock=progress*seconds;const blink=(clock+(o.id%11)*.29)%4.3;const openness=blink<.15?Math.max(.06,Math.abs(blink-.075)/.075):1;
-  eyeGroups.forEach(eye=>eye.scale.y=openness);head.rotation.set(0,0,0);
-  for(let i=0;i<2;i++){legs[i].rotation.set(0,0,0);legs[i].userData.joint.rotation.x=0;legs[i].userData.tip.rotation.x=0;arms[i].rotation.set(0,0,i===0?-.12:.12);arms[i].userData.joint.rotation.x=0;arms[i].userData.tip.rotation.set(0,0,0);}
-  if(gaitAction==='run'||gaitAction==='walk'){
+  // When bouncing while explicitly walking/running, retain the gait and
+  // override only the dribbling hand.
+  if(action==="bounce"&&base&&base!==cue){
+   const pulse=((clock-cue.from*seconds/100)*1.75%1+1)%1,high=Math.cos(pulse*Math.PI)**2;
+   arms[1].rotation.x=-.50-.92*high;arms[1].rotation.z=.22;arms[1].userData.joint.rotation.x=-.35-.75*high;
+  }else if(gaitAction==='run'||gaitAction==='walk'){
    const running=gaitAction==='run',amp=(running?.7:.36)*(ballSkill&&!moving?0:gait);
    for(let i=0;i<2;i++){
     const cycle=phase+i*Math.PI,s=Math.sin(cycle);
@@ -1761,8 +1796,9 @@ function setupStudio3D(){
   }
   // Expressions are deterministic at the same timeline position, including
   // seeking and video export. No randomized face changes between replays.
-  const exertion=action==="run"?gait:ballSkill&&moving?.6*gait:0;
-  const focus=["pick","dribble","bounce","kick","catch","throw"].includes(action)?Math.max(e,.35):0;
+  exertion=Math.max(exertion,action==="run"?gait:ballSkill&&moving?.6*gait:0);
+  focus=Math.max(focus,["pick","dribble","bounce","kick","catch","throw"].includes(action)?Math.max(e,.35):0);
+  }
   const smileWeight=Math.max(.35,1-.55*focus-.35*exertion);
   smile.scale.set(1,smileWeight,1);
   breathingMouth.visible=exertion>.45;
@@ -1887,10 +1923,11 @@ function setupStudio3D(){
    const carrier=models.get(held.player.id);
    if(!carrier?.pose)continue;
    const arm=carrier.pose.arms[1],joint=arm.userData.joint;
-   const carryAction=(held.player.motionCues||[]).find(c=>progress*100>=c.from&&progress*100<c.to)?.action;
+   const carryCue=activeSkill(held.player,progress*100)||activeCues(held.player,progress*100).find(c=>["pick","crouch","throw","catch","arms","jump"].includes(c.action));
+   const carryAction=carryCue?.action;
    if(o.kind==='balon'&&['bounce','dribble'].includes(carryAction)){
     const p=carrier.g.position,yaw=carrier.g.rotation.y,s=held.player.scale||1;
-    const cue=held.player.motionCues.find(c=>progress*100>=c.from&&progress*100<c.to);
+    const cue=carryCue;
     const elapsed=(progress-cue.from/100)*seconds,pulse=((elapsed*1.75)%1+1)%1;
     const k=(progress*100-held.cue.from)/(held.cue.to-held.cue.from),blend=smooth01(Math.min(k*10,(1-k)*10));
     const start=toWorld(state.rest),end=toWorld(basePositionAt(held.player,held.cue.to/100)),base=k<.1?start:k>.9?end:p;
@@ -1909,15 +1946,18 @@ function setupStudio3D(){
     if(m.spin)m.spin.rotation.set(foot?elapsed*5:elapsed*2,0,0);
     continue;
    }
-   if(!['pick','crouch','throw','catch','arms','jump'].includes(carryAction)){arm.rotation.x=-.44;arm.rotation.z=.10;joint.rotation.x=-.86;carrier.g.updateMatrixWorld(true)}
+   if(!['pick','crouch','throw','catch','arms','jump'].includes(carryAction)){
+    const w=smooth01(Math.min((progress*100-held.cue.from)*seconds/100/.24,(held.cue.to-progress*100)*seconds/100/.24));
+    arm.rotation.x+=(-.44-arm.rotation.x)*w;arm.rotation.z+=(.10-arm.rotation.z)*w;joint.rotation.x+=(-.86-joint.rotation.x)*w;carrier.g.updateMatrixWorld(true);
+   }
    const hand=arm.userData.tip.getWorldPosition(new T.Vector3());
    // The material's model has its own ground-origin height. Place the origin
    // just below the hand, with smooth pickup and set-down transitions.
    const k=(progress*100-held.cue.from)/(held.cue.to-held.cue.from);
-   const blend=Math.min(1,Math.max(0,k*10),Math.max(0,(1-k)*10));
+   const blend=smooth01(Math.min(1,Math.max(0,(progress*100-held.cue.from)*seconds/100/.40),Math.max(0,(held.cue.to-progress*100)*seconds/100/.40)));
    const ground=toWorld(k<.5?state.rest:basePositionAt(held.player,held.cue.to/100));
    const floor=toWorld(basePositionAt(held.player,progress));
-   const base=k<.1||k>.9?ground:floor;
+   const base=blend<1?ground:floor;
    m.g.position.set(base.x+(hand.x-base.x)*blend,Math.max(0,hand.y-.12*(o.scale||1))*blend,base.z+(hand.z-base.z)*blend);
    m.g.rotation.y=carrier.g.rotation.y;
   }
@@ -1930,6 +1970,7 @@ function setupStudio3D(){
   panel.dataset.maxFootHeight=String(heights.length?Math.max(...heights):0);
   // Optional test instrumentation checks actual transformed shoe vertices,
   // not just the analytic support value. No extra vertex work in normal playback.
+  if(panel.dataset.inspectPositions==="1")panel.dataset.positions=JSON.stringify(objects.map(o=>({kind:o.kind,id:o.id,position:models.get(o.id).g.position.toArray()})));
   if(panel.dataset.inspectBallSkill==="1")panel.dataset.ballSkillPositions=JSON.stringify(objects.filter(o=>o.kind==="balon"&&o.carryCues?.length).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));
   if(panel.dataset.inspectShot==="1")panel.dataset.shotPositions=JSON.stringify(objects.filter(o=>o.shotLink).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));
   if(panel.dataset.inspectPass==="1")panel.dataset.passPositions=JSON.stringify(objects.filter(o=>o.passLink).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));

@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/ludo-studio-3d
+      - fix/studio-animation-channels
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +17,10 @@ jobs:
         with:
           node-version: '22'
       - run: node --check studio-editor.js
-      - run: python3 tests/test_studio_choreography.py
+      - run: |
+          python3 tests/test_studio_choreography.py
+          python3 tests/test_studio_channels.py
+          python3 -m unittest discover -s backend -p "test_*.py"
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg
       - run: python3 tests/test_studio_voice.py
       - run: node --check tests/studio-smoke.cjs
@@ -28,6 +32,7 @@ jobs:
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          node tests/studio-channels.cjs
           node tests/studio-auto.cjs
           node tests/studio-3d-preview.cjs
           node tests/studio-class-preview.cjs
@@ -38,3 +43,4 @@ jobs:
           name: ludo-studio-3d-preview
           path: studio-preview/
           if-no-files-found: warn
+
