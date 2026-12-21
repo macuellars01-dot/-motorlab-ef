@@ -13,7 +13,7 @@ from psycopg.types.json import Jsonb
 import providers
 import private_media
 from migrate import MissingReferences, prepare
-from ludo_ai import AIValidationError, chat, validate_diagram_items
+from ludo_ai import AIValidationError, chat, validate_diagram_items, validate_action_timeline
 from catalog_bridge import CatalogMismatch, ai_catalog, current_catalog
 
 ROOT = Path(__file__).parent / "public"
@@ -62,7 +62,7 @@ def validate_scene(data):
         if type(obj["id"]) != int or obj["id"] in ids:
             raise ValueError
         ids.add(obj["id"])
-        if obj["kind"] not in ("alumno","aro","balon","cono","chino","pica","cuerda","banco","colchoneta","raqueta","porteria"):
+        if obj["kind"] not in ("alumno","aro","balon","cono","chino","pica","cuerda","banco","colchoneta","raqueta","porteria","panuelo"):
             raise ValueError
         if not re.fullmatch("#[0-9a-fA-F]{6}",obj["color"]):
             raise ValueError
@@ -75,20 +75,12 @@ def validate_scene(data):
             raise ValueError
         if "motionCues" in obj:
             cues = obj["motionCues"]
-            allowed = {"walk","run","jump","crouch","pick","throw","catch","arms","turn","idle","bounce","dribble","kick","hurdle","reach_left","reach_right","balance_left","balance_right"}
-            if obj["kind"] != "alumno" or not isinstance(cues, list) or len(cues) > 20:
+            if obj["kind"] != "alumno":
                 raise ValueError
-            previous = 0
-            for cue in cues:
-                if (not isinstance(cue, dict) or set(cue) != {"action","from","to"}
-                        or not isinstance(cue["action"],str) or cue["action"] not in allowed
-                        or type(cue["from"]) is not int or type(cue["to"]) is not int
-                        or not previous <= cue["from"] < cue["to"] <= 100):
-                    raise ValueError
-                previous = cue["to"]
+            validate_action_timeline(cues,obj["id"])
         if "carryCues" in obj:
             cues = obj["carryCues"]
-            if (obj["kind"] not in {"balon","aro","cono","chino","pica","cuerda","raqueta"}
+            if (obj["kind"] not in {"balon","aro","cono","chino","pica","cuerda","raqueta","panuelo"}
                     or obj["path"] or "passLink" in obj or "shotLink" in obj
                     or not isinstance(cues, list) or len(cues) > 20):
                 raise ValueError
@@ -509,3 +501,4 @@ if __name__ == "__main__":
         db.execute("""CREATE TABLE IF NOT EXISTS records(
             kind text,id text,rev bigint NOT NULL,body jsonb NOT NULL,PRIMARY KEY(kind,id))""")
     ThreadingHTTPServer(("0.0.0.0", 8090), Handler).serve_forever()
+

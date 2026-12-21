@@ -33,22 +33,11 @@ class AdapterTests(unittest.TestCase):
         proposal=dict(format="ludomundo-diagram-v1",gameId="fixture-game",items=items)
         with patch("providers.generate",return_value=dict(reply="Representación",proposal=proposal)) as generate:
             self.assertEqual(len(chat(request)["proposal"]["items"]),42)
-            schema=generate.call_args.args[1]["generationConfig"]["responseJsonSchema"]
-            props=schema["properties"]["proposal"]["properties"]
-            self.assertEqual(props["gameId"],{"type":"string"})
-            route=props["items"]["items"]["properties"]["path"]
-            self.assertEqual(route["items"]["required"],["x","y"])
-            self.assertEqual(route["items"]["properties"]["y"],{"type":"number"})
-            self.assertEqual(route["items"]["properties"]["x"],{"type":"number"})
-            def check_schema(value):
-                if isinstance(value,dict):
-                    self.assertFalse(set(value)&{"minimum","maximum","minItems","maxItems","enum"})
-                    for v in value.values():
-                        check_schema(v)
-                elif isinstance(value,list):
-                    for v in value:
-                        check_schema(v)
-            check_schema(schema)
+            config=generate.call_args.args[1]["generationConfig"]
+            # The deployed adapter intentionally uses JSON mode after real
+            # Gemini schema-complexity errors. Strict bounds remain local.
+            self.assertEqual(config["responseMimeType"],"application/json")
+            self.assertNotIn("responseJsonSchema",config)
             self.assertEqual(generate.call_count,1)
         from copy import deepcopy
         for invalid in (dict(x=30,y=346),dict(x=14,y=80),dict(x="30",y=80),[30,80],dict(x=30)):
@@ -158,3 +147,4 @@ class AdapterTests(unittest.TestCase):
             self.assertEqual(mock.call_count,1)
 if __name__=="__main__":
     unittest.main()
+
