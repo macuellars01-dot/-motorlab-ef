@@ -452,6 +452,13 @@ const assert = require('node:assert/strict');
    });
    await page.locator('#savedList').getByRole('button',{name:'Ver todas las sesiones'}).click();
    assert.equal(await unitHeading.count(),0);
+   for(const width of [390,820,1440]){
+     await page.setViewportSize({width,height:900});
+     for(const view of ['library','studio','ai','builder','units','video-ai','home']){
+       await page.locator('[data-view='+view+']').click();
+       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'desbordamiento horizontal en '+view+' a '+width+' px');
+     }
+   }
    await page.setViewportSize({width:1280,height:900});
    assert.deepEqual(errors,[]);
    const review=await browser.newPage();
