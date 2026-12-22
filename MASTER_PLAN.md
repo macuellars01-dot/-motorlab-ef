@@ -33,16 +33,19 @@ Contrato de referencia: `SPEC.md`, `AGENTS.md`, `PLAN.md`, `STATUS.md`, `docs/AC
 - [x] Conservar edición, sustitución y bloqueo de juegos (sin regresiones).
 
 ### FASE 5. Motor de animaciones LUDO Studio 3D
-- [ ] Motor reutilizable y generalizable (canales independientes, mezcla suave de inclinación de tronco al combinar carrera/marcha con `arms`/`reach`/`throw`).
-- [ ] Corregir y cubrir casos de *El espejo*, *El pañuelo*, *La Mudanza* (transporte coordinado de dos alumnos con picas/balón) y **pases sucesivos** (múltiples vuelos secuenciales de un balón entre participantes).
-- [ ] Evaluar rig/IK/mezcla de animaciones compatible con Three.js r160 embebido (sin dependencias externas).
-- [ ] Conservar diseño de gimnasio y suelo aprobados, y materiales completos (chinos, pañuelos, balones, aros, conos, cuerdas, picas, bancos, colchonetas, porterías, petos).
-- [ ] Edición completa de personajes, objetos, trayectorias y acciones sin perder cambios.
+- [x] Mezcla aditiva de tronco/inclinación al combinar `walk`/`run` con `arms`/`reach_left`/`reach_right` (sin sobrescribir la inclinación de carrera) y corrección multicanal en `posePassParticipants`.
+- [x] Soporte reutilizable de **`passSequence`** (1–20 pases sucesivos ordenados y no solapados en `balon`, con retención en receptor entre vuelos) validado en `ludo_ai.py`, `server.py` y `studio-editor.js`, manteniendo compatibilidad con `passLink`.
+- [x] Soporte reutilizable de **`coPlayer`** (transporte compartido entre dos alumnos, p. ej. *La Mudanza*) en `carryCues`/`transports`, posicionado en el punto medio de ambas manos con mezcla suave de recogida/suelta.
+- [x] Geometría 3D mejorada de `panuelo` (doble capa plegada + nudo) y nuevo material **`peto`** (chaleco deportivo) en Studio, `ludo_ai.py`, `server.py`, `video_ai.py` y caché `sw.js` `v30-studio-engine`.
+- [x] Evaluación rig/IK/mezcla documentada: se mantiene el rig procedimental Three.js r160 embebido (batching ≥ 500 piezas, búsqueda determinista, cero GLB externos, contacto analítico de pies) ampliado con acoplamiento de manos `coPlayer`, `passSequence` y mezcla de canales.
+- [x] Diseño aprobado de gimnasio y suelo intactos.
+- [ ] Validación visual/WebGL en Chromium, WebKit, iPhone e iPad (pendiente de Node/Playwright o CI).
 
 ### FASE 6. Validación integral y paquete Docker reversible
-- [ ] Suite Python, sintaxis JS, tests de navegador (Chromium/WebKit/390/820/1440), persistencia y sincronización.
-- [ ] Verificar paquete Docker instalable y reversible (`scripts/package.sh`, `compose*.yaml`).
-- [ ] Documentar instalación, restauración y limitaciones reales (sin declarar probado lo no ejecutado).
+- [x] Suite Python completa local: `backend` 139/139, `test_studio_choreography.py` 19/19, `test_studio_channels.py` 3/3 (incluye `server.validate_scene` real).
+- [x] Verificación de `scripts/package.sh` (ZIP limpio + `catalog-review.py` + `unzip -tq` + SHA-256) fuera del repositorio.
+- [ ] Sintaxis JS (`node --check`), `tests/participation.cjs`, Playwright Chromium/WebKit (390/820/1440 px) y `test_studio_voice.py` con `espeak-ng`/`ffmpeg` (pendientes de instalar Node/FFmpeg o ejecutar GitHub Actions).
+- [ ] Pruebas reales en NAS/iPhone/iPad (solo tras autorización final).
 
 ## Restricciones permanentes
 - No fusionar ramas originales ni modificar producción/NAS sin autorización final.

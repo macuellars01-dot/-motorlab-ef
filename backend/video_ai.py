@@ -27,7 +27,7 @@ MATERIALS = {"ball":("balon","#ffffff"),"hoop":("aro","#fbbf24"),
              "cone":("cono","#fb923c"),"disc":("chino","#facc15"),"stick":("pica","#fef08a"),
              "rope":("cuerda","#fda4af"),"bench":("banco","#fed7aa"),
              "mat":("colchoneta","#93c5fd"),"racket":("raqueta","#86efac"),
-             "goal":("porteria","#ffffff"),"scarf":("panuelo","#f43f5e")}
+             "goal":("porteria","#ffffff"),"scarf":("panuelo","#f43f5e"),"peto":("peto","#22c55e")}
 LAYOUTS = ("circle","pairs","rows","teams","spread")
 MOVEMENTS = ("none","short","forward","circle","relay","pass","slalom")
 LOCK = BoundedSemaphore(1)

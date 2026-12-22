@@ -62,7 +62,7 @@ def validate_scene(data):
         if type(obj["id"]) != int or obj["id"] in ids:
             raise ValueError
         ids.add(obj["id"])
-        if obj["kind"] not in ("alumno","aro","balon","cono","chino","pica","cuerda","banco","colchoneta","raqueta","porteria","panuelo"):
+        if obj["kind"] not in ("alumno","aro","balon","cono","chino","pica","cuerda","banco","colchoneta","raqueta","porteria","panuelo","peto"):
             raise ValueError
         if not re.fullmatch("#[0-9a-fA-F]{6}",obj["color"]):
             raise ValueError
@@ -80,29 +80,47 @@ def validate_scene(data):
             validate_action_timeline(cues,obj["id"])
         if "carryCues" in obj:
             cues = obj["carryCues"]
-            if (obj["kind"] not in {"balon","aro","cono","chino","pica","cuerda","raqueta","panuelo"}
-                    or obj["path"] or "passLink" in obj or "shotLink" in obj
+            if (obj["kind"] not in {"balon","aro","cono","chino","pica","cuerda","raqueta","panuelo","peto"}
+                    or obj["path"] or "passLink" in obj or "passSequence" in obj or "shotLink" in obj
                     or not isinstance(cues, list) or len(cues) > 20):
                 raise ValueError
             previous = 0
             for cue in cues:
-                if (not isinstance(cue, dict) or set(cue) != {"player","from","to"}
+                has_co = isinstance(cue, dict) and "coPlayer" in cue
+                expected_keys = {"player","from","to","coPlayer"} if has_co else {"player","from","to"}
+                if (not isinstance(cue, dict) or set(cue) != expected_keys
                         or type(cue["player"]) is not int or cue["player"] not in players
+                        or (has_co and (type(cue["coPlayer"]) is not int or cue["coPlayer"] not in players or cue["coPlayer"] == cue["player"]))
                         or type(cue["from"]) is not int or type(cue["to"]) is not int
                         or not previous <= cue["from"] < cue["to"] <= 100):
                     raise ValueError
-                used = carry_busy.setdefault(cue["player"], [])
-                if any(a < cue["to"] and cue["from"] < b for a,b in used):
-                    raise ValueError
-                used.append((cue["from"],cue["to"]))
+                for pid in ((cue["player"], cue["coPlayer"]) if has_co else (cue["player"],)):
+                    used = carry_busy.setdefault(pid, [])
+                    if any(a < cue["to"] and cue["from"] < b for a,b in used):
+                        raise ValueError
+                    used.append((cue["from"],cue["to"]))
                 previous = cue["to"]
         if "passLink" in obj:
             link = obj["passLink"]
-            if (obj["kind"] != "balon" or not obj["path"] or obj.get("closed")
+            if (obj["kind"] != "balon" or not obj["path"] or obj.get("closed") or "passSequence" in obj
                     or not isinstance(link, dict) or set(link) != {"from", "to"}
                     or any(type(i) is not int or i not in players for i in link.values())
                     or link["from"] == link["to"]):
                 raise ValueError
+        if "passSequence" in obj:
+            seq = obj["passSequence"]
+            if (obj["kind"] != "balon" or obj.get("closed") or "passLink" in obj or "shotLink" in obj
+                    or not isinstance(seq, list) or not 1 <= len(seq) <= 20):
+                raise ValueError
+            prev_end = 0
+            for seg in seq:
+                if (not isinstance(seg, dict) or set(seg) != {"from", "to", "start", "end"}
+                        or any(type(seg[k]) is not int for k in ("from", "to", "start", "end"))
+                        or seg["from"] not in players or seg["to"] not in players
+                        or seg["from"] == seg["to"]
+                        or not prev_end <= seg["start"] < seg["end"] <= 100):
+                    raise ValueError
+                prev_end = seg["end"]
         if "shotLink" in obj:
             link=obj["shotLink"]
             goals={o["id"] for o in objects if o["kind"]=="porteria" and not o["path"]}

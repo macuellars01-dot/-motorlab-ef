@@ -1,7 +1,7 @@
 (()=>{"use strict";
 const root=document.getElementById("studioView"),svg=root.querySelector("svg"),ns="http://www.w3.org/2000/svg";
 const motionNames={walk:"Caminar",run:"Correr",jump:"Saltar",crouch:"Agacharse",pick:"Gesto de recoger",throw:"Gesto de lanzar",catch:"Gesto de recibir",arms:"Brazos arriba",turn:"Girar",idle:"Quieto",bounce:"Botar balón con la mano",dribble:"Conducir balón con el pie",kick:"Golpear con el pie",hurdle:"Saltar obstáculo bajo",reach_left:"Alcanzar con brazo izquierdo",reach_right:"Alcanzar con brazo derecho",balance_left:"Equilibrio sobre la pierna derecha",balance_right:"Equilibrio sobre la pierna izquierda"};
-const carryKinds=new Set(["balon","aro","cono","chino","pica","cuerda","raqueta","panuelo"]);
+const carryKinds=new Set(["balon","aro","cono","chino","pica","cuerda","raqueta","panuelo","peto"]);
 const MAX_PLAYER_ACTIONS=60, MAX_SCENE_ACTIONS=1800;
 const fullBody=["jump","hurdle","crouch","pick","kick","balance_left","balance_right"];
 const motionChannels={walk:["displacement","legs"],run:["displacement","legs"],turn:["orientation"],
@@ -24,6 +24,7 @@ function snapshot(){redo=[];history.push(JSON.stringify(objects));if(history.len
 function point(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return {x:Math.max(20,Math.min(780,q.x)),y:Math.max(20,Math.min(460,q.y))}}
 const symbols={
  panuelo:"M-13 -10 Q-5 -14 0 -7 Q7 -3 13 -10 L10 12 Q0 5 -10 12 Z",
+ peto:"M-11 -12 H-5 Q0 -6 5 -12 H11 L14 -3 L9 -1 V12 H-9 V-1 L-14 -3 Z",
  chino:"M-13 3 Q-12 0 -7 -1 L-4 -5 H4 L7 -1 Q12 0 13 3 Q13 7 0 7 Q-13 7 -13 3Z M-4 -5 Q0 -7 4 -5",
  pica:"M-16 -14L16 14", cuerda:"M-18 6 Q-9 -16 0 0 T18 -6",
  banco:"M-19 -5H19V5H-19Z M-14 5V10 M14 5V10",
@@ -32,7 +33,7 @@ const symbols={
  porteria:"M-19 10V-10H19V10 M-12 8V-10 M-6 8V-10 M0 8V-10 M6 8V-10 M12 8V-10"
 };
 for(const kind of Object.keys(symbols)){
- const b=document.createElement("button");b.type="button";b.dataset.add=kind;b.textContent="＋ "+(kind==="chino"?"Chino":kind==="panuelo"?"Pañuelo":kind);
+ const b=document.createElement("button");b.type="button";b.dataset.add=kind;b.textContent="＋ "+(kind==="chino"?"Chino":kind==="panuelo"?"Pañuelo":kind==="peto"?"Peto":kind);
  root.querySelector("[data-add=cono]").parentNode.append(b);
 }
 const group=new Set();
@@ -165,7 +166,8 @@ option('animated-svg').onclick=()=>exportSvg(true);
 function points(o){return o.closed?[o,...o.path,o]:[o,...o.path]}
 function refreshPassLinks(){
  const playerIds=new Set(objects.filter(o=>o.kind==="alumno").map(o=>o.id));
- for(const o of objects)if(o.carryCues){if(!carryKinds.has(o.kind)||o.path.length||o.passLink||o.shotLink){delete o.carryCues;continue}o.carryCues=o.carryCues.filter(c=>playerIds.has(c.player));if(!o.carryCues.length)delete o.carryCues;}
+ for(const o of objects)if(o.carryCues){if(!carryKinds.has(o.kind)||o.path.length||o.passLink||o.passSequence||o.shotLink){delete o.carryCues;continue}o.carryCues=o.carryCues.filter(c=>playerIds.has(c.player)).map(c=>c.coPlayer!==undefined&&!playerIds.has(c.coPlayer)?{player:c.player,from:c.from,to:c.to}:c);if(!o.carryCues.length)delete o.carryCues;}
+ for(const ball of objects)if(ball.passSequence){if(ball.kind!=="balon"||ball.passLink||ball.shotLink){delete ball.passSequence;continue}ball.passSequence=ball.passSequence.filter(s=>playerIds.has(s.from)&&playerIds.has(s.to)&&s.from!==s.to);if(!ball.passSequence.length)delete ball.passSequence;}
  const players=new Map(objects.filter(o=>o.kind==='alumno').map(o=>[o.id,o]));
  for(const ball of objects){
    if(ball.shotLink){
@@ -197,7 +199,7 @@ function addPoint(o,p){
  else o.path.push(p);
 }
 function render(){refreshPassLinks();layer.replaceChildren();paths.replaceChildren();for(const o of objects){if(o.path.length){const line=el("polyline",{points:points(o).map(p=>p.x+","+p.y).join(" "),fill:"none",stroke:o.color,"stroke-width":3,"stroke-dasharray":"7 5","marker-end":"url(#studioArrow)"});paths.append(line)}const g=el("g",{transform:transform(o),"data-object":o.id,tabindex:0,role:"button","aria-label":o.kind+" "+o.id});g.append(el("circle",{r:22,fill:"transparent",stroke:o.id===selected||group.has(o.id)?"#fde047":"transparent","stroke-width":3}));if(o.kind==="chino")g.append(el("path",{d:symbols.chino,fill:o.color,stroke:"#fff","stroke-width":1.4}));else if(Object.hasOwn(symbols,o.kind))g.append(el("path",{d:symbols[o.kind],stroke:o.color,"stroke-width":3,fill:"none","stroke-linecap":"round"}));else if(o.kind==="aro")g.append(el("circle",{r:15,fill:"none",stroke:o.color,"stroke-width":5}));else if(o.kind==="cono")g.append(el("path",{d:"M0 -15 L-12 12 H12 Z",fill:o.color,stroke:"#fff"}));else if(o.kind==="balon")g.append(el("circle",{r:9,fill:o.color,stroke:"#fff","stroke-width":2}));else{g.append(el("circle",{cy:-10,r:6,fill:o.color,stroke:"#fff"}));g.append(el("path",{d:"M0 -3 V9 M-10 2 L0 -1 L10 2 M-7 19 L0 9 L7 19",fill:"none",stroke:o.color,"stroke-width":5,"stroke-linecap":"round"}))}layer.append(g)}status.textContent=current()?current().kind+" seleccionado · "+mode:"Selecciona o añade un objeto";root.querySelector("[data-act=color]").value=current()?.color||"#38bdf8";refreshInspector();renderHandles();studio3D?.refreshPlayers();studio3D?.draw()}
-root.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{if(objects.length>=500){status.textContent="La escena ha alcanzado el límite de objetos.";return}reset();snapshot();const kind=b.dataset.add;const colors={panuelo:"#f43f5e",alumno:"#38bdf8",balon:"#ffffff",aro:"#fbbf24",cono:"#fb923c",chino:"#facc15"};const o={id:++serial,kind,x:100+(objects.length%8)*75,y:90+(Math.floor(objects.length/8)%5)*70,color:colors[kind]||"#fef08a",path:[]};objects.push(o);group.clear();selected=o.id;mode="move";render()});
+root.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{if(objects.length>=500){status.textContent="La escena ha alcanzado el límite de objetos.";return}reset();snapshot();const kind=b.dataset.add;const colors={panuelo:"#f43f5e",peto:"#22c55e",alumno:"#38bdf8",balon:"#ffffff",aro:"#fbbf24",cono:"#fb923c",chino:"#facc15"};const o={id:++serial,kind,x:100+(objects.length%8)*75,y:90+(Math.floor(objects.length/8)%5)*70,color:colors[kind]||"#fef08a",path:[]};objects.push(o);group.clear();selected=o.id;mode="move";render()});
 function deleteSelected(){
  const ids=new Set(selection().map(o=>o.id));
  if(!ids.size){status.textContent="Selecciona el objeto que quieras eliminar.";return}
@@ -263,14 +265,31 @@ function validCarryBoard(board){
  const players=new Set(board.filter(o=>o?.kind==='alumno').map(o=>o.id)),busy=new Map();
  for(const o of board){
   if(o?.carryCues===undefined)continue;
-  if(!carryKinds.has(o.kind)||!Array.isArray(o.path)||o.path.length||o.passLink||o.shotLink||!Array.isArray(o.carryCues)||o.carryCues.length>20)return false;
+  if(!carryKinds.has(o.kind)||!Array.isArray(o.path)||o.path.length||o.passLink||o.passSequence||o.shotLink||!Array.isArray(o.carryCues)||o.carryCues.length>20)return false;
   let previous=0;
   for(const cue of o.carryCues){
-   if(!cue||Object.keys(cue).length!==3||!players.has(cue.player)||!Number.isInteger(cue.from)||!Number.isInteger(cue.to)||cue.from<previous||cue.from>=cue.to||cue.to>100)return false;
+   if(!cue||typeof cue!=='object')return false;
+   const keys=Object.keys(cue),hasCo=keys.includes('coPlayer');
+   if(keys.length!==(hasCo?4:3)||!players.has(cue.player)||(hasCo&&(!players.has(cue.coPlayer)||cue.coPlayer===cue.player))||!Number.isInteger(cue.from)||!Number.isInteger(cue.to)||cue.from<previous||cue.from>=cue.to||cue.to>100)return false;
    previous=cue.to;
-   const uses=busy.get(cue.player)||[];
-   if(uses.some(x=>x.from<cue.to&&cue.from<x.to))return false;
-   uses.push(cue);busy.set(cue.player,uses);
+   for(const pid of hasCo?[cue.player,cue.coPlayer]:[cue.player]){
+    const uses=busy.get(pid)||[];
+    if(uses.some(x=>x.from<cue.to&&cue.from<x.to))return false;
+    uses.push(cue);busy.set(pid,uses);
+   }
+  }
+ }
+ return true;
+}
+function validPassSequenceBoard(board){
+ const players=new Set(board.filter(o=>o?.kind==='alumno').map(o=>o.id));
+ for(const o of board){
+  if(o?.passSequence===undefined)continue;
+  if(o.kind!=='balon'||o.passLink||o.shotLink||o.closed||!Array.isArray(o.passSequence)||!o.passSequence.length||o.passSequence.length>20)return false;
+  let prev=0;
+  for(const s of o.passSequence){
+   if(!s||Object.keys(s).length!==4||!players.has(s.from)||!players.has(s.to)||s.from===s.to||!Number.isInteger(s.start)||!Number.isInteger(s.end)||s.start<prev||s.start>=s.end||s.end>100)return false;
+   prev=s.end;
   }
  }
  return true;
@@ -447,7 +466,7 @@ function openMirrorDemo(dialog){
 }
 const diagramLabels={blue:'Equipo azul',red:'Equipo rojo',moving:'Alumnado en movimiento',
  ball:'Balones',hoop:'Aros',cone:'Conos',disc:'Chinos (conos bajos)',stick:'Picas',rope:'Cuerdas',bench:'Bancos',
- mat:'Colchonetas',racket:'Raquetas',goal:'Porterías',scarf:'Pañuelos'};
+ mat:'Colchonetas',racket:'Raquetas',goal:'Porterías',scarf:'Pañuelos',peto:'Petos'};
 const quantities=document.createElement('details');
 quantities.innerHTML='<summary>Equipos, movimientos y material</summary><p>Deja en blanco las cantidades libres. Escribe 0 para excluir un elemento. Máximo de 100 elementos en total.</p><div class="studio-counts"></div>';
 for(const [kind,label] of Object.entries(diagramLabels)){
@@ -481,7 +500,7 @@ function checkDiagramCounts(items,counts){
    if(actual!==expected)throw Error(diagramLabels[kind]+' · se pidieron '+expected+' y se recibieron '+actual+'.');
  }
 }
-function decodeDiagram(p,id){if(!p||p.format!=="ludomundo-diagram-v1"||String(p.gameId)!==id||!Array.isArray(p.items)||p.items.length<1||p.items.length>100)throw Error("Propuesta gráfica no válida.");const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=15&&x<=585&&y>=15&&y<=345;const map=(x,y)=>({x:20+(x-15)*760/570,y:20+(y-15)*440/330});const kinds={blue:["alumno","#38bdf8"],red:["alumno","#fb7185"],cone:["cono","#fb923c"],disc:["chino","#facc15"],hoop:["aro","#fbbf24"],ball:["balon","#ffffff"],stick:["pica","#fef08a"],rope:["cuerda","#fda4af"],bench:["banco","#fed7aa"],mat:["colchoneta","#93c5fd"],racket:["raqueta","#86efac"],goal:["porteria","#ffffff"],scarf:["panuelo","#f43f5e"]};const decoded=p.items.map(item=>{if(!item||!Object.hasOwn(kinds,item.kind)||!valid(item.x,item.y))throw Error("Objeto o posición no válida.");const has=item.tx!==undefined||item.ty!==undefined;if(item.path!==undefined&&(has||!Array.isArray(item.path)||item.path.length>12||item.path.some(p=>!p||!valid(p.x,p.y))))throw Error("Trayectoria inválida");if(has&&!valid(item.tx,item.ty))throw Error("Destino no válido.");if((item.start===undefined)!==(item.end===undefined)||(item.start!==undefined&&(!Number.isInteger(item.start)||!Number.isInteger(item.end)||item.start<0||item.end>100||item.start>=item.end)))throw Error("Intervalo de desplazamiento no válido.");if(item.angle!==undefined&&(!Number.isFinite(item.angle)||item.angle<0||item.angle>360))throw Error("Orientación no válida.");const [kind,color]=kinds[item.kind];return {kind,color,...map(item.x,item.y),...(item.angle!==undefined?{angle:item.angle}:{}),...(item.start!==undefined?{start:item.start,end:item.end}:{}),path:has?[map(item.tx,item.ty)]:(item.path||[]).map(p=>map(p.x,p.y))}});return decodeChoreography(p,decoded)}
+function decodeDiagram(p,id){if(!p||p.format!=="ludomundo-diagram-v1"||String(p.gameId)!==id||!Array.isArray(p.items)||p.items.length<1||p.items.length>100)throw Error("Propuesta gráfica no válida.");const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=15&&x<=585&&y>=15&&y<=345;const map=(x,y)=>({x:20+(x-15)*760/570,y:20+(y-15)*440/330});const kinds={blue:["alumno","#38bdf8"],red:["alumno","#fb7185"],cone:["cono","#fb923c"],disc:["chino","#facc15"],hoop:["aro","#fbbf24"],ball:["balon","#ffffff"],stick:["pica","#fef08a"],rope:["cuerda","#fda4af"],bench:["banco","#fed7aa"],mat:["colchoneta","#93c5fd"],racket:["raqueta","#86efac"],goal:["porteria","#ffffff"],scarf:["panuelo","#f43f5e"],peto:["peto","#22c55e"]};const decoded=p.items.map(item=>{if(!item||!Object.hasOwn(kinds,item.kind)||!valid(item.x,item.y))throw Error("Objeto o posición no válida.");const has=item.tx!==undefined||item.ty!==undefined;if(item.path!==undefined&&(has||!Array.isArray(item.path)||item.path.length>12||item.path.some(p=>!p||!valid(p.x,p.y))))throw Error("Trayectoria inválida");if(has&&!valid(item.tx,item.ty))throw Error("Destino no válido.");if((item.start===undefined)!==(item.end===undefined)||(item.start!==undefined&&(!Number.isInteger(item.start)||!Number.isInteger(item.end)||item.start<0||item.end>100||item.start>=item.end)))throw Error("Intervalo de desplazamiento no válido.");if(item.angle!==undefined&&(!Number.isFinite(item.angle)||item.angle<0||item.angle>360))throw Error("Orientación no válida.");const [kind,color]=kinds[item.kind];return {kind,color,...map(item.x,item.y),...(item.angle!==undefined?{angle:item.angle}:{}),...(item.start!==undefined?{start:item.start,end:item.end}:{}),path:has?[map(item.tx,item.ty)]:(item.path||[]).map(p=>map(p.x,p.y))}});return decodeChoreography(p,decoded)}
 function decodeChoreography(p,decoded){
  const actions=p.actions===undefined?[]:p.actions,transports=p.transports===undefined?[]:p.transports;
  if(!Array.isArray(actions)||!Array.isArray(transports)||actions.length>MAX_SCENE_ACTIONS||transports.length>200)throw Error('Secuencia 3D no válida.');
@@ -498,6 +517,13 @@ function decodeChoreography(p,decoded){
   const a=basePositionAt(board[link.from],ball.start/100),b=basePositionAt(board[link.to],ball.end/100);
   if(Math.hypot(a.x-b.x,a.y-b.y)<1)throw Error("Origen y destino del pase coinciden.");
   ball.x=a.x;ball.y=a.y;ball.path[ball.path.length-1]={x:b.x,y:b.y};
+ }
+ for(let i=0;i<board.length;i++){
+  const seq=p.items[i].passSequence;
+  if(seq===undefined)continue;
+  const ball=board[i];
+  if(ball.kind!=="balon"||ball.passLink||ball.shotLink||!Array.isArray(seq)||!seq.length||seq.length>20)throw Error("Secuencia de pases no válida.");
+  ball.passSequence=seq.map(s=>{if(!s||Object.keys(s).length!==4||!integerIndex(s.from)||!integerIndex(s.to))throw Error("Paso de pase no válido.");return {from:s.from,to:s.to,start:s.start,end:s.end}});
  }
  for(let i=0;i<board.length;i++){
   const link=p.items[i].shotLink;
@@ -517,11 +543,12 @@ function decodeChoreography(p,decoded){
   (board[cue.player].motionCues??=[]).push({action:cue.action,from:cue.from,to:cue.to});
  }
  for(const cue of transports){
-  if(!cue||Object.keys(cue).length!==4||!integerIndex(cue.item)||!integerIndex(cue.player))throw Error('Transporte 3D sin referencia válida.');
-  (board[cue.item].carryCues??=[]).push({player:cue.player,from:cue.from,to:cue.to});
+  const hasCo=cue&&Object.hasOwn(cue,'coPlayer');
+  if(!cue||Object.keys(cue).length!==(hasCo?5:4)||!integerIndex(cue.item)||!integerIndex(cue.player)||(hasCo&&(!integerIndex(cue.coPlayer)||cue.coPlayer===cue.player)))throw Error('Transporte 3D sin referencia válida.');
+  (board[cue.item].carryCues??=[]).push({player:cue.player,from:cue.from,to:cue.to,...(hasCo?{coPlayer:cue.coPlayer}:{})});
  }
  for(const o of board){o.motionCues?.sort((a,b)=>a.from-b.from);o.carryCues?.sort((a,b)=>a.from-b.from)}
- if(board.some(o=>!validCues(o))||!validCarryBoard(board)||!validShotBoard(board))throw Error('Acciones o transportes 3D no válidos.');
+ if(board.some(o=>!validCues(o))||!validCarryBoard(board)||!validPassSequenceBoard(board)||!validShotBoard(board))throw Error('Acciones o transportes 3D no válidos.');
  for(const ball of board)if(ball.shotLink&&!board[ball.shotLink.from].motionCues?.some(c=>c.action===ball.shotLink.style&&c.from<ball.start&&ball.start<c.to))throw Error("El tiro necesita un gesto sincronizado.");
  for(const player of board)for(const cue of player.motionCues||[])if(cue.action==="hurdle"){
   const a=basePositionAt(player,cue.from/100),b=basePositionAt(player,cue.to/100),mid=basePositionAt(player,(cue.from+cue.to)/200);
@@ -562,7 +589,7 @@ function cardDiagramDefaults(g){
  const unique=[...new Set(pupils)];
  const students=unique.length===1&&unique[0]>=1&&unique[0]<=60?unique[0]:null;
  const material=norm([g.material].flat().filter(Boolean).join(" ")).trim();
- const aliases={ball:"pelotas?|balon(?:es)?",hoop:"aros?",cone:"conos?(?! (?:chinos?|bajos?|planos?))",disc:"(?:conos? (?:chinos?|bajos?|planos?)|chinos?|setas?)",stick:"picas?",rope:"cuerdas?|combas?",bench:"bancos?",mat:"colchonetas?",racket:"raquetas?",goal:"porterias?",scarf:"panuelos?"};
+ const aliases={ball:"pelotas?|balon(?:es)?",hoop:"aros?",cone:"conos?(?! (?:chinos?|bajos?|planos?))",disc:"(?:conos? (?:chinos?|bajos?|planos?)|chinos?|setas?)",stick:"picas?",rope:"cuerdas?|combas?",bench:"bancos?",mat:"colchonetas?",racket:"raquetas?",goal:"porterias?",scarf:"panuelos?",peto:"petos?"};
  const counts={};
  if(/^(?:sin material(?:es)?|ninguno|ninguna)[. ]*$/.test(material)){
    for(const kind of Object.keys(aliases))counts[kind]=0;
@@ -711,7 +738,7 @@ if(previousBoard===boardSignature()&&!root.classList.contains("hidden")){
  applyDiagramDraft();if(aq("[data-animated]").checked)controls.querySelector("[data-duration]").value=16;aiStatus(aiProviderLabel(data)+" · "+count+" alumnos, "+decoded.length+" objetos · "+summary+". "+(data.choreographyRepairs?.length?"Ajustes temporales: "+data.choreographyRepairs.length+". ":"")+"Propuesta abierta; aún no guardada. Revisa las acciones.");
 }else aiStatus("Propuesta lista. La pizarra o la vista ha cambiado; pulsa Aplicar a una nueva pizarra cuando quieras abrirla.");
 }catch(e){aiStatus(e.message+" No se ha creado una propuesta nueva; la pizarra anterior se conserva.")}finally{button.disabled=false}};
-const extraMaterials={panuelo:{label:"Pañuelo",color:"#f43f5e",shape:symbols.panuelo},chino:{label:"Chino",color:"#facc15",shape:symbols.chino},pica:{label:"Pica",color:"#fde047",shape:"M-17 0H17"},cuerda:{label:"Cuerda",color:"#f472b6",shape:"M-16 0Q-8 -15 0 0T16 0"},banco:{label:"Banco",color:"#d97706",shape:"M-18 -6H18V6H-18Z"},colchoneta:{label:"Colchoneta",color:"#60a5fa",shape:"M-18 -12H18V12H-18Z"},raqueta:{label:"Raqueta",color:"#c084fc",shape:"M0 4V18M0 4C-15 4 -15 -17 0 -17S15 4 0 4Z"}};
+const extraMaterials={panuelo:{label:"Pañuelo",color:"#f43f5e",shape:symbols.panuelo},peto:{label:"Peto",color:"#22c55e",shape:symbols.peto},chino:{label:"Chino",color:"#facc15",shape:symbols.chino},pica:{label:"Pica",color:"#fde047",shape:"M-17 0H17"},cuerda:{label:"Cuerda",color:"#f472b6",shape:"M-16 0Q-8 -15 0 0T16 0"},banco:{label:"Banco",color:"#d97706",shape:"M-18 -6H18V6H-18Z"},colchoneta:{label:"Colchoneta",color:"#60a5fa",shape:"M-18 -12H18V12H-18Z"},raqueta:{label:"Raqueta",color:"#c084fc",shape:"M0 4V18M0 4C-15 4 -15 -17 0 -17S15 4 0 4Z"}};
 // Distribución orientativa: solo agrupaciones explícitas y verificables.
 function layoutGroups(n, grouping){
  const t=norm(grouping);let sizes=[];
@@ -870,7 +897,7 @@ tool('template').onclick=()=>{
 };
 
 function loadDraft(id,items,name){
- setSimpleStudio(false);reset();presentation={title:"",cues:[]};studio3D?.refreshPresentation();const ids=new Map(items.map((o,i)=>[o.id??i,++serial]));objects=items.map((o,i)=>({...structuredClone(o),id:ids.get(o.id??i),...(o.carryCues?{carryCues:o.carryCues.map(c=>({...c,player:ids.get(c.player)}))}:{}),...(o.passLink?{passLink:{from:ids.get(o.passLink.from),to:ids.get(o.passLink.to)}}:{}),...(o.shotLink?{shotLink:{from:ids.get(o.shotLink.from),goal:ids.get(o.shotLink.goal),style:o.shotLink.style}}:{})}));selected=null;group.clear();
+ setSimpleStudio(false);reset();presentation={title:"",cues:[]};studio3D?.refreshPresentation();const ids=new Map(items.map((o,i)=>[o.id??i,++serial]));objects=items.map((o,i)=>({...structuredClone(o),id:ids.get(o.id??i),...(o.carryCues?{carryCues:o.carryCues.map(c=>({...c,player:ids.get(c.player),...(c.coPlayer!==undefined?{coPlayer:ids.get(c.coPlayer)}:{})}))}:{}),...(o.passLink?{passLink:{from:ids.get(o.passLink.from),to:ids.get(o.passLink.to)}}:{}),...(o.passSequence?{passSequence:o.passSequence.map(s=>({from:ids.get(s.from),to:ids.get(s.to),start:s.start,end:s.end}))}:{}),...(o.shotLink?{shotLink:{from:ids.get(o.shotLink.from),goal:ids.get(o.shotLink.goal),style:o.shotLink.style}}:{})}));selected=null;group.clear();
  history=[];redo=[];opened=null;openedStamp=null;q("[data-update]").disabled=true;
  q("[data-name]").value=name;q("[data-game-search]").value="";gameOptions(id);boardGameId=String(id);
  mode="move";render();draft=null;aq("[data-ai-apply]").disabled=true;
@@ -910,7 +937,7 @@ function validShotBoard(board){
    byId.get(l.from)?.kind==="alumno"&&byId.get(l.goal)?.kind==="porteria"&&!byId.get(l.goal).path.length&&["kick","throw"].includes(l.style));
  });
 }
-function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&["alumno","aro","balon","cono",...Object.keys(symbols)].includes(o.kind)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint)&&validCues(o))&&validCarryBoard(r.objects)&&validShotBoard(r.objects)&&validPresentation(r.presentation)}
+function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&["alumno","aro","balon","cono",...Object.keys(symbols)].includes(o.kind)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint)&&validCues(o))&&validCarryBoard(r.objects)&&validPassSequenceBoard(r.objects)&&validShotBoard(r.objects)&&validPresentation(r.presentation)}
 function validPoint(p){return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=20&&p.x<=780&&p.y>=20&&p.y<=460}
 function writeTombs(next){try{localStorage.setItem(tombKey,JSON.stringify(next));tombs=next;return true}catch(e){msg("No se pudo registrar la eliminación.");return false}}
 function mergeStudio(items){if(!items.some(r=>r.type==="studio-representation"))return;const map=new Map(records.map(r=>[r.id,r])),deleted={...tombs};for(const item of items){if(item.type!=="studio-representation"||typeof item.id!=="string"||!item.id.startsWith("studio:")||!Number.isFinite(Date.parse(item.updatedAt)))continue;const id=item.id.slice(7),remote=Date.parse(item.updatedAt),local=Date.parse(map.get(id)?.updated||"")||0,tomb=Date.parse(deleted[id]||"")||0;if(item.deleted){map.delete(id);deleted[id]=item.updatedAt}else if(validRecord(item.data)&&item.data.id===id){map.set(id,{...item.data,updated:item.updatedAt});delete deleted[id]}}if(!writeTombs(deleted)||!persist([...map.values()]))throw Error("No se pudo guardar la sincronización local.");if(opened&&!records.some(r=>r.id===opened)){opened=null;q("[data-update]").disabled=true}listRecords()}
@@ -1300,7 +1327,8 @@ function setupStudio3D(){
    case 'cono':box(g,.62,.055,.62,m,0,.028,0);cylinder(g,.065,.25,.48,m,0,.27,0);cylinder(g,.11,.15,.07,white,0,.34,0);cylinder(g,.18,.22,.07,white,0,.17,0);break;
    case 'chino':cylinder(g,.13,.32,.11,m,0,.065,0);ring(g,.12,.02,white,0,.13,0);break;
    case 'pica':{const n=cylinder(g,.035,.035,.95,m,0,.045,0);n.rotation.z=Math.PI/2;break}
-   case 'panuelo':{const n=box(g,.35,.025,.32,m,0,.025,0);n.rotation.y=.35;break}
+   case 'panuelo':{const a=box(g,.30,.022,.20,m,0,.04,0);a.rotation.set(.18,.35,.06);const b=box(g,.24,.02,.20,m,.04,.025,.05);b.rotation.set(-.14,-.40,-.08);ball(g,.045,m,-.06,.055,-.04);break}
+   case 'peto':{box(g,.34,.04,.30,m,0,.025,0);box(g,.08,.042,.12,dark,-.10,.028,-.12);box(g,.08,.042,.12,dark,.10,.028,-.12);box(g,.11,.045,.11,white,0,.028,-.12);break}
    case 'cuerda':{const pts=[];for(let i=0;i<=24;i++)pts.push(new T.Vector3((i-12)*.047,.042,Math.sin(i/24*Math.PI*2)*.13));mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(pts),24,.025,6,false),m);break}
    case 'banco':box(g,1.15,.10,.34,m,0,.38,0);for(const x of [-.41,.41])box(g,.11,.34,.29,dark,x,.17,0);break;
    case 'colchoneta':box(g,1,.08,.65,m,0,.05,0);break;
@@ -1769,17 +1797,21 @@ function setupStudio3D(){
   }else if(action==='catch'){
    for(const a of arms){a.rotation.x=-1.2*e;a.userData.joint.rotation.x=-.6*e}
   }else if(action==='arms'){
-   body.rotation.x=-.045*gesture;head.rotation.x=.045*gesture;
+   const layered=!!(base&&base!==cue);
+   if(!layered){body.rotation.x=-.045*gesture;head.rotation.x=.045*gesture}
+   else{body.rotation.x+=-.02*gesture;head.rotation.x+=.02*gesture}
    for(let i=0;i<2;i++){
     const a=arms[i],sign=i===0?-1:1;
     a.rotation.x=-2.62*gesture;a.rotation.z=sign*(.12+.32*gesture);
     a.userData.joint.rotation.x=-.25*gesture;a.userData.tip.rotation.x=.16*gesture;
    }
   }else if(action==='reach_left'||action==='reach_right'){
-   const i=action==='reach_left'?0:1,sign=i===0?-1:1;
+   const i=action==='reach_left'?0:1,sign=i===0?-1:1,layered=!!(base&&base!==cue);
    arms[i].rotation.x=-1.85*gesture;arms[i].rotation.z=sign*.65*gesture;arms[i].userData.joint.rotation.x=-.30*gesture;
-   arms[1-i].rotation.z=-sign*.30*gesture;body.rotation.z=sign*.10*gesture;head.rotation.z=-body.rotation.z*.6;
-   arms[i].userData.tip.rotation.x=.20*gesture;head.rotation.x=-.07*gesture;
+   arms[1-i].rotation.z=-sign*.30*gesture;
+   if(!layered){body.rotation.z=sign*.10*gesture;head.rotation.z=-body.rotation.z*.6;head.rotation.x=-.07*gesture}
+   else{body.rotation.z+=sign*.06*gesture;head.rotation.z+=-sign*.035*gesture}
+   arms[i].userData.tip.rotation.x=.20*gesture;
   }else if(action==='balance_left'||action==='balance_right'){
    const i=action==='balance_left'?0:1,sign=i===0?-1:1;
    legs[i].rotation.x=-1.22*gesture;legs[i].userData.joint.rotation.x=1.48*gesture;legs[i].userData.tip.rotation.x=-.26*gesture;
@@ -1820,16 +1852,30 @@ function setupStudio3D(){
   const yaw=dist>.001?Math.atan2(dx,dz):pathFacing(player,t,seconds);
   return {x:pos.x+Math.sin(yaw)*.27*s,z:pos.z+Math.cos(yaw)*.27*s,y:.84*s};
  }
+ function activePassSegment(ball){
+  if(ball.passSequence?.length){
+   const t=progress*100;
+   for(let i=0;i<ball.passSequence.length;i++){
+    const s=ball.passSequence[i];
+    if(t>=s.start&&t<=s.end)return {...s,state:'flight'};
+    if(t<s.start)return i===0?{...s,state:'before'}:{...ball.passSequence[i-1],state:'after'};
+   }
+   return {...ball.passSequence.at(-1),state:'after'};
+  }
+  if(ball.passLink)return {from:ball.passLink.from,to:ball.passLink.to,start:ball.start??0,end:ball.end??100,state:'single'};
+  return null;
+ }
  function posePassParticipants(ball,seconds,players){
-  const source=players.get(ball.passLink.from),target=players.get(ball.passLink.to);
+  const seg=activePassSegment(ball);if(!seg)return;
+  const source=players.get(seg.from),target=players.get(seg.to);
   if(!source||!target)return;
-  const start=(ball.start??0)/100,end=(ball.end??100)/100,fade=.36/seconds;
+  const start=seg.start/100,end=seg.end/100,fade=.36/seconds;
   const roles=[[source,target,1-smooth01((progress-start)/fade)],[target,source,smooth01((progress-end+fade)/fade)]];
   for(const [player,other,weight] of roles){
-   const model=models.get(player.id),cue=(player.motionCues||[]).find(c=>progress*100>=c.from&&progress*100<c.to);
-   const moving=player.path.length&&progress>(player.start??0)/100&&progress<(player.end??100)/100;
-   if(!model?.pose||weight<=0||moving||(cue&&cue.action!=="idle")||
-      objects.some(o=>o.carryCues?.some(c=>c.player===player.id&&progress*100>=c.from&&progress*100<c.to)))continue;
+   const model=models.get(player.id),active=activeCues(player,progress*100);
+   const moving=player.path.length&&progress>(player.start??0)/100&&progress<(player.end??0)/100;
+   if(!model?.pose||weight<=0||moving||active.some(c=>c.action!=="idle")||
+      objects.some(o=>o.carryCues?.some(c=>(c.player===player.id||c.coPlayer===player.id)&&progress*100>=c.from&&progress*100<c.to)))continue;
    const a=basePositionAt(player,progress),b=basePositionAt(other,progress),dx=b.x-a.x,dz=b.y-a.y;
    if(Math.hypot(dx,dz)>.001){
     const yaw=Math.atan2(dx,dz),delta=((yaw-model.g.rotation.y+3*Math.PI)%(2*Math.PI))-Math.PI;
@@ -1844,24 +1890,32 @@ function setupStudio3D(){
   }
  }
  function passPose(ball,m,seconds,players){
-  const source=players.get(ball.passLink.from),target=players.get(ball.passLink.to);
+  const seg=activePassSegment(ball);if(!seg)return;
+  const source=players.get(seg.from),target=players.get(seg.to);
   if(!source||!target)return;
-  const start=(ball.start??0)/100,end=(ball.end??100)/100;
+  const start=seg.start/100,end=seg.end/100;
   if(!(end>start))return;
   const k=Math.max(0,Math.min(1,(progress-start)/(end-start)));
   const height=.24*(ball.scale||1);
-  if(progress<=start||progress>=end){
-   const first=progress<=start,anchor=passAnchor(first?source:target,first?target:source,progress,seconds);
-   m.g.position.set(anchor.x,Math.max(0,anchor.y-height),anchor.z);
-   return;
+  if(seg.state==='before'||(seg.state==='single'&&progress<=start)){
+   const anchor=passAnchor(source,target,progress,seconds);
+   m.g.position.set(anchor.x,Math.max(0,anchor.y-height),anchor.z);return;
+  }
+  if(seg.state==='after'||(seg.state==='single'&&progress>=end)){
+   const anchor=passAnchor(target,source,progress,seconds);
+   m.g.position.set(anchor.x,Math.max(0,anchor.y-height),anchor.z);return;
   }
   const a=passAnchor(source,target,start,seconds),b=passAnchor(target,source,end,seconds);
-  const sourceGround=toWorld(basePositionAt(source,start)),targetGround=toWorld(basePositionAt(target,end));
-  const q=toWorld(basePositionAt(ball,progress));
   const arc=Math.min(.85,Math.max(.22,Math.hypot(b.x-a.x,b.z-a.z)*.18));
-  m.g.position.set(q.x+(a.x-sourceGround.x)*(1-k)+(b.x-targetGround.x)*k,
-   Math.max(0,a.y*(1-k)+b.y*k+4*arc*k*(1-k)-height),
-   q.z+(a.z-sourceGround.z)*(1-k)+(b.z-targetGround.z)*k);
+  if(seg.state==='flight'){
+   m.g.position.set(a.x*(1-k)+b.x*k,Math.max(0,a.y*(1-k)+b.y*k+4*arc*k*(1-k)-height),a.z*(1-k)+b.z*k);
+  }else{
+   const sourceGround=toWorld(basePositionAt(source,start)),targetGround=toWorld(basePositionAt(target,end));
+   const q=toWorld(basePositionAt(ball,progress));
+   m.g.position.set(q.x+(a.x-sourceGround.x)*(1-k)+(b.x-targetGround.x)*k,
+    Math.max(0,a.y*(1-k)+b.y*k+4*arc*k*(1-k)-height),
+    q.z+(a.z-sourceGround.z)*(1-k)+(b.z-targetGround.z)*k);
+  }
   if(m.spin)m.spin.rotation.set(k*Math.PI*4,0,k*Math.PI*.7);
  }
  function shotPose(ball,m,byId){
@@ -1911,7 +1965,7 @@ function setupStudio3D(){
    if(Math.abs(delta)<.65){a.pose.head.rotation.y=delta*.52-a.pose.head.rotation.y*.15;
     for(const eye of a.pose.gazeGroups)eye.position.x=.018*Math.sin(delta)}
   }
-  for(const ball of objects)if(ball.kind==='balon'&&ball.passLink){posePassParticipants(ball,seconds,players);passPose(ball,models.get(ball.id),seconds,players)}
+  for(const ball of objects)if(ball.kind==='balon'&&(ball.passLink||ball.passSequence?.length)){posePassParticipants(ball,seconds,players);passPose(ball,models.get(ball.id),seconds,players)}
   const byId=new Map(objects.map(o=>[o.id,o]));
   for(const ball of objects)if(ball.shotLink)shotPose(ball,models.get(ball.id),byId);
   // Update all players first, then attach held material to the articulated hand.
@@ -1949,6 +2003,26 @@ function setupStudio3D(){
    if(!['pick','crouch','throw','catch','arms','jump'].includes(carryAction)){
     const w=smooth01(Math.min((progress*100-held.cue.from)*seconds/100/.24,(held.cue.to-progress*100)*seconds/100/.24));
     arm.rotation.x+=(-.44-arm.rotation.x)*w;arm.rotation.z+=(.10-arm.rotation.z)*w;joint.rotation.x+=(-.86-joint.rotation.x)*w;carrier.g.updateMatrixWorld(true);
+   }
+   if(held.cue.coPlayer!==undefined){
+    const partner=models.get(held.cue.coPlayer);
+    if(partner?.pose){
+     const w=smooth01(Math.min((progress*100-held.cue.from)*seconds/100/.24,(held.cue.to-progress*100)*seconds/100/.24));
+     for(const pModel of [carrier,partner]){
+      const pArm=pModel.pose.arms[1],pJoint=pArm.userData.joint;
+      pArm.rotation.x+=(-.58-pArm.rotation.x)*w;pArm.rotation.z+=(.24-pArm.rotation.z)*w;pJoint.rotation.x+=(-.72-pJoint.rotation.x)*w;
+      pModel.g.updateMatrixWorld(true);
+     }
+     const hA=carrier.pose.arms[1].userData.tip.getWorldPosition(new T.Vector3());
+     const hB=partner.pose.arms[1].userData.tip.getWorldPosition(new T.Vector3());
+     const mid=hA.add(hB).multiplyScalar(.5);
+     const k=(progress*100-held.cue.from)/(held.cue.to-held.cue.from);
+     const blend=smooth01(Math.min(1,Math.max(0,(progress*100-held.cue.from)*seconds/100/.40),Math.max(0,(held.cue.to-progress*100)*seconds/100/.40)));
+     const ground=toWorld(k<.5?state.rest:basePositionAt(held.player,held.cue.to/100));
+     m.g.position.set(ground.x+(mid.x-ground.x)*blend,Math.max(0,mid.y-.10*(o.scale||1))*blend,ground.z+(mid.z-ground.z)*blend);
+     m.g.rotation.y=Math.atan2(partner.g.position.x-carrier.g.position.x,partner.g.position.z-carrier.g.position.z);
+     continue;
+    }
    }
    const hand=arm.userData.tip.getWorldPosition(new T.Vector3());
    // The material's model has its own ground-origin height. Place the origin

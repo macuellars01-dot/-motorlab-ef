@@ -43,7 +43,7 @@ def _cache_put(key, value):
 class AIValidationError(ValueError):
     """Fixed, user-facing validation messages; never include raw provider output."""
 
-DIAGRAM_KINDS = ("blue","red","cone","disc","hoop","ball","stick","rope","bench","mat","racket","goal","scarf")
+DIAGRAM_KINDS = ("blue","red","cone","disc","hoop","ball","stick","rope","bench","mat","racket","goal","scarf","peto")
 
 
 def diagram_limits(payload):
@@ -115,6 +115,22 @@ def validate_diagram_items(items):
                 or link["from"]==link["to"] or "start" not in item):
             raise AIValidationError("Pase de balón no válido.")
     for item in items:
+        if "passSequence" in item:
+            seq = item["passSequence"]
+            if (item["kind"] != "ball" or "passLink" in item or "shotLink" in item
+                    or not isinstance(seq, list) or not 1 <= len(seq) <= 20):
+                raise AIValidationError("Secuencia de pases no válida.")
+            prev_end = 0
+            for seg in seq:
+                if (not isinstance(seg, dict) or set(seg) != {"from", "to", "start", "end"}
+                        or any(type(seg[k]) is not int for k in ("from", "to", "start", "end"))
+                        or not (0 <= seg["from"] < len(items) and 0 <= seg["to"] < len(items))
+                        or seg["from"] == seg["to"]
+                        or items[seg["from"]]["kind"] not in ("blue", "red")
+                        or items[seg["to"]]["kind"] not in ("blue", "red")
+                        or not prev_end <= seg["start"] < seg["end"] <= 100):
+                    raise AIValidationError("Paso de la secuencia de pases no válido.")
+                prev_end = seg["end"]
         if "shotLink" not in item:
             continue
         link=item["shotLink"]
@@ -220,7 +236,7 @@ def validate_choreography(proposal, required=False):
     if (required and not {"actions","transports"} <= proposal.keys()) or not isinstance(actions,list) or not isinstance(transports,list) or len(actions)>MAX_SCENE_ACTIONS or len(transports)>MAX_TRANSPORTS:
         raise AIValidationError(f"Secuencia 3D no válida: máximo {MAX_SCENE_ACTIONS} acciones y {MAX_TRANSPORTS} transportes.")
     pupils = {i for i,o in enumerate(items) if o["kind"] in ("blue","red")}
-    carryable = {"ball","hoop","cone","disc","stick","rope","racket","scarf"}
+    carryable = {"ball","hoop","cone","disc","stick","rope","racket","scarf","peto"}
     allowed = ACTION_CHANNELS
     def interval(cue):
         return type(cue.get("from")) is int and type(cue.get("to")) is int and 0 <= cue["from"] < cue["to"] <= 100
@@ -254,14 +270,20 @@ def validate_choreography(proposal, required=False):
     for player,cues in busy_actions.items():
         validate_action_timeline(cues,player+1)
     for cue in transports:
-        if (not isinstance(cue,dict) or set(cue)!={"item","player","from","to"} or type(cue["item"]) is not int
-                or not 0<=cue["item"]<len(items) or type(cue["player"]) is not int or cue["player"] not in pupils or not interval(cue)):
+        keys = set(cue) if isinstance(cue, dict) else set()
+        has_co = "coPlayer" in keys
+        expected_keys = {"item","player","from","to","coPlayer"} if has_co else {"item","player","from","to"}
+        if (not isinstance(cue,dict) or keys!=expected_keys or type(cue["item"]) is not int
+                or not 0<=cue["item"]<len(items) or type(cue["player"]) is not int or cue["player"] not in pupils or not interval(cue)
+                or (has_co and (type(cue["coPlayer"]) is not int or cue["coPlayer"] not in pupils or cue["coPlayer"]==cue["player"]))):
             raise AIValidationError("Transporte 3D no válido.")
         item=items[cue["item"]]
         if item["kind"] not in carryable or item.get("path") or "tx" in item:
             raise AIValidationError("El material transportado no puede tener recorrido propio.")
         add_interval(busy_materials,cue["item"],cue,"Material")
         add_interval(busy_players,cue["player"],cue,"Alumno")
+        if has_co:
+            add_interval(busy_players,cue["coPlayer"],cue,"Alumno")
     for action in actions:
         if action["action"] not in ("bounce","dribble"):
             continue

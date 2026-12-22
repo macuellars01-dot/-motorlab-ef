@@ -35,5 +35,15 @@ Rama activa: `ludomundo-antigravity-desarrollo` (creada desde `origin/fix/studio
 - Añadida orientación estructural LOMLOE de Educación Primaria al prompt de planificación estructurada (sin citar decretos/artículos no verificados ni añadir evaluación/calificaciones).
 - `backend/test_ludo_ai.py`: nuevo test `test_opt_in_response_cache_saves_quota`.
 
+### Completado en FASE 5 (LUDO Studio 3D)
+- `backend/ludo_ai.py`, `backend/server.py`, `backend/video_ai.py`, `studio-editor.js`, `sw.js` (`v30-studio-engine`):
+  - Nuevo material **`peto`** (2D + 3D + validación IA/servidor + `carryKinds`).
+  - Geometría 3D mejorada de **`panuelo`** (dos pliegues + nudo ligero y agrupable por batching).
+  - **`passSequence`** (1–20 pases sucesivos ordenados y no solapados por balón; retención en receptor entre vuelos; retrocompatible con `passLink`).
+  - **`coPlayer`** en `carryCues`/`transports` (transporte compartido entre dos alumnos en el punto medio de ambas manos con mezcla suave; validación estricta en backend y cliente).
+  - Mezcla aditiva de inclinación de tronco/cabeza en `arms`/`reach_*` cuando coinciden con marcha/carrera y corrección multicanal en `posePassParticipants`.
+- Evaluación rig/IK: se mantiene el rig procedimental Three.js r160 (cero descargas externas, batching eficiente, seeking determinista) ampliado con `coPlayer`, `passSequence` y canales aditivos en lugar de importar GLB/IK pesados que degradarían iPad Safari.
+- `tests/test_studio_channels.py`: añadido `test_pass_sequence_shared_carry_and_peto` (incluye validación real de `server.validate_scene`).
+
 ### Siguiente paso
-- Ejecutar **FASE 5 (LUDO Studio 3D)**: mezcla suave de tronco/inclinación al combinar carrera con brazos, `passSequence` (pases sucesivos reutilizables), `coPlayer` (transporte compartido entre dos alumnos, p. ej. *La Mudanza*), geometría mejorada de `panuelo`, nuevo material `peto`/`bib`, corrección multicanal de `posePassParticipants` y pruebas unitarias.
+- Ejecutar **FASE 6**: suite Python completa, verificación de empaquetado `scripts/package.sh` (en carpeta temporal fuera de Git), sintaxis JS/Playwright pendiente de Node/CI y resumen final con la única solicitud de autorización opcional si el usuario desea instalar `node`/Playwright o subir la rama para ejecutar GitHub Actions.
