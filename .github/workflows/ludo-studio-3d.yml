@@ -4,6 +4,7 @@ on:
     branches:
       - feature/ludo-studio-3d
       - fix/studio-animation-channels
+      - ludomundo-antigravity-desarrollo
   workflow_dispatch:
 permissions:
   contents: read

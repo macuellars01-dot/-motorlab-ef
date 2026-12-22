@@ -1,7 +1,7 @@
 name: LUDO Studio 3D installation package
 on:
   push:
-    branches: [feature/ludo-studio-3d]
+    branches: [feature/ludo-studio-3d, ludomundo-antigravity-desarrollo]
   workflow_dispatch:
 permissions:
   contents: read
