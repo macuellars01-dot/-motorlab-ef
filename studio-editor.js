@@ -2116,7 +2116,7 @@ function setupStudio3D(){
   if(!active||!renderer||preparingAudio)return;
   const exportVoice=settings.querySelector("[data-export-voice]").checked;
   const requestGeneration=generation;
-  let stream,context,source,buffer,localRecorder;
+  let stream,context,source,buffer,output,localRecorder,retryPending=false,discardAttempt=false;
   const duration=Math.max(1,Math.min(180,Number(controls.querySelector("[data-duration]").value)||6))/Number(controls.querySelector("[data-speed]").value);
   try{
    if(exportVoice){
@@ -2136,20 +2136,46 @@ function setupStudio3D(){
     if(!active||generation!==requestGeneration)throw Error("Grabación cancelada al cambiar de vista.");
    }
    reset();stopNarration();
-   stream=renderer.domElement.captureStream(30);
-   if(context&&buffer){
-    const output=context.createMediaStreamDestination();source=context.createBufferSource();source.buffer=buffer;source.connect(output);
-    for(const track of output.stream.getAudioTracks())stream.addTrack(track);
-   }
-   const formats=exportVoice?['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/webm;codecs=vp8,opus','video/webm']:['video/mp4;codecs=avc1.42001f','video/webm;codecs=vp8','video/webm'];
-   const mime=formats.find(t=>MediaRecorder.isTypeSupported(t));
-   localRecorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);recorder=localRecorder;chunks=[];
-   localRecorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-   localRecorder.onstop=()=>{const type=localRecorder.mimeType||'video/webm';stream.getTracks().forEach(t=>t.stop());releaseAudio();recordButton.textContent='Grabar vídeo 3D';if(!chunks.length)return;const url=URL.createObjectURL(new Blob(chunks,{type}));const a=document.createElement('a');a.href=url;a.download='ludomundo-studio-3d.'+(type.includes('mp4')?'mp4':'webm');a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};
-   localRecorder.onerror=()=>{status.textContent='No se pudo grabar el vídeo.';if(localRecorder.state!=='inactive')localRecorder.stop()};
-   localRecorder.start(250);recordButton.textContent='■ Detener y descargar';
-   if(context&&source){const start=context.currentTime+.08;audioClock={context,source,start,duration};source.start(start)}
-   play.click();
+   let formats=(exportVoice?['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/webm;codecs=vp8,opus','video/webm']:['video/mp4;codecs=avc1.42001f','video/webm;codecs=vp8','video/webm']).filter(t=>MediaRecorder.isTypeSupported(t));
+   if(!formats.length)formats=[undefined];
+   let formatIndex=0;
+   const stopStream=()=>{
+    if(source){try{source.stop()}catch{}source=null}
+    if(output){output.stream.getTracks().forEach(t=>t.stop());output=null}
+    if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+   };
+   const startAttempt=()=>{
+    if(!active||generation!==requestGeneration){stopStream();releaseAudio();recordButton.textContent='Grabar vídeo 3D';return}
+    stopStream();pause();reset();stopNarration();
+    stream=renderer.domElement.captureStream(30);
+    if(context&&buffer){
+     output=context.createMediaStreamDestination();source=context.createBufferSource();source.buffer=buffer;source.connect(output);
+     for(const track of output.stream.getAudioTracks())stream.addTrack(track);
+    }
+    const mime=formats[formatIndex];
+    try{localRecorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined)}catch(e){
+     if(formatIndex+1<formats.length){formatIndex++;return startAttempt()}
+     throw e;
+    }
+    recorder=localRecorder;chunks=[];
+    localRecorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+    localRecorder.onstop=()=>{
+     if(retryPending){retryPending=false;stopStream();startAttempt();return}
+     const type=localRecorder.mimeType||'video/webm';
+     stopStream();releaseAudio();recordButton.textContent='Grabar vídeo 3D';recordButton.disabled=!active||!(renderer?.domElement.captureStream&&window.MediaRecorder);
+     if(discardAttempt||!chunks.length){discardAttempt=false;return}
+     const url=URL.createObjectURL(new Blob(chunks,{type}));const a=document.createElement('a');a.href=url;a.download='ludomundo-studio-3d.'+(type.includes('mp4')?'mp4':'webm');a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+    };
+    localRecorder.onerror=()=>{
+     recordButton.disabled=true;
+     if(formatIndex+1<formats.length){formatIndex++;retryPending=true;status.textContent='Reintentando grabación con otro formato…';narrationStatus.textContent=status.textContent;if(localRecorder.state!=='inactive')localRecorder.stop();return}
+     discardAttempt=true;status.textContent='No se pudo grabar el vídeo.';narrationStatus.textContent=status.textContent;if(localRecorder.state!=='inactive')localRecorder.stop();
+    };
+    localRecorder.start(250);recordButton.textContent='■ Detener y descargar';recordButton.disabled=!active;
+    if(context&&source){const start=context.currentTime+.08;audioClock={context,source,start,duration};source.start(start)}
+    play.click();
+   };
+   startAttempt();
   }catch(e){if(localRecorder?.state==="recording")localRecorder.stop();stream?.getTracks().forEach(t=>t.stop());releaseAudio();if(context&&context.state!=="closed")context.close().catch(()=>{});recordButton.textContent="Grabar vídeo 3D";status.textContent=e.message||"Grabación no disponible en este navegador.";narrationStatus.textContent=status.textContent}
   finally{preparingAudio=false;recordButton.disabled=!active||!(renderer?.domElement.captureStream&&window.MediaRecorder)}
  };
