@@ -17,12 +17,27 @@ import threading
 import time
 
 DOMAINS={
-    "facebook":("facebook.com","fb.watch","fbcdn.net","fbsbx.com"),
+    "facebook":("facebook.com","fb.watch","fb.me","fbcdn.net","fbsbx.com"),
     "instagram":("instagram.com","cdninstagram.com","fbcdn.net","facebook.com"),
     "tiktok":("tiktok.com","tiktokcdn.com","tiktokcdn-us.com","tiktokv.com","tiktokv.us","byteoversea.com","ibytedtos.com","ibyteimg.com","byteimg.com"),
 }
 MAX_RAW=32*1024*1024
 MAX_COMPRESSED=8*1024*1024
+
+def classify_download_error(stderr_text):
+    """Map yt-dlp failure text to safe, user-facing Spanish guidance without leaking internals."""
+    low=(stderr_text or "").lower()
+    if "no module named" in low and "yt_dlp" in low:
+        return "El motor de recuperación de vídeo no está instalado en el servidor. Adjunta un MP4 autorizado manualmente."
+    if any(k in low for k in ("login","sign in","cookies","private","not accessible","cannot parse data","must be logged in","restricted")):
+        return "Esta publicación es privada o exige inicio de sesión. Adjunta un MP4 autorizado manualmente; no se ha usado Gemini."
+    if any(k in low for k in ("match-filter","duration","longer than","exceeds maximum duration")):
+        return "El vídeo supera el límite de 3 minutos. Recorta el MP4 autorizado y súbelo manualmente; no se ha usado Gemini."
+    if any(k in low for k in ("larger than max-filesize","file is larger","max-filesize")):
+        return "El vídeo supera el límite de 32 MiB para recuperación automática. Sube un MP4 comprimido manualmente; no se ha usado Gemini."
+    if any(k in low for k in ("requested format is not available","no video formats found","unsupported url")):
+        return "La plataforma no ofreció un formato público compatible para este enlace. Adjunta un MP4 autorizado manualmente; no se ha usado Gemini."
+    return "No se pudo obtener este vídeo público autorizado. Adjunta un MP4 autorizado; no se ha usado Gemini."
 
 def allowed_host(host,platform):
     return isinstance(host,str) and bool(re.fullmatch(r"[a-z0-9.-]{1,253}",host)) and any(
@@ -115,32 +130,46 @@ def fetch(platform,url):
                     "--proxy","http://127.0.0.1:"+str(proxy.server_address[1]),
                     "--socket-timeout","12","--retries","1","--extractor-retries","1",
                     "--max-filesize","32M","--match-filters","duration <= 180",
-                    "-f","b[ext=mp4][protocol=https][height<=720]/b[ext=mp4][protocol=https]",
+                    "-f","b[ext=mp4][height<=720]/b[ext=mp4]/bv*[ext=mp4][height<=720]+ba[ext=m4a]/bv*[ext=mp4]+ba/best[height<=720]/best",
+                    "--merge-output-format","mp4",
                     "--print","after_move:%(uploader)j","--no-simulate",
                     "-o",str(raw),"--",url]
+                try:
+                    from imageio_ffmpeg import get_ffmpeg_exe
+                    args[args.index("-o"):args.index("-o")]=["--ffmpeg-location",get_ffmpeg_exe()]
+                except ImportError:
+                    pass
                 result=subprocess.run(args,cwd=root,env={"PATH":os.defpath,"HOME":str(root),
                     "LANG":"C.UTF-8","PYTHONNOUSERSITE":"1"},capture_output=True,timeout=100,check=True)
+            except subprocess.CalledProcessError as exc:
+                err_text=exc.stderr.decode("utf-8","replace") if isinstance(exc.stderr,(bytes,bytearray)) else str(exc.stderr or "")
+                fail(classify_download_error(err_text))
+            except subprocess.TimeoutExpired:
+                fail("La descarga tardó demasiado. Adjunta un MP4 autorizado manualmente; no se ha usado Gemini.")
             except (OSError,subprocess.SubprocessError):
                 fail("No se pudo obtener este vídeo público autorizado. Adjunta un MP4 autorizado; no se ha usado Gemini.")
             finally:
                 proxy.shutdown()
                 worker.join(timeout=2)
         if not raw.is_file() or raw.is_symlink() or not 16<=raw.stat().st_size<=MAX_RAW:
-            fail("No se obtuvo un MP4 de hasta 32 MiB. No se ha usado Gemini.")
+            fail("No se obtuvo un vídeo de hasta 32 MiB. No se ha usado Gemini.")
         with raw.open("rb") as stream:
-            if stream.read(8)[4:]!=b"ftyp":
-                fail("La publicación no proporcionó un MP4 válido.")
-        seconds=duration(raw)
-        if not 0<seconds<=180:
+            is_mp4=stream.read(8)[4:]==b"ftyp"
+        input_args=["-f","mov"] if is_mp4 else []
+        seconds=duration(raw) if is_mp4 else None
+        if seconds is not None and not 0<seconds<=180:
             fail("El vídeo debe durar como máximo 3 minutos.")
-        rate=max(200,min(600,int(7.5*1024*1024*8/seconds/1000)-64))
-        ffmpeg(["-xerror","-f","mov","-threads","1","-i",str(raw),"-map","0:v:0","-map","0:a:0?",
+        rate=max(200,min(600,int(7.5*1024*1024*8/(seconds or 60)/1000)-64))
+        ffmpeg(["-xerror",*input_args,"-threads","1","-i",str(raw),"-map","0:v:0","-map","0:a:0?",
                 "-map_metadata","-1","-map_chapters","-1","-vf",
                 "scale=640:640:force_original_aspect_ratio=decrease:force_divisible_by=2",
                 "-c:v","libx264","-preset","fast","-crf","26","-pix_fmt","yuv420p",
                 "-maxrate",str(rate)+"k","-bufsize",str(rate*2)+"k","-threads","1",
                 "-c:a","aac","-b:a","64k","-movflags","+faststart","-fs",str(MAX_COMPRESSED),str(output)],75)
-        if not output.is_file() or output.stat().st_size>=MAX_COMPRESSED or abs(duration(output)-seconds)>0.75:
+        out_seconds=duration(output)
+        if seconds is None:
+            seconds=out_seconds
+        if not output.is_file() or output.stat().st_size>=MAX_COMPRESSED or not 0<seconds<=180 or abs(out_seconds-seconds)>0.75:
             fail("La compresión no conservó la duración completa dentro de 8 MiB.")
         ffmpeg(["-v","error","-xerror","-f","mov","-threads","1","-i",str(output),"-map","0:v:0","-f","null","-"],25)
         author=""

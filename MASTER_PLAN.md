@@ -14,12 +14,12 @@ Contrato de referencia: `SPEC.md`, `AGENTS.md`, `PLAN.md`, `STATUS.md`, `docs/AC
 - [ ] Re-ejecutar Playwright/JS en GitHub Actions (pendiente de push autorizado o instalación de `node` en el Mac).
 
 ### FASE 2. Recuperación y mejora de LUDO VÍDEO IA (Prioridad #1)
-- [ ] Explicar y corregir por qué LUDO Vídeo IA podía no aparecer (`index.html` cadena anidada de 4 `onload` y requisitos `compose.video-ai.yaml`).
-- [ ] Ampliar reconocimiento seguro de enlaces: YouTube/Shorts, Facebook (`/videos/<slug>/<id>`, `/share/p/`, `/share/`, `mobile.facebook.com`, `fb.me`, `watch/live`, `permalink.php`, `story.php`), Instagram/Reels, TikTok.
-- [ ] Mejorar `backend/media_engine.py`: selector de formato con DASH+audio (`--ffmpeg-location`, `--merge-output-format mp4`), soporte seguro de contenedores convertidos a MP4 verificado, errores categorizados en español sin filtrar stderr/credenciales.
-- [ ] Mejorar `backend/video_ai.py`: tolerancia controlada de `clean_game` (listas → texto, campos opcionales vacíos marcados para revisión sin inventar hechos), soporte de `scarf`/`panuelo`, miniatura en fotograma representativo (15 %, máx 1 s, con fallback a 0 s).
-- [ ] Mejorar `video-ai.js`: botón directo para subir MP4 manualmente cuando falla un enlace social conservando URL/alumnado, `panuelo`, normalización de enlaces y pista de `https://`.
-- [ ] Pruebas unitarias ampliadas en `backend/test_video_ai.py` (sin llamadas reales ni gasto).
+- [x] Explicar y corregir por qué LUDO Vídeo IA podía no aparecer (`index.html` cadena anidada de 4 `onload` desacoplada a carga directa tras `app.js`, caché `sw.js` `v29-video-ia` y requisito `compose.video-ai.yaml` documentado).
+- [x] Ampliar reconocimiento seguro de enlaces: YouTube/Shorts (`/watch/`), Facebook (`/videos/<slug>/<id>`, `/share/p/`, `/share/`, `mobile.facebook.com`, `fb.me`, `watch/live`, `permalink.php`, `story.php`), Instagram/Reels (`/<user>/reel/`), TikTok (`/v/<id>`).
+- [x] Mejorar `backend/media_engine.py`: selector de formato con DASH+audio (`--ffmpeg-location`, `--merge-output-format mp4`), soporte seguro de contenedores convertidos a MP4 verificado, errores categorizados en español sin filtrar stderr/credenciales.
+- [x] Mejorar `backend/video_ai.py`: tolerancia controlada de `clean_game` (listas → texto, campos opcionales vacíos marcados para revisión sin inventar hechos), soporte de `scarf`/`panuelo`, miniatura en fotograma representativo (15 %, máx 1 s, con fallback a 0 s), diagnóstico explícito si `LUDO_SOCIAL_AUTO` está desactivado.
+- [x] Mejorar `video-ai.js`: botón directo para subir MP4 manualmente cuando falla un enlace social conservando URL/alumnado, `panuelo` en materiales y vista previa SVG, pista de `https://`, normalización de barra final en `cfg.url`.
+- [x] Pruebas unitarias ampliadas en `backend/test_video_ai.py` (sin llamadas reales ni gasto).
 
 ### FASE 3. Conservación de la ludoteca
 - [ ] Conciliar los recuentos históricos del catálogo (`data/games.json` actual: 2724 vs referencias históricas 2477 / 2517 / 2876 y los 40 IDs de revisión documentados en `STATUS.md`).

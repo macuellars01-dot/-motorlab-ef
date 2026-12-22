@@ -260,3 +260,51 @@ class VideoAI(unittest.TestCase):
         from ludo_ai import validate_diagram_items,diagram_limits
         validate_diagram_items([dict(kind="disc",x=100,y=100)])
         self.assertEqual(diagram_limits(dict(students=24,counts=dict(disc=8)))["disc"],8)
+
+    def test_extended_social_and_youtube_links(self):
+        for url,platform in (
+            ("https://www.facebook.com/profesorEF/videos/juego-de-aros/123456789/","facebook"),
+            ("https://mobile.facebook.com/share/p/abcDEF123/","facebook"),
+            ("https://www.facebook.com/share/AbC123","facebook"),
+            ("https://fb.me/xyz789","facebook"),
+            ("https://www.facebook.com/watch/live/?v=987654321","facebook"),
+            ("https://www.facebook.com/permalink.php?story_fbid=111222&id=333444","facebook"),
+            ("https://www.instagram.com/profesor.ef/reel/Cxyz789/","instagram"),
+            ("https://www.tiktok.com/v/7654321","tiktok")):
+            self.assertEqual(v.social_link(url)[0],platform,url)
+        self.assertEqual(v.facebook_video_id("https://www.facebook.com/profesorEF/videos/juego-de-aros/123456789"),"123456789")
+        self.assertEqual(v.facebook_video_id("https://www.facebook.com/permalink.php?story_fbid=111222&id=333444"),"111222")
+        self.assertEqual(v.youtube_id("https://www.youtube.com/watch/?v=AbCdEf12345"),"AbCdEf12345")
+        for bad in ("https://fb.me.evil/xyz","https://www.facebook.com/permalink.php?story_fbid=abc&id=123","http://mobile.facebook.com/reel/123"):
+            self.assertIsNone(v.social_link(bad),bad)
+
+    def test_clean_game_list_and_missing_warning(self):
+        raw=dict(self.game)
+        raw["objectives"]=["Cooperación","Agilidad"]
+        raw["variants"]=""
+        cleaned,missing=v.clean_game(raw,allow_missing=True)
+        self.assertEqual(cleaned["objectives"],"Cooperación; Agilidad")
+        self.assertEqual(missing,["variants"])
+        self.assertIn("No observado",cleaned["variants"])
+        with self.assertRaises(ValueError):
+            v.clean_game(dict(raw,title=""),allow_missing=True)
+        with self.assertRaises(ValueError):
+            v.clean_game(dict(raw,variants=""),allow_missing=False)
+
+    def test_scarf_material_and_auto_disabled_msg(self):
+        objects=v.scene(dict(layout="pairs",movement="short",materials=dict(scarf=4)),8)
+        self.assertEqual(sum(o["kind"]=="panuelo" for o in objects),4)
+        req=dict(kind="social",url="https://www.facebook.com/share/r/abc/",consent=True,authorized=True,autoAuthorized=True,students=12)
+        with patch.dict("os.environ",{"LUDO_SOCIAL_AUTO":"no"}),patch.object(v,"archive_paths"):
+            with self.assertRaisesRegex(ValueError,"LUDO_SOCIAL_AUTO"):
+                v.source(req)
+
+    def test_media_engine_error_classification(self):
+        import media_engine as m
+        self.assertIn("privada",m.classify_download_error("ERROR: [facebook] This video is private, login required"))
+        self.assertIn("3 minutos",m.classify_download_error("Video does not pass filter (duration <= 180)"))
+        self.assertIn("32 MiB",m.classify_download_error("File is larger than max-filesize"))
+        self.assertIn("formato",m.classify_download_error("ERROR: Requested format is not available"))
+        self.assertIn("no está instalado",m.classify_download_error("ModuleNotFoundError: No module named 'yt_dlp'"))
+        self.assertNotIn("secret",m.classify_download_error("secret token leaked traceback"))
+        self.assertTrue(m.allowed_host("fb.me","facebook"))

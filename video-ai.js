@@ -21,9 +21,12 @@
  };
  function detect(){
    try{
-     const u=new URL(e.url.value.trim()),h=u.hostname;
-     if(u.protocol!=='https:'||u.username||u.password||u.port)return;
-     const social=['facebook.com','www.facebook.com','m.facebook.com','web.facebook.com','fb.watch','instagram.com','www.instagram.com','m.instagram.com','tiktok.com','www.tiktok.com','m.tiktok.com','vm.tiktok.com','vt.tiktok.com'];
+     const raw=e.url.value.trim();if(!raw)return;
+     const u=new URL(raw),h=u.hostname.toLowerCase();
+     if(u.username||u.password||u.port)return;
+     if(u.protocol==='http:'){metaStatus.hidden=false;metaStatus.textContent='Usa un enlace https:// para mayor seguridad y compatibilidad.';return}
+     if(u.protocol!=='https:')return;
+     const social=['facebook.com','www.facebook.com','m.facebook.com','mobile.facebook.com','web.facebook.com','fb.watch','fb.me','instagram.com','www.instagram.com','m.instagram.com','tiktok.com','www.tiktok.com','m.tiktok.com','vm.tiktok.com','vt.tiktok.com'];
      if(social.includes(h)){e.kind.value='social';update()}
      else if(['youtube.com','www.youtube.com','m.youtube.com','youtu.be','www.youtube-nocookie.com'].includes(h)){e.kind.value='youtube';update()}
    }catch(_){}
@@ -58,7 +61,7 @@
  e.kind.onchange=()=>{update();scheduleMetadata()};update();
  async function api(op,body){
    const cfg=getSettings();if(!cfg.token)throw Error('Configura primero la sincronización con el NAS.');
-   const response=await fetch(cfg.url+'/video-ai/'+op,{method:'POST',headers:{'Content-Type':'application/json','X-MotorLab-Token':cfg.token},
+   const response=await fetch(cfg.url.replace(/\/+$/,'')+'/video-ai/'+op,{method:'POST',headers:{'Content-Type':'application/json','X-MotorLab-Token':cfg.token},
      body:JSON.stringify(body),signal:AbortSignal.timeout(360000)});
    const result=await response.json();if(!response.ok)throw Error(result.error||'No se pudo completar la importación.');
    return result;
@@ -86,7 +89,15 @@
      if(result.existing){await showExisting(result.existing);return}
      if(!result.game||!result.plan||!result.ticket)throw Error('No se recibió una ficha válida.');
      out.textContent='Propuesta lista para revisar.';review(result,req);
-   }catch(err){out.textContent=err.message}finally{button.disabled=false}
+   }catch(err){
+     out.textContent=err.message;
+     if(e.kind.value==='social'&&!e.file.files[0]){
+       const btn=document.createElement('button');btn.type='button';btn.className='ghost';btn.style.marginLeft='8px';
+       btn.textContent='Subir MP4 manualmente';
+       btn.onclick=()=>{e.authorized.checked=true;e.file.click()};
+       out.append(' ',btn);
+     }
+   }finally{button.disabled=false}
  };
  function review(result,req){
    const dialog=document.createElement('dialog');dialog.className='video-ai-review';
@@ -108,7 +119,7 @@
    matches.textContent=suggestions.length?'Posibles coincidencias por título: '+suggestions.map(g=>g.title).join(', ')+'. Comprueba antes de guardar.':'Sin coincidencias exactas de título en la biblioteca local.';
    const settings=document.createElement('fieldset');settings.className='form-grid';settings.innerHTML='<legend>Representación ilustrativa · '+result.students+' alumnos</legend><label>Distribución<select data-layout><option value="circle">Círculo</option><option value="pairs">Parejas</option><option value="rows">Filas</option><option value="teams">Equipos</option><option value="spread">Dispersos</option></select></label><label>Movimiento<select data-move><option value="none">Sin desplazamiento</option><option value="short">Desplazamientos cortos</option><option value="forward">Ida y vuelta</option><option value="circle">Giro / recorrido circular</option><option value="relay">Relevos por calles · primer turno</option><option value="slalom">Circuito de slalom · primer turno</option><option value="pass">Pases de balón</option></select></label><label>Habilidad de balón observada<select data-skill><option value="none">Sin especificar</option><option value="bounce">Bote con la mano</option><option value="dribble">Conducción con el pie</option><option value="air_pass">Pase aéreo entre alumnos</option></select></label><label>Número de calles para circuitos<input data-lanes type="number" min="1" max="6" value="2"></label><p class="full">En slalom y relevos: se muestra el primer turno de cada fila, con el resto esperando. La animación es editable en LUDO Studio.</p>';
    settings.querySelector('[data-layout]').value=plan.layout;settings.querySelector('[data-move]').value=plan.movement;settings.querySelector('[data-skill]').value=plan.skill||'none';settings.querySelector('[data-lanes]').value=plan.lanes||Math.max(2,Math.ceil(result.students/12));
-   const names={ball:'Balones',hoop:'Aros',cone:'Conos',disc:'Chinos (conos bajos)',stick:'Picas',rope:'Cuerdas',bench:'Bancos',mat:'Colchonetas',racket:'Raquetas',goal:'Porterías'};
+   const names={ball:'Balones',hoop:'Aros',cone:'Conos',disc:'Chinos (conos bajos)',stick:'Picas',rope:'Cuerdas',bench:'Bancos',mat:'Colchonetas',racket:'Raquetas',goal:'Porterías',scarf:'Pañuelos'};
    for(const [kind,name] of Object.entries(names)){const l=document.createElement('label'),n=document.createElement('input');l.textContent=name;n.type='number';n.min=0;n.max=100;n.value=plan.materials[kind]||0;n.dataset.material=kind;l.append(n);settings.append(l)}
    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 800 480');svg.setAttribute('aria-label','Vista previa ilustrativa de la representación');svg.style.cssText='width:100%;background:#17684e;border-radius:8px;display:block';
    function draw(objects){
@@ -119,6 +130,7 @@
        if(o.path.length)add('polyline',{points:[o,...o.path].map(p=>p.x+','+p.y).join(' '),fill:'none',stroke:o.color,'stroke-dasharray':'5 4'});
        if(o.kind==='chino')add('path',{d:'M-10 2 L-5 -3 H5 L10 2 Q12 6 0 6 Q-12 6 -10 2Z',transform:'translate('+o.x+' '+o.y+')',fill:o.color,stroke:'#fff','stroke-width':1});
        else if(o.kind==='cono')add('path',{d:'M0 -12 L-8 8 H8 Z',transform:'translate('+o.x+' '+o.y+')',fill:o.color,stroke:'#fff','stroke-width':1});
+       else if(o.kind==='panuelo')add('path',{d:'M-9 -7 Q-3 -10 0 -5 Q5 -2 9 -7 L7 8 Q0 3 -7 8 Z',transform:'translate('+o.x+' '+o.y+')',fill:o.color,stroke:'#fff','stroke-width':1});
        else add('circle',{cx:o.x,cy:o.y,r:o.kind==='aro'?12:o.kind==='alumno'?7:5,fill:o.kind==='aro'?'none':o.color,stroke:o.color,'stroke-width':2});
      }
    }

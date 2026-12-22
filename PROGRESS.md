@@ -18,6 +18,13 @@ Rama activa: `ludomundo-antigravity-desarrollo` (creada desde `origin/fix/studio
 - `python3 -B tests/test_studio_voice.py`: 3/4 OK, 1 error esperado (`espeak-ng`/`ffmpeg` ausentes en local; OK en CI Linux).
 - `node --check` / Playwright: pendientes de Node.js en local o ejecución en GitHub Actions.
 
+### Completado en FASE 2 (LUDO Vídeo IA)
+- Diagnóstico de visibilidad: `video-ai.js` colgaba al final de una cadena anidada de 4 `onload` en `index.html`; desacoplado para cargar tras `app.js` con aviso de error y caché `ludomundo-final-v29-video-ia`. En servidor, los endpoints de archivado/descarga siguen exigiendo `compose.video-ai.yaml` (`LUDO_VIDEO_ARCHIVE=yes`, `LUDO_SOCIAL_AUTO=yes`).
+- `backend/video_ai.py`: ampliado `social_link` (Facebook `/videos/<slug>/<id>`, `/share/p/`, `/share/`, `mobile.facebook.com`, `fb.me`, `watch/live`, `permalink.php`, `story.php`; Instagram `/<user>/reel/`; TikTok `/v/<id>`), helper `facebook_video_id`, `youtube_id` con barra final en `/watch/`, material `scarf`/`panuelo`, `clean_game(..., allow_missing=True)` en análisis (normaliza listas a texto y avisa sin inventar datos; `commit` sigue estricto), diagnóstico explícito si `LUDO_SOCIAL_AUTO != yes` y miniatura extraída al 15 % (máx 1 s) con fallback al fotograma 0.
+- `backend/media_engine.py`: añadido `fb.me`, `--ffmpeg-location`, `--merge-output-format mp4`, selector de formato con DASH video+audio, conversión segura de contenedores no-`ftyp` a MP4 verificado ≤ 8 MiB y `classify_download_error()` con mensajes categorizados en español sin filtrar stderr ni credenciales.
+- `video-ai.js`: añadidos `mobile.facebook.com`, `fb.me`, aviso `https://`, normalización de barra final en `cfg.url`, botón «Subir MP4 manualmente» al fallar enlaces sociales, material y símbolo `panuelo`.
+- `backend/test_video_ai.py`: 4 nuevos tests unitarios (enlaces ampliados, `clean_game`, `panuelo` + `LUDO_SOCIAL_AUTO=no`, clasificación de errores).
+- Verificación: `compileall backend` OK, `backend` **138/138 OK**, `test_studio_choreography.py` **19/19 OK**, `test_studio_channels.py` **2/2 OK**. Pendiente `node --check video-ai.js` y pruebas reales con FFmpeg/yt-dlp/Gemini en CI o NAS autorizado.
+
 ### Siguiente paso
-- Ejecutar tests Python tras el ajuste de `test_private_media.py` y realizar commit de FASE 1.
-- Iniciar implementación de **FASE 2 (LUDO Vídeo IA)**: `index.html`, `backend/video_ai.py`, `backend/media_engine.py`, `video-ai.js`, `backend/test_video_ai.py`.
+- Commit de FASE 2 y ejecución de **FASE 3 (Conservación de la ludoteca)**: reconciliar recuentos históricos de `data/games.json` y fuentes en Git sin borrar datos.

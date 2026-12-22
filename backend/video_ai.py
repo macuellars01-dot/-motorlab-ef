@@ -27,7 +27,7 @@ MATERIALS = {"ball":("balon","#ffffff"),"hoop":("aro","#fbbf24"),
              "cone":("cono","#fb923c"),"disc":("chino","#facc15"),"stick":("pica","#fef08a"),
              "rope":("cuerda","#fda4af"),"bench":("banco","#fed7aa"),
              "mat":("colchoneta","#93c5fd"),"racket":("raqueta","#86efac"),
-             "goal":("porteria","#ffffff")}
+             "goal":("porteria","#ffffff"),"scarf":("panuelo","#f43f5e")}
 LAYOUTS = ("circle","pairs","rows","teams","spread")
 MOVEMENTS = ("none","short","forward","circle","relay","pass","slalom")
 LOCK = BoundedSemaphore(1)
@@ -64,7 +64,7 @@ def youtube_id(url):
         if u.hostname=="youtu.be" and len(parts)==1:
             key=parts[0]
         elif u.hostname in ("youtube.com","www.youtube.com","m.youtube.com","www.youtube-nocookie.com"):
-            key=parse_qs(u.query).get("v",[""])[0] if u.path=="/watch" else (
+            key=parse_qs(u.query).get("v",[""])[0] if u.path.rstrip("/")=="/watch" else (
                 parts[1] if len(parts)==2 and parts[0] in ("shorts","embed","live") else "")
         else:
             return None
@@ -72,27 +72,47 @@ def youtube_id(url):
     except (ValueError,TypeError):
         return None
 
+def facebook_video_id(url):
+    if not isinstance(url,str):
+        return None
+    m=(re.search(r"/(?:reel|reels|videos)(?:/[^/?#]+)?/(\d+)$",url)
+       or re.search(r"[?&]v=(\d+)(?:&|$)",url)
+       or re.search(r"[?&]story_fbid=(\d+)(?:&|$)",url))
+    return m.group(1) if m else None
+
 def social_link(url):
     """Recognize publication URLs only; never fetch arbitrary social HTML."""
     if not isinstance(url,str) or len(url)>2000 or any(ord(c)<32 for c in url):
         return None
     try:
-        u=urlsplit(url)
+        u=urlsplit(url.strip())
         if u.scheme!="https" or u.username is not None or u.port is not None:
             return None
-        h,p=u.hostname,u.path.rstrip("/")
-        if h in ("facebook.com","www.facebook.com","m.facebook.com","web.facebook.com","fb.watch"):
-            if h=="fb.watch" and re.fullmatch(r"/[A-Za-z0-9_-]+",p):
-                return ("facebook","https://fb.watch"+p)
-            if re.fullmatch(r"/(?:share/(?:r|v)|reel|reels|videos)/[A-Za-z0-9_-]+",p) or re.fullmatch(r"/[A-Za-z0-9_.-]+/videos/\d+",p):
+        h,p=(u.hostname or "").lower(),u.path.rstrip("/")
+        if h in ("facebook.com","www.facebook.com","m.facebook.com","mobile.facebook.com","web.facebook.com","fb.watch","fb.me"):
+            if h in ("fb.watch","fb.me") and re.fullmatch(r"/[A-Za-z0-9_-]+",p):
+                return ("facebook","https://"+h+p)
+            if (re.fullmatch(r"/(?:share/(?:r|v|p)|reel|reels|videos)/[A-Za-z0-9_-]+",p)
+                or re.fullmatch(r"/share/[A-Za-z0-9_-]+",p)
+                or re.fullmatch(r"/[A-Za-z0-9_.-]+/videos/\d+",p)
+                or re.fullmatch(r"/[A-Za-z0-9_.-]+/videos/[A-Za-z0-9_.-]+/\d+",p)):
                 return ("facebook","https://www.facebook.com"+p)
-            if p in ("/watch","/video.php"):
+            if p in ("/watch","/watch/live","/video.php"):
                 key=parse_qs(u.query).get("v",[""])[0]
                 if re.fullmatch(r"\d+",key):
                     return ("facebook","https://www.facebook.com/watch?v="+key)
-        if h in ("instagram.com","www.instagram.com","m.instagram.com") and re.fullmatch(r"/(?:reel|reels|p|tv)/[A-Za-z0-9_-]+",p):
-            return ("instagram","https://www.instagram.com"+p.replace("/reels/","/reel/"))
-        if h in ("tiktok.com","www.tiktok.com","m.tiktok.com") and re.fullmatch(r"/(?:@[A-Za-z0-9_.-]+/video/\d+|t/[A-Za-z0-9_-]+)",p):
+            if p in ("/permalink.php","/story.php"):
+                qs=parse_qs(u.query)
+                fbid=qs.get("story_fbid",[""])[0]
+                owner=qs.get("id",[""])[0]
+                if re.fullmatch(r"\d+",fbid) and re.fullmatch(r"\d+",owner):
+                    return ("facebook","https://www.facebook.com"+p+"?story_fbid="+fbid+"&id="+owner)
+        if h in ("instagram.com","www.instagram.com","m.instagram.com"):
+            if re.fullmatch(r"/(?:reel|reels|p|tv)/[A-Za-z0-9_-]+",p):
+                return ("instagram","https://www.instagram.com"+p.replace("/reels/","/reel/"))
+            if re.fullmatch(r"/[A-Za-z0-9_.-]+/(?:reel|reels|p)/[A-Za-z0-9_-]+",p):
+                return ("instagram","https://www.instagram.com"+p.replace("/reels/","/reel/"))
+        if h in ("tiktok.com","www.tiktok.com","m.tiktok.com") and re.fullmatch(r"/(?:@[A-Za-z0-9_.-]+/video/\d+|t/[A-Za-z0-9_-]+|v/\d+)",p):
             return ("tiktok","https://www.tiktok.com"+p)
         if h in ("vm.tiktok.com","vt.tiktok.com") and re.fullmatch(r"/[A-Za-z0-9_-]+",p):
             return ("tiktok","https://"+h+p)
@@ -110,9 +130,9 @@ def social_source(payload,link):
         return uploaded(payload)
     if platform=="facebook":
         token=os.getenv("LUDO_FACEBOOK_READ_TOKEN","")
-        match=re.search(r"/(?:reel|reels|videos)/(\d+)$",url) or re.search(r"\?v=(\d+)$",url)
-        if token and match:
-            return meta_video("facebook",match.group(1),token)
+        vid=facebook_video_id(url)
+        if token and vid:
+            return meta_video("facebook",vid,token)
     if platform=="instagram":
         token=os.getenv("LUDO_INSTAGRAM_READ_TOKEN","")
         if token:
@@ -221,11 +241,11 @@ def metadata(payload):
         elif link and link[0]=="facebook":
             # Meta removed author_name from public oEmbed. Only use an authorized graph node.
             token=os.getenv("LUDO_FACEBOOK_READ_TOKEN","")
-            match=re.search(r"/(?:reel|reels|videos)/(\d+)$",link[1]) or re.search(r"\?v=(\d+)$",link[1])
+            vid=facebook_video_id(link[1])
             version=os.getenv("LUDO_META_API_VERSION","v27.0")
-            if token and match and re.fullmatch(r"v\d{1,2}\.\d",version):
-                d=metadata_json("https://graph.facebook.com/"+version+"/"+match.group(1),{"fields":"id,from"},token)
-                if str(d.get("id"))==match.group(1) and isinstance(d.get("from"),dict):
+            if token and vid and re.fullmatch(r"v\d{1,2}\.\d",version):
+                d=metadata_json("https://graph.facebook.com/"+version+"/"+vid,{"fields":"id,from"},token)
+                if str(d.get("id"))==vid and isinstance(d.get("from"),dict):
                     result["author"]=metadata_text(d["from"].get("name"))
         elif link and link[0]=="instagram":
             token=os.getenv("LUDO_INSTAGRAM_READ_TOKEN","")
@@ -347,15 +367,18 @@ def source(payload):
         fail("Pega un enlace de publicación de Facebook, Instagram o TikTok válido.")
     automatic=False
     if kind=="social":
-        if not payload.get("file") and payload.get("autoAuthorized") is True and os.getenv("LUDO_SOCIAL_AUTO")=="yes":
-            from media_engine import fetch
-            data,author=fetch(*link)
-            automatic=True
-            if author:
-                if attribution=="Autoría y licencia no facilitadas; permiso de copia declarado por el usuario.":
-                    attribution="Licencia no facilitada; permiso de copia declarado por el usuario."
-                attribution=("Cuenta publicada: "+author+" · "+attribution)[:2000]
-            attribution=(attribution+" · Obtención automatizada autorizada según declaración del usuario.")[:2000]
+        if not payload.get("file") and payload.get("autoAuthorized") is True:
+            if os.getenv("LUDO_SOCIAL_AUTO")=="yes":
+                from media_engine import fetch
+                data,author=fetch(*link)
+                automatic=True
+                if author:
+                    if attribution=="Autoría y licencia no facilitadas; permiso de copia declarado por el usuario.":
+                        attribution="Licencia no facilitada; permiso de copia declarado por el usuario."
+                    attribution=("Cuenta publicada: "+author+" · "+attribution)[:2000]
+                attribution=(attribution+" · Obtención automatizada autorizada según declaración del usuario.")[:2000]
+            else:
+                fail("La obtención automática de redes sociales no está activada en el servidor (LUDO_SOCIAL_AUTO). Sube un MP4 autorizado manualmente; no se ha consumido cuota de Gemini.")
         else:
             data=social_source(payload,link)
     else:
@@ -370,17 +393,28 @@ def source(payload):
             descriptor["pending"]=pending_put(data)
     return descriptor,data
 
-def clean_game(game):
+def clean_game(game,allow_missing=False):
     if not isinstance(game,dict):
         fail("No se obtuvo una ficha de juego.")
     result={}
+    missing=[]
     for key in FIELDS:
         value=game.get(key)
-        if not isinstance(value,str) or not value.strip() or len(value)>6000:
+        if isinstance(value,list) and all(isinstance(x,str) for x in value):
+            value="; ".join(x.strip() for x in value if x.strip())
+        if not isinstance(value,str) or not value.strip():
+            if allow_missing and key not in ("title","description"):
+                result[key]="No observado en el vídeo; completar tras revisión docente."
+                missing.append(key)
+                continue
+            fail("Completa el campo "+key+". Si no se conoce, indica que no se observa.")
+        if len(value)>6000:
             fail("Completa el campo "+key+". Si no se conoce, indica que no se observa.")
         result[key]=value.strip()
     if len(result["title"])>180:
         fail("El nombre no puede superar 180 caracteres.")
+    if allow_missing:
+        return result,missing
     return result
 
 def clean_plan(plan,students):
@@ -654,13 +688,16 @@ def analyze(payload,secret,existing):
     result=generate("gemini",body,os.getenv("GEMINI_MODEL",""),os.getenv("GEMINI_API_KEY"))
     if not isinstance(result.get("game"),dict):
         fail("Gemini no pudo identificar un juego en el vídeo. No se guardó nada.")
-    game=clean_game(result["game"])
-    warning=""
+    game,missing_fields=clean_game(result["game"],allow_missing=True)
+    warnings=[]
+    if missing_fields:
+        warnings.append("Campos por completar tras revisión: "+", ".join(missing_fields)+".")
     try:
         plan=clean_plan(result.get("plan"),students)
     except AIValidationError:
         plan=clean_plan(dict(layout="spread",movement="none",materials={}),students)
-        warning="La IA no devolvió una organización válida. Ajusta la distribución y material antes de guardar."
+        warnings.append("La IA no devolvió una organización válida. Ajusta la distribución y material antes de guardar.")
+    warning=" ".join(warnings)
     return dict(game=game,plan=plan,objects=scene(plan,students),students=students,
                 reply=str(result.get("reply",""))[:3000],warning=warning,source=descriptor,
                 ticket=sign(descriptor,students,secret),providerUsed="gemini")
@@ -690,9 +727,21 @@ def archive(data,descriptor):
         if not poster.exists():
             with tempfile.TemporaryDirectory(prefix=".import-",dir=images) as image_tmp:
                 frame=Path(image_tmp)/"poster.jpg"
-                ffmpeg(["-f","mov","-threads","1","-i",str(video),"-map","0:v:0",
-                        "-frames:v","1","-vf","scale=640:360:force_original_aspect_ratio=decrease",
-                        "-threads","1","-c:v","mjpeg",str(frame)],15)
+                seek=0.0
+                try:
+                    seek=min(1.0,max(0.0,duration(video)*0.15))
+                except AIValidationError:
+                    seek=0.0
+                base_args=["-f","mov","-threads","1","-i",str(video),"-map","0:v:0",
+                           "-frames:v","1","-vf","scale=640:360:force_original_aspect_ratio=decrease",
+                           "-threads","1","-c:v","mjpeg",str(frame)]
+                if seek>0.05:
+                    try:
+                        ffmpeg(["-ss",f"{seek:.2f}",*base_args],15)
+                    except AIValidationError:
+                        pass
+                if not frame.is_file() or not frame.stat().st_size:
+                    ffmpeg(base_args,15)
                 frame.chmod(0o640)
                 os.link(frame,poster)
     return ("/media/videos/ludo-importados/"+video.name,
