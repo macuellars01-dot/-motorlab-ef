@@ -45,5 +45,14 @@ Rama activa: `ludomundo-antigravity-desarrollo` (creada desde `origin/fix/studio
 - Evaluación rig/IK: se mantiene el rig procedimental Three.js r160 (cero descargas externas, batching eficiente, seeking determinista) ampliado con `coPlayer`, `passSequence` y canales aditivos en lugar de importar GLB/IK pesados que degradarían iPad Safari.
 - `tests/test_studio_channels.py`: añadido `test_pass_sequence_shared_carry_and_peto` (incluye validación real de `server.validate_scene`).
 
-### Siguiente paso
-- Ejecutar **FASE 6**: suite Python completa, verificación de empaquetado `scripts/package.sh` (en carpeta temporal fuera de Git), sintaxis JS/Playwright pendiente de Node/CI y resumen final con la única solicitud de autorización opcional si el usuario desea instalar `node`/Playwright o subir la rama para ejecutar GitHub Actions.
+### Completado en FASE 6 (Empaquetado y verificación final local)
+- `python3 -B -m compileall -q backend`: **OK**.
+- `python3 -B -m unittest discover -s backend`: **139/139 OK**.
+- `python3 -B tests/test_studio_choreography.py`: **19/19 OK**.
+- `python3 -B -m unittest tests/test_studio_channels.py`: **3/3 OK** (incluye `server.validate_scene` real con `passSequence`, `coPlayer` y `peto`).
+- `sh scripts/package.sh /tmp/ludo-pkg-verify` sobre commit `5a27d6c`: **OK** — `ludomundo-integracion-5a27d6c.zip` (1,9 MB), `catalog-review.py` OK, `unzip -tq` sin errores, SHA-256 `496a5d92d9382bbf100d0187691fee10d15ea0f89f704685b8f511551d48fe0d`.
+
+### Pendiente real (requiere autorización o entorno externo)
+1. **Sintaxis JS (`node --check`) y Playwright (Chromium/WebKit, 390/820/1440 px)** + `test_studio_voice.py` (`espeak-ng`/`ffmpeg`): este Mac no tiene `node`, `npm`, `brew`, `docker`, `ffmpeg` ni `espeak-ng`. Opción más rápida y sin instalar nada en el Mac: autorizar push de `ludomundo-antigravity-desarrollo` (y añadirla al trigger de `.github/workflows/ludo-studio-3d.yml` / `workflow_dispatch`) para validar en GitHub Actions; alternativa local: autorizar instalación agrupada (`node` + `playwright` + `ffmpeg` + `espeak-ng`).
+2. **Pruebas reales en NAS UGREEN / Safari / iPhone / iPad**: comprobar recuperación de enlaces reales de Facebook/Instagram/TikTok/YouTube con `compose.video-ai.yaml`, carga sostenida, calidad pedagógica con Gemini gratuito real y conciliación privada con `Comparar-RC45.html` antes de autorizar despliegue definitivo.
+3. **Siguiente iteración opcional de Studio 3D**: controles de interfaz en el inspector para editar visualmente `passSequence` y `coPlayer` (hoy validados, persistidos y animados en motor + API/IA).
