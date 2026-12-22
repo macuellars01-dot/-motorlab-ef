@@ -30,5 +30,10 @@ Rama activa: `ludomundo-antigravity-desarrollo` (creada desde `origin/fix/studio
 - Documentado en `docs/CONCILIACION_CATALOGO.md` (solo lectura, cero borrados): `data/games.json` base **2477**, `full_catalog(data)` **2724** IDs únicos (75 JSON, 1157 `needsReview`), `14e6168` 40 ausentes (todos `needsReview`), `39282d5` 245 ausentes (todos `needsReview`). Duplicados de título normalizado detectados e intactos: 130 títulos / 306 entradas.
 - Confirmada la diferencia histórica de 2876 en Alpha (2724 equivalentes + 152 altas privadas fuera de Git, preservadas por `migrate.py`).
 
+### Completado en FASE 4 (LUDO IA)
+- `backend/ludo_ai.py`: añadida caché LRU acotada opt-in (`cache: true`, máx 32 entradas, TTL 15 min, `cacheHit: true`) para evitar gasto duplicado de cuota gratuita de Gemini, sin afectar pruebas existentes.
+- Añadida orientación estructural LOMLOE de Educación Primaria al prompt de planificación estructurada (sin citar decretos/artículos no verificados ni añadir evaluación/calificaciones).
+- `backend/test_ludo_ai.py`: nuevo test `test_opt_in_response_cache_saves_quota`.
+
 ### Siguiente paso
-- Ejecutar **FASE 4 (LUDO IA)**: caché acotada de respuestas idénticas para ahorrar cuota gratuita, estructura LOMLOE de Primaria sin normativa inventada y pruebas unitarias.
+- Ejecutar **FASE 5 (LUDO Studio 3D)**: mezcla suave de tronco/inclinación al combinar carrera con brazos, `passSequence` (pases sucesivos reutilizables), `coPlayer` (transporte compartido entre dos alumnos, p. ej. *La Mudanza*), geometría mejorada de `panuelo`, nuevo material `peto`/`bib`, corrección multicanal de `posePassParticipants` y pruebas unitarias.

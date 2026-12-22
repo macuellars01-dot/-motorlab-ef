@@ -1,10 +1,43 @@
 """Gemini adapter; mount behind authenticated NAS /ai/chat route."""
+import copy
+import hashlib
 import json
 import os
 import re
+import time
 import urllib.request
 import urllib.error
 from urllib.parse import urlsplit
+
+_RESPONSE_CACHE = {}
+_CACHE_TTL = 900
+_CACHE_MAX = 32
+
+def _cache_key(payload):
+    clean = {k: v for k, v in payload.items() if k not in ("cache",)}
+    raw = json.dumps(clean, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+def _cache_get(key):
+    item = _RESPONSE_CACHE.get(key)
+    if not item:
+        return None
+    stamp, value = item
+    if time.monotonic() - stamp > _CACHE_TTL:
+        _RESPONSE_CACHE.pop(key, None)
+        return None
+    out = copy.deepcopy(value)
+    out["cacheHit"] = True
+    return out
+
+def _cache_put(key, value):
+    now = time.monotonic()
+    for k, (stamp, _) in list(_RESPONSE_CACHE.items()):
+        if now - stamp > _CACHE_TTL:
+            _RESPONSE_CACHE.pop(k, None)
+    while len(_RESPONSE_CACHE) >= _CACHE_MAX:
+        _RESPONSE_CACHE.pop(next(iter(_RESPONSE_CACHE)))
+    _RESPONSE_CACHE[key] = (now, copy.deepcopy(value))
 
 
 class AIValidationError(ValueError):
@@ -506,6 +539,7 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
     structured = payload.get("operation") == "generate_session"
     if structured:
         resources=session_candidates(payload,catalog)
+        prompt += "\nAlinea la propuesta con la estructura LOMLOE de Educación Primaria (objetivos motores, saberes básicos, metodología activa e inclusiva, agrupamientos participativos y situaciones de aprendizaje; sin evaluación ni calificaciones). No cites números de decretos ni artículos no verificados."
         pedagogy=planning_preferences(payload.get("pedagogy"))
         candidate_index={str(g["id"]):g for g in catalog}
         if pedagogy:
@@ -600,6 +634,12 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
         # Reserve enough output for actions, but avoid the largest allowance for a small group.
         if limits["students"]<=12 and not presentation:
             body["generationConfig"]["maxOutputTokens"]=4096
+    cache_key = None
+    if payload.get("cache") is True:
+        cache_key = _cache_key(payload)
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
     from providers import generate
     provider = payload.get("provider","auto")
     if diagram and provider=="auto":
@@ -738,5 +778,7 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
                 session["pedagogy"]=dict(pedagogy)
                 session.update(age=pedagogy["age"],contents=pedagogy["contents"],observations=pedagogy["adaptations"])
         output["validation"]={"valid":True,"warnings":validation["warnings"]}
+    if cache_key is not None:
+        _cache_put(cache_key, output)
     return output
 

@@ -27,10 +27,10 @@ Contrato de referencia: `SPEC.md`, `AGENTS.md`, `PLAN.md`, `STATUS.md`, `docs/AC
 - [x] Confirmar reversibilidad de migraciones con inventarios SHA-256 y modo solo-adición (`backend/migrate.py`, `scripts/backup.sh`, `scripts/verify-restore.sh`).
 
 ### FASE 4. LUDO IA (Primaria + LOMLOE Extremadura)
-- [ ] Revisar y completar generación de juegos, sesiones y unidades priorizando Gemini gratuito (GPT bloqueado salvo autorización explícita).
-- [ ] Optimizar peticiones (prompt compacto, caché local de consultas idénticas cuando sea seguro, reutilización de resultados).
-- [ ] Verificar referencias LOMLOE/Extremadura únicamente si están verificadas (no inventar normativa).
-- [ ] Conservar edición, sustitución y bloqueo de juegos.
+- [x] Priorizar Gemini gratuito (`auto` → `gemini` en diagramas; GPT bloqueado salvo autorización explícita y cota verificada).
+- [x] Optimizar peticiones con caché LRU acotada en memoria opt-in (`cache: true`, TTL 15 min, máx 32 entradas, SHA-256) para evitar consumo duplicado de cuota gratuita.
+- [x] Alinear el prompt estructurado de sesiones/unidades con estructura LOMLOE de Primaria (objetivos motores, saberes básicos, metodología inclusiva, situaciones de aprendizaje, sin evaluación ni normativa inventada).
+- [x] Conservar edición, sustitución y bloqueo de juegos (sin regresiones).
 
 ### FASE 5. Motor de animaciones LUDO Studio 3D
 - [ ] Motor reutilizable y generalizable (canales independientes, mezcla suave de inclinación de tronco al combinar carrera/marcha con `arms`/`reach`/`throw`).

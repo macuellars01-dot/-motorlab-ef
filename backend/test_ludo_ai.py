@@ -145,6 +145,22 @@ class AdapterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"límite de solicitudes.*desactivado"):
                 chat(self.payload)
             self.assertEqual(mock.call_count,1)
+
+    def test_opt_in_response_cache_saves_quota(self):
+        import ludo_ai
+        ludo_ai._RESPONSE_CACHE.clear()
+        payload = dict(self.payload, cache=True)
+        with patch("providers.generate", return_value=dict(reply="Cached", proposal=None)) as gen:
+            first = chat(payload)
+            second = chat(payload)
+            self.assertEqual(gen.call_count, 1)
+            self.assertNotIn("cacheHit", first)
+            self.assertTrue(second["cacheHit"])
+            self.assertEqual(second["reply"], "Cached")
+            # Different prompt misses cache
+            chat(dict(payload, prompt="Otra consulta distinta"))
+            self.assertEqual(gen.call_count, 2)
+        ludo_ai._RESPONSE_CACHE.clear()
 if __name__=="__main__":
     unittest.main()
 
