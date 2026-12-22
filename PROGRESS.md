@@ -26,5 +26,9 @@ Rama activa: `ludomundo-antigravity-desarrollo` (creada desde `origin/fix/studio
 - `backend/test_video_ai.py`: 4 nuevos tests unitarios (enlaces ampliados, `clean_game`, `panuelo` + `LUDO_SOCIAL_AUTO=no`, clasificación de errores).
 - Verificación: `compileall backend` OK, `backend` **138/138 OK**, `test_studio_choreography.py` **19/19 OK**, `test_studio_channels.py` **2/2 OK**. Pendiente `node --check video-ai.js` y pruebas reales con FFmpeg/yt-dlp/Gemini en CI o NAS autorizado.
 
+### Completado en FASE 3 (Conciliación de ludoteca)
+- Documentado en `docs/CONCILIACION_CATALOGO.md` (solo lectura, cero borrados): `data/games.json` base **2477**, `full_catalog(data)` **2724** IDs únicos (75 JSON, 1157 `needsReview`), `14e6168` 40 ausentes (todos `needsReview`), `39282d5` 245 ausentes (todos `needsReview`). Duplicados de título normalizado detectados e intactos: 130 títulos / 306 entradas.
+- Confirmada la diferencia histórica de 2876 en Alpha (2724 equivalentes + 152 altas privadas fuera de Git, preservadas por `migrate.py`).
+
 ### Siguiente paso
-- Commit de FASE 2 y ejecución de **FASE 3 (Conservación de la ludoteca)**: reconciliar recuentos históricos de `data/games.json` y fuentes en Git sin borrar datos.
+- Ejecutar **FASE 4 (LUDO IA)**: caché acotada de respuestas idénticas para ahorrar cuota gratuita, estructura LOMLOE de Primaria sin normativa inventada y pruebas unitarias.

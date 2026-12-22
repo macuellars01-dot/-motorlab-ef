@@ -22,9 +22,9 @@ Contrato de referencia: `SPEC.md`, `AGENTS.md`, `PLAN.md`, `STATUS.md`, `docs/AC
 - [x] Pruebas unitarias ampliadas en `backend/test_video_ai.py` (sin llamadas reales ni gasto).
 
 ### FASE 3. Conservación de la ludoteca
-- [ ] Conciliar los recuentos históricos del catálogo (`data/games.json` actual: 2724 vs referencias históricas 2477 / 2517 / 2876 y los 40 IDs de revisión documentados en `STATUS.md`).
-- [ ] Verificar que no haya duplicados silenciosos ni pérdida de IDs/medios/sesiones/unidades/escenas.
-- [ ] Confirmar reversibilidad de migraciones con inventarios SHA-256 y modo solo-adición.
+- [x] Conciliar los recuentos históricos del catálogo (`data/games.json` base: 2477; `full_catalog(data)`: **2724** únicos; `14e6168`: 40 ausentes todos `needsReview=True`; `39282d5`: 245 ausentes todos `needsReview=True`; ver `docs/CONCILIACION_CATALOGO.md`).
+- [x] Verificar duplicados informativos sin borrar datos (`full_catalog`: 130 títulos normalizados repetidos / 306 registros conservados con sus IDs).
+- [x] Confirmar reversibilidad de migraciones con inventarios SHA-256 y modo solo-adición (`backend/migrate.py`, `scripts/backup.sh`, `scripts/verify-restore.sh`).
 
 ### FASE 4. LUDO IA (Primaria + LOMLOE Extremadura)
 - [ ] Revisar y completar generación de juegos, sesiones y unidades priorizando Gemini gratuito (GPT bloqueado salvo autorización explícita).
