@@ -164,7 +164,7 @@ const assert = require('node:assert/strict');
    await studio.locator('[data-cue-from]').fill('30');
    await studio.locator('[data-cue-to]').fill('50');
    await studio.locator('[data-cue-add]').click();
-   assert.match(await studio.locator('[data-cue-status]').textContent(),/solapado/);
+   assert.match(await studio.locator('[data-cue-status]').textContent(),/incompatibles en un canal/);
    assert.equal(await studio.locator('[data-cue-remove]').count(),1);
    await studio.locator('[data-cue-from]').fill('35');
    await studio.locator('[data-cue-add]').click();
