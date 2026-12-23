@@ -190,6 +190,17 @@ class VideoAI(unittest.TestCase):
                 self.assertEqual(archive.call_args.args[0],raw)
                 self.assertEqual(fetch.call_count,1)
                 self.assertNotIn(result["source"]["pending"],v.PENDING)
+                rows=sync.call_args.args[0]
+                self.assertTrue(sync.call_args.kwargs["insert_only"])
+                self.assertEqual(rows[0]["id"],"video-"+result["source"]["sha"])
+                self.assertEqual(rows[0]["data"]["videoSource"],"https://www.facebook.com/share/r/abc")
+                self.assertTrue(rows[0]["data"]["source"].startswith("Facebook · Vídeo autorizado"))
+                self.assertEqual(rows[1]["data"]["gameId"],rows[0]["id"])
+                with patch("providers.generate") as again:
+                    existing=v.analyze(req,self.secret,[rows[0]["data"]])
+                    self.assertEqual(existing["existing"]["id"],rows[0]["id"])
+                    again.assert_not_called()
+                self.assertEqual(fetch.call_count,1)
     def test_social_network_guard(self):
         import media_engine as m
         self.assertTrue(m.allowed_host("video.xx.fbcdn.net","facebook"))

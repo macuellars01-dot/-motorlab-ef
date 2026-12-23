@@ -37,6 +37,11 @@ module.exports=async function(p,peer,url,token){
    await route.fulfill({json:{ticket,game,plan,objects,students:24,reply:'Propuesta de prueba',warning:'',source,providerUsed:'gemini'}});
  });
  try{
+   await p.locator('[data-view=home]').click();
+   const tile=p.locator('.studio-dashboard button',{hasText:'LUDO Vídeo IA'});
+   assert.ok(await tile.isVisible());
+   await tile.click();
+   assert.ok(await p.locator('#videoAiView').isVisible());
    await p.locator('[data-view=video-ai]').click();
    const form=p.locator('#videoAiForm');
    for(const link of ['https://www.facebook.com/share/r/1dVigQa3VJ/','https://www.instagram.com/reel/Abc123/','https://vm.tiktok.com/Zxyz/']){
@@ -56,7 +61,7 @@ module.exports=async function(p,peer,url,token){
    await dialog.waitFor();
    await dialog.getByText('Guardar juego, vídeo y representación',{exact:true}).click();
    await dialog.getByText('Revisa la ficha y la vista previa antes de guardar.').waitFor();
-   await dialog.locator('input[type=checkbox]').check();
+   await dialog.getByRole('checkbox',{name:/He revisado/}).check();
    await dialog.getByText('Guardar juego, vídeo y representación',{exact:true}).click();
    await p.locator('#gameDialog').waitFor({state:'visible',timeout:15000});
    assert.ok((await p.locator('#gameDialog').textContent()).includes(title));
