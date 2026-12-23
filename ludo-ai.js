@@ -22,8 +22,9 @@ async function usage(){
      insufficient:'El saldo no cubre la siguiente reserva.'};
    const next=v.blockedReason===null?'Próxima reserva máxima '+eur(v.maximum):
      'GPT bloqueado. '+(reasons[v.blockedReason]||'No se pudo verificar el presupuesto.');
-   out.textContent='Gemini · '+v.geminiAttempts+' / '+v.geminiLimit+' solicitudes y '+v.geminiTokens+
-     ' tokens hoy (hora del Pacífico). GPT · mes UTC · límite '+eur(v.cap)+
+   out.textContent='Gemini · '+v.geminiAttempts+' / '+v.geminiLimit+' solicitudes · '+
+     (v.geminiCompleted||0)+' completadas · '+(v.geminiProviderErrors||0)+' errores del proveedor · '+
+     v.geminiTokens+' tokens hoy (hora del Pacífico). GPT · mes UTC · límite '+eur(v.cap)+
      ' · coste estimado '+eur(v.accountedMicroEUR)+' · reservado '+eur(v.heldMicroEUR)+
      ' · saldo '+eur(v.remainingMicroEUR)+' · '+v.inputTokens+' tokens de entrada y '+v.outputTokens+
      ' de salida · '+v.pending+' reservas pendientes · '+next;

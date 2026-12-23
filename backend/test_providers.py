@@ -10,7 +10,7 @@ from ludo_ai import chat
 
 class Budget(unittest.TestCase):
     def setUp(self):
-        for mock in (patch("providers.reserve_free",return_value=("fixture",)),patch("providers.log_free")):
+        for mock in (patch("providers.reserve_free",return_value=("fixture",)),patch("providers.log_free"),patch("providers.log_provider_error")):
             mock.start()
             self.addCleanup(mock.stop)
         env = patch.dict("os.environ", {}, clear=True)
@@ -79,6 +79,31 @@ class Budget(unittest.TestCase):
                        dict(message=dict(message,refusal="private-fixture")),dict(message={})]:
             with self.assertRaises(p.ProviderNotice):
                 p.parse_text(dict(choices=[choice]),"gpt")
+
+class GeminiConfiguration(unittest.TestCase):
+    def test_fallback_models_default_and_custom(self):
+        with patch.dict("os.environ", {}, clear=True):
+            models=p.gemini_models("primary")
+            self.assertEqual(models[0],"primary")
+            self.assertEqual(models[1:],list(p.DEFAULT_GEMINI_FALLBACKS))
+        with patch.dict("os.environ", {"GEMINI_FALLBACK_MODELS":""}, clear=True):
+            self.assertEqual(p.gemini_models("primary")[1:],list(p.DEFAULT_GEMINI_FALLBACKS))
+        with patch.dict("os.environ", {"GEMINI_FALLBACK_MODELS":"alt.one, alt.one, bad/model, alt.two"}, clear=True):
+            self.assertEqual(p.gemini_models("primary"),["primary","alt.one","alt.two"])
+
+    def test_initialize_adds_metrics_without_clearing_quota(self):
+        calls=[]
+        class Db:
+            def execute(self, sql, params=None):
+                calls.append(sql)
+        p.initialize(Db())
+        joined=" ".join(calls)
+        self.assertIn("CREATE TABLE IF NOT EXISTS gemini_quota",joined)
+        self.assertIn("ADD COLUMN IF NOT EXISTS completed",joined)
+        self.assertIn("ADD COLUMN IF NOT EXISTS provider_errors",joined)
+        self.assertNotIn("DELETE",joined)
+        self.assertNotIn("DROP",joined)
+        self.assertNotIn("TRUNCATE",joined)
 
 class TokenAccounting(unittest.TestCase):
     def test_invalid_quota_metadata(self):

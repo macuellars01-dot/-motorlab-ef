@@ -200,7 +200,7 @@ class ChoreographyTest(unittest.TestCase):
         with self.assertRaises(AIValidationError): self.check(p)
 
 class DiagramProviderRetryTest(unittest.TestCase):
-    def test_http_503_is_retried_only_once_and_charged_to_free_quota(self):
+    def test_http_503_retries_with_spacing_and_falls_back_without_gpt(self):
         import io, json, os, urllib.error
         from datetime import date
         import providers
@@ -218,24 +218,47 @@ class DiagramProviderRetryTest(unittest.TestCase):
                      catalog=[{"id":"120j-007","title":"El espejo","description":"Imitar los gestos del compañero"}])
         def http(code):
             return urllib.error.HTTPError("https://example.invalid",code,"test",{},io.BytesIO(b"{}"))
-        for codes in ([503,200],[503,503],[429],[400]):
+        cases=[([503,200],2,None),
+               ([503,503,200],3,"gemini-3.1-flash-lite"),
+               ([404,200],2,"gemini-3.1-flash-lite")]
+        for codes,expected_calls,used_model in cases:
             effects=[io.BytesIO(raw) if code==200 else http(code) for code in codes]
-            with self.subTest(codes=codes), patch.dict(os.environ,{"GEMINI_API_KEY":"test-not-real","GEMINI_MODEL":"test-model","ALLOW_GPT_FALLBACK":"no"}), patch.object(providers,"reserve_free",return_value=(date.today(),)) as quota, patch.object(providers,"log_free"), patch.object(providers.time,"sleep"), patch.object(providers.urllib.request,"urlopen",side_effect=effects) as request, patch.object(providers,"gpt") as paid:
-                if codes[-1]==200:
-                    self.assertEqual(chat(payload)["proposal"],proposal)
-                else:
-                    with self.assertRaises(providers.ProviderNotice):
-                        chat(payload)
-                self.assertEqual(quota.call_count,len(codes))
-                self.assertEqual(request.call_count,len(codes))
+            with self.subTest(codes=codes), patch.dict(os.environ,{"GEMINI_API_KEY":"test-not-real","GEMINI_MODEL":"test-model","ALLOW_GPT_FALLBACK":"no","GEMINI_FALLBACK_MODELS":""}), patch.object(providers,"reserve_free",return_value=(date.today(),)) as quota, patch.object(providers,"log_free"), patch.object(providers,"log_provider_error"), patch.object(providers.time,"sleep") as sleep, patch.object(providers.urllib.request,"urlopen",side_effect=effects) as request, patch.object(providers,"gpt") as paid:
+                self.assertEqual(chat(payload)["proposal"],proposal)
+                self.assertEqual(quota.call_count,expected_calls)
+                self.assertEqual(request.call_count,expected_calls)
+                if used_model:
+                    self.assertIn("/models/"+used_model+":generateContent",request.call_args.args[0].full_url)
+                expected_sleeps=sum(1 for code in codes[:-1] if code==503)
+                self.assertEqual(sleep.call_count,expected_sleeps)
                 paid.assert_not_called()
                 body=json.loads(request.call_args.args[0].data)
                 self.assertEqual(body["generationConfig"],{"responseMimeType":"application/json","maxOutputTokens":4096})
                 self.assertNotIn("Para sesiones",body["systemInstruction"]["parts"][0]["text"])
-        with patch.dict(os.environ,{"GEMINI_API_KEY":"test-not-real","GEMINI_MODEL":"test-model","ALLOW_GPT_FALLBACK":"no"}), patch.object(providers,"reserve_free",side_effect=[(date.today(),),None]), patch.object(providers.time,"sleep"), patch.object(providers.urllib.request,"urlopen",side_effect=[http(503)]) as request:
+        for codes in ([429],[400]):
+            effects=[http(code) for code in codes]
+            with self.subTest(codes=codes), patch.dict(os.environ,{"GEMINI_API_KEY":"test-not-real","GEMINI_MODEL":"test-model","ALLOW_GPT_FALLBACK":"no","GEMINI_FALLBACK_MODELS":""}), patch.object(providers,"reserve_free",return_value=(date.today(),)) as quota, patch.object(providers,"log_free"), patch.object(providers,"log_provider_error"), patch.object(providers.time,"sleep") as sleep, patch.object(providers.urllib.request,"urlopen",side_effect=effects) as request, patch.object(providers,"gpt") as paid:
+                with self.assertRaises(providers.ProviderNotice):
+                    chat(payload)
+                self.assertEqual(quota.call_count,1)
+                self.assertEqual(request.call_count,1)
+                sleep.assert_not_called()
+                paid.assert_not_called()
+        effects=[http(503) for _ in range(4)]
+        with patch.dict(os.environ,{"GEMINI_API_KEY":"test-not-real","GEMINI_MODEL":"test-model","ALLOW_GPT_FALLBACK":"no","GEMINI_FALLBACK_MODELS":""}), patch.object(providers,"reserve_free",return_value=(date.today(),)) as quota, patch.object(providers,"log_free"), patch.object(providers,"log_provider_error"), patch.object(providers.time,"sleep") as sleep, patch.object(providers.urllib.request,"urlopen",side_effect=effects) as request, patch.object(providers,"gpt") as paid:
+            with self.assertRaisesRegex(providers.ProviderNotice,"varios reintentos"):
+                chat(payload)
+            self.assertEqual(quota.call_count,4)
+            self.assertEqual(request.call_count,4)
+            self.assertEqual(sleep.call_count,3)
+            self.assertEqual([call.args[0] for call in sleep.call_args_list],[2,4,6])
+            urls=[call.args[0].full_url for call in request.call_args_list]
+            self.assertTrue(all("/models/test-model:" in url for url in urls[:2]))
+            self.assertTrue(all("/models/gemini-3.1-flash-lite:" in url for url in urls[2:]))
+            paid.assert_not_called()
+        with patch.dict(os.environ,{"GEMINI_API_KEY":"test-not-real","GEMINI_MODEL":"test-model","ALLOW_GPT_FALLBACK":"no","GEMINI_FALLBACK_MODELS":""}), patch.object(providers,"reserve_free",side_effect=[(date.today(),),None]), patch.object(providers,"log_free"), patch.object(providers,"log_provider_error"), patch.object(providers.time,"sleep"), patch.object(providers.urllib.request,"urlopen",side_effect=[http(503)]) as request:
             with self.assertRaisesRegex(providers.ProviderNotice,"Cuota"):
                 chat(payload)
             self.assertEqual(request.call_count,1)
-
 if __name__=="__main__":
     unittest.main()

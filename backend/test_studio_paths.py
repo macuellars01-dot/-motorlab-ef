@@ -6,7 +6,7 @@ from ludo_ai import chat
 
 class StudioPaths(unittest.TestCase):
     def setUp(self):
-        for mock in (patch("providers.reserve_free",return_value=("fixture",)),patch("providers.log_free")):
+        for mock in (patch("providers.reserve_free",return_value=("fixture",)),patch("providers.log_free"),patch("providers.log_provider_error")):
             mock.start()
             self.addCleanup(mock.stop)
     def run_item(self, item):

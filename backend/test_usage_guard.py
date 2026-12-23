@@ -52,10 +52,29 @@ class UsageGuard(unittest.TestCase):
         data=dict(candidates=[dict(content=dict(parts=[dict(text=content)]))])
         with patch.dict("os.environ",{"GEMINI_MODEL":"fixture","GEMINI_API_KEY":"fixture"},clear=True), \
              patch.object(providers,"reserve_free",return_value=("day",)),patch.object(providers,"log_free"), \
+             patch.object(providers,"log_provider_error"), \
              patch("urllib.request.urlopen",return_value=io.BytesIO(json.dumps(data).encode())):
             result=chat({"provider":"auto"})
             self.assertEqual(result["providerUsed"],"gemini")
             self.assertIsNone(result["fallbackReason"])
+
+    def test_status_reports_completed_and_provider_errors(self):
+        result = [3, 120, 30, 1, 2]
+        with patch.object(providers,"database") as connect, \
+             patch.object(providers,"usage",return_value=(0,10,20,0,0)), \
+             patch.object(providers,"tariff",side_effect=ValueError("disabled")), \
+             patch.dict("os.environ",{"GEMINI_LIMIT":"10"},clear=True):
+            connect.return_value.__enter__.return_value.execute.return_value.fetchone.return_value=result
+            status=providers.status()
+            self.assertEqual(status["geminiAttempts"],3)
+            self.assertEqual(status["geminiCompleted"],1)
+            self.assertEqual(status["geminiProviderErrors"],2)
+            self.assertEqual(status["geminiTokens"],150)
+
+    def test_provider_error_metrics_failure_is_not_fatal(self):
+        with patch.object(providers,"database",side_effect=RuntimeError("db down")), \
+             patch.object(providers,"log_event"):
+            providers.log_provider_error("2026-01-01")
 
     def test_free_limit_and_disabled_payment(self):
         from ludo_ai import chat

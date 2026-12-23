@@ -3,6 +3,7 @@ services:
   app:
     environment:
       LUDO_VIDEO_ARCHIVE: "yes"
+      LUDO_VIDEO_CACHE_DIR: /srv/video-cache
       LUDO_SOCIAL_AUTO: ${LUDO_SOCIAL_AUTO:-yes}
       LUDO_FACEBOOK_READ_TOKEN: ${LUDO_FACEBOOK_READ_TOKEN:-}
       LUDO_INSTAGRAM_READ_TOKEN: ${LUDO_INSTAGRAM_READ_TOKEN:-}
@@ -16,5 +17,10 @@ services:
       - type: bind
         source: ${LUDO_MEDIA_DIR:?Indica el directorio privado de medios}/images/ludo-importados
         target: /srv/media/images/ludo-importados
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${LUDO_VIDEO_CACHE_DIR:?Indica el directorio privado temporal de vídeo}
+        target: /srv/video-cache
         bind:
           create_host_path: false

@@ -11,6 +11,9 @@ from datetime import datetime, timezone
 CAP = 5_000_000
 OUTPUT = 4096
 MAX_BYTES = 100_000
+DEFAULT_GEMINI_FALLBACKS = ("gemini-3.1-flash-lite","gemini-2.5-flash-lite",
+                            "gemini-3.5-flash-lite","gemini-3.8-flash")
+GEMINI_MAX_ATTEMPTS = 4
 
 
 class ProviderNotice(ValueError):
@@ -60,6 +63,8 @@ def initialize(db):
     db.execute("""CREATE TABLE IF NOT EXISTS gemini_quota(
         day date PRIMARY KEY, attempts integer NOT NULL,
         input_tokens bigint NOT NULL DEFAULT 0, output_tokens bigint NOT NULL DEFAULT 0)""")
+    db.execute("""ALTER TABLE gemini_quota ADD COLUMN IF NOT EXISTS completed integer NOT NULL DEFAULT 0""")
+    db.execute("""ALTER TABLE gemini_quota ADD COLUMN IF NOT EXISTS provider_errors integer NOT NULL DEFAULT 0""")
     db.execute("""CREATE TABLE IF NOT EXISTS ai_usage(
         id bigserial PRIMARY KEY, started timestamptz NOT NULL DEFAULT now(),
         model text NOT NULL, reserved bigint NOT NULL, charged bigint,
@@ -109,14 +114,35 @@ def log_free(day,result):
     outputs=meta.get("candidatesTokenCount",0)+meta.get("thoughtsTokenCount",0)
     with database() as db:
         db.execute("""UPDATE gemini_quota SET input_tokens=input_tokens+%s,
-                   output_tokens=output_tokens+%s WHERE day=%s""",(inputs,outputs,day))
+                   output_tokens=output_tokens+%s,completed=completed+1 WHERE day=%s""",(inputs,outputs,day))
+
+
+def log_provider_error(day):
+    if not day:
+        return
+    try:
+        with database() as db:
+            db.execute("""UPDATE gemini_quota SET provider_errors=provider_errors+1 WHERE day=%s""",(day,))
+    except Exception:
+        # A metrics update must never hide the provider response or error.
+        log_event("No se pudo registrar el error del proveedor en la cuota local.")
+
+
+def gemini_models(primary):
+    fallbacks=(os.getenv("GEMINI_FALLBACK_MODELS") or "").strip() or ",".join(DEFAULT_GEMINI_FALLBACKS)
+    models=[primary]
+    for item in fallbacks.split(","):
+        item=item.strip()
+        if re.fullmatch(r"[a-zA-Z0-9._-]+", item) and item not in models:
+            models.append(item)
+    return models[:6]
 
 
 def status():
     with database() as db:
         amount, inputs, outputs, pending, held = usage(db)
-        free=db.execute("""SELECT attempts,input_tokens,output_tokens FROM gemini_quota
-            WHERE day=(now() AT TIME ZONE 'America/Los_Angeles')::date""").fetchone() or (0,0,0)
+        free=db.execute("""SELECT attempts,input_tokens,output_tokens,completed,provider_errors FROM gemini_quota
+            WHERE day=(now() AT TIME ZONE 'America/Los_Angeles')::date""").fetchone() or (0,0,0,0,0)
     try:
         rates = tariff()
         maximum = estimate(rates, rates[1], OUTPUT)
@@ -134,7 +160,8 @@ def status():
         reason = None
     return dict(heldMicroEUR=held, accountedMicroEUR=amount-held,
                 remainingMicroEUR=max(0,CAP-amount), blockedReason=reason,
-                geminiAttempts=free[0],geminiLimit=gemini_limit(),geminiTokens=sum(free[1:]),microEUR=amount, maximum=maximum, inputTokens=inputs,
+                geminiAttempts=free[0],geminiLimit=gemini_limit(),geminiTokens=free[1]+free[2],
+                geminiCompleted=free[3],geminiProviderErrors=free[4],microEUR=amount, maximum=maximum, inputTokens=inputs,
                 outputTokens=outputs, pending=pending, cap=CAP)
 
 
@@ -240,45 +267,59 @@ def generate(provider, body, model, key):
     if not key or not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
         log_event("Gemini sin configurar: falta clave o modelo válido.")
         return unavailable("Gemini sin configurar.")
-    try:
-        retry_503 = json.loads(content).get("operation") == "generate_diagram"
-    except (ValueError, AttributeError):
-        retry_503 = False
-    request = urllib.request.Request(
-        "https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",
-        data=json.dumps(body).encode(),headers={"Content-Type":"application/json","x-goog-api-key":key})
-    deadline = time.monotonic()+80
-    for attempt in range(2 if retry_503 else 1):
+    models=gemini_models(model)
+
+    def quota_reason():
+        limit=gemini_limit()
+        if os.getenv("GEMINI_UNBILLED_PROJECT") != "yes":
+            return "Cuota de Gemini no disponible: proyecto gratuito sin confirmar en la configuración."
+        if not (os.getenv("GEMINI_DAILY_REQUESTS") or "").strip():
+            return "Cuota de Gemini no disponible: límite diario sin configurar."
+        if not limit:
+            return "Cuota de Gemini no disponible: límite diario desactivado en la configuración."
+        used=None
+        try:
+            with database() as db:
+                row=db.execute("""SELECT attempts FROM gemini_quota
+                    WHERE day=(now() AT TIME ZONE 'America/Los_Angeles')::date""").fetchone()
+            used=row[0] if row else 0
+        except Exception:
+            pass
+        if used is not None and used >= limit:
+            return f"Cuota de Gemini agotada para hoy en este servidor ({used}/{limit} solicitudes locales). No se ha enviado ninguna solicitud nueva; se restablece mañana."
+        return "Cuota de Gemini no disponible: no se pudo reservar el límite local."
+
+    last_code=None
+    model_index=0
+    tries={}
+    attempts=0
+    deadline=time.monotonic()+80
+
+    def failure_message():
+        if last_code==503:
+            return "Gemini no está disponible temporalmente tras varios reintentos (HTTP 503). No se ha completado la solicitud."
+        return "Gemini no está disponible temporalmente tras varios reintentos. No se ha completado la solicitud."
+
+    while attempts < GEMINI_MAX_ATTEMPTS:
+        current=models[model_index]
+        if time.monotonic() >= deadline-2:
+            return unavailable(failure_message())
         day=reserve_free()
         if not day:
-            limit=gemini_limit()
-            if os.getenv("GEMINI_UNBILLED_PROJECT") != "yes":
-                reason="Cuota de Gemini no disponible: proyecto gratuito sin confirmar en la configuración."
-            elif not (os.getenv("GEMINI_DAILY_REQUESTS") or "").strip():
-                reason="Cuota de Gemini no disponible: límite diario sin configurar."
-            elif not limit:
-                reason="Cuota de Gemini no disponible: límite diario desactivado en la configuración."
-            else:
-                used=None
-                try:
-                    with database() as db:
-                        row=db.execute("""SELECT attempts FROM gemini_quota
-                            WHERE day=(now() AT TIME ZONE 'America/Los_Angeles')::date""").fetchone()
-                    used=row[0] if row else 0
-                except Exception:
-                    pass
-                if used is not None and used >= limit:
-                    reason=f"Cuota de Gemini agotada para hoy en este servidor ({used}/{limit} solicitudes locales). No se ha enviado ninguna solicitud nueva; se restablece mañana."
-                else:
-                    reason="Cuota de Gemini no disponible: no se pudo reservar el límite local."
+            reason=quota_reason()
             log_event("Gemini no llamado: "+reason)
             return unavailable(reason)
+        attempts+=1
+        tries[current]=tries.get(current,0)+1
+        request=urllib.request.Request(
+            "https://generativelanguage.googleapis.com/v1beta/models/"+current+":generateContent",
+            data=json.dumps(body).encode(),headers={"Content-Type":"application/json","x-goog-api-key":key})
         try:
-            with urllib.request.urlopen(request,timeout=max(1,deadline-time.monotonic()) if retry_503 else 90) as response:
+            with urllib.request.urlopen(request,timeout=min(90,max(1,deadline-time.monotonic()))) as response:
                 result=json.load(response)
-            break
         except (json.JSONDecodeError, UnicodeError):
-            log_event(f"Gemini respuesta ilegible modelo={model}.")
+            log_event(f"Gemini respuesta ilegible modelo={current}.")
+            log_provider_error(day[0])
             raise ProviderNotice("Gemini devolvió una respuesta ilegible. Revisa la petición.") from None
         except urllib.error.HTTPError as exc:
             detail=""
@@ -295,22 +336,55 @@ def generate(provider, body, model, key):
                     detail=raw
             except OSError:
                 pass
-            log_event(f"Gemini HTTP {exc.code} modelo={model} detalle={safe_detail(detail,key)!r}")
+            finally:
+                exc.close()
+            log_event(f"Gemini HTTP {exc.code} modelo={current} detalle={safe_detail(detail,key)!r}")
+            log_provider_error(day[0])
+            last_code=exc.code
             if exc.code == 429:
                 return unavailable("Gemini ha alcanzado su límite de solicitudes.")
-            if exc.code == 503 and retry_503:
-                exc.close()
-                if attempt == 0 and deadline-time.monotonic()>10:
-                    time.sleep(2)
+            low=detail.lower()
+            model_problem=(exc.code == 404 or (exc.code == 400 and any(
+                text in low for text in ("not found","not supported","unsupported","does not support",
+                                         "unknown model","invalid model"))))
+            if model_problem:
+                model_index+=1
+                if model_index < len(models) and attempts < GEMINI_MAX_ATTEMPTS:
+                    log_event(f"Gemini cambia de modelo: {current} no disponible.")
                     continue
-                return unavailable("Gemini no está disponible (HTTP 503). No se ha generado una escena nueva; se conserva la anterior.")
-            if exc.code >= 500:
-                return unavailable("Gemini no está disponible.")
+                return unavailable("Gemini rechazó la petición. Revisa la configuración y el contenido.")
+            if exc.code == 503 or exc.code >= 500:
+                if attempts >= GEMINI_MAX_ATTEMPTS:
+                    return unavailable(failure_message())
+                if tries[current] >= 2:
+                    model_index+=1
+                    if model_index >= len(models):
+                        return unavailable(failure_message())
+                delay=min(8,2*attempts)
+                if deadline-time.monotonic() <= delay+2:
+                    return unavailable(failure_message())
+                log_event(f"Gemini HTTP {exc.code} en {current}; reintento {attempts+1}/{GEMINI_MAX_ATTEMPTS} en {delay}s.")
+                time.sleep(delay)
+                continue
             raise ProviderNotice("Gemini rechazó la petición. Revisa la configuración y el contenido.") from None
         except (urllib.error.URLError, TimeoutError) as exc:
-            log_event(f"Gemini sin respuesta modelo={model} tipo={type(exc).__name__} detalle={safe_detail(getattr(exc,'reason',exc),key,200)!r}")
+            log_event(f"Gemini sin respuesta modelo={current} tipo={type(exc).__name__} detalle={safe_detail(getattr(exc,'reason',exc),key,200)!r}")
+            log_provider_error(day[0])
             return unavailable("Gemini no respondió.")
-    if not isinstance(result, dict):
-        raise ProviderNotice("Gemini devolvió una respuesta vacía o incorrecta.")
-    log_free(day[0],result)
-    return attributed(parse_text(result, "gemini"), "gemini")
+        try:
+            if not isinstance(result, dict):
+                raise ProviderNotice("Gemini devolvió una respuesta vacía o incorrecta.")
+            document=parse_text(result, "gemini")
+        except ProviderNotice:
+            log_provider_error(day[0])
+            raise
+        try:
+            log_free(day[0],result)
+        except ProviderNotice:
+            log_provider_error(day[0])
+            raise
+        log_event(f"Gemini OK modelo={current} intento={attempts}.")
+        output=attributed(document, "gemini")
+        output["modelUsed"]=current
+        return output
+    return unavailable(failure_message())

@@ -201,6 +201,54 @@ class VideoAI(unittest.TestCase):
                     self.assertEqual(existing["existing"]["id"],rows[0]["id"])
                     again.assert_not_called()
                 self.assertEqual(fetch.call_count,1)
+    def test_disk_cache_reuses_video_after_provider_failure_and_commit(self):
+        import base64, hashlib, os
+        from tempfile import TemporaryDirectory
+        raw=b"\x00\x00\x00\x18ftyp"+b"x"*20
+        req=dict(kind="social",url="https://www.facebook.com/share/r/abc/",consent=True,authorized=True,autoAuthorized=True,students=24)
+        with TemporaryDirectory() as tmp, patch.dict(os.environ,{"LUDO_SOCIAL_AUTO":"yes","LUDO_VIDEO_CACHE_DIR":tmp}):
+            with patch.object(v,"archive_paths"),patch.object(v,"verify_file"),patch("media_engine.fetch",return_value=(raw,"Canal EF")) as fetch,patch("providers.generate",side_effect=ValueError("Gemini no disponible")) as failed:
+                with self.assertRaisesRegex(ValueError,"Gemini no disponible"):
+                    v.analyze(req,self.secret,[])
+                self.assertEqual(fetch.call_count,1)
+                self.assertEqual(failed.call_count,1)
+                self.assertEqual(len(list(__import__("pathlib").Path(tmp).iterdir())),2)
+            v.PENDING.clear()
+            with patch.object(v,"archive_paths"),patch.object(v,"verify_file"),patch("media_engine.fetch",side_effect=AssertionError("no debe descargar dos veces")) as fetch,patch("providers.generate",return_value=dict(reply="OK",game=self.game,plan=self.plan)) as provider:
+                result=v.analyze(req,self.secret,[])
+                self.assertEqual(fetch.call_count,0)
+                self.assertIn("Canal EF",result["source"]["attribution"])
+                self.assertEqual(result["source"]["pending"],hashlib.sha256(raw).hexdigest())
+                self.assertEqual(base64.b64decode(provider.call_args.args[1]["contents"][0]["parts"][1]["inlineData"]["data"]),raw)
+            v.PENDING.clear()
+            sync=Mock()
+            with patch("media_engine.fetch",side_effect=AssertionError("no debe descargar al guardar")),patch.object(v,"archive",return_value=("/media/videos/ludo-importados/a.mp4","/media/images/ludo-importados/a.jpg")):
+                saved=v.commit(dict(ticket=result["ticket"],game=self.game,plan=self.plan,reviewed=True,authorized=True),self.secret,[],sync)
+            self.assertTrue(saved["localVideo"])
+            self.assertEqual(list(__import__("pathlib").Path(tmp).iterdir()),[])
+
+    def test_disk_cache_limits_expiry_and_integrity(self):
+        import os, time
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as tmp, patch.dict(os.environ,{"LUDO_VIDEO_CACHE_DIR":tmp}):
+            root=Path(tmp)
+            for i in range(4):
+                data=b"0123456789abcdef"+bytes([i])
+                v.cache_write_store(("facebook",f"https://www.facebook.com/share/r/{i}"),data,"Autor")
+            self.assertEqual(len(list(root.glob("*.mp4"))),3)
+            self.assertEqual(len(list(root.glob("*.json"))),3)
+            link=("facebook","https://www.facebook.com/share/r/3")
+            self.assertIsNotNone(v.cache_get(link))
+            mp4=root/(v.cache_key(link)+".mp4")
+            mp4.write_bytes(b"alterado"*4)
+            self.assertIsNone(v.cache_get(link))
+            v.cache_write_store(link,b"0123456789abcdefZ","Autor")
+            now=time.time()
+            with patch.object(v.time,"time",return_value=now+7201):
+                self.assertIsNone(v.cache_get(link))
+            self.assertEqual(list(root.glob("*.mp4")),[])
+
     def test_social_network_guard(self):
         import media_engine as m
         self.assertTrue(m.allowed_host("video.xx.fbcdn.net","facebook"))

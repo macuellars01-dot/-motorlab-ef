@@ -33,6 +33,9 @@ MOVEMENTS = ("none","short","forward","circle","relay","pass","slalom")
 LOCK = BoundedSemaphore(1)
 # Temporary compressed proposals, never persisted before review. Max 24 MiB.
 PENDING = {}
+CACHE_TTL = 7200
+CACHE_MAX_FILES = 3
+CACHE_MAX_BYTES = 24 * 1024 * 1024
 
 def pending_put(data):
     now=time.monotonic()
@@ -43,10 +46,150 @@ def pending_put(data):
     PENDING[key]=(now,data)
     return key
 
+def cache_root():
+    value=os.getenv("LUDO_VIDEO_CACHE_DIR","").strip()
+    if not value:
+        return None
+    root=Path(value)
+    if root.is_symlink() or not root.is_dir() or not os.access(root,os.W_OK):
+        fail("El administrador debe habilitar la carpeta temporal privada de vídeo.")
+    return root
+
+def cache_key(link):
+    return hashlib.sha256((link[0]+"|"+link[1]).encode()).hexdigest()
+
+def cache_cleanup(root, now=None):
+    now=time.time() if now is None else now
+    entries=[]
+    for path in root.iterdir():
+        try:
+            info=path.stat()
+        except OSError:
+            continue
+        if path.is_symlink() or not stat.S_ISREG(info.st_mode):
+            continue
+        if path.suffix not in (".mp4",".json"):
+            continue
+        if now-info.st_mtime>CACHE_TTL:
+            try: path.unlink()
+            except OSError: pass
+            continue
+        entries.append((info.st_mtime,path))
+    kept=0; total=0
+    for _,path in sorted(entries,key=lambda item:(item[0],item[1].name),reverse=True):
+        if path.suffix!=".mp4" or not path.exists():
+            continue
+        try: size=path.stat().st_size
+        except OSError:
+            continue
+        if kept>=CACHE_MAX_FILES or total+size>CACHE_MAX_BYTES:
+            stem=path.stem
+            for candidate in (path,root/(stem+".json")):
+                try: candidate.unlink(missing_ok=True)
+                except OSError: pass
+        else:
+            kept+=1; total+=size
+    for _,path in entries:
+        if path.suffix==".json" and path.exists() and not path.with_suffix(".mp4").exists():
+            try: path.unlink()
+            except OSError: pass
+
+def cache_get(link):
+    root=cache_root()
+    if root is None:
+        return None
+    cache_cleanup(root)
+    key=cache_key(link)
+    meta,path=root/(key+".json"),root/(key+".mp4")
+    if (meta.is_symlink() or path.is_symlink() or not meta.is_file() or not path.is_file()):
+        return None
+    try:
+        info=json.loads(meta.read_text(encoding="utf-8"))
+        if not isinstance(info,dict) or not isinstance(info.get("sha"),str):
+            return None
+        created=info.get("created")
+        if type(created) not in (int,float) or time.time()-created>CACHE_TTL:
+            return None
+        data=path.read_bytes()
+        if (not 16<=len(data)<=MAX_VIDEO or hashlib.sha256(data).hexdigest()!=info["sha"]):
+            return None
+        author=info.get("author","") if isinstance(info.get("author",""),str) else ""
+        return data,author
+    except (OSError,ValueError,TypeError):
+        return None
+
+def cache_write_store(link,data,author):
+    root=cache_root()
+    if root is None:
+        return
+    cache_cleanup(root)
+    key=cache_key(link)
+    info=dict(sha=hashlib.sha256(data).hexdigest(),author=str(author or ""),
+              created=int(time.time()))
+    for name,payload in ((key+".mp4",data),(key+".json",json.dumps(info).encode())):
+        target=root/name
+        if target.is_symlink(): fail("La caché temporal de vídeo no es válida.")
+        fd,tmp=tempfile.mkstemp(prefix=".cache-",dir=root)
+        try:
+            with os.fdopen(fd,"wb") as stream:
+                stream.write(payload)
+            os.chmod(tmp,0o600)
+            os.replace(tmp,target)
+        except BaseException:
+            try: os.unlink(tmp)
+            except OSError: pass
+            raise
+    cache_cleanup(root)
+
+def cache_find_sha(sha):
+    root=cache_root()
+    if root is None:
+        return None
+    cache_cleanup(root)
+    for meta in sorted(root.glob("*.json")):
+        if meta.is_symlink() or not meta.is_file():
+            continue
+        try:
+            info=json.loads(meta.read_text(encoding="utf-8"))
+        except (OSError,ValueError):
+            continue
+        if not isinstance(info,dict) or info.get("sha")!=sha:
+            continue
+        path=meta.with_suffix(".mp4")
+        if path.is_symlink() or not path.is_file():
+            continue
+        try:
+            data=path.read_bytes()
+        except OSError:
+            continue
+        if hashlib.sha256(data).hexdigest()==sha and 16<=len(data)<=MAX_VIDEO:
+            return data
+    return None
+
+def cache_remove_sha(sha):
+    root=cache_root()
+    if root is None:
+        return
+    for meta in root.glob("*.json"):
+        if meta.is_symlink() or not meta.is_file():
+            continue
+        try:
+            info=json.loads(meta.read_text(encoding="utf-8"))
+        except (OSError,ValueError):
+            continue
+        if isinstance(info,dict) and info.get("sha")==sha:
+            for path in (meta,meta.with_suffix(".mp4")):
+                try: path.unlink(missing_ok=True)
+                except OSError: pass
+
 def pending_get(key):
     item=PENDING.get(key)
     if not item or time.monotonic()-item[0]>7200:
         PENDING.pop(key,None)
+        data=cache_find_sha(key)
+        if data is not None:
+            pending_put(data)
+            return data
         fail('La copia temporal ha caducado. Vuelve a analizar el enlace.')
     return item[1]
 
@@ -366,12 +509,19 @@ def source(payload):
     if kind=="social" and not link:
         fail("Pega un enlace de publicación de Facebook, Instagram o TikTok válido.")
     automatic=False
+    cache_fresh=False
     if kind=="social":
         if not payload.get("file") and payload.get("autoAuthorized") is True:
             if os.getenv("LUDO_SOCIAL_AUTO")=="yes":
-                from media_engine import fetch
-                data,author=fetch(*link)
-                automatic=True
+                cached=cache_get(link)
+                if cached is not None:
+                    data,author=cached
+                    automatic=True
+                else:
+                    from media_engine import fetch
+                    data,author=fetch(*link)
+                    automatic=True
+                    cache_fresh=True
                 if author:
                     if attribution=="Autoría y licencia no facilitadas; permiso de copia declarado por el usuario.":
                         attribution="Licencia no facilitada; permiso de copia declarado por el usuario."
@@ -384,6 +534,8 @@ def source(payload):
     else:
         data=uploaded(payload) if kind=="file" else commons_video(payload.get("url"),payload.get("sourcePage"))
     verify_file(data)
+    if kind=="social" and automatic and cache_fresh:
+        cache_write_store(link,data,author)
     descriptor=dict(kind=kind,sha=hashlib.sha256(data).hexdigest(),attribution=attribution.strip())
     if kind=="commons":
         descriptor.update(url=payload["url"],sourcePage=payload["sourcePage"])
@@ -793,6 +945,11 @@ def commit(payload,secret,existing,sync):
         return dict(type=kind,id=id,data=data,updatedAt=stamp,deleted=False,version=0)
     # Both linked records are committed in one database transaction.
     sync([row("game",key,game),row("studio-representation","studio:"+scene_id,record)],insert_only=True)
-    if descriptor.get("pending"): PENDING.pop(descriptor["pending"],None)
+    if descriptor.get("pending"):
+        PENDING.pop(descriptor["pending"],None)
+        try:
+            cache_remove_sha(descriptor["pending"])
+        except Exception:
+            pass
     return dict(saved=True,id=key,title=game["title"],representation=scene_id,
                 localVideo=descriptor["kind"]!="youtube",objects=len(objects),narratedTemplate=bool(explained))
