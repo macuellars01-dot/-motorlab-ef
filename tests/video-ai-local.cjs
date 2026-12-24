@@ -122,6 +122,11 @@ async function state(base, token) {
     }
     await page.evaluate(() => { clearAllFilters(); document.querySelector('#sourceFilters input[value="Facebook"]').checked = true; document.querySelector('#search').value = ''; renderGames(); });
     await page.locator('#gameGrid .game-card').filter({ hasText: TITLE }).waitFor();
+    await page.waitForFunction(title => {
+      const card = [...document.querySelectorAll('#gameGrid .game-card')].find(c => c.textContent.includes(title));
+      return card?.querySelector('.video-thumb img')?.naturalWidth > 0;
+    }, TITLE, { timeout: 10000 });
+    assert.equal(await page.locator('#gameGrid .game-card').filter({ hasText: TITLE }).locator('.video-thumb .video-play').count(), 1);
 
     // After reload the game remains in the library, confirmed by the server.
     await page.reload();

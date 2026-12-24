@@ -1065,6 +1065,7 @@ async function performSync(opts){
       response.status===401?'Revisa el token del NAS':'NAS sin confirmar');
     const {protocol,items,legacyMedia:bases=[]}=await response.json();
     if(protocol!==2||!Array.isArray(items))throw Error('Respuesta del NAS no válida');
+    window.dispatchEvent(new Event('ludomundo:media-ready'));
     const next=Object.fromEntries(items.map(r=>[recordKey(r),{version:r.version,body:fingerprint(r)}]));
     if(Object.keys(next).length!==items.length||items.some(r=>!Number.isSafeInteger(r.version)||r.version<1))
       throw Error('Revisiones del NAS no válidas');

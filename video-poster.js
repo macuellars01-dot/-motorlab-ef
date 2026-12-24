@@ -1,6 +1,55 @@
 // Keep library cards light: request JPEGs, never MP4s, for missing posters.
 const thumbnailQueue=[],thumbnailCache=new Map();
 let thumbnailBusy=false;
+// The NAS only grants its media cookie on an authenticated sync response.
+// A library card can render before that response arrives, so retry its poster
+// once authentication is available instead of leaving it stuck on a placeholder.
+const posterRetries=new WeakMap();
+const POSTER_RETRY_DELAYS=[800,2000,4000];
+function privatePosterUrl(value){
+  try{
+    const u=new URL(value,location.href);
+    return u.origin===location.origin&&/^\/(?:motorlab\/)?media\/images\/[^/?#].+/.test(u.pathname);
+  }catch{return false}
+}
+function retryPoster(container,url,immediate){
+  const state=posterRetries.get(container);
+  if(!state||state.done||container.dataset.playing==='1')return;
+  if(!container.isConnected){
+    clearTimeout(state.timer);
+    state.timer=setTimeout(()=>retryPoster(container,url,immediate),120);
+    return;
+  }
+  if(state.attempt>=POSTER_RETRY_DELAYS.length){posterRetries.delete(container);return}
+  const attempt=state.attempt++;
+  clearTimeout(state.timer);
+  const wait=immediate?0:POSTER_RETRY_DELAYS[attempt];
+  state.timer=setTimeout(()=>{
+    if(state.done||!container.isConnected||container.dataset.playing==='1')return;
+    const probe=new Image();
+    probe.decoding='async';
+    const finish=ok=>{
+      if(state.done||!container.isConnected||container.dataset.playing==='1')return;
+      if(!ok){retryPoster(container,url,false);return}
+      state.done=true;posterRetries.delete(container);
+      showThumbnail(container,probe);
+    };
+    probe.onload=()=>finish(probe.naturalWidth>0);
+    probe.onerror=()=>finish(false);
+    probe.src=url+(url.includes('?')?'&':'?')+'poster-retry='+attempt+'-'+Date.now();
+  },wait);
+}
+if(typeof window!=='undefined')window.addEventListener('ludomundo:media-ready',()=>{
+  if(typeof document==='undefined')return;
+  for(const container of document.querySelectorAll('.video-thumb')){
+    const state=posterRetries.get(container);
+    if(!state||state.done)continue;
+    const url=container.dataset.posterUrl;
+    if(!url||!privatePosterUrl(url))continue;
+    state.attempt=0;
+    retryPoster(container,url,true);
+  }
+});
 function localThumbnail(value){
   try{
     const u=new URL(displayMedia(value),location.href);
@@ -84,7 +133,12 @@ function hydrateVideoThumbnail(container,value){
   if(!container||!displayMedia(value))return;
   const fallback=()=>{
     if(container.dataset.playing==='1')return;
+    const posterUrl=container.dataset.posterUrl||container.querySelector('img')?.getAttribute('src')||'';
     showVideoPlaceholder(container);
+    if(privatePosterUrl(posterUrl)&&!posterRetries.has(container)){
+      posterRetries.set(container,{attempt:0,timer:null,done:false});
+      retryPoster(container,posterUrl,false);
+    }
     const url=localThumbnail(value);
     if(!url)return;
     container.dataset.frameUrl=url;
@@ -93,6 +147,12 @@ function hydrateVideoThumbnail(container,value){
   };
   const poster=container.querySelector('img');
   if(!poster)return fallback();
-  if(poster.complete){if(!poster.naturalWidth)fallback()}
-  else poster.addEventListener('error',fallback,{once:true});
+  if(poster.complete){
+    if(poster.naturalWidth>0)return;
+    // While a card is still a detached fragment the lazy image has not
+    // started loading yet (complete is true with naturalWidth 0). Only treat
+    // that as a failure once the card is in the document.
+    if(container.isConnected){fallback();return}
+  }
+  poster.addEventListener('error',fallback,{once:true});
 }
