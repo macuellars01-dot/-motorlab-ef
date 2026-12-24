@@ -1,17 +1,17 @@
 (()=>{"use strict";
 const root=document.getElementById("studioView"),svg=root.querySelector("svg"),ns="http://www.w3.org/2000/svg";
-const motionNames={walk:"Caminar",run:"Correr",jump:"Saltar",crouch:"Agacharse",pick:"Gesto de recoger",throw:"Gesto de lanzar",catch:"Gesto de recibir",arms:"Brazos arriba",turn:"Girar",idle:"Quieto",bounce:"Botar balón con la mano",dribble:"Conducir balón con el pie",kick:"Golpear con el pie",hurdle:"Saltar obstáculo bajo",reach_left:"Alcanzar con brazo izquierdo",reach_right:"Alcanzar con brazo derecho",balance_left:"Equilibrio sobre la pierna derecha",balance_right:"Equilibrio sobre la pierna izquierda"};
+const motionNames={walk:"Caminar",run:"Correr",jump:"Saltar",crouch:"Agacharse",pick:"Gesto de recoger",throw:"Gesto de lanzar",catch:"Gesto de recibir",arms:"Brazos arriba",turn:"Girar",idle:"Quieto",bounce:"Botar balón con la mano",dribble:"Conducir balón con el pie",kick:"Golpear con el pie",hurdle:"Saltar obstáculo bajo",reach_left:"Alcanzar con brazo izquierdo",reach_right:"Alcanzar con brazo derecho",balance_left:"Equilibrio sobre la pierna derecha",balance_right:"Equilibrio sobre la pierna izquierda",hoop_spin:"Girar aro en la cintura"};
 const carryKinds=new Set(["balon","aro","cono","chino","pica","cuerda","raqueta","panuelo","peto"]);
 const MAX_PLAYER_ACTIONS=60, MAX_SCENE_ACTIONS=1800;
 const fullBody=["jump","hurdle","crouch","pick","kick","balance_left","balance_right"];
 const motionChannels={walk:["displacement","legs"],run:["displacement","legs"],turn:["orientation"],
  arms:["arms","trunk"],reach_left:["arms","trunk"],reach_right:["arms","trunk"],
  throw:["arms","trunk","interaction"],catch:["arms","interaction"],bounce:["arms","interaction"],
- dribble:["displacement","legs","interaction"],idle:["displacement","orientation","legs","arms","trunk","interaction"],
+ dribble:["displacement","legs","interaction"],hoop_spin:["arms","trunk","interaction"],idle:["displacement","orientation","legs","arms","trunk","interaction"],
  ...Object.fromEntries(fullBody.map(a=>[a,["displacement","legs","arms","trunk"]]))};
 const cueConflict=(a,b)=>a.from<b.to&&b.from<a.to&&motionChannels[a.action].some(c=>motionChannels[b.action].includes(c));
 const activeCues=(o,t)=>(o.motionCues||[]).filter(c=>t>=c.from&&t<c.to);
-const activeSkill=(o,t)=>activeCues(o,t).find(c=>["bounce","dribble"].includes(c.action));
+const activeSkill=(o,t)=>activeCues(o,t).find(c=>["bounce","dribble","hoop_spin"].includes(c.action));
 let objects=[],selected=null,mode="move",history=[],drag=null,serial=0,studio3D=null,presentation={title:"",cues:[]};
 const handles=elPlaceholder();
 function elPlaceholder(){const g=document.createElementNS(ns,"g");g.setAttribute("class","studio-waypoint-handles");svg.append(g);return g}
@@ -555,11 +555,15 @@ function decodeChoreography(p,decoded){
   if(Math.hypot(a.x-b.x,a.y-b.y)<10||!board.some(o=>["cono","chino","banco","pica"].includes(o.kind)&&!o.path.length&&Math.hypot(o.x-mid.x,o.y-mid.y)<=16))throw Error("El salto de obstáculo necesita un recorrido sobre un obstáculo bajo.");
  }
  for(const player of board)for(const cue of player.motionCues||[]){
-  if(!['bounce','dribble'].includes(cue.action))continue;
-  if(!board.some(o=>o.kind==='balon'&&o.carryCues?.some(c=>c.player===player.id&&c.from<=cue.from&&c.to>=cue.to)))
-   throw Error('El bote o la conducción necesita un balón vinculado durante toda la acción.');
-  if(cue.action==='dribble'&&(cue.from<(player.start??0)||cue.to>(player.end??100)||
-      !player.path.some(p=>Math.hypot(p.x-player.x,p.y-player.y)>.1)))throw Error('La conducción necesita un recorrido del alumno.');
+  if(['bounce','dribble'].includes(cue.action)){
+   if(!board.some(o=>o.kind==='balon'&&o.carryCues?.some(c=>c.player===player.id&&c.from<=cue.from&&c.to>=cue.to)))
+    throw Error('El bote o la conducción necesita un balón vinculado durante toda la acción.');
+   if(cue.action==='dribble'&&(cue.from<(player.start??0)||cue.to>(player.end??100)||
+       !player.path.some(p=>Math.hypot(p.x-player.x,p.y-player.y)>.1)))throw Error('La conducción necesita un recorrido del alumno.');
+  }else if(cue.action==='hoop_spin'){
+   if(!board.some(o=>o.kind==='aro'&&o.carryCues?.some(c=>c.player===player.id&&c.from<=cue.from&&c.to>=cue.to)))
+    throw Error('El giro de aro necesita un aro vinculado durante toda la acción.');
+  }
  }
  for(const o of board)for(const cue of o.carryCues||[]){
   const before=carryState(o,cue.from/100,board).rest,at=basePositionAt(board[cue.player],cue.from/100);
@@ -1717,7 +1721,8 @@ function setupStudio3D(){
   for(const cue of layers){
   const action=cue?.action||(moving?(speed<1.6?'walk':'run'):'idle');
   const ballSkill=action==='bounce'||action==='dribble';
-  const gaitAction=ballSkill?(speed<1.6?'walk':'run'):action;
+  const hoopSkill=action==='hoop_spin';
+  const gaitAction=ballSkill||hoopSkill?(speed<1.6?'walk':'run'):action;
   const k=cue?Math.max(0,Math.min(1,(t-cue.from)/(cue.to-cue.from))):0;
   const ease=smooth01;
   const ramp=Math.min(.18,.22/Math.max(.01,seconds*(end-start)));
@@ -1749,6 +1754,10 @@ function setupStudio3D(){
     const pulse=((clock-(cue?.from||0)*seconds/100)*1.75%1+1)%1;
     if(action==='bounce'){const high=Math.cos(pulse*Math.PI)**2;arms[1].rotation.x=-.50-.92*high;arms[1].rotation.z=.22;arms[1].userData.joint.rotation.x=-.35-.75*high;}
     else{arms[0].rotation.z=-.29;arms[1].rotation.z=.29;head.rotation.x=.18;}
+   }else if(hoopSkill){
+    // Hula hoop relay: run while the hoop spins around the waist.
+    for(let i=0;i<2;i++){const sign=i===0?-1:1;arms[i].rotation.x=-.20+.08*Math.sin(phase+i*Math.PI);arms[i].rotation.z=sign*.94;arms[i].userData.joint.rotation.x=-.58;arms[i].userData.tip.rotation.x=.12;}
+    body.rotation.z=.06*Math.sin(clock*5.2+o.id);head.rotation.z=-body.rotation.z*.7;head.rotation.x=-.08;
    }
   }else if(action==='jump'||action==='hurdle'){
    // A jump is an impulse, not a prolonged levitation. Centre its physical
@@ -1979,6 +1988,13 @@ function setupStudio3D(){
    const arm=carrier.pose.arms[1],joint=arm.userData.joint;
    const carryCue=activeSkill(held.player,progress*100)||activeCues(held.player,progress*100).find(c=>["pick","crouch","throw","catch","arms","jump"].includes(c.action));
    const carryAction=carryCue?.action;
+   if(o.kind==='aro'&&carryAction==='hoop_spin'){
+    const s=held.player.scale||1,elapsed=(progress-held.cue.from/100)*seconds,phase=elapsed*5.2+(o.id%3)*.7;
+    const tilt=Math.sin(phase)*.62,rock=Math.cos(phase)*.62;
+    m.g.position.set(carrier.g.position.x+Math.sin(phase)*.055*s,.54*s+.025*Math.abs(Math.sin(phase))*s,carrier.g.position.z+Math.cos(phase)*.055*s);
+    m.g.rotation.set(tilt,carrier.g.rotation.y,rock);
+    continue;
+   }
    if(o.kind==='balon'&&['bounce','dribble'].includes(carryAction)){
     const p=carrier.g.position,yaw=carrier.g.rotation.y,s=held.player.scale||1;
     const cue=carryCue;

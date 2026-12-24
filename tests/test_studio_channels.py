@@ -89,6 +89,16 @@ class ChannelTests(unittest.TestCase):
             [cue(0, "walk", 0, 100), cue(1, "walk", 0, 100)],
             [{"item": 2, "player": 0, "coPlayer": 1, "from": 0, "to": 100}])
         self.assertTrue(validate_choreography(shared, True))
+        # Hoop spinning around the waist while running requires a linked hoop.
+        hoop_run = proposal("120j-025",
+            [item("blue",100,120,(420,120)),item("hoop",100,120)],
+            [cue(0,"run",0,100),cue(0,"hoop_spin",0,100)],
+            [carry(1,0,0,100)])
+        self.assertTrue(validate_choreography(hoop_run, True))
+        without_hoop = deepcopy(hoop_run)
+        without_hoop["transports"] = []
+        with self.assertRaisesRegex(AIValidationError, "giro de aro"):
+            validate_choreography(without_hoop, True)
         # Reject self-partner shared carry.
         bad_shared = deepcopy(shared)
         bad_shared["transports"][0]["coPlayer"] = 0

@@ -151,6 +151,7 @@ ACTION_CHANNELS = {
     "reach_left": ("arms","trunk"), "reach_right": ("arms","trunk"),
     "throw": ("arms","trunk","interaction"), "catch": ("arms","interaction"),
     "bounce": ("arms","interaction"), "dribble": ("displacement","legs","interaction"),
+    "hoop_spin": ("arms","trunk","interaction"),
     **{a: ("displacement","legs","arms","trunk") for a in
        ("jump","hurdle","crouch","pick","kick","balance_left","balance_right")},
     "idle": ("displacement","orientation","legs","arms","trunk","interaction"),
@@ -285,16 +286,19 @@ def validate_choreography(proposal, required=False):
         if has_co:
             add_interval(busy_players,cue["coPlayer"],cue,"Alumno")
     for action in actions:
-        if action["action"] not in ("bounce","dribble"):
-            continue
-        if not any(c["player"]==action["player"] and items[c["item"]]["kind"]=="ball" and
-                   c["from"]<=action["from"] and c["to"]>=action["to"] for c in transports):
-            raise AIValidationError("El bote o la conducción necesita un balón vinculado durante toda la acción.")
-        if action["action"]=="dribble":
-            player=items[action["player"]]
-            if action["from"]<player.get("start",0) or action["to"]>player.get("end",100) or not any(
-                hypot(p["x"]-player["x"],p["y"]-player["y"])>.1 for p in (player.get("path") or ([{"x":player["tx"],"y":player["ty"]}] if "tx" in player else []))):
-                raise AIValidationError("La conducción necesita un recorrido del alumno.")
+        if action["action"] in ("bounce","dribble"):
+            if not any(c["player"]==action["player"] and items[c["item"]]["kind"]=="ball" and
+                       c["from"]<=action["from"] and c["to"]>=action["to"] for c in transports):
+                raise AIValidationError("El bote o la conducción necesita un balón vinculado durante toda la acción.")
+            if action["action"]=="dribble":
+                player=items[action["player"]]
+                if action["from"]<player.get("start",0) or action["to"]>player.get("end",100) or not any(
+                    hypot(p["x"]-player["x"],p["y"]-player["y"])>.1 for p in (player.get("path") or ([{"x":player["tx"],"y":player["ty"]}] if "tx" in player else []))):
+                    raise AIValidationError("La conducción necesita un recorrido del alumno.")
+        elif action["action"]=="hoop_spin":
+            if not any(c["player"]==action["player"] and items[c["item"]]["kind"]=="hoop" and
+                       c["from"]<=action["from"] and c["to"]>=action["to"] for c in transports):
+                raise AIValidationError("El giro de aro necesita un aro vinculado durante toda la acción.")
     for action in actions:
         if action["action"]!="hurdle":
             continue
@@ -553,7 +557,7 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
         prompt += "\nCantidades exactas. students es el total de blue y red. moving cuenta alumnos con desplazamiento real. " + json.dumps(limits)
         prompt += "\nUsa exclusivamente el formato JSON de representación descrito. Cada objeto contiene kind, x, y y path. Cada punto de path es un objeto con x e y numéricos; x entre 15 y 585, y entre 15 y 345, incluso durante giros. No uses tx ni ty en esta solicitud. Usa de uno a tres puntos para los objetos móviles y [] para los inmóviles. Distribuye los grupos por la pista con espacio suficiente. Revisa las cantidades y coordenadas de todos los objetos antes de responder."
         if choreography:
-            prompt += "\nIncluye arrays actions y transports en proposal. Los índices player e item empiezan en 0 y corresponden al orden exacto de items. actions: {player,action,from,to}; solo jugadores blue/red, acciones walk,run,jump,crouch,pick,throw,catch,arms,turn,idle,bounce (bote con la mano),dribble (conducción con el pie), kick (golpeo con el pie), hurdle (salto de obstáculo bajo), reach_left/reach_right (alcanzar en diagonal con un brazo), balance_left/balance_right (equilibrio elevando la rodilla de ese lado). Para hurdle el alumno debe desplazarse y pasar sobre un cono, chino, banco bajo o pica fija a mitad del intervalo; no inventes obstáculos. transports: {item,player,from,to}; solo ball,hoop,cone,disc,stick,rope,racket,scarf sin path propio. from y to son porcentajes enteros 0–100. Organiza fases de inicio, desplazamiento, recogida, transporte y retorno cuando proceda. Los participantes pueden actuar simultáneamente. walk/run pueden coincidir con arms/reach/throw/catch/bounce/turn; pick/crouch/jump/hurdle/kick/balance interrumpen la marcha. Un único transporte simultáneo por alumno y por objeto. Máximo 60 acciones por alumno y 1800 en total. El jugador debe estar junto al material al recogerlo, el material queda donde termina el jugador. Añade solo acciones justificadas por las reglas del catálogo o las instrucciones explícitas del docente. No inventes movimientos, transportes ni reglas; devuelve [] si no se justifican. Para bounce o dribble usa un solo ball sin trayectoria propia, vinculado al mismo alumno mediante transports durante todo ese intervalo; no dupliques el balón. Para dribble usa un desplazamiento real del alumno durante ese intervalo. No simules lanzamientos físicos con transports. Los gestos son ilustrativos y editables."
+            prompt += "\nIncluye arrays actions y transports en proposal. Los índices player e item empiezan en 0 y corresponden al orden exacto de items. actions: {player,action,from,to}; solo jugadores blue/red, acciones walk,run,jump,crouch,pick,throw,catch,arms,turn,idle,bounce (bote con la mano),dribble (conducción con el pie), kick (golpeo con el pie), hurdle (salto de obstáculo bajo), reach_left/reach_right (alcanzar en diagonal con un brazo), balance_left/balance_right (equilibrio elevando la rodilla de ese lado), hoop_spin (aro girando alrededor de la cintura mientras el alumno se desplaza). Para hurdle el alumno debe desplazarse y pasar sobre un cono, chino, banco bajo o pica fija a mitad del intervalo; no inventes obstáculos. transports: {item,player,from,to}; solo ball,hoop,cone,disc,stick,rope,racket,scarf sin path propio. from y to son porcentajes enteros 0–100. Organiza fases de inicio, desplazamiento, recogida, transporte y retorno cuando proceda. Los participantes pueden actuar simultáneamente. walk/run pueden coincidir con arms/reach/throw/catch/bounce/turn; pick/crouch/jump/hurdle/kick/balance interrumpen la marcha. Un único transporte simultáneo por alumno y por objeto. Máximo 60 acciones por alumno y 1800 en total. El jugador debe estar junto al material al recogerlo, el material queda donde termina el jugador. Añade solo acciones justificadas por las reglas del catálogo o las instrucciones explícitas del docente. No inventes movimientos, transportes ni reglas; devuelve [] si no se justifican. Para bounce o dribble usa un solo ball sin trayectoria propia, vinculado al mismo alumno mediante transports durante todo ese intervalo; no dupliques el balón. Para dribble usa un desplazamiento real del alumno durante ese intervalo. Para hoop_spin usa un hoop sin trayectoria propia vinculado al mismo alumno mediante transports durante toda la acción; el alumno debe desplazarse por una calle. No simules lanzamientos físicos con transports. Los gestos son ilustrativos y editables."
     if choreography:
         prompt += "\nIncluye angle en todos los alumnos inmóviles: 0 mira hacia y creciente, 90 hacia x decreciente, 180 hacia y decreciente, 270 hacia x creciente. Si la ficha pide parejas enfrentadas, sitúalas próximas y con orientaciones opuestas. Si pide imitación, coordina los intervalos de ambos compañeros; alterna gestos justificados, no un único gesto lento durante toda la escena. Usa reach_left y reach_right o balance_left y balance_right de forma simétrica en compañeros enfrentados. Para una escena breve de 12–20 segundos, distribuye los gestos en intervalos de aproximadamente 10–20 puntos porcentuales. No añadas gestos que contradigan las reglas."
     if presentation:

@@ -583,10 +583,15 @@ def clean_plan(plan,students):
     if plan["movement"] in ("slalom","relay") and math.ceil(students/lanes)>12:
         fail("Máximo 12 alumnos por fila; aumenta el número de circuitos.")
     skill=plan.get("skill","none")
-    if skill not in ("none","bounce","dribble","air_pass"):
-        fail("Selecciona una habilidad de balón válida.")
-    if skill!="none" and not materials["ball"]:
+    if skill not in ("none","bounce","dribble","air_pass","hoop_spin"):
+        fail("Selecciona una habilidad válida.")
+    if skill in ("bounce","dribble","air_pass") and not materials["ball"]:
         fail("La habilidad seleccionada necesita al menos un balón.")
+    if skill=="hoop_spin":
+        if not materials["hoop"]:
+            fail("El giro de aro necesita al menos un aro.")
+        if plan["movement"] not in ("relay","slalom"):
+            fail("El giro de aro necesita una actividad por calles o slalom.")
     if skill in ("bounce","dribble") and plan["movement"] not in ("slalom","relay"):
         fail("El bote o la conducción de esta plantilla requiere calles o slalom.")
     if skill=="air_pass" and (plan["movement"]!="pass" or students<2):
@@ -619,7 +624,9 @@ def circuit_scene(plan,students):
         route=[(255,y)]
         if plan["movement"]=="slalom":
             route += [(x,y+offset*(-1 if k%2 else 1)) for k,x in enumerate(xs)]
-        route += [(690,y)]
+            route += [(690,y)]
+        else:
+            route += [(690,y),(220,y)]
         # First participant in each lane moves; the rest wait for the next turn.
         count=split(students,i)
         start=(220,y)
@@ -655,7 +662,14 @@ def circuit_scene(plan,students):
                     add(kind,color,x+dx,y+dy,[(a+dx,b+dy) for a,b in route])
                 elif key=="hoop":
                     total=split(count,i)
-                    add(kind,color,270+(k+1)*390/(total+1),y)
+                    if plan["movement"]=="relay" and k==0 and runner:
+                        add(kind,color,x,y)
+                        objects[-1]["carryCues"]=[{"player":runner["id"],"from":0,"to":100}]
+                        runner.setdefault("motionCues",[]).append({"action":"hoop_spin","from":0,"to":100})
+                    elif plan["movement"]=="relay":
+                        add(kind,color,35+(k%7)*24,y+min(30,lane_height*.38)-(k//7)*8)
+                    else:
+                        add(kind,color,270+(k+1)*390/(total+1),y)
                 else:
                     # Spare equipment parked behind the lane, outside the route.
                     add(kind,color,35+(k%7)*24,y+min(30,lane_height*.38)-(k//7)*8)
@@ -829,8 +843,8 @@ def analyze(payload,secret,existing):
         "Edad, curso, objetivos, adaptaciones, variantes y seguridad son propuestas docentes revisables. "
         "Devuelve JSON con reply, game (todos estos campos de texto no vacíos: "+", ".join(FIELDS)+"), "
         "y plan: layout (circle, pairs, rows, teams, spread), movement (none, short, forward, circle, relay, pass, slalom), lanes (entero de 1 a 6 para circuitos), "
-        "materials (objeto de cantidades enteras para "+", ".join(MATERIALS)+"), skill (none, bounce, dribble, air_pass). Usa bounce solo si se observa bote con la mano en calles o slalom; dribble solo si se observa conducción con el pie en calles o slalom; air_pass solo si se observa pase aéreo de un alumno a otro en una actividad pass. Si no se distingue con claridad, usa none. No confundas transportar, botar, conducir, rodar y lanzar. "
-        "Distingue disc (chinos, conos bajos flexibles o setas) de cone (conos altos). Para conducción en zigzag con conos o chinos usa slalom, para relevos por calles usa relay. Ajusta lanes para no superar 12 alumnos por fila. Estas plantillas representan un primer turno: un alumno activo por calle, compañeros esperando, balón/pica acompañando al participante y porterías al final. "
+        "materials (objeto de cantidades enteras para "+", ".join(MATERIALS)+"), skill (none, bounce, dribble, air_pass, hoop_spin). Usa bounce solo si se observa bote con la mano en calles o slalom; dribble solo si se observa conducción con el pie en calles o slalom; air_pass solo si se observa pase aéreo de un alumno a otro en una actividad pass; hoop_spin solo si se observa un aro girando alrededor de la cintura de un alumno que se desplaza por una calle, y debe existir al menos un aro. Si no se distingue con claridad, usa none. No confundas transportar, botar, conducir, rodar, lanzar y girar un aro en la cintura. "
+        "Distingue disc (chinos, conos bajos flexibles o setas) de cone (conos altos). Para conducción en zigzag con conos o chinos usa slalom, para relevos por calles usa relay. Ajusta lanes para no superar 12 alumnos por fila. Estas plantillas representan un primer turno: un alumno activo por calle, compañeros esperando, balón/pica/aro acompañando al participante y porterías al final. En hoop_spin el aro acompaña al alumno activo mientras gira en su cintura y el relevo va y vuelve. "
         "Usa el movimiento específico solo cuando lo justifique el vídeo. La representación es una adaptación ilustrativa para "+str(students)+" alumnos, no una copia exacta. "
         "No inventes material observado; si las cantidades no son visibles, propón cantidades y acláralo. "
         "Incluye marcas de tiempo aproximadas en reply, si son verificables. El texto debe estar en español.")

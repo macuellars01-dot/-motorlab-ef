@@ -309,6 +309,35 @@ class VideoAI(unittest.TestCase):
         with self.assertRaises(ValueError):
             v.scene(dict(plan,lanes=1),24)
 
+    def test_hoop_spin_relay_scene(self):
+        # «Conejos en la Cueva»: 24 pupils in 4 relay lanes, 4 hoops spinning
+        # around the active runner's waist, out-and-back route.
+        plan=dict(layout="rows",movement="relay",lanes=4,materials=dict(hoop=4),skill="hoop_spin")
+        objects=v.scene(plan,24)
+        self.assertEqual(len(objects),28)
+        pupils=[o for o in objects if o["kind"]=="alumno"]
+        hoops=[o for o in objects if o["kind"]=="aro"]
+        self.assertEqual(len(pupils),24)
+        self.assertEqual(len(hoops),4)
+        runners=[o for o in pupils if o.get("motionCues")]
+        self.assertEqual(len(runners),4)
+        for runner,hoop in zip(runners,hoops):
+            self.assertEqual(runner["motionCues"],[{"action":"hoop_spin","from":0,"to":100}])
+            self.assertEqual(hoop["carryCues"],[{"player":runner["id"],"from":0,"to":100}])
+            self.assertEqual(hoop["path"],[])
+            self.assertEqual(hoop["x"],runner["x"])
+            self.assertEqual(hoop["y"],runner["y"])
+            self.assertEqual(runner["path"][0],{"x":255,"y":runner["y"]})
+            self.assertEqual(runner["path"][-1],{"x":220,"y":runner["y"]})
+        self.assertFalse(any(o["kind"]=="balon" for o in objects))
+        for o in objects:
+            for p in [o,*o["path"]]:
+                self.assertTrue(20<=p["x"]<=780 and 20<=p["y"]<=460)
+        with self.assertRaises(ValueError):
+            v.scene(dict(plan,materials={}),24)
+        with self.assertRaises(ValueError):
+            v.scene(dict(plan,movement="short"),24)
+
     def test_disc_distinct_from_cone(self):
         plan=dict(layout="rows",movement="slalom",lanes=2,materials=dict(cone=4,disc=8,ball=2))
         objects=v.scene(plan,24)
