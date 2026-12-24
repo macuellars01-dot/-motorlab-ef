@@ -1,0 +1,26 @@
+{
+  "records": 2091,
+  "material_unspecified": 1858,
+  "mentions_by_family": {
+    "balones/pelotas": 379,
+    "aros": 186,
+    "carreras": 244,
+    "pañuelos/petos": 141,
+    "pases": 83,
+    "saltos": 192,
+    "picas": 66,
+    "botes": 86,
+    "cuerdas/combas": 117,
+    "conos/chinos": 92,
+    "giros": 90,
+    "persecución": 76,
+    "lanzamientos": 118,
+    "porterías/canastas/redes": 83,
+    "raquetas/palas": 38,
+    "bancos/vallas": 115,
+    "colchonetas": 105,
+    "agarres": 55,
+    "equilibrio": 72
+  },
+  "note": "Coincidencias textuales no equivalentes a cobertura; posibles OCR duplicados o errores; no corresponde necesariamente al catálogo activo del NAS."
+}

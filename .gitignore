@@ -7,6 +7,10 @@
 *.dump.sha256
 __pycache__/
 
+realistic-engine-v08/frames/
+realistic-engine-v08/render.log
+realistic-engine-v08/preview.mp4
+
 ludo-*.partial
 
 .mcp-local/
