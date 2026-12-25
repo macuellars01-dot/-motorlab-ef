@@ -14,3 +14,4 @@ realistic-engine-v08/preview.mp4
 ludo-*.partial
 
 .mcp-local/
+.DS_Store

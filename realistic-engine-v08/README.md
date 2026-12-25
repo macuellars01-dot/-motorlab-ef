@@ -79,6 +79,9 @@ El módulo render.py es un intérprete experimental especializado en esta clase 
 ### Integración en este repositorio
 Este paquete se conserva como módulo independiente y experimental en `realistic-engine-v08/`; **no sustituye** el Studio 3D (Three.js) ni el motor de medios actuales. El GLB (`assets/teen-rigged.glb`, licencia CC0 del proveedor Grab3D) se incluye para reproducir la muestra sin descargas. El `.blend` histórico (85 MB) no se versiona: se regenera con `LUDO_SAMPLES=bake` (ver arriba). Prueba reproducible sin render: `bash tests/engine-v08-smoke.sh` (audita con Blender si está disponible; en CI solo ejecuta las pruebas Python). Simulación local sin gasto de APIs ni acceso al NAS.
 
+## Puente opcional con LUDO Studio (`ludumundo.motion.v1`)
+`studio-engine-adapter.js` (en la raíz del repositorio) exporta una escena del editor Three.js a un contrato declarativo `ludumundo.motion.v1` con alumnos, materiales, transporte, dimensiones/física, acciones y línea de tiempo por canales. `studio_bridge.py` valida ese contrato contra `catalog-studio.json`, comprueba tipos, intervalos, materiales transportados y conflictos de canales sin necesitar Blender, NAS ni servicios externos. La reproducción interactiva en Studio sigue siendo exclusivamente de navegador; el render realista con Blender de este paquete es una vía opcional y separada, y su `render.py` todavía interpreta el prototipo Rondo, no cualquier escena genérica exportada por Studio. Prueba del puente: `python3 test_studio_bridge.py` o `bash ../tests/engine-v08-smoke.sh`.
+
 ## Catálogo
 El archivo catalog-audit.json contiene recuentos de coincidencias de términos en los 2.091 registros del archivo de proyecto.
 1.858 tienen material «No especificado». No es una medición de cobertura ni una lectura del catálogo en vivo; incluye posibles OCR duplicados. El rondo del video es una variante indicada por el docente, no las reglas literales de la ficha 1213-0049.
