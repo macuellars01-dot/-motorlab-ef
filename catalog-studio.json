@@ -1,0 +1,3067 @@
+{
+  "version": "2026-12-25",
+  "license": {
+    "catalog": "CC0-1.0",
+    "description": "Catálogo modular original de materiales y acciones de LUDOMUNDO."
+  },
+  "materials": [
+    {
+      "id": "balon",
+      "label": "Balón",
+      "synonyms": [
+        "balón",
+        "balones",
+        "pelota",
+        "pelotas",
+        "balón de plástico",
+        "balón de goma"
+      ],
+      "model": "sphere",
+      "dimensions": {
+        "width": 0.24,
+        "height": 0.24,
+        "depth": 0.24,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 0.43,
+      "physics": {
+        "friction": 0.6,
+        "restitution": 0.8,
+        "rigid": true,
+        "soft": false,
+        "rollResistance": 0.08
+      },
+      "colors": [
+        "#ffffff",
+        "#f59e0b",
+        "#38bdf8"
+      ],
+      "grips": [
+        "mano",
+        "dos_manos",
+        "pie",
+        "raqueta"
+      ],
+      "contacts": [
+        "mano",
+        "dos_manos",
+        "pie",
+        "raqueta"
+      ],
+      "compatibleActions": [
+        "pick",
+        "throw",
+        "catch",
+        "bounce",
+        "dribble",
+        "kick",
+        "roll",
+        "strike"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true
+    },
+    {
+      "id": "aro",
+      "label": "Aro",
+      "synonyms": [
+        "aro",
+        "aros",
+        "hula hoop",
+        "hula-hoops",
+        "aro de plástico"
+      ],
+      "model": "torus",
+      "dimensions": {
+        "width": 0.7,
+        "height": 0.7,
+        "depth": 0.045,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 0.32,
+      "physics": {
+        "friction": 0.55,
+        "restitution": 0.45,
+        "rigid": true,
+        "soft": false,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#fbbf24",
+        "#f472b6",
+        "#38bdf8",
+        "#22c55e"
+      ],
+      "grips": [
+        "mano",
+        "dos_manos",
+        "cintura",
+        "cuerpo",
+        "pie"
+      ],
+      "contacts": [
+        "mano",
+        "dos_manos",
+        "cintura",
+        "cuerpo",
+        "pie"
+      ],
+      "compatibleActions": [
+        "hoop_spin",
+        "grab",
+        "grab_both",
+        "roll",
+        "jump",
+        "jump_rope",
+        "pick"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true
+    },
+    {
+      "id": "cono",
+      "label": "Cono",
+      "synonyms": [
+        "cono",
+        "conos",
+        "cono alto",
+        "cono de señalización"
+      ],
+      "model": "cone",
+      "dimensions": {
+        "width": 0.24,
+        "height": 0.32,
+        "depth": 0.24,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 0.22,
+      "physics": {
+        "friction": 0.75,
+        "restitution": 0.25,
+        "rigid": true,
+        "soft": false,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#fb923c",
+        "#f97316",
+        "#ef4444"
+      ],
+      "grips": [
+        "suelo",
+        "pie",
+        "mano"
+      ],
+      "contacts": [
+        "suelo",
+        "pie",
+        "mano"
+      ],
+      "compatibleActions": [
+        "hurdle",
+        "walk",
+        "pick",
+        "carry_walk",
+        "jump"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true
+    },
+    {
+      "id": "chino",
+      "label": "Chino",
+      "synonyms": [
+        "chino",
+        "chinos",
+        "cono bajo",
+        "cono plano",
+        "disco cono",
+        "seta",
+        "setas"
+      ],
+      "model": "disc",
+      "dimensions": {
+        "width": 0.22,
+        "height": 0.07,
+        "depth": 0.22,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 0.12,
+      "physics": {
+        "friction": 0.75,
+        "restitution": 0.3,
+        "rigid": true,
+        "soft": false,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#facc15",
+        "#fde047"
+      ],
+      "grips": [
+        "suelo",
+        "pie",
+        "mano"
+      ],
+      "contacts": [
+        "suelo",
+        "pie",
+        "mano"
+      ],
+      "compatibleActions": [
+        "hurdle",
+        "walk",
+        "pick",
+        "carry_walk",
+        "jump"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true
+    },
+    {
+      "id": "pica",
+      "label": "Pica",
+      "synonyms": [
+        "pica",
+        "picas",
+        "bastón",
+        "bastones",
+        "palito",
+        "stick"
+      ],
+      "model": "stick",
+      "dimensions": {
+        "width": 0.06,
+        "height": 1.1,
+        "depth": 0.06,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 0.28,
+      "physics": {
+        "friction": 0.65,
+        "restitution": 0.3,
+        "rigid": true,
+        "soft": false,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#fef08a",
+        "#fde047",
+        "#fb923c"
+      ],
+      "grips": [
+        "mano",
+        "dos_manos"
+      ],
+      "contacts": [
+        "mano",
+        "dos_manos"
+      ],
+      "compatibleActions": [
+        "grab",
+        "grab_both",
+        "carry_walk",
+        "carry_run",
+        "strike",
+        "racket_strike",
+        "hurdle"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true
+    },
+    {
+      "id": "cuerda",
+      "label": "Cuerda",
+      "synonyms": [
+        "cuerda",
+        "cuerdas",
+        "comba",
+        "combas",
+        "cuerda de saltar"
+      ],
+      "model": "rope",
+      "dimensions": {
+        "width": 2.4,
+        "height": 0.02,
+        "depth": 0.02,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 0.25,
+      "physics": {
+        "friction": 0.7,
+        "restitution": 0.2,
+        "rigid": false,
+        "soft": true,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#fda4af",
+        "#f472b6",
+        "#38bdf8"
+      ],
+      "grips": [
+        "mano",
+        "dos_manos",
+        "pies"
+      ],
+      "contacts": [
+        "mano",
+        "dos_manos",
+        "pies"
+      ],
+      "compatibleActions": [
+        "jump_rope",
+        "group_jump_rope",
+        "grab",
+        "grab_both",
+        "carry_walk",
+        "roll"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true
+    },
+    {
+      "id": "banco",
+      "label": "Banco",
+      "synonyms": [
+        "banco",
+        "bancos",
+        "banco sueco",
+        "banco de gimnasio"
+      ],
+      "model": "bench",
+      "dimensions": {
+        "width": 1.8,
+        "height": 0.45,
+        "depth": 0.32,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 12.0,
+      "physics": {
+        "friction": 0.8,
+        "restitution": 0.1,
+        "rigid": true,
+        "soft": false,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#fed7aa",
+        "#d97706",
+        "#b45309"
+      ],
+      "grips": [
+        "suelo",
+        "pie",
+        "mano",
+        "dos_manos"
+      ],
+      "contacts": [
+        "suelo",
+        "pie",
+        "mano",
+        "dos_manos"
+      ],
+      "compatibleActions": [
+        "walk_bench",
+        "climb_bench",
+        "jump",
+        "hurdle",
+        "group_carry",
+        "grab_both"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 900
+      },
+      "carryable": true,
+      "carryMode": "group"
+    },
+    {
+      "id": "colchoneta",
+      "label": "Colchoneta",
+      "synonyms": [
+        "colchoneta",
+        "colchonetas",
+        "esterilla",
+        "tapiz",
+        "mat"
+      ],
+      "model": "mat",
+      "dimensions": {
+        "width": 1.2,
+        "height": 0.06,
+        "depth": 0.6,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 1.8,
+      "physics": {
+        "friction": 0.9,
+        "restitution": 0.05,
+        "rigid": false,
+        "soft": true,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#93c5fd",
+        "#60a5fa",
+        "#c084fc"
+      ],
+      "grips": [
+        "suelo",
+        "pie",
+        "mano",
+        "cuerpo"
+      ],
+      "contacts": [
+        "suelo",
+        "pie",
+        "mano",
+        "cuerpo"
+      ],
+      "compatibleActions": [
+        "roll",
+        "roll_mat",
+        "walk_bench",
+        "climb_bench",
+        "jump",
+        "group_carry"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 700
+      },
+      "carryable": true,
+      "carryMode": "group"
+    },
+    {
+      "id": "raqueta",
+      "label": "Raqueta",
+      "synonyms": [
+        "raqueta",
+        "raquetas",
+        "paleta",
+        "paletas",
+        "racket"
+      ],
+      "model": "racket",
+      "dimensions": {
+        "width": 0.22,
+        "height": 0.62,
+        "depth": 0.03,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 0.22,
+      "physics": {
+        "friction": 0.6,
+        "restitution": 0.5,
+        "rigid": true,
+        "soft": false,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#86efac",
+        "#c084fc",
+        "#38bdf8"
+      ],
+      "grips": [
+        "mano"
+      ],
+      "contacts": [
+        "mano"
+      ],
+      "compatibleActions": [
+        "grab",
+        "racket_strike",
+        "strike",
+        "carry_walk",
+        "throw",
+        "catch"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true
+    },
+    {
+      "id": "porteria",
+      "label": "Portería",
+      "synonyms": [
+        "portería",
+        "porterias",
+        "porterías",
+        "meta",
+        "goal"
+      ],
+      "model": "goal",
+      "dimensions": {
+        "width": 1.8,
+        "height": 1.2,
+        "depth": 0.6,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 8.0,
+      "physics": {
+        "friction": 0.7,
+        "restitution": 0.2,
+        "rigid": true,
+        "soft": false,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#ffffff",
+        "#f8fafc"
+      ],
+      "grips": [
+        "suelo",
+        "mano",
+        "cuerpo"
+      ],
+      "contacts": [
+        "suelo",
+        "mano",
+        "cuerpo"
+      ],
+      "compatibleActions": [
+        "interact_net_goal",
+        "group_carry"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 900
+      },
+      "carryable": true,
+      "carryMode": "group"
+    },
+    {
+      "id": "panuelo",
+      "label": "Pañuelo",
+      "synonyms": [
+        "pañuelo",
+        "pañuelos",
+        "bandera",
+        "pañoleta",
+        "scarf"
+      ],
+      "model": "cloth",
+      "dimensions": {
+        "width": 0.28,
+        "height": 0.22,
+        "depth": 0.02,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 0.04,
+      "physics": {
+        "friction": 0.8,
+        "restitution": 0.1,
+        "rigid": false,
+        "soft": true,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#f43f5e",
+        "#f97316",
+        "#38bdf8"
+      ],
+      "grips": [
+        "mano",
+        "cintura",
+        "cabeza"
+      ],
+      "contacts": [
+        "mano",
+        "cintura",
+        "cabeza"
+      ],
+      "compatibleActions": [
+        "grab",
+        "carry_walk",
+        "carry_run",
+        "wear_bib",
+        "throw",
+        "pick"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true
+    },
+    {
+      "id": "peto",
+      "label": "Peto",
+      "synonyms": [
+        "peto",
+        "petos",
+        "chaleco",
+        "casaca",
+        "bib"
+      ],
+      "model": "bib",
+      "dimensions": {
+        "width": 0.38,
+        "height": 0.42,
+        "depth": 0.02,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 0.09,
+      "physics": {
+        "friction": 0.8,
+        "restitution": 0.1,
+        "rigid": false,
+        "soft": true,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#22c55e",
+        "#ef4444",
+        "#38bdf8",
+        "#facc15"
+      ],
+      "grips": [
+        "cuerpo",
+        "mano",
+        "dos_manos"
+      ],
+      "contacts": [
+        "cuerpo",
+        "mano",
+        "dos_manos"
+      ],
+      "compatibleActions": [
+        "wear_bib",
+        "grab_both",
+        "carry_walk",
+        "pick",
+        "group_carry"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true,
+      "carryMode": "group"
+    },
+    {
+      "id": "churro",
+      "label": "Churro de espuma",
+      "synonyms": [
+        "churro",
+        "churros",
+        "churro de espuma",
+        "tubo de espuma",
+        "palo de espuma"
+      ],
+      "model": "cylinder",
+      "dimensions": {
+        "width": 0.14,
+        "height": 0.9,
+        "depth": 0.14,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 0.18,
+      "physics": {
+        "friction": 0.85,
+        "restitution": 0.25,
+        "rigid": false,
+        "soft": true,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#38bdf8",
+        "#f97316",
+        "#22c55e",
+        "#facc15"
+      ],
+      "grips": [
+        "mano",
+        "dos_manos",
+        "cuerpo"
+      ],
+      "contacts": [
+        "mano",
+        "dos_manos",
+        "cuerpo"
+      ],
+      "compatibleActions": [
+        "grab",
+        "grab_both",
+        "grab_both",
+        "carry_walk",
+        "carry_run",
+        "strike",
+        "interact_net_goal",
+        "roll",
+        "pick"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true
+    },
+    {
+      "id": "espaldera",
+      "label": "Espaldera",
+      "synonyms": [
+        "espaldera",
+        "espalderas",
+        "escalera fija",
+        "wall bars"
+      ],
+      "model": "ladder",
+      "dimensions": {
+        "width": 1.0,
+        "height": 2.4,
+        "depth": 0.14,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 18.0,
+      "physics": {
+        "friction": 0.85,
+        "restitution": 0.05,
+        "rigid": true,
+        "soft": false,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#d97706",
+        "#f59e0b"
+      ],
+      "grips": [
+        "suelo",
+        "mano",
+        "pie",
+        "cuerpo"
+      ],
+      "contacts": [
+        "suelo",
+        "mano",
+        "pie",
+        "cuerpo"
+      ],
+      "compatibleActions": [
+        "climb_bench",
+        "grab",
+        "grab_both",
+        "reach_left",
+        "reach_right"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 1200
+      },
+      "carryable": false
+    },
+    {
+      "id": "barra",
+      "label": "Barra",
+      "synonyms": [
+        "barra",
+        "barras",
+        "barra de pared",
+        "barra fija",
+        "barra para colgarse"
+      ],
+      "model": "bar",
+      "dimensions": {
+        "width": 1.2,
+        "height": 0.06,
+        "depth": 0.06,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 3.5,
+      "physics": {
+        "friction": 0.5,
+        "restitution": 0.15,
+        "rigid": true,
+        "soft": false,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#64748b",
+        "#94a3b8"
+      ],
+      "grips": [
+        "mano",
+        "dos_manos",
+        "cuerpo"
+      ],
+      "contacts": [
+        "mano",
+        "dos_manos",
+        "cuerpo"
+      ],
+      "compatibleActions": [
+        "grab",
+        "grab_both",
+        "reach_left",
+        "reach_right",
+        "climb_bench"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": false
+    },
+    {
+      "id": "trampolin",
+      "label": "Trampolín",
+      "synonyms": [
+        "trampolín",
+        "trampolines",
+        "cama elástica",
+        "mini tramp"
+      ],
+      "model": "trampoline",
+      "dimensions": {
+        "width": 1.0,
+        "height": 0.22,
+        "depth": 1.0,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 9.0,
+      "physics": {
+        "friction": 0.7,
+        "restitution": 0.85,
+        "rigid": false,
+        "soft": true,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#38bdf8",
+        "#111827",
+        "#f59e0b"
+      ],
+      "grips": [
+        "suelo",
+        "pie",
+        "dos_manos"
+      ],
+      "contacts": [
+        "suelo",
+        "pie",
+        "dos_manos"
+      ],
+      "compatibleActions": [
+        "jump",
+        "hurdle",
+        "roll",
+        "group_carry"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 800
+      },
+      "carryable": true,
+      "carryMode": "group"
+    },
+    {
+      "id": "goma",
+      "label": "Goma elástica",
+      "synonyms": [
+        "goma",
+        "gomas",
+        "goma elástica",
+        "banda elástica",
+        "elástico",
+        "band"
+      ],
+      "model": "band",
+      "dimensions": {
+        "width": 1.6,
+        "height": 0.03,
+        "depth": 0.03,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 0.12,
+      "physics": {
+        "friction": 0.75,
+        "restitution": 0.1,
+        "rigid": false,
+        "soft": true,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#f472b6",
+        "#fb7185",
+        "#a78bfa"
+      ],
+      "grips": [
+        "mano",
+        "dos_manos",
+        "cuerpo",
+        "pies"
+      ],
+      "contacts": [
+        "mano",
+        "dos_manos",
+        "cuerpo",
+        "pies"
+      ],
+      "compatibleActions": [
+        "grab",
+        "grab_both",
+        "jump_rope",
+        "group_jump_rope",
+        "carry_walk",
+        "stretch"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true
+    },
+    {
+      "id": "zanco",
+      "label": "Zanco",
+      "synonyms": [
+        "zanco",
+        "zancos",
+        "zancos de goma",
+        "stilt"
+      ],
+      "model": "stilt",
+      "dimensions": {
+        "width": 0.16,
+        "height": 0.65,
+        "depth": 0.16,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 1.2,
+      "physics": {
+        "friction": 0.7,
+        "restitution": 0.2,
+        "rigid": true,
+        "soft": false,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#ef4444",
+        "#f97316",
+        "#38bdf8"
+      ],
+      "grips": [
+        "pies",
+        "mano"
+      ],
+      "contacts": [
+        "pies",
+        "mano"
+      ],
+      "compatibleActions": [
+        "stilts_walk",
+        "walk",
+        "carry_walk",
+        "grab",
+        "balance_left",
+        "balance_right"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true
+    },
+    {
+      "id": "esqui",
+      "label": "Esquí",
+      "synonyms": [
+        "esquí",
+        "esquís",
+        "ski",
+        "skis",
+        "tabla de deslizamiento"
+      ],
+      "model": "ski",
+      "dimensions": {
+        "width": 0.12,
+        "height": 1.2,
+        "depth": 0.04,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 1.4,
+      "physics": {
+        "friction": 0.25,
+        "restitution": 0.1,
+        "rigid": true,
+        "soft": false,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#f43f5e",
+        "#0ea5e9",
+        "#facc15"
+      ],
+      "grips": [
+        "pies",
+        "mano"
+      ],
+      "contacts": [
+        "pies",
+        "mano"
+      ],
+      "compatibleActions": [
+        "stilts_walk",
+        "walk",
+        "carry_walk",
+        "balance_left",
+        "balance_right"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true
+    },
+    {
+      "id": "valla",
+      "label": "Valla",
+      "synonyms": [
+        "valla",
+        "vallas",
+        "valla baja",
+        "obstáculo",
+        "hurdle"
+      ],
+      "model": "hurdle",
+      "dimensions": {
+        "width": 0.8,
+        "height": 0.45,
+        "depth": 0.12,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 2.2,
+      "physics": {
+        "friction": 0.75,
+        "restitution": 0.2,
+        "rigid": true,
+        "soft": false,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#f97316",
+        "#ef4444",
+        "#facc15"
+      ],
+      "grips": [
+        "suelo",
+        "pie",
+        "mano"
+      ],
+      "contacts": [
+        "suelo",
+        "pie",
+        "mano"
+      ],
+      "compatibleActions": [
+        "hurdle",
+        "jump",
+        "grab_both",
+        "group_carry"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true,
+      "carryMode": "group"
+    },
+    {
+      "id": "base",
+      "label": "Base",
+      "synonyms": [
+        "base",
+        "bases",
+        "base porta conos",
+        "soporte",
+        "poste base"
+      ],
+      "model": "base",
+      "dimensions": {
+        "width": 0.42,
+        "height": 0.1,
+        "depth": 0.42,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 2.4,
+      "physics": {
+        "friction": 0.85,
+        "restitution": 0.1,
+        "rigid": true,
+        "soft": false,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#94a3b8",
+        "#111827"
+      ],
+      "grips": [
+        "suelo",
+        "mano",
+        "pie"
+      ],
+      "contacts": [
+        "suelo",
+        "mano",
+        "pie"
+      ],
+      "compatibleActions": [
+        "grab",
+        "grab_both",
+        "carry_walk",
+        "walk"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true
+    },
+    {
+      "id": "ladrillo",
+      "label": "Ladrillo",
+      "synonyms": [
+        "ladrillo",
+        "ladrillos",
+        "bloque de espuma",
+        "ladrillo de goma",
+        "brick"
+      ],
+      "model": "brick",
+      "dimensions": {
+        "width": 0.2,
+        "height": 0.1,
+        "depth": 0.1,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 0.5,
+      "physics": {
+        "friction": 0.8,
+        "restitution": 0.25,
+        "rigid": true,
+        "soft": false,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#38bdf8",
+        "#f97316",
+        "#facc15",
+        "#22c55e"
+      ],
+      "grips": [
+        "mano",
+        "dos_manos",
+        "suelo",
+        "pie"
+      ],
+      "contacts": [
+        "mano",
+        "dos_manos",
+        "suelo",
+        "pie"
+      ],
+      "compatibleActions": [
+        "grab",
+        "grab_both",
+        "carry_walk",
+        "carry_run",
+        "hurdle",
+        "roll",
+        "pick"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true
+    },
+    {
+      "id": "escalera",
+      "label": "Escalera",
+      "synonyms": [
+        "escalera",
+        "escaleras",
+        "escalera de aros",
+        "escalera de suelo",
+        "agility ladder"
+      ],
+      "model": "stairs",
+      "dimensions": {
+        "width": 1.2,
+        "height": 0.06,
+        "depth": 0.35,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 1.5,
+      "physics": {
+        "friction": 0.85,
+        "restitution": 0.1,
+        "rigid": false,
+        "soft": true,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#fbbf24",
+        "#fb923c",
+        "#38bdf8"
+      ],
+      "grips": [
+        "suelo",
+        "pies",
+        "mano"
+      ],
+      "contacts": [
+        "suelo",
+        "pies",
+        "mano"
+      ],
+      "compatibleActions": [
+        "walk",
+        "run",
+        "jump",
+        "hurdle",
+        "group_carry"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 700
+      },
+      "carryable": true,
+      "carryMode": "group"
+    },
+    {
+      "id": "red",
+      "label": "Red",
+      "synonyms": [
+        "red",
+        "redes",
+        "malla",
+        "net"
+      ],
+      "model": "net",
+      "dimensions": {
+        "width": 1.6,
+        "height": 1.1,
+        "depth": 0.04,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 0.6,
+      "physics": {
+        "friction": 0.8,
+        "restitution": 0.1,
+        "rigid": false,
+        "soft": true,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#ffffff",
+        "#94a3b8"
+      ],
+      "grips": [
+        "mano",
+        "dos_manos",
+        "cuerpo"
+      ],
+      "contacts": [
+        "mano",
+        "dos_manos",
+        "cuerpo"
+      ],
+      "compatibleActions": [
+        "interact_net_goal",
+        "grab",
+        "grab_both",
+        "throw",
+        "group_carry"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 800
+      },
+      "carryable": true,
+      "carryMode": "group"
+    },
+    {
+      "id": "canasta",
+      "label": "Canasta",
+      "synonyms": [
+        "canasta",
+        "canastas",
+        "aro de baloncesto",
+        "basket",
+        "canasta móvil"
+      ],
+      "model": "basket",
+      "dimensions": {
+        "width": 0.55,
+        "height": 0.45,
+        "depth": 0.55,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 3.0,
+      "physics": {
+        "friction": 0.7,
+        "restitution": 0.4,
+        "rigid": true,
+        "soft": false,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#f97316",
+        "#ffffff"
+      ],
+      "grips": [
+        "suelo",
+        "mano",
+        "cuerpo"
+      ],
+      "contacts": [
+        "suelo",
+        "mano",
+        "cuerpo"
+      ],
+      "compatibleActions": [
+        "interact_net_goal",
+        "throw",
+        "group_carry"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": false
+    },
+    {
+      "id": "poste",
+      "label": "Poste",
+      "synonyms": [
+        "poste",
+        "postes",
+        "mástil",
+        "soporte vertical",
+        "post"
+      ],
+      "model": "post",
+      "dimensions": {
+        "width": 0.1,
+        "height": 1.6,
+        "depth": 0.1,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 4.0,
+      "physics": {
+        "friction": 0.6,
+        "restitution": 0.15,
+        "rigid": true,
+        "soft": false,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#facc15",
+        "#ef4444",
+        "#38bdf8"
+      ],
+      "grips": [
+        "suelo",
+        "mano",
+        "cuerpo"
+      ],
+      "contacts": [
+        "suelo",
+        "mano",
+        "cuerpo"
+      ],
+      "compatibleActions": [
+        "grab",
+        "grab_both",
+        "walk",
+        "interact_net_goal"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true
+    },
+    {
+      "id": "diana",
+      "label": "Diana",
+      "synonyms": [
+        "diana",
+        "dianas",
+        "blanco",
+        "objetivo",
+        "target"
+      ],
+      "model": "target",
+      "dimensions": {
+        "width": 0.6,
+        "height": 0.6,
+        "depth": 0.05,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 2.2,
+      "physics": {
+        "friction": 0.6,
+        "restitution": 0.3,
+        "rigid": true,
+        "soft": false,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#ffffff",
+        "#ef4444",
+        "#38bdf8"
+      ],
+      "grips": [
+        "suelo",
+        "mano"
+      ],
+      "contacts": [
+        "suelo",
+        "mano"
+      ],
+      "compatibleActions": [
+        "throw",
+        "strike",
+        "racket_strike",
+        "interact_net_goal",
+        "group_carry"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true,
+      "carryMode": "group"
+    },
+    {
+      "id": "paracaidas",
+      "label": "Paracaídas",
+      "synonyms": [
+        "paracaídas",
+        "paracaidas",
+        "vela",
+        "tela cooperativa",
+        "parachute"
+      ],
+      "model": "parachute",
+      "dimensions": {
+        "width": 3.0,
+        "height": 0.08,
+        "depth": 3.0,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 2.5,
+      "physics": {
+        "friction": 0.85,
+        "restitution": 0.1,
+        "rigid": false,
+        "soft": true,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#f43f5e",
+        "#38bdf8",
+        "#facc15",
+        "#22c55e"
+      ],
+      "grips": [
+        "dos_manos",
+        "cuerpo"
+      ],
+      "contacts": [
+        "dos_manos",
+        "cuerpo"
+      ],
+      "compatibleActions": [
+        "group_jump_rope",
+        "group_carry",
+        "wave",
+        "roll"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 1000
+      },
+      "carryable": true,
+      "carryMode": "group"
+    },
+    {
+      "id": "saco",
+      "label": "Saco",
+      "synonyms": [
+        "saco",
+        "sacos",
+        "saco de rafia",
+        "sack"
+      ],
+      "model": "sack",
+      "dimensions": {
+        "width": 0.45,
+        "height": 0.7,
+        "depth": 0.25,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 0.6,
+      "physics": {
+        "friction": 0.8,
+        "restitution": 0.1,
+        "rigid": false,
+        "soft": true,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#d6b98c",
+        "#a16207"
+      ],
+      "grips": [
+        "mano",
+        "cuerpo",
+        "pies"
+      ],
+      "contacts": [
+        "mano",
+        "cuerpo",
+        "pies"
+      ],
+      "compatibleActions": [
+        "jump",
+        "carry_walk",
+        "carry_run",
+        "roll",
+        "group_carry"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true
+    },
+    {
+      "id": "globo",
+      "label": "Globo",
+      "synonyms": [
+        "globo",
+        "globos",
+        "balloon"
+      ],
+      "model": "balloon",
+      "dimensions": {
+        "width": 0.28,
+        "height": 0.32,
+        "depth": 0.28,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 0.02,
+      "physics": {
+        "friction": 0.4,
+        "restitution": 0.9,
+        "rigid": false,
+        "soft": true,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#f43f5e",
+        "#38bdf8",
+        "#facc15",
+        "#22c55e"
+      ],
+      "grips": [
+        "mano",
+        "dos_manos",
+        "pie"
+      ],
+      "contacts": [
+        "mano",
+        "dos_manos",
+        "pie"
+      ],
+      "compatibleActions": [
+        "grab",
+        "strike",
+        "carry_walk",
+        "throw",
+        "catch",
+        "roll"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true
+    },
+    {
+      "id": "saquito",
+      "label": "Saquito",
+      "synonyms": [
+        "saquito",
+        "saquitos",
+        "bolsita",
+        "pelota de tela",
+        "beanbag"
+      ],
+      "model": "beanbag",
+      "dimensions": {
+        "width": 0.14,
+        "height": 0.08,
+        "depth": 0.14,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 0.18,
+      "physics": {
+        "friction": 0.9,
+        "restitution": 0.15,
+        "rigid": false,
+        "soft": true,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#f97316",
+        "#38bdf8",
+        "#22c55e"
+      ],
+      "grips": [
+        "mano",
+        "dos_manos",
+        "cabeza",
+        "pie"
+      ],
+      "contacts": [
+        "mano",
+        "dos_manos",
+        "cabeza",
+        "pie"
+      ],
+      "compatibleActions": [
+        "grab",
+        "carry_walk",
+        "throw",
+        "catch",
+        "pick",
+        "roll"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true
+    },
+    {
+      "id": "plataforma",
+      "label": "Plataforma rodante",
+      "synonyms": [
+        "plataforma",
+        "plataformas",
+        "patinete",
+        "tabla con ruedas",
+        "plataforma rodante",
+        "carrito"
+      ],
+      "model": "platform",
+      "dimensions": {
+        "width": 0.7,
+        "height": 0.16,
+        "depth": 0.45,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 4.5,
+      "physics": {
+        "friction": 0.5,
+        "restitution": 0.3,
+        "rigid": true,
+        "soft": false,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#38bdf8",
+        "#f97316",
+        "#111827"
+      ],
+      "grips": [
+        "mano",
+        "dos_manos",
+        "pies",
+        "cuerpo"
+      ],
+      "contacts": [
+        "mano",
+        "dos_manos",
+        "pies",
+        "cuerpo"
+      ],
+      "compatibleActions": [
+        "group_carry",
+        "carry_walk",
+        "grab_both",
+        "roll",
+        "balance_left",
+        "balance_right"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 900
+      },
+      "carryable": true,
+      "carryMode": "group"
+    },
+    {
+      "id": "disco_equilibrio",
+      "label": "Disco de equilibrio",
+      "synonyms": [
+        "disco de equilibrio",
+        "discos de equilibrio",
+        "balancín",
+        "disco inestable",
+        "balance disc"
+      ],
+      "model": "balance_disc",
+      "dimensions": {
+        "width": 0.4,
+        "height": 0.1,
+        "depth": 0.4,
+        "unit": "m"
+      },
+      "scale": 1,
+      "weightKg": 1.1,
+      "physics": {
+        "friction": 0.8,
+        "restitution": 0.3,
+        "rigid": true,
+        "soft": false,
+        "rollResistance": 0.0
+      },
+      "colors": [
+        "#facc15",
+        "#38bdf8",
+        "#22c55e"
+      ],
+      "grips": [
+        "suelo",
+        "pies",
+        "mano"
+      ],
+      "contacts": [
+        "suelo",
+        "pies",
+        "mano"
+      ],
+      "compatibleActions": [
+        "balance_left",
+        "balance_right",
+        "grab",
+        "carry_walk"
+      ],
+      "compatibility": {
+        "board2d": true,
+        "threeD": true,
+        "realisticEngine": true
+      },
+      "editable": [
+        "dimensions",
+        "scale",
+        "weightKg",
+        "physics",
+        "colors"
+      ],
+      "license": {
+        "name": "LUDOMUNDO · geometría procedural original",
+        "spdx": "CC0-1.0",
+        "source": "Este repositorio"
+      },
+      "optimized": {
+        "mac": true,
+        "ios": true,
+        "maxTriangles": 600
+      },
+      "carryable": true
+    }
+  ],
+  "actions": [
+    {
+      "id": "walk",
+      "label": "Caminar",
+      "channels": [
+        "displacement",
+        "legs"
+      ],
+      "description": "Desplazamiento a paso ligero.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "run",
+      "label": "Correr",
+      "channels": [
+        "displacement",
+        "legs"
+      ],
+      "description": "Desplazamiento rápido.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "jump",
+      "label": "Saltar",
+      "channels": [
+        "displacement",
+        "legs",
+        "arms",
+        "trunk"
+      ],
+      "description": "Salto con impulso y aterrizaje.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "crouch",
+      "label": "Agacharse",
+      "channels": [
+        "displacement",
+        "legs",
+        "arms",
+        "trunk"
+      ],
+      "description": "Flexión de rodillas y tronco.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "pick",
+      "label": "Gesto de recoger",
+      "channels": [
+        "displacement",
+        "legs",
+        "arms",
+        "trunk"
+      ],
+      "description": "Recoger un objeto del suelo.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "throw",
+      "label": "Gesto de lanzar",
+      "channels": [
+        "arms",
+        "trunk",
+        "interaction"
+      ],
+      "description": "Lanzar o pasar un objeto.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "catch",
+      "label": "Gesto de recibir",
+      "channels": [
+        "arms",
+        "interaction"
+      ],
+      "description": "Recibir un objeto.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "arms",
+      "label": "Brazos arriba",
+      "channels": [
+        "arms",
+        "trunk"
+      ],
+      "description": "Elevar ambos brazos.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "turn",
+      "label": "Girar",
+      "channels": [
+        "orientation"
+      ],
+      "description": "Giro sobre el propio eje.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "idle",
+      "label": "Quieto",
+      "channels": [
+        "displacement",
+        "orientation",
+        "legs",
+        "arms",
+        "trunk",
+        "interaction"
+      ],
+      "description": "Reposo o espera.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "bounce",
+      "label": "Botar balón con la mano",
+      "channels": [
+        "arms",
+        "interaction"
+      ],
+      "description": "Botar un balón con una mano.",
+      "compatibleMaterials": [
+        "balon"
+      ],
+      "requiresCarry": [
+        "balon"
+      ],
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "dribble",
+      "label": "Conducir balón con el pie",
+      "channels": [
+        "displacement",
+        "legs",
+        "interaction"
+      ],
+      "description": "Conducir un balón con los pies en movimiento.",
+      "compatibleMaterials": [
+        "balon"
+      ],
+      "requiresCarry": [
+        "balon"
+      ],
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "kick",
+      "label": "Golpear con el pie",
+      "channels": [
+        "displacement",
+        "legs",
+        "arms",
+        "trunk"
+      ],
+      "description": "Golpeo con el pie.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "hurdle",
+      "label": "Saltar obstáculo bajo",
+      "channels": [
+        "displacement",
+        "legs",
+        "arms",
+        "trunk"
+      ],
+      "description": "Saltar un obstáculo bajo.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "reach_left",
+      "label": "Alcanzar con brazo izquierdo",
+      "channels": [
+        "arms",
+        "trunk"
+      ],
+      "description": "Alargar un brazo en diagonal.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "reach_right",
+      "label": "Alcanzar con brazo derecho",
+      "channels": [
+        "arms",
+        "trunk"
+      ],
+      "description": "Alargar un brazo en diagonal.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "balance_left",
+      "label": "Equilibrio sobre la pierna derecha",
+      "channels": [
+        "displacement",
+        "legs",
+        "arms",
+        "trunk"
+      ],
+      "description": "Apoyo monopodal.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "balance_right",
+      "label": "Equilibrio sobre la pierna izquierda",
+      "channels": [
+        "displacement",
+        "legs",
+        "arms",
+        "trunk"
+      ],
+      "description": "Apoyo monopodal.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "hoop_spin",
+      "label": "Girar aro en la cintura",
+      "channels": [
+        "arms",
+        "trunk",
+        "interaction"
+      ],
+      "description": "Aro girando alrededor de la cintura mientras el alumno se desplaza.",
+      "compatibleMaterials": [
+        "aro"
+      ],
+      "requiresCarry": [
+        "aro"
+      ],
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "grab",
+      "label": "Agarrar con una mano",
+      "channels": [
+        "arms",
+        "trunk",
+        "interaction"
+      ],
+      "description": "Gesto de agarre con una mano.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "grab_both",
+      "label": "Agarrar con las dos manos",
+      "channels": [
+        "arms",
+        "trunk",
+        "interaction"
+      ],
+      "description": "Gesto de agarre con ambas manos.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "carry_walk",
+      "label": "Caminar transportando",
+      "channels": [
+        "displacement",
+        "legs"
+      ],
+      "description": "Caminar mientras se transporta un material.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "carry_run",
+      "label": "Correr transportando",
+      "channels": [
+        "displacement",
+        "legs"
+      ],
+      "description": "Correr mientras se transporta un material.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "strike",
+      "label": "Golpear",
+      "channels": [
+        "arms",
+        "trunk",
+        "interaction"
+      ],
+      "description": "Golpeo con mano, palo o material.",
+      "compatibleMaterials": [
+        "pica",
+        "raqueta",
+        "balon",
+        "globo"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "roll",
+      "label": "Rodar",
+      "channels": [
+        "displacement",
+        "legs",
+        "arms",
+        "trunk"
+      ],
+      "description": "Rodar o hacer rodar un material.",
+      "compatibleMaterials": [
+        "*"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "jump_rope",
+      "label": "Saltar a la comba",
+      "channels": [
+        "displacement",
+        "legs",
+        "arms",
+        "trunk"
+      ],
+      "description": "Saltar individualmente con cuerda.",
+      "compatibleMaterials": [
+        "cuerda"
+      ],
+      "requiresCarry": [
+        "cuerda"
+      ],
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "group_jump_rope",
+      "label": "Comba grupal",
+      "channels": [
+        "displacement",
+        "legs",
+        "arms",
+        "trunk"
+      ],
+      "description": "Saltar con cuerda o goma entre varios.",
+      "compatibleMaterials": [
+        "cuerda",
+        "goma",
+        "paracaidas"
+      ],
+      "requiresCarry": [
+        "cuerda",
+        "goma",
+        "paracaidas"
+      ],
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "climb_bench",
+      "label": "Subir o trepar banco/espaldera",
+      "channels": [
+        "displacement",
+        "legs",
+        "arms",
+        "trunk"
+      ],
+      "description": "Subir, trepar o trepar por espaldera.",
+      "compatibleMaterials": [
+        "banco",
+        "espaldera",
+        "barra",
+        "colchoneta"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "walk_bench",
+      "label": "Caminar sobre banco o colchoneta",
+      "channels": [
+        "displacement",
+        "legs",
+        "arms",
+        "trunk"
+      ],
+      "description": "Desplazarse por una superficie elevada o blanda.",
+      "compatibleMaterials": [
+        "banco",
+        "colchoneta",
+        "valla"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "roll_mat",
+      "label": "Rodar sobre colchoneta",
+      "channels": [
+        "displacement",
+        "legs",
+        "arms",
+        "trunk"
+      ],
+      "description": "Voltereta o rodadura sobre colchoneta.",
+      "compatibleMaterials": [
+        "colchoneta"
+      ],
+      "requiresCarry": [
+        "colchoneta"
+      ],
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "racket_strike",
+      "label": "Golpear con raqueta o palo",
+      "channels": [
+        "arms",
+        "trunk",
+        "interaction"
+      ],
+      "description": "Golpeo con raqueta, pica o palo.",
+      "compatibleMaterials": [
+        "raqueta",
+        "pica"
+      ],
+      "requiresCarry": [
+        "raqueta",
+        "pica"
+      ],
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "interact_net_goal",
+      "label": "Interactuar con red, canasta, portería o diana",
+      "channels": [
+        "arms",
+        "trunk",
+        "interaction"
+      ],
+      "description": "Lanzar o manipular una red, canasta, portería o diana.",
+      "compatibleMaterials": [
+        "red",
+        "canasta",
+        "porteria",
+        "diana",
+        "pica",
+        "churro"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "wear_bib",
+      "label": "Colocarse peto o pañuelo",
+      "channels": [
+        "arms",
+        "trunk"
+      ],
+      "description": "Ponerse o quitarse un peto o pañuelo.",
+      "compatibleMaterials": [
+        "peto",
+        "panuelo"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "stilts_walk",
+      "label": "Caminar con zancos o esquís",
+      "channels": [
+        "displacement",
+        "legs"
+      ],
+      "description": "Desplazarse con zancos o esquís.",
+      "compatibleMaterials": [
+        "zanco",
+        "esqui",
+        "palo"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "group_carry",
+      "label": "Transportar entre varios",
+      "channels": [
+        "displacement",
+        "legs",
+        "arms",
+        "trunk"
+      ],
+      "description": "Mover un material grande entre dos o más alumnos.",
+      "compatibleMaterials": [
+        "banco",
+        "colchoneta",
+        "porteria",
+        "trampolin",
+        "red",
+        "paracaidas",
+        "saco",
+        "plataforma",
+        "diana",
+        "valla",
+        "escalera",
+        "ladrillo"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": true,
+      "reusable": true
+    },
+    {
+      "id": "stretch",
+      "label": "Estirar goma o banda",
+      "channels": [
+        "arms",
+        "trunk",
+        "interaction"
+      ],
+      "description": "Estirar una goma o banda elástica con manos o cuerpo.",
+      "compatibleMaterials": [
+        "goma",
+        "cuerda",
+        "panuelo"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "wave",
+      "label": "Mover paracaídas o tela en grupo",
+      "channels": [
+        "arms",
+        "trunk",
+        "interaction"
+      ],
+      "description": "Agitar o elevar una tela cooperativa entre varios.",
+      "compatibleMaterials": [
+        "paracaidas",
+        "red",
+        "panuelo"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    }
+  ],
+  "compatibilityTargets": [
+    "board2d",
+    "threeD",
+    "realisticEngine"
+  ],
+  "extensions": {
+    "note": "Puedes añadir materiales o acciones sin cambiar el motor: amplía esta lista y declara model, acciones y compatibilidad.",
+    "versioned": true
+  }
+}

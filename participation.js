@@ -8,7 +8,19 @@ const MATERIAL_ALIASES={
 const materialClean=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 function materialKey(value){
   const key=materialClean(value).replace(/[.]+$/,'').trim();
-  return Object.keys(MATERIAL_ALIASES).find(k=>new RegExp('^'+MATERIAL_ALIASES[k]+'$').test(key))||key;
+  const base=Object.keys(MATERIAL_ALIASES).find(k=>new RegExp('^'+MATERIAL_ALIASES[k]+'$').test(key));
+  if(base)return base;
+  const catalog=typeof window!=="undefined"?window.LudoCatalog:null;
+  if(catalog){
+    for(const material of catalog.materials()){
+      const names=[material.id,material.label,...(material.synonyms||[])].map(materialClean);
+      if(names.includes(key)){
+        const core=material.id==="balon"?"pelota":material.id;
+        return core;
+      }
+    }
+  }
+  return key;
 }
 function canonicalStock(stock){
   const result=Object.create(null);

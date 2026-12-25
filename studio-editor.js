@@ -1,14 +1,10 @@
 (()=>{"use strict";
 const root=document.getElementById("studioView"),svg=root.querySelector("svg"),ns="http://www.w3.org/2000/svg";
-const motionNames={walk:"Caminar",run:"Correr",jump:"Saltar",crouch:"Agacharse",pick:"Gesto de recoger",throw:"Gesto de lanzar",catch:"Gesto de recibir",arms:"Brazos arriba",turn:"Girar",idle:"Quieto",bounce:"Botar balón con la mano",dribble:"Conducir balón con el pie",kick:"Golpear con el pie",hurdle:"Saltar obstáculo bajo",reach_left:"Alcanzar con brazo izquierdo",reach_right:"Alcanzar con brazo derecho",balance_left:"Equilibrio sobre la pierna derecha",balance_right:"Equilibrio sobre la pierna izquierda",hoop_spin:"Girar aro en la cintura"};
-const carryKinds=new Set(["balon","aro","cono","chino","pica","cuerda","raqueta","panuelo","peto"]);
+const LudoCatalog=window.LudoCatalog;
+const motionNames=LudoCatalog.motionNames();
+const carryKinds=LudoCatalog.carrySet();
 const MAX_PLAYER_ACTIONS=60, MAX_SCENE_ACTIONS=1800;
-const fullBody=["jump","hurdle","crouch","pick","kick","balance_left","balance_right"];
-const motionChannels={walk:["displacement","legs"],run:["displacement","legs"],turn:["orientation"],
- arms:["arms","trunk"],reach_left:["arms","trunk"],reach_right:["arms","trunk"],
- throw:["arms","trunk","interaction"],catch:["arms","interaction"],bounce:["arms","interaction"],
- dribble:["displacement","legs","interaction"],hoop_spin:["arms","trunk","interaction"],idle:["displacement","orientation","legs","arms","trunk","interaction"],
- ...Object.fromEntries(fullBody.map(a=>[a,["displacement","legs","arms","trunk"]]))};
+const motionChannels=LudoCatalog.motionChannels();
 const cueConflict=(a,b)=>a.from<b.to&&b.from<a.to&&motionChannels[a.action].some(c=>motionChannels[b.action].includes(c));
 const activeCues=(o,t)=>(o.motionCues||[]).filter(c=>t>=c.from&&t<c.to);
 const activeSkill=(o,t)=>activeCues(o,t).find(c=>["bounce","dribble","hoop_spin"].includes(c.action));
@@ -55,6 +51,26 @@ options.innerHTML=`
 <button data-full>Pantalla completa</button><button data-svg>Exportar SVG</button><button data-animated-svg>Exportar animación SVG</button>`;
 svg.before(options);
 const option=k=>options.querySelector('[data-'+k+']');
+const materialBar=document.createElement("div");materialBar.className="studio-tools";
+materialBar.innerHTML='<label>Material del catálogo <select data-add-catalog></select></label><button type="button" data-add-catalog-button>＋ Añadir material</button>';
+options.before(materialBar);
+function refreshAddCatalogOptions(){
+ const select=materialBar.querySelector("[data-add-catalog]"),previous=select.value;
+ select.replaceChildren();
+ for(const material of LudoCatalog.materials())select.add(new Option(material.label+" · "+material.id,material.id));
+ if([...select.options].some(o=>o.value===previous))select.value=previous;
+}
+refreshAddCatalogOptions();
+function addMaterialObject(kind,color){
+ if(objects.length>=500){status.textContent="La escena ha alcanzado el límite de objetos.";return}
+ const material=LudoCatalog.material(kind);
+ reset();snapshot();
+ const o={id:++serial,kind,x:100+(objects.length%8)*75,y:90+(Math.floor(objects.length/8)%5)*70,color:color||LudoCatalog.defaultColor(kind),path:[]};
+ const dims=material?.dimensions;
+ if(!material&&kind!=="alumno"){status.textContent="Material no disponible en el catálogo.";return}
+ objects.push(o);group.clear();selected=o.id;mode="move";render();
+}
+materialBar.querySelector("[data-add-catalog-button]").onclick=()=>addMaterialObject(materialBar.querySelector("[data-add-catalog]").value);
 option('multiple').onchange=()=>{if(option('multiple').checked)group.clear();render()};
 option('team').onclick=()=>{
  if(!current())return;
@@ -198,8 +214,8 @@ function addPoint(o,p){
  if(o.passLink||o.shotLink)o.path.splice(-1,0,p);
  else o.path.push(p);
 }
-function render(){refreshPassLinks();layer.replaceChildren();paths.replaceChildren();for(const o of objects){if(o.path.length){const line=el("polyline",{points:points(o).map(p=>p.x+","+p.y).join(" "),fill:"none",stroke:o.color,"stroke-width":3,"stroke-dasharray":"7 5","marker-end":"url(#studioArrow)"});paths.append(line)}const g=el("g",{transform:transform(o),"data-object":o.id,tabindex:0,role:"button","aria-label":o.kind+" "+o.id});g.append(el("circle",{r:22,fill:"transparent",stroke:o.id===selected||group.has(o.id)?"#fde047":"transparent","stroke-width":3}));if(o.kind==="chino")g.append(el("path",{d:symbols.chino,fill:o.color,stroke:"#fff","stroke-width":1.4}));else if(Object.hasOwn(symbols,o.kind))g.append(el("path",{d:symbols[o.kind],stroke:o.color,"stroke-width":3,fill:"none","stroke-linecap":"round"}));else if(o.kind==="aro")g.append(el("circle",{r:15,fill:"none",stroke:o.color,"stroke-width":5}));else if(o.kind==="cono")g.append(el("path",{d:"M0 -15 L-12 12 H12 Z",fill:o.color,stroke:"#fff"}));else if(o.kind==="balon")g.append(el("circle",{r:9,fill:o.color,stroke:"#fff","stroke-width":2}));else{g.append(el("circle",{cy:-10,r:6,fill:o.color,stroke:"#fff"}));g.append(el("path",{d:"M0 -3 V9 M-10 2 L0 -1 L10 2 M-7 19 L0 9 L7 19",fill:"none",stroke:o.color,"stroke-width":5,"stroke-linecap":"round"}))}layer.append(g)}status.textContent=current()?current().kind+" seleccionado · "+mode:"Selecciona o añade un objeto";root.querySelector("[data-act=color]").value=current()?.color||"#38bdf8";refreshInspector();renderHandles();studio3D?.refreshPlayers();studio3D?.draw()}
-root.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{if(objects.length>=500){status.textContent="La escena ha alcanzado el límite de objetos.";return}reset();snapshot();const kind=b.dataset.add;const colors={panuelo:"#f43f5e",peto:"#22c55e",alumno:"#38bdf8",balon:"#ffffff",aro:"#fbbf24",cono:"#fb923c",chino:"#facc15"};const o={id:++serial,kind,x:100+(objects.length%8)*75,y:90+(Math.floor(objects.length/8)%5)*70,color:colors[kind]||"#fef08a",path:[]};objects.push(o);group.clear();selected=o.id;mode="move";render()});
+function render(){refreshPassLinks();layer.replaceChildren();paths.replaceChildren();for(const o of objects){if(o.path.length){const line=el("polyline",{points:points(o).map(p=>p.x+","+p.y).join(" "),fill:"none",stroke:o.color,"stroke-width":3,"stroke-dasharray":"7 5","marker-end":"url(#studioArrow)"});paths.append(line)}const g=el("g",{transform:transform(o),"data-object":o.id,tabindex:0,role:"button","aria-label":o.kind+" "+o.id});g.append(el("circle",{r:22,fill:"transparent",stroke:o.id===selected||group.has(o.id)?"#fde047":"transparent","stroke-width":3}));if(o.kind==="alumno"){g.append(el("circle",{cy:-10,r:6,fill:o.color,stroke:"#fff"}));g.append(el("path",{d:"M0 -3 V9 M-10 2 L0 -1 L10 2 M-7 19 L0 9 L7 19",fill:"none",stroke:o.color,"stroke-width":5,"stroke-linecap":"round"}))}else if(o.kind==="chino")g.append(el("path",{d:symbols.chino,fill:o.color,stroke:"#fff","stroke-width":1.4}));else if(Object.hasOwn(symbols,o.kind))g.append(el("path",{d:symbols[o.kind],stroke:o.color,"stroke-width":3,fill:"none","stroke-linecap":"round"}));else if(o.kind==="aro")g.append(el("circle",{r:15,fill:"none",stroke:o.color,"stroke-width":5}));else if(o.kind==="cono")g.append(el("path",{d:"M0 -15 L-12 12 H12 Z",fill:o.color,stroke:"#fff"}));else if(o.kind==="balon")g.append(el("circle",{r:9,fill:o.color,stroke:"#fff","stroke-width":2}));else{const material=LudoCatalog.material(o.kind);g.append(el("rect",{x:-11,y:-11,width:22,height:22,rx:5,fill:o.color,stroke:"#fff","stroke-width":1.5}));const text=el("text",{x:0,y:4,"text-anchor":"middle","font-size":"11","font-weight":"700",fill:"#0f172a"});text.textContent=String((material?.label||o.kind||"?").replace(/[^\wÁÉÍÓÚÜÑáéíóúüñ]/g,"").slice(0,2).toUpperCase()||"?");g.append(text)}layer.append(g)}status.textContent=current()?current().kind+" seleccionado · "+mode:"Selecciona o añade un objeto";root.querySelector("[data-act=color]").value=current()?.color||"#38bdf8";refreshInspector();renderHandles();studio3D?.refreshPlayers();studio3D?.draw()}
+root.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{const kind=b.dataset.add;if(kind==="alumno"){if(objects.length>=500){status.textContent="La escena ha alcanzado el límite de objetos.";return}reset();snapshot();const o={id:++serial,kind,x:100+(objects.length%8)*75,y:90+(Math.floor(objects.length/8)%5)*70,color:"#38bdf8",path:[]};objects.push(o);group.clear();selected=o.id;mode="move";render();return}const colors={panuelo:"#f43f5e",peto:"#22c55e",balon:"#ffffff",aro:"#fbbf24",cono:"#fb923c",chino:"#facc15"};addMaterialObject(kind,colors[kind])});
 function deleteSelected(){
  const ids=new Set(selection().map(o=>o.id));
  if(!ids.size){status.textContent="Selecciona el objeto que quieras eliminar.";return}
@@ -333,6 +349,7 @@ function openCircuitDialog(id){
  form.elements.students.value=students;form.elements.lanes.value=Math.max(2,Math.ceil(students/12));
  if(!/slalom|zig.?zag|eslalon/i.test(g.title+" "+g.description))form.elements.movement.value="relay";
  const types={ball:["Balones","balon"],hoop:["Aros","aro"],cone:["Conos","cono"],disc:["Chinos (conos bajos)","chino"],stick:["Picas / bastones","pica"],rope:["Cuerdas","cuerda"],bench:["Bancos","banco"],mat:["Colchonetas","colchoneta"],racket:["Raquetas","raqueta"],goal:["Porterías","porteria"]};
+ for(const material of LudoCatalog.materials())if(!Object.values(types).some(([,symbol])=>symbol===material.id))types[material.id]=[material.label,material.id];
  for(const [kind,[label,symbol]] of Object.entries(types)){
    const l=document.createElement("label"),n=document.createElement("input");l.textContent=label;n.type="number";n.name=kind;n.min=0;n.max=100;n.required=true;n.value=counts[symbol]||0;l.append(n);form.append(l);
  }
@@ -500,7 +517,7 @@ function checkDiagramCounts(items,counts){
    if(actual!==expected)throw Error(diagramLabels[kind]+' · se pidieron '+expected+' y se recibieron '+actual+'.');
  }
 }
-function decodeDiagram(p,id){if(!p||p.format!=="ludomundo-diagram-v1"||String(p.gameId)!==id||!Array.isArray(p.items)||p.items.length<1||p.items.length>100)throw Error("Propuesta gráfica no válida.");const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=15&&x<=585&&y>=15&&y<=345;const map=(x,y)=>({x:20+(x-15)*760/570,y:20+(y-15)*440/330});const kinds={blue:["alumno","#38bdf8"],red:["alumno","#fb7185"],cone:["cono","#fb923c"],disc:["chino","#facc15"],hoop:["aro","#fbbf24"],ball:["balon","#ffffff"],stick:["pica","#fef08a"],rope:["cuerda","#fda4af"],bench:["banco","#fed7aa"],mat:["colchoneta","#93c5fd"],racket:["raqueta","#86efac"],goal:["porteria","#ffffff"],scarf:["panuelo","#f43f5e"],peto:["peto","#22c55e"]};const decoded=p.items.map(item=>{if(!item||!Object.hasOwn(kinds,item.kind)||!valid(item.x,item.y))throw Error("Objeto o posición no válida.");const has=item.tx!==undefined||item.ty!==undefined;if(item.path!==undefined&&(has||!Array.isArray(item.path)||item.path.length>12||item.path.some(p=>!p||!valid(p.x,p.y))))throw Error("Trayectoria inválida");if(has&&!valid(item.tx,item.ty))throw Error("Destino no válido.");if((item.start===undefined)!==(item.end===undefined)||(item.start!==undefined&&(!Number.isInteger(item.start)||!Number.isInteger(item.end)||item.start<0||item.end>100||item.start>=item.end)))throw Error("Intervalo de desplazamiento no válido.");if(item.angle!==undefined&&(!Number.isFinite(item.angle)||item.angle<0||item.angle>360))throw Error("Orientación no válida.");const [kind,color]=kinds[item.kind];return {kind,color,...map(item.x,item.y),...(item.angle!==undefined?{angle:item.angle}:{}),...(item.start!==undefined?{start:item.start,end:item.end}:{}),path:has?[map(item.tx,item.ty)]:(item.path||[]).map(p=>map(p.x,p.y))}});return decodeChoreography(p,decoded)}
+function decodeDiagram(p,id){if(!p||p.format!=="ludomundo-diagram-v1"||String(p.gameId)!==id||!Array.isArray(p.items)||p.items.length<1||p.items.length>100)throw Error("Propuesta gráfica no válida.");const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=15&&x<=585&&y>=15&&y<=345;const map=(x,y)=>({x:20+(x-15)*760/570,y:20+(y-15)*440/330});const kinds={blue:["alumno","#38bdf8"],red:["alumno","#fb7185"],cone:["cono","#fb923c"],disc:["chino","#facc15"],hoop:["aro","#fbbf24"],ball:["balon","#ffffff"],stick:["pica","#fef08a"],rope:["cuerda","#fda4af"],bench:["banco","#fed7aa"],mat:["colchoneta","#93c5fd"],racket:["raqueta","#86efac"],goal:["porteria","#ffffff"],scarf:["panuelo","#f43f5e"],peto:["peto","#22c55e"]};for(const id of LudoCatalog.kinds())if(!Object.hasOwn(kinds,id))kinds[id]=[id,LudoCatalog.defaultColor(id)];const decoded=p.items.map(item=>{if(!item||!Object.hasOwn(kinds,item.kind)||!valid(item.x,item.y))throw Error("Objeto o posición no válida.");const has=item.tx!==undefined||item.ty!==undefined;if(item.path!==undefined&&(has||!Array.isArray(item.path)||item.path.length>12||item.path.some(p=>!p||!valid(p.x,p.y))))throw Error("Trayectoria inválida");if(has&&!valid(item.tx,item.ty))throw Error("Destino no válido.");if((item.start===undefined)!==(item.end===undefined)||(item.start!==undefined&&(!Number.isInteger(item.start)||!Number.isInteger(item.end)||item.start<0||item.end>100||item.start>=item.end)))throw Error("Intervalo de desplazamiento no válido.");if(item.angle!==undefined&&(!Number.isFinite(item.angle)||item.angle<0||item.angle>360))throw Error("Orientación no válida.");const [kind,color]=kinds[item.kind];return {kind,color,...map(item.x,item.y),...(item.angle!==undefined?{angle:item.angle}:{}),...(item.start!==undefined?{start:item.start,end:item.end}:{}),path:has?[map(item.tx,item.ty)]:(item.path||[]).map(p=>map(p.x,p.y))}});return decodeChoreography(p,decoded)}
 function decodeChoreography(p,decoded){
  const actions=p.actions===undefined?[]:p.actions,transports=p.transports===undefined?[]:p.transports;
  if(!Array.isArray(actions)||!Array.isArray(transports)||actions.length>MAX_SCENE_ACTIONS||transports.length>200)throw Error('Secuencia 3D no válida.');
@@ -552,7 +569,7 @@ function decodeChoreography(p,decoded){
  for(const ball of board)if(ball.shotLink&&!board[ball.shotLink.from].motionCues?.some(c=>c.action===ball.shotLink.style&&c.from<ball.start&&ball.start<c.to))throw Error("El tiro necesita un gesto sincronizado.");
  for(const player of board)for(const cue of player.motionCues||[])if(cue.action==="hurdle"){
   const a=basePositionAt(player,cue.from/100),b=basePositionAt(player,cue.to/100),mid=basePositionAt(player,(cue.from+cue.to)/200);
-  if(Math.hypot(a.x-b.x,a.y-b.y)<10||!board.some(o=>["cono","chino","banco","pica"].includes(o.kind)&&!o.path.length&&Math.hypot(o.x-mid.x,o.y-mid.y)<=16))throw Error("El salto de obstáculo necesita un recorrido sobre un obstáculo bajo.");
+  if(Math.hypot(a.x-b.x,a.y-b.y)<10||!board.some(o=>["cono","chino","banco","pica","valla","ladrillo","churro","base","escalera"].includes(o.kind)&&!o.path.length&&Math.hypot(o.x-mid.x,o.y-mid.y)<=16))throw Error("El salto de obstáculo necesita un recorrido sobre un obstáculo bajo.");
  }
  for(const player of board)for(const cue of player.motionCues||[]){
   if(['bounce','dribble'].includes(cue.action)){
@@ -563,6 +580,15 @@ function decodeChoreography(p,decoded){
   }else if(cue.action==='hoop_spin'){
    if(!board.some(o=>o.kind==='aro'&&o.carryCues?.some(c=>c.player===player.id&&c.from<=cue.from&&c.to>=cue.to)))
     throw Error('El giro de aro necesita un aro vinculado durante toda la acción.');
+  }else{
+   const definition=LudoCatalog.action(cue.action),required=definition?.requiresCarry;
+   if(required){
+    const wanted=[].concat(required);
+    if(!board.some(o=>wanted.includes(o.kind)&&o.carryCues?.some(c=>c.player===player.id&&c.from<=cue.from&&c.to>=cue.to)))
+     throw Error('La acción «'+definition.label+'» necesita un material compatible vinculado durante toda la acción.');
+   }
+   if(definition?.requiresCoPlayer&&!board.some(o=>o.carryCues?.some(c=>c.player===player.id&&c.coPlayer!==undefined&&c.from<=cue.from&&c.to>=cue.to)))
+    throw Error('La acción «'+definition.label+'» necesita transporte entre dos alumnos.');
   }
  }
  for(const o of board)for(const cue of o.carryCues||[]){
@@ -594,6 +620,13 @@ function cardDiagramDefaults(g){
  const students=unique.length===1&&unique[0]>=1&&unique[0]<=60?unique[0]:null;
  const material=norm([g.material].flat().filter(Boolean).join(" ")).trim();
  const aliases={ball:"pelotas?|balon(?:es)?",hoop:"aros?",cone:"conos?(?! (?:chinos?|bajos?|planos?))",disc:"(?:conos? (?:chinos?|bajos?|planos?)|chinos?|setas?)",stick:"picas?",rope:"cuerdas?|combas?",bench:"bancos?",mat:"colchonetas?",racket:"raquetas?",goal:"porterias?",scarf:"panuelos?",peto:"petos?"};
+ const usedCore=new Set(["balon","aro","cono","chino","pica","cuerda","banco","colchoneta","raqueta","porteria","panuelo","peto"]);
+ const escapeRe=w=>w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+ for(const material of LudoCatalog.materials()){
+  if(usedCore.has(material.id))continue;
+  const words=[material.label,...(material.synonyms||[])].map(w=>escapeRe(String(w).toLowerCase())).filter(Boolean).sort((a,b)=>b.length-a.length);
+  if(words.length)aliases[material.id]="(?:"+[...new Set(words)].join("|")+")";
+ }
  const counts={};
  if(/^(?:sin material(?:es)?|ninguno|ninguna)[. ]*$/.test(material)){
    for(const kind of Object.keys(aliases))counts[kind]=0;
@@ -743,6 +776,7 @@ if(previousBoard===boardSignature()&&!root.classList.contains("hidden")){
 }else aiStatus("Propuesta lista. La pizarra o la vista ha cambiado; pulsa Aplicar a una nueva pizarra cuando quieras abrirla.");
 }catch(e){aiStatus(e.message+" No se ha creado una propuesta nueva; la pizarra anterior se conserva.")}finally{button.disabled=false}};
 const extraMaterials={panuelo:{label:"Pañuelo",color:"#f43f5e",shape:symbols.panuelo},peto:{label:"Peto",color:"#22c55e",shape:symbols.peto},chino:{label:"Chino",color:"#facc15",shape:symbols.chino},pica:{label:"Pica",color:"#fde047",shape:"M-17 0H17"},cuerda:{label:"Cuerda",color:"#f472b6",shape:"M-16 0Q-8 -15 0 0T16 0"},banco:{label:"Banco",color:"#d97706",shape:"M-18 -6H18V6H-18Z"},colchoneta:{label:"Colchoneta",color:"#60a5fa",shape:"M-18 -12H18V12H-18Z"},raqueta:{label:"Raqueta",color:"#c084fc",shape:"M0 4V18M0 4C-15 4 -15 -17 0 -17S15 4 0 4Z"}};
+for(const material of LudoCatalog.materials())if(!extraMaterials[material.id])extraMaterials[material.id]={label:material.label,color:LudoCatalog.defaultColor(material.id)};
 // Distribución orientativa: solo agrupaciones explícitas y verificables.
 function layoutGroups(n, grouping){
  const t=norm(grouping);let sizes=[];
@@ -757,7 +791,7 @@ function buildLayout(n,grouping){const sizes=layoutGroups(n,grouping),groups=siz
 // Place confirmed quantities in free positions; never silently overlap objects.
 function placeLayoutMaterials(layout,plan){
  const out=layout.objects.slice(),items=Array.isArray(plan?.items)?plan.items:[];let pending=plan?.pending!==false,placed=0;
- for(const item of items){if(!( ["aro","balon","cono"].includes(item.kind)||Object.hasOwn(extraMaterials,item.kind))||!Number.isInteger(item.n)||item.n<1||item.n>100){pending=true;continue}for(let i=0;i<item.n;i++){let point=null;for(let y=30;y<=450&&!point;y+=30)for(let x=30;x<=770;x+=30){if(out.every(o=>Math.hypot(o.x-x,o.y-y)>=(Object.hasOwn(extraMaterials,item.kind)||Object.hasOwn(extraMaterials,o.kind)?46:36))){point={x,y};break}}if(!point){pending=true;break}out.push({...point,kind:item.kind,color:item.kind==="aro"?"#facc15":item.kind==="balon"?"#ffffff":item.kind==="cono"?"#fb923c":extraMaterials[item.kind].color,path:[]});placed++}}
+ for(const item of items){const knownKind=item.kind!=="alumno"&&(LudoCatalog.kindSet().has(item.kind)||["aro","balon","cono"].includes(item.kind)||Object.hasOwn(extraMaterials,item.kind));if(!knownKind||!Number.isInteger(item.n)||item.n<1||item.n>100){pending=true;continue}for(let i=0;i<item.n;i++){let point=null;for(let y=30;y<=450&&!point;y+=30)for(let x=30;x<=770;x+=30){if(out.every(o=>Math.hypot(o.x-x,o.y-y)>=(Object.hasOwn(extraMaterials,item.kind)||Object.hasOwn(extraMaterials,o.kind)?46:36))){point={x,y};break}}if(!point){pending=true;break}out.push({...point,kind:item.kind,color:item.kind==="aro"?"#facc15":item.kind==="balon"?"#ffffff":item.kind==="cono"?"#fb923c":(extraMaterials[item.kind]?.color||LudoCatalog.defaultColor(item.kind)),path:[]});placed++}}
  return {objects:out,placed,pending};
 }
 function ruleHints(description){
@@ -941,8 +975,9 @@ function validShotBoard(board){
    byId.get(l.from)?.kind==="alumno"&&byId.get(l.goal)?.kind==="porteria"&&!byId.get(l.goal).path.length&&["kick","throw"].includes(l.style));
  });
 }
-function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&["alumno","aro","balon","cono",...Object.keys(symbols)].includes(o.kind)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint)&&validCues(o))&&validCarryBoard(r.objects)&&validPassSequenceBoard(r.objects)&&validShotBoard(r.objects)&&validPresentation(r.presentation)}
+function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&LudoCatalog.kindSet().has(o.kind)&&validProps(o.props)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&(o.scale??1)>=0.4&&(o.scale??1)<=3&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint)&&validCues(o))&&validCarryBoard(r.objects)&&validPassSequenceBoard(r.objects)&&validShotBoard(r.objects)&&validPresentation(r.presentation)}
 function validPoint(p){return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=20&&p.x<=780&&p.y>=20&&p.y<=460}
+function validProps(p){if(p===undefined)return true;if(!p||typeof p!=="object"||Array.isArray(p)||!Object.keys(p).length)return false;const limits={width:[.05,5],height:[.05,5],depth:[.05,5],weightKg:[0,100],friction:[0,1],restitution:[0,1]};for(const [k,v] of Object.entries(p)){if(k==="soft"){if(typeof v!=="boolean")return false;continue}if(!Object.hasOwn(limits,k)||typeof v!=="number"||!Number.isFinite(v)||v<limits[k][0]||v>limits[k][1])return false}return true}
 function writeTombs(next){try{localStorage.setItem(tombKey,JSON.stringify(next));tombs=next;return true}catch(e){msg("No se pudo registrar la eliminación.");return false}}
 function mergeStudio(items){if(!items.some(r=>r.type==="studio-representation"))return;const map=new Map(records.map(r=>[r.id,r])),deleted={...tombs};for(const item of items){if(item.type!=="studio-representation"||typeof item.id!=="string"||!item.id.startsWith("studio:")||!Number.isFinite(Date.parse(item.updatedAt)))continue;const id=item.id.slice(7),remote=Date.parse(item.updatedAt),local=Date.parse(map.get(id)?.updated||"")||0,tomb=Date.parse(deleted[id]||"")||0;if(item.deleted){map.delete(id);deleted[id]=item.updatedAt}else if(validRecord(item.data)&&item.data.id===id){map.set(id,{...item.data,updated:item.updatedAt});delete deleted[id]}}if(!writeTombs(deleted)||!persist([...map.values()]))throw Error("No se pudo guardar la sincronización local.");if(opened&&!records.some(r=>r.id===opened)){opened=null;q("[data-update]").disabled=true}listRecords()}
 window.studioSync={
@@ -964,6 +999,99 @@ function validCues(o){
 const inspector=document.createElement("section");inspector.className="studio-recent";inspector.innerHTML='<h3>Editar objeto y trayectoria</h3><label>Objeto <select data-object-picker></select></label><div data-object-fields hidden><label>Posición X <input type="number" min="20" max="780" data-pos-x></label><label>Posición Y <input type="number" min="20" max="460" data-pos-y></label><button type="button" data-pos-apply>Aplicar posición</button><button type="button" data-object-delete>Eliminar objeto seleccionado</button><div data-waypoints></div><button type="button" data-waypoint-add>Añadir punto</button><fieldset data-motion-editor hidden><legend>Acciones del personaje (3D)</legend><p>Elige una acción y el intervalo de la representación. Para transportar un objeto, selecciónalo y configura su transporte por un alumno.</p><label>Acción <select data-cue-action></select></label><label>Desde (%) <input type="number" min="0" max="99" value="0" data-cue-from></label><label>Hasta (%) <input type="number" min="1" max="100" value="100" data-cue-to></label><button type="button" data-cue-add>Añadir acción</button><div data-cue-list></div><p data-cue-status role="status"></p></fieldset><fieldset data-carry-editor hidden><legend>Recoger y transportar material</legend><p>El material seguirá al alumno durante el intervalo y quedará en el suelo donde termine. Solo materiales sin recorrido propio.</p><label>Alumno <select data-carry-player></select></label><label>Recoger (%) <input type="number" min="0" max="99" value="0" data-carry-from></label><label>Soltar (%) <input type="number" min="1" max="100" value="100" data-carry-to></label><button type="button" data-carry-add>Añadir transporte</button><div data-carry-list></div><p data-carry-status role="status"></p></fieldset></div>';svg.before(inspector);
 const iq=s=>inspector.querySelector(s);
 for(const [value,name] of Object.entries(motionNames))iq('[data-cue-action]').add(new Option(name,value));
+const coLabel=document.createElement("label");coLabel.innerHTML='Segundo alumno para transporte en grupo <select data-carry-coplayer><option value="">Sin segundo alumno</option></select>';
+iq('[data-carry-list]').before(coLabel);
+const materialEditor=document.createElement("fieldset");materialEditor.innerHTML='<legend>Material del catálogo y propiedades</legend><p data-material-info></p><label>Ancho (m) <input type="number" min="0.05" max="5" step="0.01" data-mat-width></label><label>Alto (m) <input type="number" min="0.05" max="5" step="0.01" data-mat-height></label><label>Fondo (m) <input type="number" min="0.05" max="5" step="0.01" data-mat-depth></label><label>Escala visual <input type="number" min="0.4" max="3" step="0.05" data-mat-scale></label><label>Peso (kg) <input type="number" min="0" max="100" step="0.01" data-mat-weight></label><label>Fricción (0–1) <input type="number" min="0" max="1" step="0.01" data-mat-friction></label><label>Rebote (0–1) <input type="number" min="0" max="1" step="0.01" data-mat-restitution></label><label><input type="checkbox" data-mat-soft> Material blando</label><button type="button" data-mat-reset>Restablecer medidas del catálogo</button><p data-material-status role="status"></p>';
+iq('[data-object-fields]').append(materialEditor);
+function refreshMaterialEditor(o){
+ const field=materialEditor,isMaterial=!!o&&o.kind!=="alumno",material=o?LudoCatalog.material(o.kind):null;
+ field.hidden=!isMaterial;
+ if(!isMaterial)return;
+ const dims={...material?.dimensions,...(o.props||{})},status=field.querySelector("[data-material-status]");
+ field.querySelector("[data-mat-width]").value=dims.width??material?.dimensions?.width??"";
+ field.querySelector("[data-mat-height]").value=dims.height??material?.dimensions?.height??"";
+ field.querySelector("[data-mat-depth]").value=dims.depth??material?.dimensions?.depth??"";
+ field.querySelector("[data-mat-scale]").value=o.scale??1;
+ field.querySelector("[data-mat-weight]").value=o.props?.weightKg??material?.weightKg??"";
+ field.querySelector("[data-mat-friction]").value=o.props?.friction??material?.physics?.friction??"";
+ field.querySelector("[data-mat-restitution]").value=o.props?.restitution??material?.physics?.restitution??"";
+ field.querySelector("[data-mat-soft]").checked=!!(o.props?.soft??material?.physics?.soft);
+ const diagnosis=LudoCatalog.diagnose(o.kind);
+ field.querySelector("[data-material-info]").textContent=material?material.label+" · "+material.model+" · "+material.synonyms.join(", ")+" · "+material.license?.name+" ("+material.license?.spdx+") · Compatible: "+Object.entries(material.compatibility||{}).filter(([,v])=>v).map(([k])=>k).join(", ")+".":(diagnosis.available?"":"No disponible: "+diagnosis.reason);
+ if(!status.dataset.touched)status.textContent=diagnosis.available?(diagnosis.notes||"Edita dimensiones, escala, peso, física y color; se guardan con la representación."):diagnosis.reason;
+}
+function applyMaterialProp(){
+ const o=current();if(!o||o.kind==="alumno")return;
+ const props={...(o.props||{})},read=k=>materialEditor.querySelector("[data-mat-"+(k==="weightKg"?"weight":k)+"]").valueAsNumber;
+ for(const k of ["width","height","depth","weightKg","friction","restitution"]){const v=read(k);if(Number.isFinite(v))props[k]=v}
+ props.soft=materialEditor.querySelector("[data-mat-soft]").checked;
+ const scale=read("scale");const proposed={...o,props};
+ if(!validProps(props)||(Number.isFinite(scale)&&(scale<.4||scale>3))){materialEditor.querySelector("[data-material-status]").dataset.touched="1";materialEditor.querySelector("[data-material-status]").textContent="Valores fuera de rango: dimensiones 0,05–5 m, escala 0,4–3, peso 0–100 kg, fricción y rebote 0–1.";return}
+ reset();snapshot();o.props=props;if(Number.isFinite(scale))o.scale=scale;
+ materialEditor.querySelector("[data-material-status]").dataset.touched="";
+ render();
+}
+for(const selector of ["width","height","depth","weight","friction","restitution","scale"])materialEditor.querySelector("[data-mat-"+selector+"]").onchange=applyMaterialProp;
+materialEditor.querySelector("[data-mat-soft]").onchange=applyMaterialProp;
+materialEditor.querySelector("[data-mat-reset]").onclick=()=>{const o=current();if(!o||o.kind==="alumno")return;reset();snapshot();delete o.props;delete o.scale;materialEditor.querySelector("[data-material-status]").dataset.touched="";render()};
+const engineBox=document.createElement("details");engineBox.className="studio-recent";
+engineBox.innerHTML='<summary>Motor realista (opcional) y catálogo extensible</summary><p>La reproducción 3D interactiva funciona en el navegador sin Mac ni Blender. Exporta la escena para el módulo realista v0.8; el render con Blender es opcional y nunca bloquea el uso normal.</p><button type="button" data-export-engine>Exportar escena para motor realista (JSON)</button><p data-engine-status role="status"></p><hr><label>Consultar material del catálogo <select data-catalog-inspect></select></label><p data-catalog-info></p><label>Añadir extensión de catálogo (JSON con materials/actions)<textarea data-catalog-extension rows="4" placeholder="Ej.: materials y actions en JSON"></textarea></label><button type="button" data-catalog-extend>Añadir extensión sin tocar el núcleo</button><button type="button" data-catalog-reset>Quitar extensiones locales</button><p data-catalog-status role="status"></p>';
+inspector.after(engineBox);
+const inspectSelect=engineBox.querySelector("[data-catalog-inspect]");
+function refreshCatalogPanel(){
+ const previous=inspectSelect.value;inspectSelect.replaceChildren();
+ for(const material of LudoCatalog.materials())inspectSelect.add(new Option(material.label+" · "+material.id,material.id));
+ if([...inspectSelect.options].some(o=>o.value===previous))inspectSelect.value=previous;
+ showCatalogInfo();
+}
+function showCatalogInfo(){
+ const material=LudoCatalog.material(inspectSelect.value),out=engineBox.querySelector("[data-catalog-info]");
+ if(!material){out.textContent="Selecciona un material.";return}
+ const diagnosis=LudoCatalog.diagnose(material.id);
+ out.textContent=material.label+" ("+material.synonyms.join(", ")+") · Modelo: "+material.model+" · Dimensiones: "+[material.dimensions.width,material.dimensions.height,material.dimensions.depth].join("×")+" "+material.dimensions.unit+" · Peso: "+material.weightKg+" kg · Agarre/contacto: "+material.grips.join(", ")+" · Acciones: "+material.compatibleActions.join(", ")+" · Licencia: "+material.license?.name+" ("+material.license?.spdx+") · Optimizado Mac/iPhone/iPad: "+[material.optimized?.mac?"Mac":"",material.optimized?.ios?"iOS/iPadOS":""].filter(Boolean).join(", ")+" · "+(diagnosis.available?"Disponible":"No disponible: "+diagnosis.reason);
+}
+inspectSelect.onchange=showCatalogInfo;
+engineBox.querySelector("[data-catalog-extend]").onclick=()=>{
+ const statusEl=engineBox.querySelector("[data-catalog-status]");
+ try{
+  const parsed=JSON.parse(engineBox.querySelector("[data-catalog-extension]").value);
+  if(!parsed||typeof parsed!=="object"||!(Array.isArray(parsed.materials)||Array.isArray(parsed.actions)))throw Error("Incluye materials o actions.");
+  LudoCatalog.extend(parsed);
+  refreshAddCatalogOptions();refreshCatalogPanel();
+  statusEl.textContent="Extensión añadida al catálogo local. Ya disponible para añadir, editar y animar sin modificar el núcleo.";
+ }catch(e){statusEl.textContent="Extensión no válida: "+e.message}
+};
+engineBox.querySelector("[data-catalog-reset]").onclick=()=>{
+ LudoCatalog.resetExtensions();refreshAddCatalogOptions();refreshCatalogPanel();
+ engineBox.querySelector("[data-catalog-status]").textContent="Extensiones locales eliminadas. Recarga para restaurar el catálogo central.";
+};
+refreshCatalogPanel();
+engineBox.querySelector("[data-export-engine]").onclick=()=>{
+ const statusEl=engineBox.querySelector("[data-engine-status]");
+ try{
+  const scene=window.studioEngineScene();
+  const motion=window.StudioEngineAdapter?window.StudioEngineAdapter.toMotion(scene):scene;
+  const blob=new Blob([JSON.stringify(motion,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="ludomundo-motor-realista.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+  statusEl.textContent="Escena exportada como "+motion.schema+" con "+motion.players.length+" alumnos, "+motion.props.length+" materiales y "+motion.timeline.length+" eventos. La reproducción interactiva no necesita Mac ni Blender; el render Blender es opcional.";
+ }catch(e){statusEl.textContent="No se pudo exportar: "+e.message}
+};
+window.studioEngineMotion=()=>window.StudioEngineAdapter.toMotion(window.studioEngineScene());
+window.studioEngineScene=()=>({
+ schema:"ludomundo.realistic-engine-scene.v1",
+ source:"ludo-studio",
+ gameId:boardGameId||"",
+ title:presentation.title||q("[data-name]")?.value||"Representación LUDO Studio",
+ duration:Math.max(1,Math.min(180,Number(controls?.querySelector("[data-duration]")?.value)||6)),
+ fps:24,
+ venue:"gym",
+ interactive:true,
+ requiresLocalBlender:false,
+ catalog:[...new Set(objects.filter(o=>o.kind!=="alumno").map(o=>o.kind))].map(id=>LudoCatalog.material(id)).filter(Boolean),
+ objects:JSON.parse(JSON.stringify(objects)),
+ engine:{module:"realistic-engine-v08",blenderOptional:true,note:"Escena declarativa exportada desde LUDO Studio; la reproducción interactiva es Three.js y el render Blender opcional."}
+});
+window.LudoCatalog.onUpdate(()=>{if(typeof refreshAddCatalogOptions==="function"){refreshAddCatalogOptions();refreshCatalogPanel()}});
 function refreshCarryInspector(o){
  const field=iq('[data-carry-editor]');field.hidden=!o||!carryKinds.has(o.kind);
  const list=iq('[data-carry-list]');list.replaceChildren();
@@ -972,10 +1100,14 @@ function refreshCarryInspector(o){
  picker.replaceChildren(new Option('Selecciona un alumno',''));
  for(const p of objects.filter(p=>p.kind==='alumno'))picker.add(new Option('Alumno '+p.id,String(p.id)));
  if([...picker.options].some(x=>x.value===previous))picker.value=previous;
+ const coPicker=iq('[data-carry-coplayer]'),coPrevious=coPicker.value;
+ coPicker.replaceChildren(new Option('Sin segundo alumno',''));
+ for(const p of objects.filter(p=>p.kind==='alumno'))coPicker.add(new Option('Alumno '+p.id,String(p.id)));
+ if([...coPicker.options].some(x=>x.value===coPrevious))coPicker.value=coPrevious;
  iq('[data-carry-add]').disabled=!!o.path.length||!!o.passLink||!!o.shotLink;
  (o.carryCues||[]).forEach((cue,i)=>{
   const row=document.createElement('div');row.className='studio-recent-item';
-  const label=document.createElement('span');label.textContent='Alumno '+cue.player+' · '+cue.from+'–'+cue.to+' %';
+  const label=document.createElement('span');label.textContent='Alumno '+cue.player+(cue.coPlayer!==undefined?' + '+cue.coPlayer:'')+' · '+cue.from+'–'+cue.to+' %';
   const b=document.createElement('button');b.type='button';b.dataset.carryRemove=String(i);b.textContent='Eliminar transporte';
   b.onclick=()=>{reset();snapshot();o.carryCues.splice(i,1);if(!o.carryCues.length)delete o.carryCues;render()};
   row.append(label,b);list.append(row);
@@ -985,7 +1117,9 @@ iq('[data-carry-add]').onclick=()=>{
  const o=current(),player=objects.find(p=>String(p.id)===iq('[data-carry-player]').value&&p.kind==='alumno');
  const from=iq('[data-carry-from]').valueAsNumber,to=iq('[data-carry-to]').valueAsNumber,notice=iq('[data-carry-status]');
  if(!o||!player||!carryKinds.has(o.kind)||o.path.length||o.passLink||o.shotLink){notice.textContent='Selecciona un material sin trayectoria y un alumno.';return}
- const draft={...o,carryCues:[...(o.carryCues||[]),{player:player.id,from,to}].sort((a,b)=>a.from-b.from)};
+ const coValue=iq('[data-carry-coplayer]').value,coPlayer=coValue?Number(coValue):undefined;
+ if(coPlayer!==undefined&&(coPlayer===player.id||!objects.some(p=>p.id===coPlayer&&p.kind==='alumno'))){notice.textContent='Elige otro alumno distinto para el transporte en grupo.';return}
+ const draft={...o,carryCues:[...(o.carryCues||[]),{player:player.id,from,to,...(coPlayer!==undefined?{coPlayer}:{})}].sort((a,b)=>a.from-b.from)};
  const board=objects.map(p=>p===o?draft:p);
  if(!validCarryBoard(board)){notice.textContent='Intervalo incorrecto o solapado: cada alumno transporta un objeto a la vez.';return}
  const before=carryState(draft,from/100,board).rest,at=basePositionAt(player,from/100);
@@ -1013,7 +1147,7 @@ iq('[data-cue-add]').onclick=()=>{
  reset();snapshot();pupils.forEach((o,i)=>o.motionCues=proposed[i].motionCues);render();
  iq('[data-cue-status]').textContent='Acción aplicada a '+pupils.length+' participante(s).';
 };
-function refreshInspector(){const picker=iq("[data-object-picker]");picker.replaceChildren(new Option("Selecciona un objeto",""));for(const o of objects)picker.add(new Option(o.kind+" "+o.id,String(o.id)));picker.value=selected===null?"":String(selected);const o=current();refreshMotionInspector(o);refreshCarryInspector(o);iq("[data-object-fields]").hidden=!o;const list=iq("[data-waypoints]");list.replaceChildren();if(!o)return;iq("[data-pos-x]").value=Math.round(o.x);iq("[data-pos-y]").value=Math.round(o.y);o.path.forEach((p,i)=>{const row=document.createElement("div");row.className="studio-recent-item";const label=document.createElement("span");label.textContent="Punto "+(i+1);row.append(label);for(const axis of ["x","y"]){const input=document.createElement("input");input.type="number";input.min=20;input.max=axis==="x"?780:460;input.value=Math.round(p[axis]);input.setAttribute("aria-label","Punto "+(i+1)+" "+axis);input.onchange=()=>{if(input.value===""||!input.checkValidity())return;reset();snapshot();if(i===o.path.length-1){delete o.passLink;delete o.shotLink;}p[axis]=Number(input.value);render()};row.append(input)}const remove=document.createElement("button");remove.type="button";remove.textContent="Eliminar punto";remove.onclick=()=>{reset();snapshot();if(i===o.path.length-1){delete o.passLink;delete o.shotLink;}o.path.splice(i,1);render()};row.append(remove);list.append(row)})}
+function refreshInspector(){const picker=iq("[data-object-picker]");picker.replaceChildren(new Option("Selecciona un objeto",""));for(const o of objects)picker.add(new Option(o.kind+" "+o.id,String(o.id)));picker.value=selected===null?"":String(selected);const o=current();refreshMotionInspector(o);refreshCarryInspector(o);refreshMaterialEditor(o);iq("[data-object-fields]").hidden=!o;const list=iq("[data-waypoints]");list.replaceChildren();if(!o)return;iq("[data-pos-x]").value=Math.round(o.x);iq("[data-pos-y]").value=Math.round(o.y);o.path.forEach((p,i)=>{const row=document.createElement("div");row.className="studio-recent-item";const label=document.createElement("span");label.textContent="Punto "+(i+1);row.append(label);for(const axis of ["x","y"]){const input=document.createElement("input");input.type="number";input.min=20;input.max=axis==="x"?780:460;input.value=Math.round(p[axis]);input.setAttribute("aria-label","Punto "+(i+1)+" "+axis);input.onchange=()=>{if(input.value===""||!input.checkValidity())return;reset();snapshot();if(i===o.path.length-1){delete o.passLink;delete o.shotLink;}p[axis]=Number(input.value);render()};row.append(input)}const remove=document.createElement("button");remove.type="button";remove.textContent="Eliminar punto";remove.onclick=()=>{reset();snapshot();if(i===o.path.length-1){delete o.passLink;delete o.shotLink;}o.path.splice(i,1);render()};row.append(remove);list.append(row)})}
 iq("[data-object-picker]").onchange=()=>{pause();group.clear();selected=iq("[data-object-picker]").value?Number(iq("[data-object-picker]").value):null;render();preview()};
 iq("[data-object-delete]").onclick=()=>deleteSelected();
 iq("[data-pos-apply]").onclick=()=>{const o=current(),x=iq("[data-pos-x]"),y=iq("[data-pos-y]");if(!o||!x.value||!y.value||!x.checkValidity()||!y.checkValidity())return;reset();snapshot();delete o.passLink;delete o.shotLink;o.x=Number(x.value);o.y=Number(y.value);render()};
@@ -1322,7 +1456,10 @@ function setupStudio3D(){
   return {before,after};
  }
  function model(o){
-  const g=new T.Group(),m=mat(o.color),white=mat(0xf4f3e7),dark=mat(0x36434a);
+  const root=new T.Group(),g=new T.Group();root.add(g);
+  const m=mat(o.color),white=mat(0xf4f3e7),dark=mat(0x36434a);
+  const catalogMaterial=LudoCatalog.material(o.kind),props=o.props||{};
+  if(props.soft)m.roughness=.96;
   let pose=null,spin=null;
   switch(o.kind){
    case 'alumno':pose=pupil(o,g);break;
@@ -1338,11 +1475,35 @@ function setupStudio3D(){
    case 'colchoneta':box(g,1,.08,.65,m,0,.05,0);break;
    case 'raqueta':{const n=ring(g,.22,.028,m,0,.045,-.18);n.scale.x=.8;box(g,.06,.05,.38,m,0,.045,.18);for(let j=-2;j<=2;j++){box(g,.008,.01,.32,white,j*.06,.046,-.18);box(g,.29,.01,.008,white,0,.046,-.18+j*.06)}break}
    case 'porteria':{const width=1.5,h=.85;for(const x of [-width/2,width/2])box(g,.055,h,.055,m,x,h/2,0);box(g,width,.055,.055,m,0,h,0);for(let i=0;i<=10;i++)box(g,.012,h,.012,white,-width/2+i*width/10,h/2,-.33);for(let i=0;i<=6;i++)box(g,width,.012,.012,white,0,i*h/6,-.33);for(const x of [-width/2,width/2])box(g,.045,.045,.36,m,x,.025,-.18);break}
-   default:ball(g,.19,m,0,.19,0);
+   case 'churro':{const n=cylinder(g,.075,.075,.90,m,0,.45,0);n.rotation.z=Math.PI/2;break}
+   case 'espaldera':{for(const x of [-.46,.46])box(g,.07,2.2,.10,m,x,1.1,0);for(let i=0;i<=10;i++)box(g,1.0,.055,.07,m,0,.18+i*.20,0);for(const x of [-.42,.42])box(g,.08,.10,.36,dark,x,.05,0);break}
+   case 'barra':{for(const x of [-.55,.55])box(g,.06,.28,.06,dark,x,.14,0);const n=cylinder(g,.035,.035,1.2,m,0,.86,0);n.rotation.z=Math.PI/2;break}
+   case 'trampolin':{ring(g,.48,.055,m,0,.16,0);box(g,.78,.05,.78,dark,0,.12,0);for(const x of [-.36,.36])for(const z of [-.36,.36])box(g,.055,.16,.055,dark,x,.08,z);break}
+   case 'goma':{const n=ring(g,.25,.025,m,0,.26,0);n.scale.set(1.5,.7,1);break}
+   case 'zanco':{for(const x of [-.12,.12]){cylinder(g,.038,.045,.68,m,x,.34,0);box(g,.12,.045,.16,dark,x,.69,.03)}break}
+   case 'esqui':{for(const x of [-.13,.13]){const n=box(g,.11,.035,1.05,m,x,.045,0);n.rotation.y=.02*x;box(g,.05,.07,.10,dark,x,.075,.12)}break}
+   case 'valla':{for(const x of [-.37,.37]){box(g,.07,.16,.34,m,x,.08,0);box(g,.055,.42,.055,m,x,.42,0)}box(g,.80,.10,.06,m,0,.55,0);break}
+   case 'base':{cylinder(g,.20,.24,.10,m,0,.05,0);cylinder(g,.07,.07,.10,dark,0,.13,0);break}
+   case 'ladrillo':{box(g,.20,.10,.10,m,0,.05,0);break}
+   case 'escalera':{for(let i=0;i<6;i++)box(g,.05,.025,.34,m,-.45+i*.18,.03,0);for(const z of [-.16,.16])box(g,1.05,.025,.03,m,0,.02,z);break}
+   case 'red':{for(const x of [-.76,.76])box(g,.055,1.02,.055,m,x,.51,0);box(g,1.55,.055,.055,m,0,1.02,0);for(let i=1;i<7;i++)box(g,.015,.95,.015,white,-.76+i*.2,.51,0);for(let i=1;i<5;i++)box(g,1.52,.015,.015,white,0,i*.2,0);break}
+   case 'canasta':{cylinder(g,.07,.09,.20,dark,0,.10,0);box(g,.06,1.40,.06,dark,0,.72,0);const n=ring(g,.20,.025,m,0,1.30,.22);n.rotation.x=0;box(g,.48,.34,.045,m,0,1.26,.03);for(let i=0;i<6;i++)box(g,.012,.20,.012,white,-.18+i*.072,1.18,.22);break}
+   case 'poste':{cylinder(g,.045,.055,1.55,m,0,.775,0);cylinder(g,.11,.12,.06,dark,0,.03,0);break}
+   case 'diana':{const n=cylinder(g,.30,.30,.035,white,0,.32,0);n.rotation.x=Math.PI/2;const r=cylinder(g,.20,.20,.037,m,0,.32,-.002);r.rotation.x=Math.PI/2;const c=cylinder(g,.08,.08,.039,white,0,.32,-.004);c.rotation.x=Math.PI/2;box(g,.04,.32,.04,dark,0,.16,0);break}
+   case 'paracaidas':{const n=ring(g,.72,.035,m,0,.22,0);n.scale.set(1,.25,1);cylinder(g,.06,.60,.18,m,0,.10,0);for(let i=0;i<8;i++){const a=i*Math.PI/4;box(g,.012,.32,.012,white,Math.cos(a)*.42,.15,Math.sin(a)*.42)}break}
+   case 'saco':{const n=cylinder(g,.17,.21,.60,m,0,.30,0);n.scale.z=.72;ball(g,.10,m,0,.62,0);ring(g,.12,.015,dark,0,.55,0);break}
+   case 'globo':{ball(g,.20,m,0,.58,0);const n=cylinder(g,.012,.012,.40,white,0,.20,0);break}
+   case 'saquito':{const n=ball(g,.12,m,0,.08,0);n.scale.set(1.1,.65,1);break}
+   case 'plataforma':{box(g,.66,.09,.42,m,0,.17,0);for(const x of [-.22,.22])for(const z of [-.15,.15]){const w=cylinder(g,.08,.08,.06,dark,x,.08,z);w.rotation.x=Math.PI/2}box(g,.06,.28,.06,dark,0,.34,-.12);box(g,.30,.04,.04,dark,0,.48,-.12);break}
+   case 'disco_equilibrio':{cylinder(g,.19,.22,.09,m,0,.08,0);const n=ball(g,.20,dark,0,.03,0);n.scale.y=.28;break}
+   default:box(g,.40,.40,.40,m,0,.20,0);
   }
-  const batch=batchRigidParts(g);
-  scene.add(g);
-  return {g,pose,spin,batch,key:o.kind+'|'+o.color};
+  const dims=catalogMaterial?.dimensions||{width:1,height:1,depth:1};
+  const sx=(props.width??dims.width)/(dims.width||1),sy=(props.height??dims.height)/(dims.height||1),sz=(props.depth??dims.depth)/(dims.depth||1);
+  if(Math.abs(sx-1)+Math.abs(sy-1)+Math.abs(sz-1)>1e-6)g.scale.set(sx,sy,sz);
+  const batch=batchRigidParts(root);
+  scene.add(root);
+  return {g:root,pose,spin,batch,key:o.kind+'|'+o.color+'|'+JSON.stringify(props)};
  }
  function disposeModel(model){const materials=new Set(),textures=new Set();model.g.traverse(n=>{if(n.isMesh){n.geometry.dispose();materials.add(n.material);if(n.material.map)textures.add(n.material.map)}});textures.forEach(t=>t.dispose());materials.forEach(m=>m.dispose());scene.remove(model.g)}
  // Local, procedural venues: no external assets, downloads or paid API calls.
@@ -1722,7 +1883,8 @@ function setupStudio3D(){
   const action=cue?.action||(moving?(speed<1.6?'walk':'run'):'idle');
   const ballSkill=action==='bounce'||action==='dribble';
   const hoopSkill=action==='hoop_spin';
-  const gaitAction=ballSkill||hoopSkill?(speed<1.6?'walk':'run'):action;
+  const gaitAlias={carry_walk:'walk',carry_run:'run',stilts_walk:'walk'};
+  const gaitAction=ballSkill||hoopSkill?(speed<1.6?'walk':'run'):(gaitAlias[action]||action);
   const k=cue?Math.max(0,Math.min(1,(t-cue.from)/(cue.to-cue.from))):0;
   const ease=smooth01;
   const ramp=Math.min(.18,.22/Math.max(.01,seconds*(end-start)));
@@ -1827,6 +1989,41 @@ function setupStudio3D(){
    body.rotation.z=-sign*.13*gesture;head.rotation.z=-body.rotation.z*.75;
    arms[0].rotation.z=-.12-1.00*gesture;arms[1].rotation.z=.12+1.00*gesture;
    for(const a of arms){a.userData.joint.rotation.x=-.18*gesture;a.userData.tip.rotation.x=.09*gesture}
+  }else if(action==='grab'||action==='grab_both'){
+   for(let i=0;i<2;i++){const a=arms[i],sign=i===0?-1:1;const use=action==='grab_both'||i===1;a.rotation.x=(use?-1.15*gesture:-.05);a.rotation.z=sign*.14;a.userData.joint.rotation.x=(use?-.55*gesture:-.12);a.userData.tip.rotation.x=.12*gesture}
+   if(action==='grab_both'){body.rotation.x=.16*gesture;head.rotation.x=.10*gesture}
+  }else if(action==='strike'||action==='racket_strike'||action==='interact_net_goal'){
+   const wind=k<.35?smooth01(k/.35):1-smooth01((k-.35)/.22),swing=k<.35?0:k<.65?smooth01((k-.35)/.30):1-smooth01((k-.65)/.35);
+   arms[1].rotation.x=.75*wind-2.05*swing;arms[1].rotation.z=.26*wind-.10*swing;arms[1].userData.joint.rotation.x=-1.2*wind-.15*swing;
+   arms[0].rotation.x=action==='interact_net_goal'?.45*wind-.45*swing:-.35*e;body.rotation.x=-.10*wind+.16*swing;body.rotation.z=-.10*swing;head.rotation.x=.08*e;
+  }else if(action==='jump_rope'||action==='group_jump_rope'){
+   const ph=clock*Math.PI*2*2.1+o.id;const hop=Math.max(0,Math.sin(ph));lift=(action==='group_jump_rope'?.22:.16)*hop;
+   for(let i=0;i<2;i++){const a=arms[i],sign=i===0?-1:1;a.rotation.x=-.50+.25*Math.cos(ph);a.rotation.z=sign*.42;a.userData.joint.rotation.x=-.95;a.userData.tip.rotation.x=.15}
+   for(let i=0;i<2;i++){legs[i].rotation.x=-.18*hop;legs[i].userData.joint.rotation.x=.34*hop;legs[i].userData.tip.rotation.x=-.16*hop}
+  }else if(action==='climb_bench'){
+   const ph=Math.sin(Math.PI*2*k),alt=Math.sin(clock*2.4+o.id);
+   for(let i=0;i<2;i++){const sign=i===0?-1:1;arms[i].rotation.x=-1.85*gesture-.25*alt*sign;arms[i].rotation.z=sign*.28;arms[i].userData.joint.rotation.x=-.55*gesture;legs[i].rotation.x=(-.70+.30*alt*sign)*e;legs[i].userData.joint.rotation.x=(1.05-.20*alt*sign)*e;legs[i].userData.tip.rotation.x=-.30*e}
+   body.rotation.x=.20*gesture;lift=.22*Math.max(0,ph)*gesture;
+  }else if(action==='walk_bench'){
+   for(let i=0;i<2;i++){arms[i].rotation.z=(i===0?-1:1)*(.95*gesture);arms[i].rotation.x=-.15*gesture;arms[i].userData.joint.rotation.x=-.15}
+   body.rotation.x=.06*gesture;head.rotation.x=-.04*gesture;
+  }else if(action==='roll'||action==='roll_mat'){
+   const bend=smooth01(e);body.rotation.x=.95*bend;for(let i=0;i<2;i++){legs[i].rotation.x=-1.25*bend;legs[i].userData.joint.rotation.x=1.75*bend;legs[i].userData.tip.rotation.x=-.35*bend;arms[i].rotation.x=-1.10*bend;arms[i].userData.joint.rotation.x=-.45*bend}head.rotation.x=.45*bend;
+  }else if(action==='wear_bib'){
+   for(let i=0;i<2;i++){arms[i].rotation.x=-1.00*gesture;arms[i].rotation.z=(i===0?-.30:.30)*gesture;arms[i].userData.joint.rotation.x=-.85*gesture;arms[i].userData.tip.rotation.x=.20*gesture}
+   body.rotation.x=.10*gesture;head.rotation.x=.16*gesture;
+  }else if(action==='stretch'){
+   for(let i=0;i<2;i++){arms[i].rotation.x=-2.20*gesture;arms[i].rotation.z=(i===0?-.42:.42)*gesture;arms[i].userData.joint.rotation.x=-.18*gesture;arms[i].userData.tip.rotation.x=.10*gesture}
+   body.rotation.x=-.12*gesture;head.rotation.x=.10*gesture;
+  }else if(action==='wave'){
+   for(let i=0;i<2;i++){const sign=i===0?-1:1;arms[i].rotation.x=-2.55*gesture;arms[i].rotation.z=sign*(.25+.55*Math.sin(clock*4+i*Math.PI))*gesture;arms[i].userData.joint.rotation.x=-.25*gesture;arms[i].userData.tip.rotation.x=.15*gesture}
+   body.rotation.z=.08*Math.sin(clock*2)*gesture;head.rotation.y=.18*Math.sin(clock*1.7)*gesture;
+  }else if(action==='group_carry'){
+   for(let i=0;i<2;i++){const sign=i===0?-1:1;arms[i].rotation.x=-1.25*gesture;arms[i].rotation.z=sign*.38*gesture;arms[i].userData.joint.rotation.x=-.72*gesture;arms[i].userData.tip.rotation.x=.15*gesture}
+   body.rotation.x=.20*gesture;head.rotation.x=.06*gesture;
+  }else if(action==='carry_walk'||action==='carry_run'||action==='stilts_walk'){
+   for(let i=0;i<2;i++){arms[i].rotation.x=-.60;arms[i].rotation.z=(i===0?-.20:.20);arms[i].userData.joint.rotation.x=-.85}
+   if(action==='stilts_walk'){body.rotation.x=.10*gait}
   }else if(action==='turn'){
    m.g.rotation.y+=k*Math.PI*2;
   }else if(action==="idle"){
@@ -1838,7 +2035,7 @@ function setupStudio3D(){
   // Expressions are deterministic at the same timeline position, including
   // seeking and video export. No randomized face changes between replays.
   exertion=Math.max(exertion,action==="run"?gait:ballSkill&&moving?.6*gait:0);
-  focus=Math.max(focus,["pick","dribble","bounce","kick","catch","throw"].includes(action)?Math.max(e,.35):0);
+  focus=Math.max(focus,["pick","dribble","bounce","kick","catch","throw","grab","grab_both","strike","racket_strike","interact_net_goal","wear_bib","group_carry"].includes(action)?Math.max(e,.35):0);
   }
   const smileWeight=Math.max(.35,1-.55*focus-.35*exertion);
   smile.scale.set(1,smileWeight,1);
@@ -1953,7 +2150,7 @@ function setupStudio3D(){
   const seconds=Math.max(1,Math.min(180,Number(controls.querySelector('[data-duration]').value)||6));
   for(const o of objects){
    let m=models.get(o.id);
-   if(m&&m.key!==o.kind+'|'+o.color){disposeModel(m);models.delete(o.id);m=null}
+   if(m&&m.key!==o.kind+'|'+o.color+'|'+JSON.stringify(o.props||{})){disposeModel(m);models.delete(o.id);m=null}
    if(!m){m=model(o);models.set(o.id,m)}
    const p=positionAt(o,progress),q=toWorld(p),a=positionAt(o,Math.max(0,progress-.001)),b=positionAt(o,Math.min(1,progress+.001));
    const moving=progress>=(o.start??0)/100&&progress<(o.end??100)/100&&(Math.hypot(b.x-a.x,b.y-a.y)>.0001||(o.kind==='alumno'&&points(o).some((p,i,pts)=>i&&Math.hypot(p.x-pts[i-1].x,p.y-pts[i-1].y)>.0001)));
@@ -1986,7 +2183,7 @@ function setupStudio3D(){
    const carrier=models.get(held.player.id);
    if(!carrier?.pose)continue;
    const arm=carrier.pose.arms[1],joint=arm.userData.joint;
-   const carryCue=activeSkill(held.player,progress*100)||activeCues(held.player,progress*100).find(c=>["pick","crouch","throw","catch","arms","jump"].includes(c.action));
+   const carryCue=activeSkill(held.player,progress*100)||activeCues(held.player,progress*100).find(c=>["pick","crouch","throw","catch","arms","jump","grab","grab_both","strike","racket_strike","interact_net_goal","wear_bib","group_carry"].includes(c.action));
    const carryAction=carryCue?.action;
    if(o.kind==='aro'&&carryAction==='hoop_spin'){
     const s=held.player.scale||1,elapsed=(progress-held.cue.from/100)*seconds,phase=elapsed*5.2+(o.id%3)*.7;
@@ -2016,7 +2213,7 @@ function setupStudio3D(){
     if(m.spin)m.spin.rotation.set(foot?elapsed*5:elapsed*2,0,0);
     continue;
    }
-   if(!['pick','crouch','throw','catch','arms','jump'].includes(carryAction)){
+   if(!['pick','crouch','throw','catch','arms','jump','grab','grab_both','strike','racket_strike','interact_net_goal','wear_bib','group_carry'].includes(carryAction)){
     const w=smooth01(Math.min((progress*100-held.cue.from)*seconds/100/.24,(held.cue.to-progress*100)*seconds/100/.24));
     arm.rotation.x+=(-.44-arm.rotation.x)*w;arm.rotation.z+=(.10-arm.rotation.z)*w;joint.rotation.x+=(-.86-joint.rotation.x)*w;carrier.g.updateMatrixWorld(true);
    }

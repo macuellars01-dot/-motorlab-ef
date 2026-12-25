@@ -7,6 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../realistic-engine-v08"
 python3 test_motion.py
 python3 test_locomotion.py
+python3 test_studio_bridge.py
 NP_PYTHON="${LUDO_NUMPY_PYTHON:-python3}"
 if ! "$NP_PYTHON" -c 'import numpy' >/dev/null 2>&1; then
   for candidate in /Applications/Blender.app/Contents/Resources/*/python/bin/python3*; do

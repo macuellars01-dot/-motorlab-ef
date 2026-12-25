@@ -15,6 +15,7 @@ import private_media
 from migrate import MissingReferences, prepare
 from ludo_ai import AIValidationError, chat, validate_diagram_items, validate_action_timeline
 from catalog_bridge import CatalogMismatch, ai_catalog, current_catalog
+from studio_catalog import STUDIO_KINDS, CARRYABLE_KINDS, public_catalog
 
 ROOT = Path(__file__).parent / "public"
 TOKEN = os.environ["MOTORLAB_TOKEN"].encode()
@@ -62,7 +63,7 @@ def validate_scene(data):
         if type(obj["id"]) != int or obj["id"] in ids:
             raise ValueError
         ids.add(obj["id"])
-        if obj["kind"] not in ("alumno","aro","balon","cono","chino","pica","cuerda","banco","colchoneta","raqueta","porteria","panuelo","peto"):
+        if obj["kind"] not in STUDIO_KINDS:
             raise ValueError
         if not re.fullmatch("#[0-9a-fA-F]{6}",obj["color"]):
             raise ValueError
@@ -73,6 +74,15 @@ def validate_scene(data):
             raise ValueError
         if not isinstance(obj["path"],list) or len(obj["path"])>500:
             raise ValueError
+        if "props" in obj:
+            props = obj["props"]
+            if not isinstance(props, dict) or not props or set(props) - {"width","height","depth","weightKg","friction","restitution","soft"}:
+                raise ValueError
+            for key, lo, hi in (("width",.05,5),("height",.05,5),("depth",.05,5),("weightKg",0,100),("friction",0,1),("restitution",0,1)):
+                if key in props and not bounded(props[key], lo, hi):
+                    raise ValueError
+            if "soft" in props and type(props["soft"]) is not bool:
+                raise ValueError
         if "motionCues" in obj:
             cues = obj["motionCues"]
             if obj["kind"] != "alumno":
@@ -80,7 +90,7 @@ def validate_scene(data):
             validate_action_timeline(cues,obj["id"])
         if "carryCues" in obj:
             cues = obj["carryCues"]
-            if (obj["kind"] not in {"balon","aro","cono","chino","pica","cuerda","raqueta","panuelo","peto"}
+            if (obj["kind"] not in set(CARRYABLE_KINDS)
                     or obj["path"] or "passLink" in obj or "passSequence" in obj or "shotLink" in obj
                     or not isinstance(cues, list) or len(cues) > 20):
                 raise ValueError
@@ -370,9 +380,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.api("/api/sync")
         if path in ("/api/sync","/api/usage","/api/trash"):
             return self.api(path)
+        if path == "/api/catalog/studio":
+            return self.send(200, public_catalog())
         # Only serve packaged web assets, never the source tree or configuration.
         path = "index.html" if path == "/" else path.lstrip("/")
-        if not re.fullmatch(r"(?:data/[\w.-]+\.json|[\w.-]+\.(?:html|css|js|png|jpg|webmanifest))", path) or not (ROOT/path).is_file():
+        if not re.fullmatch(r"(?:data/[\w.-]+\.json|catalog-studio\.json|[\w.-]+\.(?:html|css|js|png|jpg|webmanifest))", path) or not (ROOT/path).is_file():
             return self.send(404, {})
         import mimetypes
         body = (ROOT/path).read_bytes()

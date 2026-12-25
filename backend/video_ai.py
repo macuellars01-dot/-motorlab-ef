@@ -19,6 +19,7 @@ from urllib.parse import urlsplit, parse_qs, unquote, urlencode
 from html.parser import HTMLParser
 import urllib.request
 from ludo_ai import AIValidationError
+from studio_catalog import MATERIALS as CATALOG_MATERIALS
 
 MAX_VIDEO = 8 * 1024 * 1024
 FIELDS = ("title","description","age","material","space","intensity","objectives",
@@ -28,6 +29,10 @@ MATERIALS = {"ball":("balon","#ffffff"),"hoop":("aro","#fbbf24"),
              "rope":("cuerda","#fda4af"),"bench":("banco","#fed7aa"),
              "mat":("colchoneta","#93c5fd"),"racket":("raqueta","#86efac"),
              "goal":("porteria","#ffffff"),"scarf":("panuelo","#f43f5e"),"peto":("peto","#22c55e")}
+# Resto del catálogo central: claves y materiales compartidos con Studio/LUDO IA.
+for _material in CATALOG_MATERIALS.values():
+    if _material["id"] not in {kind for kind, _ in MATERIALS.values()}:
+        MATERIALS[_material["id"]] = (_material["id"], _material["colors"][0])
 LAYOUTS = ("circle","pairs","rows","teams","spread")
 MOVEMENTS = ("none","short","forward","circle","relay","pass","slalom")
 LOCK = BoundedSemaphore(1)
@@ -675,6 +680,33 @@ def circuit_scene(plan,students):
                     add(kind,color,35+(k%7)*24,y+min(30,lane_height*.38)-(k//7)*8)
     return objects
 
+def fidelity_warnings(game, plan):
+    """Avisos de coherencia entre la ficha y la plantilla ilustrativa elegida.
+
+    No corrige ni inventa reglas: señala afirmaciones incompatibles con la
+    representación (por ejemplo, un aro en el suelo cuando el plan es un
+    relevo con el aro alrededor del cuerpo) para revisión docente.
+    """
+    if not isinstance(game, dict) or not isinstance(plan, dict):
+        return []
+    text = " ".join(str(game.get(k, "")) for k in ("description","development","rules","organization")).lower()
+    warnings = []
+    if plan.get("skill") == "hoop_spin":
+        floor = re.search(r"aro[s]?\s+(?:en|sobre|tumbado[s]?\s+en)\s+el\s+suelo", text)
+        if floor:
+            warnings.append("La ficha describe un aro en el suelo, pero la plantilla de relevo lo representa girando alrededor de la cintura. Revisa la descripción y la representación antes de guardar.")
+    if plan.get("skill") == "hoop_spin" and re.search(r"introducirse|atravesar el aro", text) and not re.search(r"alrededor|cintura|cuerpo|sosten|rotando|pasan? por el aro", text):
+        warnings.append("La ficha habla de atravesar el aro sin describirlo alrededor del cuerpo. Aclara si el aro se sostiene o se pasa por el cuerpo, no tumbado en el suelo.")
+    if plan.get("skill") in ("bounce", "dribble") and not plan.get("materials", {}).get("ball"):
+        warnings.append("La habilidad de balón no tiene balones en la organización.")
+    return warnings
+
+
+def catalog_reference():
+    """Resumen español del catálogo central para el prompt de vídeo."""
+    return "; ".join(f"{m['label']} ({', '.join(m['synonyms'][:4])})" for m in CATALOG_MATERIALS.values())
+
+
 def scene(plan,students):
     """Illustrative templates; never accept model-generated coordinates."""
     plan=clean_plan(plan,students)
@@ -846,6 +878,9 @@ def analyze(payload,secret,existing):
         "materials (objeto de cantidades enteras para "+", ".join(MATERIALS)+"), skill (none, bounce, dribble, air_pass, hoop_spin). Usa bounce solo si se observa bote con la mano en calles o slalom; dribble solo si se observa conducción con el pie en calles o slalom; air_pass solo si se observa pase aéreo de un alumno a otro en una actividad pass; hoop_spin solo si se observa un aro girando alrededor de la cintura de un alumno que se desplaza por una calle, y debe existir al menos un aro. Si no se distingue con claridad, usa none. No confundas transportar, botar, conducir, rodar, lanzar y girar un aro en la cintura. "
         "Distingue disc (chinos, conos bajos flexibles o setas) de cone (conos altos). Para conducción en zigzag con conos o chinos usa slalom, para relevos por calles usa relay. Ajusta lanes para no superar 12 alumnos por fila. Estas plantillas representan un primer turno: un alumno activo por calle, compañeros esperando, balón/pica/aro acompañando al participante y porterías al final. En hoop_spin el aro acompaña al alumno activo mientras gira en su cintura y el relevo va y vuelve. "
         "Usa el movimiento específico solo cuando lo justifique el vídeo. La representación es una adaptación ilustrativa para "+str(students)+" alumnos, no una copia exacta. "
+        "Los aros son de plástico y se observan alrededor del cuerpo o sostenidos a la altura de la cintura; no describas aros tumbados en el suelo ni 'introducirse o atravesar el aro en el suelo' si no se ve así. En hoop_spin la plantilla ilustrativa muestra el relevo por calles y el aro girando alrededor de la cintura del alumno activo: no es una reconstrucción exacta del vídeo ni inventa número de aros. "
+        "Si el vídeo muestra un aro que se sostiene o se pasa por el cuerpo, descríbelo solo hasta donde se observe; no completes reglas, materiales ni movimientos ausentes. "
+        "Catálogo compartido de sinónimos de material (úsalos para reconocer el material observado): " + catalog_reference() + ". "
         "No inventes material observado; si las cantidades no son visibles, propón cantidades y acláralo. "
         "Incluye marcas de tiempo aproximadas en reply, si son verificables. El texto debe estar en español.")
     body={"systemInstruction":{"parts":[{"text":instruction}]},
@@ -863,6 +898,7 @@ def analyze(payload,secret,existing):
     except AIValidationError:
         plan=clean_plan(dict(layout="spread",movement="none",materials={}),students)
         warnings.append("La IA no devolvió una organización válida. Ajusta la distribución y material antes de guardar.")
+    warnings.extend(fidelity_warnings(game, plan))
     warning=" ".join(warnings)
     return dict(game=game,plan=plan,objects=scene(plan,students),students=students,
                 reply=str(result.get("reply",""))[:3000],warning=warning,source=descriptor,

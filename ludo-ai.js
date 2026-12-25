@@ -251,6 +251,19 @@ ${Object.entries({cono:'conos',chino:'chinos (conos bajos)',pica:'picas',cuerda:
 <label>Vuelta a la calma <input name="cool" type="number" min="1" value="5" required></label>
 <button class="primary" type="submit">Generar planificación con IA</button>
 <p role="status" aria-live="polite"></p></fieldset>`;
+if(window.LudoCatalog){
+ const existing=new Set(["aro","pelota","cono","chino","pica","cuerda","colchoneta","banco","raqueta","panuelo","globo","peto","tiza","porteria","valla","red"]);
+ const details=sessionForm.querySelector("details");
+ for(const material of window.LudoCatalog.materials()){
+  const key=material.id==="balon"?"pelota":material.id;
+  if(existing.has(key))continue;
+  existing.add(key);
+  const label=material.label.toLowerCase();
+  const count=document.createElement("label"),input=document.createElement("input");count.textContent="Cantidad de "+label+" ";input.type="number";input.min="0";input.max="100";input.step="1";input.value="0";input.dataset.aiMaterial=key;input.setAttribute("aria-label","Cantidad de "+label);count.append(input);
+  const req=document.createElement("label"),box=document.createElement("input");box.type="checkbox";box.name="required";box.value=key;req.append(box," Exigir "+label);
+  details.append(count,req);
+ }
+}
 const navigation=document.createElement('nav');
 navigation.className='ai-shortcuts';
 navigation.setAttribute('aria-label','Herramientas de IA');

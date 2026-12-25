@@ -17,7 +17,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --check studio-editor.js
+      - run: |
+          node --check catalog-client.js
+          node --check studio-engine-adapter.js
+          node --check studio-editor.js
       - run: |
           python3 tests/test_studio_choreography.py
           python3 tests/test_studio_channels.py
@@ -35,6 +38,7 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
           node tests/studio-channels.cjs
           node tests/studio-hoop-spin.cjs
+          node tests/studio-catalog.cjs
           node tests/studio-auto.cjs
           node tests/studio-3d-preview.cjs
           node tests/studio-class-preview.cjs

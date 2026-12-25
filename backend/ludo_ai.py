@@ -8,6 +8,8 @@ import time
 import urllib.request
 import urllib.error
 from urllib.parse import urlsplit
+from studio_catalog import (BOARD_ALIASES, CARRYABLE_KINDS, ACTION_CHANNELS as CATALOG_ACTIONS,
+    REQUIRE_CARRY, REQUIRE_COPLAYER, MATERIALS as STUDIO_MATERIALS, ACTIONS as STUDIO_ACTIONS)
 
 _RESPONSE_CACHE = {}
 _CACHE_TTL = 900
@@ -43,7 +45,7 @@ def _cache_put(key, value):
 class AIValidationError(ValueError):
     """Fixed, user-facing validation messages; never include raw provider output."""
 
-DIAGRAM_KINDS = ("blue","red","cone","disc","hoop","ball","stick","rope","bench","mat","racket","goal","scarf","peto")
+DIAGRAM_KINDS = tuple(dict.fromkeys([*BOARD_ALIASES, *STUDIO_MATERIALS]))
 
 
 def diagram_limits(payload):
@@ -145,17 +147,8 @@ def validate_diagram_items(items):
 
 # Explicit channels; gait's arm swing is a default that explicit arm gestures
 # may override. Full-body skills reserve the joints they actually control.
-ACTION_CHANNELS = {
-    "walk": ("displacement","legs"), "run": ("displacement","legs"),
-    "turn": ("orientation",), "arms": ("arms","trunk"),
-    "reach_left": ("arms","trunk"), "reach_right": ("arms","trunk"),
-    "throw": ("arms","trunk","interaction"), "catch": ("arms","interaction"),
-    "bounce": ("arms","interaction"), "dribble": ("displacement","legs","interaction"),
-    "hoop_spin": ("arms","trunk","interaction"),
-    **{a: ("displacement","legs","arms","trunk") for a in
-       ("jump","hurdle","crouch","pick","kick","balance_left","balance_right")},
-    "idle": ("displacement","orientation","legs","arms","trunk","interaction"),
-}
+# Canales únicos definidos en catalog-studio.json (compartido con Studio y vídeo).
+ACTION_CHANNELS = {k: tuple(v) for k, v in CATALOG_ACTIONS.items()}
 MAX_PLAYER_ACTIONS = 60
 MAX_SCENE_ACTIONS = 1800
 MAX_TRANSPORTS = 200
@@ -237,7 +230,7 @@ def validate_choreography(proposal, required=False):
     if (required and not {"actions","transports"} <= proposal.keys()) or not isinstance(actions,list) or not isinstance(transports,list) or len(actions)>MAX_SCENE_ACTIONS or len(transports)>MAX_TRANSPORTS:
         raise AIValidationError(f"Secuencia 3D no válida: máximo {MAX_SCENE_ACTIONS} acciones y {MAX_TRANSPORTS} transportes.")
     pupils = {i for i,o in enumerate(items) if o["kind"] in ("blue","red")}
-    carryable = {"ball","hoop","cone","disc","stick","rope","racket","scarf","peto"}
+    carryable = {k for k in DIAGRAM_KINDS if BOARD_ALIASES.get(k, k) in set(CARRYABLE_KINDS)}
     allowed = ACTION_CHANNELS
     def interval(cue):
         return type(cue.get("from")) is int and type(cue.get("to")) is int and 0 <= cue["from"] < cue["to"] <= 100
@@ -286,19 +279,29 @@ def validate_choreography(proposal, required=False):
         if has_co:
             add_interval(busy_players,cue["coPlayer"],cue,"Alumno")
     for action in actions:
-        if action["action"] in ("bounce","dribble"):
-            if not any(c["player"]==action["player"] and items[c["item"]]["kind"]=="ball" and
+        required = REQUIRE_CARRY.get(action["action"])
+        if required:
+            allowed = set(required)
+            def material_of(kind):
+                return BOARD_ALIASES.get(kind, kind)
+            if not any(c["player"]==action["player"] and
+                       material_of(items[c["item"]]["kind"]) in allowed and
                        c["from"]<=action["from"] and c["to"]>=action["to"] for c in transports):
-                raise AIValidationError("El bote o la conducción necesita un balón vinculado durante toda la acción.")
-            if action["action"]=="dribble":
-                player=items[action["player"]]
-                if action["from"]<player.get("start",0) or action["to"]>player.get("end",100) or not any(
-                    hypot(p["x"]-player["x"],p["y"]-player["y"])>.1 for p in (player.get("path") or ([{"x":player["tx"],"y":player["ty"]}] if "tx" in player else []))):
-                    raise AIValidationError("La conducción necesita un recorrido del alumno.")
-        elif action["action"]=="hoop_spin":
-            if not any(c["player"]==action["player"] and items[c["item"]]["kind"]=="hoop" and
+                if action["action"]=="hoop_spin":
+                    raise AIValidationError("El giro de aro necesita un aro vinculado durante toda la acción.")
+                if action["action"] in ("bounce","dribble"):
+                    raise AIValidationError("El bote o la conducción necesita un balón vinculado durante toda la acción.")
+                label=STUDIO_ACTIONS.get(action["action"],{}).get("label",action["action"])
+                raise AIValidationError(f"La acción «{label}» necesita un material compatible vinculado durante toda la acción.")
+        if action["action"]=="dribble":
+            player=items[action["player"]]
+            if action["from"]<player.get("start",0) or action["to"]>player.get("end",100) or not any(
+                hypot(p["x"]-player["x"],p["y"]-player["y"])>.1 for p in (player.get("path") or ([{"x":player["tx"],"y":player["ty"]}] if "tx" in player else []))):
+                raise AIValidationError("La conducción necesita un recorrido del alumno.")
+        if action["action"] in REQUIRE_COPLAYER:
+            if not any(c["player"]==action["player"] and "coPlayer" in c and
                        c["from"]<=action["from"] and c["to"]>=action["to"] for c in transports):
-                raise AIValidationError("El giro de aro necesita un aro vinculado durante toda la acción.")
+                raise AIValidationError("El transporte en grupo necesita dos alumnos vinculados al mismo material.")
     for action in actions:
         if action["action"]!="hurdle":
             continue
@@ -307,7 +310,7 @@ def validate_choreography(proposal, required=False):
         a,b=position(player,action["from"]),position(player,action["to"])
         at=position(player,mid)
         if hypot(a[0]-b[0],a[1]-b[1])<8 or not any(
-            o["kind"] in ("cone","disc","bench","stick") and not o.get("path") and "tx" not in o
+            o["kind"] in ("cone","disc","bench","stick","valla","ladrillo","churro","base","escalera") and not o.get("path") and "tx" not in o
             and hypot(o["x"]-at[0],o["y"]-at[1])<=12 for o in items):
             raise AIValidationError("El salto de obstáculo necesita un recorrido sobre un obstáculo bajo.")
     for item in items:
@@ -547,6 +550,10 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
                   "gameId real e items (máximo 100) con kind blue, red, cone, disc, hoop, ball, stick, rope, bench, mat, racket, scarf (pañuelo) o goal. "
                   "Las coordenadas x son 15–585 e y 15–345. Respeta las reglas, las cantidades y la seguridad. "
                   "No inventes material, puntuaciones ni reglas. No guardes nada.")
+        system += "\nCatálogo compartido de materiales (id · sinónimos): " + "; ".join(
+            f"{m['id']} ({m['label']}: {', '.join(m['synonyms'][:4])})" for m in STUDIO_MATERIALS.values())
+        system += "\nAcciones genéricas disponibles: " + ", ".join(
+            f"{a['id']} ({a['label']})" for a in STUDIO_ACTIONS.values()) + "."
         if animated:
             prompt += "\nGenera una animación editable. Incluye movimiento real de alumnado o material cuando lo indiquen las reglas. " + ("Si el juego es estacionario, usa acciones motrices justificadas sin inventar desplazamientos." if choreography else "Incluye al menos una trayectoria con desplazamiento real.")
         if choreography and not animated:

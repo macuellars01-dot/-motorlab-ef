@@ -396,3 +396,28 @@ class VideoAI(unittest.TestCase):
         self.assertIn("no está instalado",m.classify_download_error("ModuleNotFoundError: No module named 'yt_dlp'"))
         self.assertNotIn("secret",m.classify_download_error("secret token leaked traceback"))
         self.assertTrue(m.allowed_host("fb.me","facebook"))
+
+
+class VideoFidelity(unittest.TestCase):
+    def test_hoop_fidelity_warnings_and_catalog(self):
+        plan = dict(layout="teams", movement="relay", lanes=4, materials=dict(hoop=4), skill="hoop_spin")
+        bad = dict(description="Los alumnos deben atravesar el aro en el suelo.", development="", rules="", organization="")
+        warnings = v.fidelity_warnings(bad, plan)
+        self.assertTrue(any("aro en el suelo" in w for w in warnings))
+        good = dict(description="Corren con el aro alrededor de la cintura y pasan por el aro.", development="", rules="", organization="")
+        self.assertFalse(any("aro en el suelo" in w for w in v.fidelity_warnings(good, plan)))
+        self.assertIn("Pañuelo", v.catalog_reference())
+        # Simulated provider reply receives the shared catalog and no floor-hoop instruction.
+        game = {k: "Texto revisable" for k in v.FIELDS}
+        game["description"] = "Relevo por calles con aros alrededor del cuerpo."
+        captured = {}
+        def provider(*args):
+            captured["body"] = args[1]
+            return dict(reply="Observado", game=game, plan=plan)
+        payload = dict(kind="youtube", url="https://www.youtube.com/shorts/AbCdEf12345", students=24, start=0, end=60, consent=True)
+        with patch("providers.generate", side_effect=provider):
+            result = v.analyze(payload, b"x"*32, [])
+        instruction = captured["body"]["systemInstruction"]["parts"][0]["text"]
+        self.assertIn("Catálogo compartido", instruction)
+        self.assertIn("no describas aros tumbados en el suelo", instruction)
+        self.assertEqual(result["warning"], "")
