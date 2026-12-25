@@ -1,12 +1,15 @@
 (()=>{"use strict";
 const root=document.getElementById("studioView"),svg=root.querySelector("svg"),ns="http://www.w3.org/2000/svg";
-let objects=[],selected=null,mode="move",history=[],drag=null,serial=0;
+const motionNames={walk:"Caminar",run:"Correr",jump:"Saltar",crouch:"Agacharse",pick:"Gesto de recoger",throw:"Gesto de lanzar",catch:"Gesto de recibir",arms:"Brazos arriba",turn:"Girar",idle:"Quieto",bounce:"Botar balón con la mano",dribble:"Conducir balón con el pie",kick:"Golpear con el pie",hurdle:"Saltar obstáculo bajo",reach_left:"Alcanzar con brazo izquierdo",reach_right:"Alcanzar con brazo derecho",balance_left:"Equilibrio sobre la pierna derecha",balance_right:"Equilibrio sobre la pierna izquierda"};
+const carryKinds=new Set(["balon","aro","cono","chino","pica","cuerda","raqueta"]);
+let objects=[],selected=null,mode="move",history=[],drag=null,serial=0,studio3D=null,presentation={title:"",cues:[]};
 const handles=elPlaceholder();
 function elPlaceholder(){const g=document.createElementNS(ns,"g");g.setAttribute("class","studio-waypoint-handles");svg.append(g);return g}
 const el=(tag,attrs={})=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));return n};
 const layer=svg.querySelector(".objects"),paths=svg.querySelector(".paths"),status=root.querySelector(".studio-status");
 const current=()=>objects.find(o=>o.id===selected);
 let redo=[];
+function validPresentation(p){return p===undefined||(p&&Object.keys(p).length===2&&typeof p.title==="string"&&p.title.length<=100&&Array.isArray(p.cues)&&p.cues.length<=30&&p.cues.every((c,i,a)=>c&&Object.keys(c).length===4&&Number.isInteger(c.at)&&c.at>=0&&c.at<=100&&(!i||a[i-1].at<c.at)&&typeof c.text==="string"&&c.text.length<=150&&[c.blue,c.red].every(n=>n===null||Number.isInteger(n)&&n>=0&&n<=999)&&(c.blue===null)===(c.red===null)))}
 function snapshot(){redo=[];history.push(JSON.stringify(objects));if(history.length>60)history.shift()}
 function point(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return {x:Math.max(20,Math.min(780,q.x)),y:Math.max(20,Math.min(460,q.y))}}
 const symbols={
@@ -108,6 +111,7 @@ option('full').onclick=async()=>{
  catch{root.classList.toggle('studio-expanded')}
 };
 function exportSvg(animated){
+ if(animated&&objects.some(o=>o.carryCues?.length)){status.textContent="Los transportes de material necesitan la grabación de vídeo 3D; el SVG animado no los admite.";return}
  const copy=svg.cloneNode(true);
  copy.querySelector('.studio-waypoint-handles')?.remove();
  copy.querySelectorAll('[data-object] > circle[r="22"]').forEach(n=>n.remove());
@@ -149,8 +153,17 @@ option('svg').onclick=()=>exportSvg(false);
 option('animated-svg').onclick=()=>exportSvg(true);
 function points(o){return o.closed?[o,...o.path,o]:[o,...o.path]}
 function refreshPassLinks(){
+ const playerIds=new Set(objects.filter(o=>o.kind==="alumno").map(o=>o.id));
+ for(const o of objects)if(o.carryCues){if(!carryKinds.has(o.kind)||o.path.length||o.passLink||o.shotLink){delete o.carryCues;continue}o.carryCues=o.carryCues.filter(c=>playerIds.has(c.player));if(!o.carryCues.length)delete o.carryCues;}
  const players=new Map(objects.filter(o=>o.kind==='alumno').map(o=>[o.id,o]));
  for(const ball of objects){
+   if(ball.shotLink){
+     const link=ball.shotLink,source=players.get(link.from),goal=objects.find(o=>o.id===link.goal&&o.kind==="porteria"&&!o.path.length);
+     if(!source||!goal||ball.kind!=="balon"||!ball.path.length||ball.closed||ball.passLink){delete ball.shotLink;continue}
+     const a=basePositionAt(source,(ball.start??0)/100),b=basePositionAt(goal,(ball.end??100)/100);
+     ball.x=a.x;ball.y=a.y;Object.assign(ball.path.at(-1),{x:b.x,y:b.y});
+     continue;
+   }
    if(!ball.passLink)continue;
    const source=players.get(ball.passLink.from),target=players.get(ball.passLink.to);
    if(!source||!target||source===target||ball.kind!=='balon'||ball.closed||!ball.path.length){
@@ -161,18 +174,18 @@ function refreshPassLinks(){
    ball.x=a.x;ball.y=a.y;
    Object.assign(ball.path.at(-1),{x:b.x,y:b.y});
  }
- option('unlink').hidden=!current()?.passLink;
+ option('unlink').hidden=!(current()?.passLink||current()?.shotLink);
 }
 option('unlink').onclick=()=>{
- if(!current()?.passLink)return;
- reset();snapshot();delete current().passLink;render();
+ if(!(current()?.passLink||current()?.shotLink))return;
+ reset();snapshot();delete current().passLink;delete current().shotLink;render();
  status.textContent='Balón independiente. Se conserva el recorrido.';
 };
 function addPoint(o,p){
- if(o.passLink)o.path.splice(-1,0,p);
+ if(o.passLink||o.shotLink)o.path.splice(-1,0,p);
  else o.path.push(p);
 }
-function render(){refreshPassLinks();layer.replaceChildren();paths.replaceChildren();for(const o of objects){if(o.path.length){const line=el("polyline",{points:points(o).map(p=>p.x+","+p.y).join(" "),fill:"none",stroke:o.color,"stroke-width":3,"stroke-dasharray":"7 5","marker-end":"url(#studioArrow)"});paths.append(line)}const g=el("g",{transform:transform(o),"data-object":o.id,tabindex:0,role:"button","aria-label":o.kind+" "+o.id});g.append(el("circle",{r:22,fill:"transparent",stroke:o.id===selected||group.has(o.id)?"#fde047":"transparent","stroke-width":3}));if(o.kind==="chino")g.append(el("path",{d:symbols.chino,fill:o.color,stroke:"#fff","stroke-width":1.4}));else if(Object.hasOwn(symbols,o.kind))g.append(el("path",{d:symbols[o.kind],stroke:o.color,"stroke-width":3,fill:"none","stroke-linecap":"round"}));else if(o.kind==="aro")g.append(el("circle",{r:15,fill:"none",stroke:o.color,"stroke-width":5}));else if(o.kind==="cono")g.append(el("path",{d:"M0 -15 L-12 12 H12 Z",fill:o.color,stroke:"#fff"}));else if(o.kind==="balon")g.append(el("circle",{r:9,fill:o.color,stroke:"#fff","stroke-width":2}));else{g.append(el("circle",{cy:-10,r:6,fill:o.color,stroke:"#fff"}));g.append(el("path",{d:"M0 -3 V9 M-10 2 L0 -1 L10 2 M-7 19 L0 9 L7 19",fill:"none",stroke:o.color,"stroke-width":5,"stroke-linecap":"round"}))}layer.append(g)}status.textContent=current()?current().kind+" seleccionado · "+mode:"Selecciona o añade un objeto";root.querySelector("[data-act=color]").value=current()?.color||"#38bdf8";refreshInspector();renderHandles()}
+function render(){refreshPassLinks();layer.replaceChildren();paths.replaceChildren();for(const o of objects){if(o.path.length){const line=el("polyline",{points:points(o).map(p=>p.x+","+p.y).join(" "),fill:"none",stroke:o.color,"stroke-width":3,"stroke-dasharray":"7 5","marker-end":"url(#studioArrow)"});paths.append(line)}const g=el("g",{transform:transform(o),"data-object":o.id,tabindex:0,role:"button","aria-label":o.kind+" "+o.id});g.append(el("circle",{r:22,fill:"transparent",stroke:o.id===selected||group.has(o.id)?"#fde047":"transparent","stroke-width":3}));if(o.kind==="chino")g.append(el("path",{d:symbols.chino,fill:o.color,stroke:"#fff","stroke-width":1.4}));else if(Object.hasOwn(symbols,o.kind))g.append(el("path",{d:symbols[o.kind],stroke:o.color,"stroke-width":3,fill:"none","stroke-linecap":"round"}));else if(o.kind==="aro")g.append(el("circle",{r:15,fill:"none",stroke:o.color,"stroke-width":5}));else if(o.kind==="cono")g.append(el("path",{d:"M0 -15 L-12 12 H12 Z",fill:o.color,stroke:"#fff"}));else if(o.kind==="balon")g.append(el("circle",{r:9,fill:o.color,stroke:"#fff","stroke-width":2}));else{g.append(el("circle",{cy:-10,r:6,fill:o.color,stroke:"#fff"}));g.append(el("path",{d:"M0 -3 V9 M-10 2 L0 -1 L10 2 M-7 19 L0 9 L7 19",fill:"none",stroke:o.color,"stroke-width":5,"stroke-linecap":"round"}))}layer.append(g)}status.textContent=current()?current().kind+" seleccionado · "+mode:"Selecciona o añade un objeto";root.querySelector("[data-act=color]").value=current()?.color||"#38bdf8";refreshInspector();renderHandles();studio3D?.refreshPlayers();studio3D?.draw()}
 root.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{if(objects.length>=500){status.textContent="La escena ha alcanzado el límite de objetos.";return}reset();snapshot();const kind=b.dataset.add;const colors={alumno:"#38bdf8",balon:"#ffffff",aro:"#fbbf24",cono:"#fb923c",chino:"#facc15"};const o={id:++serial,kind,x:100+(objects.length%8)*75,y:90+(Math.floor(objects.length/8)%5)*70,color:colors[kind]||"#fef08a",path:[]};objects.push(o);group.clear();selected=o.id;mode="move";render()});
 function deleteSelected(){
  const ids=new Set(selection().map(o=>o.id));
@@ -187,11 +200,11 @@ root.querySelectorAll("[data-act]").forEach(b=>{if(b.dataset.act==="color"){b.on
  const copies=structuredClone(selection());if(copies.length+objects.length>500)return;
  snapshot();group.clear();
  for(const n of copies){
-  delete n.passLink;n.id=++serial;
+  delete n.passLink;delete n.shotLink;delete n.carryCues;n.id=++serial;
   for(const p of [n,...n.path]){p.x=Math.min(780,p.x+30);p.y=Math.min(460,p.y+30)}
   objects.push(n);selected=n.id;if(copies.length>1)group.add(n.id);
  }
-}break;case "redo":if(redo.length){history.push(JSON.stringify(objects));objects=JSON.parse(redo.pop());group.clear();selected=null}break;case "undo":if(history.length){redo.push(JSON.stringify(objects));objects=JSON.parse(history.pop());group.clear();selected=null}break;case "clearpath":if(o){snapshot();o.path=[];delete o.passLink;o.closed=false}break}render();if(historyAction)preview()}});
+}break;case "redo":if(redo.length){history.push(JSON.stringify(objects));objects=JSON.parse(redo.pop());group.clear();selected=null}break;case "undo":if(history.length){redo.push(JSON.stringify(objects));objects=JSON.parse(history.pop());group.clear();selected=null}break;case "clearpath":if(o){snapshot();o.path=[];delete o.passLink;delete o.shotLink;o.closed=false}break}render();if(historyAction)preview()}});
 svg.addEventListener("pointerdown",e=>{if(e.button!==0)return;const handle=e.target.closest("[data-waypoint]");if(handle&&current()){snapshot();drag={id:e.pointerId,waypoint:Number(handle.dataset.waypoint)};svg.setPointerCapture(e.pointerId);return}const hit=e.target.closest("[data-object]");if(hit){
  const id=Number(hit.dataset.object);
  if(option('multiple').checked||e.shiftKey){
@@ -202,12 +215,12 @@ svg.addEventListener("pointerdown",e=>{if(e.button!==0)return;const handle=e.tar
  }
  if(!option("multiple").checked&&!e.shiftKey)group.clear();
  selected=id;if(progress>0){render();preview();svg.focus({preventScroll:true});return}if(mode==="move"){snapshot();const p=point(e),o=current();drag={id:e.pointerId,dx:o.x-p.x,dy:o.y-p.y};svg.setPointerCapture(e.pointerId)}render();svg.focus({preventScroll:true})}else if(mode==="path"&&current()&&current().path.length<500){snapshot();addPoint(current(),point(e));render()}});
-svg.addEventListener("pointermove",e=>{if(!drag||drag.id!==e.pointerId||!current())return;const p=point(e),o=current();if(drag.waypoint!==undefined){if(drag.waypoint===o.path.length-1)delete o.passLink;o.path[drag.waypoint]=p;render();return}const members=selection(),all=members.flatMap(v=>[v,...(members.length>1?v.path:[])]);
+svg.addEventListener("pointermove",e=>{if(!drag||drag.id!==e.pointerId||!current())return;const p=point(e),o=current();if(drag.waypoint!==undefined){if(drag.waypoint===o.path.length-1){delete o.passLink;delete o.shotLink;}o.path[drag.waypoint]=p;render();return}const members=selection(),all=members.flatMap(v=>[v,...(members.length>1?v.path:[])]);
  let dx=p.x+drag.dx-o.x,dy=p.y+drag.dy-o.y;
  for(const v of all){
   dx=Math.max(20-v.x,Math.min(780-v.x,dx));dy=Math.max(20-v.y,Math.min(460-v.y,dy));
  }
- if(members.length===1&&(dx||dy))delete o.passLink;
+ if(members.length===1&&(dx||dy)){delete o.passLink;delete o.shotLink;}
  for(const v of all){v.x+=dx;v.y+=dy}render()});
 for(const event of ["pointerup","pointercancel","lostpointercapture"])svg.addEventListener(event,()=>drag=null);
 svg.setAttribute("tabindex","0");
@@ -216,11 +229,46 @@ root.addEventListener("keydown",e=>{if(root.classList.contains("hidden")||e.defa
 let progress=0,playing=false,frame=0,last=null;
 const controls=document.createElement("div");controls.className="studio-tools";controls.innerHTML='<button type="button" data-play>▶ Reproducir</button><button type="button" data-reset>Reiniciar</button><label>Tiempo <input type="range" min="0" max="1000" value="0" data-time></label><label>Segundos <input type="number" min="1" max="180" value="6" data-duration></label><label>Velocidad <select data-speed><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label><label><input type="checkbox" data-loop> Repetir</label>';svg.after(controls);
 const time=controls.querySelector("[data-time]"),play=controls.querySelector("[data-play]");
-function positionAt(o,t){const pts=points(o);t=(100*t-(o.start||0))/((o.end||100)-(o.start||0));if(pts.length===1)return o;const lengths=pts.slice(1).map((p,i)=>Math.hypot(p.x-pts[i].x,p.y-pts[i].y));let distance=lengths.reduce((a,b)=>a+b,0)*Math.max(0,Math.min(1,t));for(let i=0;i<lengths.length;i++){if(distance<=lengths[i]&&lengths[i]>0){const k=distance/lengths[i];return {x:pts[i].x+(pts[i+1].x-pts[i].x)*k,y:pts[i].y+(pts[i+1].y-pts[i].y)*k}}distance-=lengths[i]}return pts[pts.length-1]}
-function preview(){for(const g of layer.children){const o=objects.find(o=>o.id===Number(g.dataset.object));if(o){const p=positionAt(o,progress);g.setAttribute("transform",transform(o,p))}}time.value=Math.round(progress*1000)}
-function pause(){playing=false;cancelAnimationFrame(frame);last=null;play.textContent="▶ Reproducir"}
+function basePositionAt(o,t){const pts=points(o);t=(100*t-(o.start||0))/((o.end||100)-(o.start||0));if(pts.length===1)return o;const lengths=pts.slice(1).map((p,i)=>Math.hypot(p.x-pts[i].x,p.y-pts[i].y));let distance=lengths.reduce((a,b)=>a+b,0)*Math.max(0,Math.min(1,t));for(let i=0;i<lengths.length;i++){if(distance<=lengths[i]&&lengths[i]>0){const k=distance/lengths[i];return {x:pts[i].x+(pts[i+1].x-pts[i].x)*k,y:pts[i].y+(pts[i+1].y-pts[i].y)*k}}distance-=lengths[i]}return pts[pts.length-1]}
+function carryState(o,t,board=objects){
+ const time=Math.max(0,Math.min(1,t))*100;
+ let rest={x:o.x,y:o.y},held=null;
+ for(const cue of o.carryCues||[]){
+  const player=board.find(p=>p.id===cue.player&&p.kind==='alumno');
+  if(!player)continue;
+  if(time<cue.from)break;
+  if(time<cue.to){held={player,cue,rest};break}
+  const end=basePositionAt(player,cue.to/100);rest={x:end.x,y:end.y};
+ }
+ return {rest,held};
+}
+function positionAt(o,t){
+ if(!o.carryCues?.length)return basePositionAt(o,t);
+ const {rest,held}=carryState(o,t);
+ if(!held)return rest;
+ return basePositionAt(held.player,t);
+}
+function validCarryBoard(board){
+ const players=new Set(board.filter(o=>o?.kind==='alumno').map(o=>o.id)),busy=new Map();
+ for(const o of board){
+  if(o?.carryCues===undefined)continue;
+  if(!carryKinds.has(o.kind)||!Array.isArray(o.path)||o.path.length||o.passLink||o.shotLink||!Array.isArray(o.carryCues)||o.carryCues.length>20)return false;
+  let previous=0;
+  for(const cue of o.carryCues){
+   if(!cue||Object.keys(cue).length!==3||!players.has(cue.player)||!Number.isInteger(cue.from)||!Number.isInteger(cue.to)||cue.from<previous||cue.from>=cue.to||cue.to>100)return false;
+   previous=cue.to;
+   const uses=busy.get(cue.player)||[];
+   if(uses.some(x=>x.from<cue.to&&cue.from<x.to))return false;
+   uses.push(cue);busy.set(cue.player,uses);
+  }
+ }
+ return true;
+}
+function sync2DPositions(){const byId=new Map(objects.map(o=>[o.id,o]));for(const g of layer.children){const o=byId.get(Number(g.dataset.object));if(o){const p=positionAt(o,progress);g.setAttribute("transform",transform(o,p))}}}
+function preview(){sync2DPositions();time.value=Math.round(progress*1000);studio3D?.draw()}
+function pause(){if(playing)studio3D?.stopAudioRecording();playing=false;cancelAnimationFrame(frame);last=null;play.textContent="▶ Reproducir";studio3D?.stopNarration()}
 function reset(){pause();progress=0;preview()}
-function tick(t){if(!playing)return;if(last!==null)progress+=Math.min(100,t-last)*Number(controls.querySelector("[data-speed]").value)/(1000*Math.max(1,Math.min(180,Number(controls.querySelector("[data-duration]").value)||6)));last=t;if(progress>=1){if(controls.querySelector("[data-loop]").checked)progress%=1;else{progress=1;preview();pause();return}}preview();frame=requestAnimationFrame(tick)}
+function tick(t){if(!playing)return;const audioProgress=studio3D?.recordProgress();if(audioProgress!==null&&audioProgress!==undefined)progress=audioProgress;else if(last!==null)progress+=Math.max(0,t-last)*Number(controls.querySelector("[data-speed]").value)/(1000*Math.max(1,Math.min(180,Number(controls.querySelector("[data-duration]").value)||6)));last=t;if(progress>=1){if(controls.querySelector("[data-loop]").checked){progress%=1;studio3D?.stopNarration()}else{progress=1;preview();pause();return}}preview();frame=requestAnimationFrame(tick)}
 play.onclick=()=>{if(playing){pause();return}if(progress>=1)progress=0;playing=true;last=null;play.textContent="Ⅱ Pausar";frame=requestAnimationFrame(tick)};
 controls.querySelector("[data-reset]").onclick=reset;time.oninput=()=>{pause();progress=Number(time.value)/1000;preview()};
 root.querySelector(".studio-tools").addEventListener("pointerdown",e=>{const act=e.target.closest("[data-act]")?.dataset.act;if(["delete","undo","redo"].includes(act))pause();else reset()},true);
@@ -234,12 +282,13 @@ const msg=s=>q("[data-message]").textContent=s;
 try{const raw=JSON.parse(localStorage.getItem(key)||"[]");if(!Array.isArray(raw))throw Error("Formato incorrecto");records=raw}catch(e){storageOK=false;msg("No se pudo leer la biblioteca. No se sobrescribirán los datos.")}
 const norm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 function catalog(){return typeof games!=="undefined"?games.filter(g=>!["page-review","fragment-review"].includes(g.kind)&&!["review","reference"].includes(g.visibility)):[]}
-function gameOptions(keep=q("[data-game]").value){const select=q("[data-game]"),terms=norm(q("[data-game-search]").value).trim().split(/\s+/).filter(Boolean);select.replaceChildren(new Option("Selecciona un juego",""));const all=catalog();for(const g of all.filter(g=>String(g.id)===keep||terms.every(t=>norm(g.title+" "+g.id).includes(t))).sort((a,b)=>String(a.title).localeCompare(String(b.title),"es")))select.add(new Option(g.title,String(g.id)));select.value=keep}
+function gameOptions(keep=q("[data-game]").value){const select=q("[data-game]"),terms=norm(q("[data-game-search]").value).trim().split(/\s+/).filter(Boolean);select.replaceChildren(new Option("Selecciona un juego",""));const all=catalog();for(const g of all.filter(g=>String(g.id)===keep||terms.every(t=>norm(g.title+" "+g.id).includes(t))).sort((a,b)=>String(a.title).localeCompare(String(b.title),"es")))select.add(new Option(g.title+" · "+g.id,String(g.id)));select.value=keep}
 function persist(next){if(!storageOK){msg("Almacenamiento no disponible.");return false}try{localStorage.setItem(key,JSON.stringify(next));records=next;if(typeof markPending==="function"&&syncState!=="syncing")markPending();return true}catch(e){msg("No se pudo guardar: "+e.message);return false}}
-function openRecord(r){
+function openRecord(r,play3D=false){
  if(!validRecord(r)){msg("Representación no válida.");return}
- if(!confirm("¿Abrir esta representación? Los cambios sin guardar se perderán."))return;reset();controls.querySelector("[data-duration]").value=r.duration||6;controls.querySelector("[data-speed]").value=String(r.speed||1);controls.querySelector("[data-loop]").checked=r.loop===true;objects=JSON.parse(JSON.stringify(r.objects));serial=Math.max(serial,...objects.map(o=>o.id),0);selected=null;group.clear();history=[];redo=[];opened=r.id;openedStamp=r.updated;q("[data-name]").value=r.name;q("[data-game-search]").value="";gameOptions(r.gameId);q("[data-update]").disabled=false;render();msg("Representación abierta.")
+ if((!play3D||objects.length)&&!confirm("¿Abrir esta representación? Los cambios sin guardar se perderán."))return;reset();setSimpleStudio(play3D);controls.querySelector("[data-duration]").value=r.duration||6;controls.querySelector("[data-speed]").value=String(r.speed||1);controls.querySelector("[data-loop]").checked=r.loop===true;objects=JSON.parse(JSON.stringify(r.objects));presentation=structuredClone(r.presentation||{title:"",cues:[]});studio3D?.refreshPresentation();serial=Math.max(serial,...objects.map(o=>o.id),0);selected=null;group.clear();history=[];redo=[];opened=r.id;openedStamp=r.updated;q("[data-name]").value=r.name;q("[data-game-search]").value="";gameOptions(r.gameId);q("[data-update]").disabled=false;render();msg("Representación abierta.")
  switchView("studio");stage.scrollIntoView({block:"start"});
+ if(play3D){const mode=root.querySelector("[data-render-mode]");if(mode)mode.value="3d";const camera=root.querySelector("[data-camera-3d]");if(camera&&(r.id.startsWith("auto3d-")||(r.id===r.gameId+"-studio"&&r.presentation?.cues?.length))){camera.value="auto";camera.dispatchEvent(new Event("change"))}play.click()}
 }
 function openCircuitDialog(id){
  const g=catalog().find(game=>String(game.id)===String(id));
@@ -281,6 +330,10 @@ function openCircuitDialog(id){
  };
  dialog.showModal();
 }
+function readyAutoRecord(id){
+ return records.find(r=>r.id==="auto3d-"+id)||
+        records.find(r=>r.id===id+"-studio"&&r.gameId===String(id)&&String(id).startsWith("video-")&&r.presentation?.cues?.length);
+}
 window.studioForGame=(id,container)=>{
  const matches=records.filter(r=>r.gameId===String(id));
  const section=document.createElement("section"),title=document.createElement("h3");
@@ -309,14 +362,27 @@ window.studioForGame=(id,container)=>{
  add.textContent="Nueva representación";add.className="primary";
  add.onclick=()=>{
    if(objects.length&&!confirm("¿Abrir una pizarra nueva? Guarda antes los cambios que quieras conservar."))return;
-   reset();objects=[];group.clear();selected=null;opened=null;history=[];redo=[];
+   setSimpleStudio(false);reset();objects=[];presentation={title:"",cues:[]};studio3D?.refreshPresentation();group.clear();selected=null;opened=null;history=[];redo=[];
    q("[data-game-search]").value="";q("[data-name]").value="";q("[data-update]").disabled=true;
    gameOptions(String(id));gameDialog.close();switchView("studio");render();stage.scrollIntoView({block:"start"});
  };
  const animate=document.createElement('button');
  animate.textContent='Crear animación';animate.className='ghost';
  animate.onclick=()=>window.prepareGameAnimation(id,gameDialog);
- section.append(add,animate);
+ const quick=document.createElement("button"),quickStatus=document.createElement("p");
+ quick.type="button";quick.className="primary";quick.textContent=readyAutoRecord(id)?"Ver 3D automático":"Generar 3D automáticamente";quick.dataset.auto3dGame=String(id);quickStatus.setAttribute("role","status");
+ quick.onclick=async()=>{
+  const ready=readyAutoRecord(id);
+  if(ready){gameDialog.close();openRecord(ready,true);return}
+  quick.disabled=true;quickStatus.textContent="Generando con Gemini…";
+  try{const result=await window.studioAutoGenerate(id);quickStatus.textContent=result.message;if(result.record){quick.textContent="Ver 3D automático";if(gameDialog.open&&quick.isConnected){gameDialog.close();openRecord(result.record,true)}}}
+  catch(e){quickStatus.textContent=e.message}finally{quick.disabled=false}
+ };
+ section.append(quick,quickStatus,add,animate);
+ if(String(id)==="120j-007"){
+   const demo=document.createElement("button");demo.type="button";demo.className="ghost";demo.textContent="Demostración local de parejas (sin IA)";
+   demo.onclick=()=>openMirrorDemo(gameDialog);section.append(demo);
+ }
  if(String(id).startsWith("video-")){
    const circuit=document.createElement("button");circuit.type="button";circuit.className="ghost";circuit.textContent="Crear circuito sin IA";
    circuit.onclick=()=>openCircuitDialog(id);section.append(circuit);
@@ -331,12 +397,43 @@ function listRecords(){const list=q("[data-list]");list.replaceChildren();const 
    listRecords();msg("Cambio local pendiente de confirmación.");
  }
 }],["Eliminar",()=>{if(confirm("¿Eliminar "+r.name+"?")&&writeTombs({...tombs,[r.id]:new Date().toISOString()})&&persist(records.filter(x=>x.id!==r.id))){if(opened===r.id){opened=null;q("[data-update]").disabled=true}listRecords();msg("Eliminada en este dispositivo. Sincroniza para confirmar la baja en el NAS.")}}]]){const button=document.createElement("button");button.type="button";button.className="ghost";button.textContent=title;button.onclick=action;row.append(button)}list.append(row)}}
-function save(update){const g=catalog().find(g=>String(g.id)===q("[data-game]").value),name=q("[data-name]").value.trim();if(!g||!name||!objects.length){msg("Selecciona un juego, escribe un nombre y añade objetos.");return}if(update&&records.find(r=>r.id===opened)?.updated!==openedStamp){msg("El original cambió. Guarda una representación nueva o vuelve a abrirlo.");return}const record={id:update?opened:(globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random()),gameId:String(g.id),title:g.title,name,loop:controls.querySelector("[data-loop]").checked,speed:Number(controls.querySelector("[data-speed]").value),duration:Math.min(180,Math.max(1,Number(controls.querySelector("[data-duration]").value)||6)),objects:JSON.parse(JSON.stringify(objects)),updated:new Date().toISOString()};if(persist([...records.filter(r=>r.id!==record.id),record])){opened=record.id;openedStamp=record.updated;q("[data-update]").disabled=false;listRecords();msg("Guardada en este navegador.")}}
-q("[data-save]").onclick=()=>save(false);q("[data-update]").onclick=()=>save(true);q("[data-new]").onclick=()=>{if(!confirm("¿Vaciar la pizarra? Los cambios sin guardar se perderán."))return;reset();objects=[];selected=null;group.clear();history=[];redo=[];opened=null;q("[data-name]").value="";q("[data-update]").disabled=true;render()};q("[data-game-search]").oninput=()=>gameOptions("");q("[data-game]").onfocus=()=>gameOptions();q("[data-find]").oninput=listRecords;
+function save(update){if(!validPresentation(presentation)){msg("Revisa los textos y marcadores antes de guardar.");return}if(!validCarryBoard(objects)){msg("Revisa los transportes del material antes de guardar.");return}const g=catalog().find(g=>String(g.id)===q("[data-game]").value),name=q("[data-name]").value.trim();if(!g||!name||!objects.length){msg("Selecciona un juego, escribe un nombre y añade objetos.");return}if(update&&records.find(r=>r.id===opened)?.updated!==openedStamp){msg("El original cambió. Guarda una representación nueva o vuelve a abrirlo.");return}const record={id:update?opened:(globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random()),gameId:String(g.id),title:g.title,name,loop:controls.querySelector("[data-loop]").checked,speed:Number(controls.querySelector("[data-speed]").value),duration:Math.min(180,Math.max(1,Number(controls.querySelector("[data-duration]").value)||6)),objects:JSON.parse(JSON.stringify(objects)),...(presentation.title||presentation.cues.length?{presentation:structuredClone(presentation)}:{}),updated:new Date().toISOString()};if(persist([...records.filter(r=>r.id!==record.id),record])){opened=record.id;openedStamp=record.updated;q("[data-update]").disabled=false;listRecords();msg("Guardada en este navegador.")}}
+q("[data-save]").onclick=()=>save(false);q("[data-update]").onclick=()=>save(true);q("[data-new]").onclick=()=>{if(!confirm("¿Vaciar la pizarra? Los cambios sin guardar se perderán."))return;reset();objects=[];presentation={title:"",cues:[]};studio3D?.refreshPresentation();selected=null;group.clear();history=[];redo=[];opened=null;q("[data-name]").value="";q("[data-update]").disabled=true;render()};q("[data-game-search]").oninput=()=>gameOptions("");q("[data-game]").onfocus=()=>gameOptions();q("[data-find]").oninput=listRecords;
 new MutationObserver(()=>{if(!root.classList.contains("hidden")){gameOptions();listRecords()}}).observe(root,{attributes:true,attributeFilter:["class"]});listRecords();
 
-const aiBox=document.createElement("fieldset");aiBox.innerHTML='<legend>Generar representación con IA</legend><label><input type="checkbox" data-animated> Pedir animación con desplazamientos</label><label>Alumnos <input type="number" min="1" max="60" value="25" data-ai-students></label><label>Material y organización <textarea maxlength="1000" data-ai-notes placeholder="Ej.: 5 grupos, 5 aros"></textarea></label><button type="button" class="primary" data-ai-generate>Generar propuesta</button><button type="button" data-ai-apply disabled>Aplicar a una nueva pizarra</button><p role="status" data-ai-status></p>';library.insertBefore(aiBox,q("[data-save]"));
-const aq=s=>aiBox.querySelector(s),aiStatus=s=>aq("[data-ai-status]").textContent=s;let draft=null;
+const aiBox=document.createElement("fieldset");aiBox.innerHTML='<legend>Generar representación con IA</legend><label><input type="checkbox" data-animated> Pedir animación con desplazamientos</label><label><input type="checkbox" data-choreography checked> Generar acciones y transportes 3D según las reglas (requiere animación)</label><label>Alumnos <input type="number" min="1" max="60" value="25" data-ai-students></label><label>Material y organización <textarea maxlength="1000" data-ai-notes placeholder="Ej.: 5 grupos, 5 aros"></textarea></label><button type="button" class="primary" data-ai-generate>Generar propuesta</button><button type="button" data-ai-apply disabled>Aplicar a una nueva pizarra</button><p role="status" data-ai-status></p>';library.insertBefore(aiBox,q("[data-save]"));
+const aq=s=>aiBox.querySelector(s),aiStatus=s=>{aq("[data-ai-status]").textContent=s;studioGenerationStatus.textContent=s};let draft=null;
+// The scene source remains visible even in simple playback mode.
+const studioGenerationStatus=document.createElement("p");studioGenerationStatus.className="studio-generation-status";studioGenerationStatus.setAttribute("role","status");
+const mirrorDemoButton=document.createElement("button");mirrorDemoButton.type="button";mirrorDemoButton.className="ghost";mirrorDemoButton.textContent="Demostración local de El espejo · sin IA";
+mirrorDemoButton.onclick=()=>openMirrorDemo();aiBox.append(mirrorDemoButton);
+function mirrorDemo(){
+ const g=catalog().find(game=>String(game.id)==="120j-007");
+ if(!g||norm(g.title)!=="el espejo"||!norm(g.description).includes("imitar"))throw Error("La ficha de El espejo no está disponible o ha cambiado.");
+ const items=[];const schedule=[["arms",0,15],["reach_left",16,32],["crouch",33,49],["balance_right",50,66],["reach_right",67,83],["jump",84,100]];
+ const mirrored={reach_left:"reach_right",reach_right:"reach_left",balance_left:"balance_right",balance_right:"balance_left"};
+ const actions=[];
+ for(const [x,y] of [[150,100],[450,100],[150,260],[450,260]]){
+  const i=items.length;items.push({kind:"blue",x:x-32,y,angle:270,path:[]},{kind:"red",x:x+32,y,angle:90,path:[]});
+  for(const [action,from,to] of schedule){actions.push({player:i,action,from,to},{player:i+1,action:mirrored[action]||action,from,to})}
+ }
+ return decodeDiagram({format:"ludomundo-diagram-v1",gameId:"120j-007",items,actions,transports:[]},"120j-007");
+}
+function openMirrorDemo(dialog){
+ try{
+  const board=mirrorDemo();
+  if(objects.length&&!confirm("¿Abrir la demostración local? Guarda antes los cambios que quieras conservar."))return;
+  if(dialog?.open)dialog.close();
+  loadDraft("120j-007",board,"El espejo · demostración local (sin IA)");
+  controls.querySelector("[data-duration]").value=16;controls.querySelector("[data-speed]").value="1";controls.querySelector("[data-loop]").checked=true;
+  presentation={title:"El espejo · demostración local",cues:[{at:0,text:"Por parejas, uno realiza gestos y el compañero los imita.",blue:null,red:null},{at:33,text:"Imita también las flexiones y los equilibrios.",blue:null,red:null},{at:67,text:"Copia los movimientos de brazos y los saltos.",blue:null,red:null}]};
+  studio3D?.refreshPresentation();switchView("studio");setSimpleStudio(true);
+  const camera=root.querySelector("[data-camera-3d]");camera.value="auto";camera.dispatchEvent(new Event("change"));
+  root.querySelector("[data-render-mode]").value="3d";
+  aiStatus("Demostración local de El espejo · 8 alumnos, 4 parejas, 48 acciones coordinadas. Sin Gemini. No guardada.");
+  stage.scrollIntoView({block:"start"});play.click();
+ }catch(e){aiStatus(e.message)}
+}
 const diagramLabels={blue:'Equipo azul',red:'Equipo rojo',moving:'Alumnado en movimiento',
  ball:'Balones',hoop:'Aros',cone:'Conos',disc:'Chinos (conos bajos)',stick:'Picas',rope:'Cuerdas',bench:'Bancos',
  mat:'Colchonetas',racket:'Raquetas',goal:'Porterías'};
@@ -373,7 +470,70 @@ function checkDiagramCounts(items,counts){
    if(actual!==expected)throw Error(diagramLabels[kind]+' · se pidieron '+expected+' y se recibieron '+actual+'.');
  }
 }
-function decodeDiagram(p,id){if(!p||p.format!=="ludomundo-diagram-v1"||String(p.gameId)!==id||!Array.isArray(p.items)||p.items.length<1||p.items.length>100)throw Error("Propuesta gráfica no válida.");const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=15&&x<=585&&y>=15&&y<=345;const map=(x,y)=>({x:20+(x-15)*760/570,y:20+(y-15)*440/330});const kinds={blue:["alumno","#38bdf8"],red:["alumno","#fb7185"],cone:["cono","#fb923c"],disc:["chino","#facc15"],hoop:["aro","#fbbf24"],ball:["balon","#ffffff"],stick:["pica","#fef08a"],rope:["cuerda","#fda4af"],bench:["banco","#fed7aa"],mat:["colchoneta","#93c5fd"],racket:["raqueta","#86efac"],goal:["porteria","#ffffff"]};return p.items.map(item=>{if(!item||!Object.hasOwn(kinds,item.kind)||!valid(item.x,item.y))throw Error("Objeto o posición no válida.");const has=item.tx!==undefined||item.ty!==undefined;if(item.path!==undefined&&(has||!Array.isArray(item.path)||item.path.length>12||item.path.some(p=>!p||!valid(p.x,p.y))))throw Error("Trayectoria inválida");if(has&&!valid(item.tx,item.ty))throw Error("Destino no válido.");const [kind,color]=kinds[item.kind];return {kind,color,...map(item.x,item.y),path:has?[map(item.tx,item.ty)]:(item.path||[]).map(p=>map(p.x,p.y))}})}
+function decodeDiagram(p,id){if(!p||p.format!=="ludomundo-diagram-v1"||String(p.gameId)!==id||!Array.isArray(p.items)||p.items.length<1||p.items.length>100)throw Error("Propuesta gráfica no válida.");const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=15&&x<=585&&y>=15&&y<=345;const map=(x,y)=>({x:20+(x-15)*760/570,y:20+(y-15)*440/330});const kinds={blue:["alumno","#38bdf8"],red:["alumno","#fb7185"],cone:["cono","#fb923c"],disc:["chino","#facc15"],hoop:["aro","#fbbf24"],ball:["balon","#ffffff"],stick:["pica","#fef08a"],rope:["cuerda","#fda4af"],bench:["banco","#fed7aa"],mat:["colchoneta","#93c5fd"],racket:["raqueta","#86efac"],goal:["porteria","#ffffff"]};const decoded=p.items.map(item=>{if(!item||!Object.hasOwn(kinds,item.kind)||!valid(item.x,item.y))throw Error("Objeto o posición no válida.");const has=item.tx!==undefined||item.ty!==undefined;if(item.path!==undefined&&(has||!Array.isArray(item.path)||item.path.length>12||item.path.some(p=>!p||!valid(p.x,p.y))))throw Error("Trayectoria inválida");if(has&&!valid(item.tx,item.ty))throw Error("Destino no válido.");if((item.start===undefined)!==(item.end===undefined)||(item.start!==undefined&&(!Number.isInteger(item.start)||!Number.isInteger(item.end)||item.start<0||item.end>100||item.start>=item.end)))throw Error("Intervalo de desplazamiento no válido.");if(item.angle!==undefined&&(!Number.isFinite(item.angle)||item.angle<0||item.angle>360))throw Error("Orientación no válida.");const [kind,color]=kinds[item.kind];return {kind,color,...map(item.x,item.y),...(item.angle!==undefined?{angle:item.angle}:{}),...(item.start!==undefined?{start:item.start,end:item.end}:{}),path:has?[map(item.tx,item.ty)]:(item.path||[]).map(p=>map(p.x,p.y))}});return decodeChoreography(p,decoded)}
+function decodeChoreography(p,decoded){
+ const actions=p.actions===undefined?[]:p.actions,transports=p.transports===undefined?[]:p.transports;
+ if(!Array.isArray(actions)||!Array.isArray(transports)||actions.length>600||transports.length>200)throw Error('Secuencia 3D no válida.');
+ const board=decoded.map((o,i)=>({...o,id:i}));
+ const integerIndex=i=>Number.isInteger(i)&&i>=0&&i<board.length;
+ for(let i=0;i<board.length;i++){
+  const link=p.items[i].passLink;
+  if(link===undefined)continue;
+  const ball=board[i];
+  if(ball.kind!=="balon"||!ball.path.length||ball.start===undefined||!link||Object.keys(link).length!==2||
+     !integerIndex(link.from)||!integerIndex(link.to)||link.from===link.to||
+     board[link.from].kind!=="alumno"||board[link.to].kind!=="alumno")throw Error("Pase de balón no válido.");
+  ball.passLink={from:link.from,to:link.to};
+  const a=basePositionAt(board[link.from],ball.start/100),b=basePositionAt(board[link.to],ball.end/100);
+  if(Math.hypot(a.x-b.x,a.y-b.y)<1)throw Error("Origen y destino del pase coinciden.");
+  ball.x=a.x;ball.y=a.y;ball.path[ball.path.length-1]={x:b.x,y:b.y};
+ }
+ for(let i=0;i<board.length;i++){
+  const link=p.items[i].shotLink;
+  if(link===undefined)continue;
+  const ball=board[i];
+  if(ball.kind!=="balon"||ball.passLink||!ball.path.length||ball.start===undefined||!link||Object.keys(link).length!==3||
+     !integerIndex(link.from)||!integerIndex(link.goal)||board[link.from].kind!=="alumno"||
+     board[link.goal].kind!=="porteria"||board[link.goal].path.length||!["kick","throw"].includes(link.style))
+    throw Error("Tiro a portería no válido.");
+  ball.shotLink={from:link.from,goal:link.goal,style:link.style};
+  const a=basePositionAt(board[link.from],ball.start/100),b=basePositionAt(board[link.goal],ball.end/100);
+  if(Math.hypot(a.x-b.x,a.y-b.y)<26)throw Error("El origen del tiro está demasiado cerca de la portería.");
+  ball.x=a.x;ball.y=a.y;ball.path[ball.path.length-1]={x:b.x,y:b.y};
+ }
+ for(const cue of actions){
+  if(!cue||Object.keys(cue).length!==4||!integerIndex(cue.player)||board[cue.player].kind!=='alumno')throw Error('Acción 3D sin alumno válido.');
+  (board[cue.player].motionCues??=[]).push({action:cue.action,from:cue.from,to:cue.to});
+ }
+ for(const cue of transports){
+  if(!cue||Object.keys(cue).length!==4||!integerIndex(cue.item)||!integerIndex(cue.player))throw Error('Transporte 3D sin referencia válida.');
+  (board[cue.item].carryCues??=[]).push({player:cue.player,from:cue.from,to:cue.to});
+ }
+ for(const o of board){o.motionCues?.sort((a,b)=>a.from-b.from);o.carryCues?.sort((a,b)=>a.from-b.from)}
+ if(board.some(o=>!validCues(o))||!validCarryBoard(board)||!validShotBoard(board))throw Error('Acciones o transportes 3D no válidos.');
+ for(const ball of board)if(ball.shotLink&&!board[ball.shotLink.from].motionCues?.some(c=>c.action===ball.shotLink.style&&c.from<ball.start&&ball.start<c.to))throw Error("El tiro necesita un gesto sincronizado.");
+ for(const player of board)for(const cue of player.motionCues||[])if(cue.action==="hurdle"){
+  const a=basePositionAt(player,cue.from/100),b=basePositionAt(player,cue.to/100),mid=basePositionAt(player,(cue.from+cue.to)/200);
+  if(Math.hypot(a.x-b.x,a.y-b.y)<10||!board.some(o=>["cono","chino","banco","pica"].includes(o.kind)&&!o.path.length&&Math.hypot(o.x-mid.x,o.y-mid.y)<=16))throw Error("El salto de obstáculo necesita un recorrido sobre un obstáculo bajo.");
+ }
+ for(const player of board)for(const cue of player.motionCues||[]){
+  if(!['bounce','dribble'].includes(cue.action))continue;
+  if(!board.some(o=>o.kind==='balon'&&o.carryCues?.some(c=>c.player===player.id&&c.from<=cue.from&&c.to>=cue.to)))
+   throw Error('El bote o la conducción necesita un balón vinculado durante toda la acción.');
+  if(cue.action==='dribble'&&(cue.from<(player.start??0)||cue.to>(player.end??100)||
+      !player.path.some(p=>Math.hypot(p.x-player.x,p.y-player.y)>.1)))throw Error('La conducción necesita un recorrido del alumno.');
+ }
+ for(const o of board)for(const cue of o.carryCues||[]){
+  const before=carryState(o,cue.from/100,board).rest,at=basePositionAt(board[cue.player],cue.from/100);
+  if(Math.hypot(before.x-at.x,before.y-at.y)>45)throw Error('El alumno está demasiado lejos del material al recogerlo.');
+ }
+ return board;
+}
+function hasRealAnimation(items){return items.some(o=>o.path.some(p=>p.x!==o.x||p.y!==o.y)||o.motionCues?.some(c=>!["idle","walk","run"].includes(c.action))||o.carryCues?.length)}
+function choreographySummary(items){
+ const a=items.reduce((n,o)=>n+(o.motionCues?.length||0),0),b=items.reduce((n,o)=>n+(o.carryCues?.length||0),0);
+ return a+' acciones 3D · '+b+' transportes';
+}
 window.reviewStudioDiagram=p=>{
  const id=String(p.gameId);
  if(!catalog().some(g=>String(g.id)===id))throw Error("Juego no encontrado");
@@ -402,6 +562,96 @@ function cardDiagramDefaults(g){
  }
  return {students,counts};
 }
+// Automatic generation is separate from the current editor and never overwrites a scene.
+const autoPreferenceKey="ludomundo_studio_auto_3d_v1";
+let autoQueue=Promise.resolve();
+const autoPending=new Map();
+function autoPreference(){
+ try{const p=JSON.parse(localStorage.getItem(autoPreferenceKey)||"{}");return {enabled:p.enabled===true,students:Number.isInteger(p.students)&&p.students>=1&&p.students<=60?p.students:25}}catch{return {enabled:false,students:25}}
+}
+function saveAutoPreference(p){localStorage.setItem(autoPreferenceKey,JSON.stringify(p))}
+window.studioAutoControls=()=>{
+ const panel=document.createElement("fieldset");panel.className="full";
+ panel.innerHTML='<legend>Representación 3D automática</legend><label><input type="checkbox" data-auto3d-enabled> Crear una animación 3D al guardar una ficha nueva</label><label>Alumnos habituales <input type="number" min="1" max="60" data-auto3d-students></label><p>Se usa el número explícito de la ficha si existe; en caso contrario, el número habitual. Una solicitud a Gemini por ficha; un único reintento si devuelve HTTP 503. Cada intento cuenta en la cuota gratuita. La escena se guarda como propuesta para revisar, sin sustituir el editor ni las representaciones previas. Mantén abierta la aplicación mientras se genera.</p>';
+ const enabled=panel.querySelector("[data-auto3d-enabled]"),students=panel.querySelector("[data-auto3d-students]"),pref=autoPreference();
+ enabled.checked=pref.enabled;students.value=String(pref.students);
+ const update=()=>{if(!students.checkValidity()||!students.value)return;try{saveAutoPreference({enabled:enabled.checked,students:students.valueAsNumber})}catch{enabled.checked=false;alert("No se pudo guardar la preferencia en este navegador.")}};
+ enabled.onchange=students.onchange=update;
+ return panel;
+};
+aiBox.before(window.studioAutoControls());
+window.studioAutoEnabled=()=>autoPreference().enabled;
+function decodeAutoPresentation(p,title){
+ if(!p||Object.keys(p).length!==2||!Number.isInteger(p.duration)||p.duration<20||p.duration>60||!Array.isArray(p.captions)||p.captions.length<1||p.captions.length>6)throw Error("Falta la explicación automática de la escena.");
+ const cues=p.captions.map((c,i)=>{
+  if(!c||Object.keys(c).length!==2||!Number.isInteger(c.at)||c.at<0||c.at>=100||(!i&&c.at!==0)||(i&&p.captions[i-1].at>=c.at)||typeof c.text!=="string"||!c.text.trim()||c.text.length>110)throw Error("Texto explicativo no válido.");
+  const words=c.text.trim().split(/\s+/).length,seconds=((p.captions[i+1]?.at??100)-c.at)*p.duration/100;
+  if(seconds<3||words>16||words>seconds*2)throw Error("Explicación demasiado rápida.");
+  return {at:c.at,text:c.text.trim(),blue:null,red:null};
+ });
+ const result={title:String(title).slice(0,100),cues};
+ if(!validPresentation(result))throw Error("Presentación no válida.");
+ return {duration:p.duration,presentation:result};
+}
+window.studioAutoGenerate=(gameId,options={})=>{
+ const id=String(gameId);
+ if(autoPending.has(id))return autoPending.get(id);
+ const task=autoQueue.catch(()=>{}).then(async()=>{
+  const existingId="auto3d-"+id;
+  if(existingId.length>150)throw Error("Identificador de juego demasiado largo.");
+  const old=readyAutoRecord(id);
+  if(old)return {record:old,message:"Ya existe una representación automática. Se conserva sin modificar."};
+  if(tombs[existingId])throw Error("La representación automática fue eliminada. Usa Crear animación para generar otra.");
+  const cfg=getSettings();
+  if(!cfg.token||new URL(cfg.url).origin!==location.origin)throw Error("Configura la sincronización con el NAS.");
+  if(activeSync)await activeSync;
+  if(!await syncNow())throw Error("La ficha debe estar sincronizada antes de generar la representación.");
+  const remote=readyAutoRecord(id);
+  if(remote)return {record:remote,message:"Representación automática existente en el NAS."};
+  if(tombs[existingId])throw Error("La representación automática fue eliminada.");
+  const g=catalog().find(game=>String(game.id)===id);
+  if(!g)throw Error("La ficha no está disponible.");
+  const reviewedVideo=options.reviewedVideo===true&&id.startsWith("video-");
+  if(g.needsReview&&!reviewedVideo)throw Error("Revisa las reglas y la seguridad de la ficha antes de generar el 3D.");
+  const before=JSON.stringify([g.title,g.description,g.rules,g.organization,g.development,g.material,g.updatedAt]),defaults=cardDiagramDefaults(g);
+  const students=options.students??defaults.students??autoPreference().students;
+  const counts=options.counts??defaults.counts;
+  if(!Number.isInteger(students)||students<1||students>60)throw Error("Número de alumnos no válido.");
+  if(students+Object.values(counts).reduce((a,b)=>a+b,0)>100)throw Error("Demasiados elementos para una representación automática. Usa el editor.");
+  const response=await fetch(cfg.url.replace(/\/$/,"")+"/ai/chat",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({operation:"generate_diagram",students,counts,animated:true,choreography:true,presentation:true,provider:"gemini",prompt:"Crea una representación 3D ilustrativa y editable de una ronda del juego. Respeta las reglas de la ficha sincronizada y las cantidades indicadas. No inventes reglas, ganadores, puntuaciones ni transportes; si una acción no puede justificarse, omítela. "+(defaults.students===null&&!options.students?"El número de alumnos es una hipótesis de demostración. ":"")+"Distribuye los participantes según las agrupaciones de la ficha.",catalog:[{id:g.id}] }),signal:AbortSignal.timeout(90000)});
+  const data=await response.json();if(!response.ok)throw Error(data.error||"Gemini no disponible.");
+  if(!Array.isArray(data.proposal?.actions)||!Array.isArray(data.proposal?.transports))throw Error("Falta la secuencia 3D.");
+  const decoded=decodeDiagram(data.proposal,id);checkDiagramCounts(data.proposal.items,counts);
+  const explanation=decodeAutoPresentation(data.proposal.presentation,g.title);
+  if(decoded.filter(o=>o.kind==="alumno").length!==students||!hasRealAnimation(decoded))throw Error("La propuesta no contiene el alumnado o movimiento solicitado.");
+  if(activeSync)await activeSync;
+  const fresh=catalog().find(game=>String(game.id)===id);
+  if(!fresh||JSON.stringify([fresh.title,fresh.description,fresh.rules,fresh.organization,fresh.development,fresh.material,fresh.updatedAt])!==before)throw Error("La ficha cambió durante la generación. No se guardó la escena.");
+  const concurrent=records.find(r=>r.id===existingId);
+  if(concurrent)return {record:concurrent,message:"Se conserva la representación automática existente."};
+  if(tombs[existingId])throw Error("La representación fue eliminada durante la generación.");
+  const record={id:existingId,gameId:id,title:g.title,name:("3D automática · revisar · "+g.title).slice(0,120),loop:false,speed:1,objects:decoded,...explanation,updated:new Date().toISOString()};
+  if(!validRecord(record)||!persist([...records,record]))throw Error("No se pudo guardar la representación.");
+  listRecords();
+  for(const button of document.querySelectorAll("[data-auto3d-game]"))if(button.dataset.auto3dGame===id)button.textContent="Ver 3D automático";
+  if(activeSync)await activeSync;
+  const synced=await syncNow();
+  return {record:records.find(r=>r.id===existingId)||record,message:synced?"Representación 3D automática guardada en el NAS · revisar.":"Representación 3D guardada localmente · pendiente de confirmar en el NAS."};
+ });
+ autoPending.set(id,task);autoQueue=task;
+ task.then(()=>autoPending.delete(id),()=>autoPending.delete(id));
+ return task;
+};
+window.studioAutoAfterSave=async(games,output,options={})=>{
+ if(!window.studioAutoEnabled())return;
+ const reports=[];
+ for(const g of games){
+  if(g.needsReview&&!(options.reviewedVideo===true&&String(g.id).startsWith("video-"))){reports.push(g.title+": pendiente de revisar ficha");continue}
+  output.textContent="Ficha guardada. Generando 3D · "+g.title+"…";
+  try{const result=await window.studioAutoGenerate(g.id,options);reports.push(g.title+": "+result.message)}catch(e){reports.push(g.title+": "+e.message+" Puedes usar Generar 3D automáticamente desde la ficha.")}
+ }
+ output.textContent=reports.join(" · ");
+};
 window.prepareGameAnimation=(gameId,dialog)=>{
  const id=String(gameId),g=catalog().find(game=>String(game.id)===id);
  if(!g){alert('No se encuentra la ficha actual. Vuelve a abrir la biblioteca.');return}
@@ -432,13 +682,13 @@ function changedDiagramRequest(){
 aiBox.addEventListener("input",changedDiagramRequest);
 q("[data-game]").addEventListener("change",changedDiagramRequest);
 q("[data-game-search]").addEventListener("input",changedDiagramRequest);
-aq("[data-ai-generate]").onclick=async()=>{const revision=diagramRevision;const id=q("[data-game]").value,g=catalog().find(g=>String(g.id)===id),students=Number(aq("[data-ai-students]").value);if(!g||!Number.isInteger(students)||students<1||students>60){aiStatus("Selecciona un juego y un número válido de alumnos.");return}let counts;try{counts=requestedCounts(students)}catch(err){aiStatus(err.message);return}let cfg;try{cfg=getSettings();const u=new URL(cfg.url);if(u.origin!==location.origin||!cfg.token)throw Error()}catch{aiStatus("Configura primero el acceso al NAS en LUDO IA.");return}const previousBoard=boardSignature();if(!confirm("¿Generar y abrir una propuesta en la pizarra? Se aplican los límites del NAS."+(objects.length?" Los cambios actuales sin guardar se sustituirán si la pizarra no cambia durante la solicitud.":"")))return;const button=aq("[data-ai-generate]");button.disabled=true;aq("[data-ai-apply]").disabled=true;draft=null;aiStatus("Generando propuesta…");try{const response=await fetch(cfg.url.replace(/\/$/,"")+"/ai/chat",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({operation:"generate_diagram",students,counts,animated:aq("[data-animated]").checked,provider:document.querySelector("#aiProvider")?.value||"auto",prompt:"Genera exclusivamente una propuesta ludomundo-diagram-v1 para el juego "+id+". Representa "+students+" alumnos, respetando las reglas. Material y organización: "+aq("[data-ai-notes]").value.trim(),catalog:[{id:g.id,title:g.title,description:g.description,rules:g.rules,organization:g.organization,development:g.development,material:g.material,space:g.space,age:g.age}]})});const data=await response.json();if(!response.ok)throw Error(data.error||"Error del servidor");if(revision!==diagramRevision||q("[data-game]").value!==id)throw Error("La solicitud cambió durante la generación.");const decoded=decodeDiagram(data.proposal,id);checkDiagramCounts(data.proposal.items,counts);
-if(aq('[data-animated]').checked&&!decoded.some(o=>o.path.some(p=>p.x!==o.x||p.y!==o.y)))throw Error('La propuesta es estática. Pide una trayectoria con movimiento.');
-const count=decoded.filter(o=>o.kind==="alumno").length;if(count!==students)throw Error("El número de participantes no coincide. Revisa la solicitud.");draft={id,objects:decoded,generated:true};aq("[data-ai-apply]").disabled=false;aiStatus(aiProviderLabel(data)+" · "+(data.fallbackReason?data.fallbackReason+" ":"")+"Propuesta: "+count+" alumnos de "+students+" solicitados, "+decoded.length+" objetos. "+(count!==students?"Revisa la diferencia de alumnado. ":"")+"Comprueba materiales y trayectorias antes de guardar.");
+aq("[data-ai-generate]").onclick=async()=>{const revision=diagramRevision;const id=q("[data-game]").value,g=catalog().find(g=>String(g.id)===id),students=Number(aq("[data-ai-students]").value);if(!g||!Number.isInteger(students)||students<1||students>60){aiStatus("Selecciona un juego y un número válido de alumnos.");return}let counts;try{counts=requestedCounts(students)}catch(err){aiStatus(err.message);return}let cfg;try{cfg=getSettings();const u=new URL(cfg.url);if(u.origin!==location.origin||!cfg.token)throw Error()}catch{aiStatus("Configura primero el acceso al NAS en LUDO IA.");return}const previousBoard=boardSignature();if(!confirm("¿Generar y abrir una propuesta en la pizarra? Se aplican los límites del NAS."+(objects.length?" Los cambios actuales sin guardar se sustituirán si la pizarra no cambia durante la solicitud.":"")))return;const button=aq("[data-ai-generate]");button.disabled=true;aq("[data-ai-apply]").disabled=true;draft=null;aiStatus("Generando propuesta…");try{const response=await fetch(cfg.url.replace(/\/$/,"")+"/ai/chat",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({operation:"generate_diagram",students,counts,animated:aq("[data-animated]").checked,choreography:aq("[data-animated]").checked&&aq("[data-choreography]").checked,provider:document.querySelector("#aiProvider")?.value||"auto",prompt:"Genera exclusivamente una propuesta ludomundo-diagram-v1 para el juego "+id+". Representa "+students+" alumnos, respetando las reglas. Material y organización: "+aq("[data-ai-notes]").value.trim(),catalog:[{id:g.id,title:g.title,description:g.description,rules:g.rules,organization:g.organization,development:g.development,material:g.material,space:g.space,age:g.age}]})});const data=await response.json();if(!response.ok)throw Error(data.error||"Error del servidor");if(revision!==diagramRevision||q("[data-game]").value!==id)throw Error("La solicitud cambió durante la generación.");if(aq("[data-animated]").checked&&aq("[data-choreography]").checked&&(!Array.isArray(data.proposal?.actions)||!Array.isArray(data.proposal?.transports)))throw Error("El servidor no ha devuelto la secuencia 3D solicitada.");const decoded=decodeDiagram(data.proposal,id);checkDiagramCounts(data.proposal.items,counts);
+if(aq('[data-animated]').checked&&!hasRealAnimation(decoded))throw Error('La propuesta es estática. Pide una trayectoria o acción motriz real.');
+const summary=choreographySummary(decoded);const count=decoded.filter(o=>o.kind==="alumno").length;if(count!==students)throw Error("El número de participantes no coincide. Revisa la solicitud.");draft={id,objects:decoded,generated:true};aq("[data-ai-apply]").disabled=false;aiStatus(aiProviderLabel(data)+" · "+(data.fallbackReason?data.fallbackReason+" ":"")+"Propuesta: "+count+" alumnos de "+students+" solicitados, "+decoded.length+" objetos. "+(count!==students?"Revisa la diferencia de alumnado. ":"")+"Comprueba materiales y trayectorias antes de guardar.");
 if(previousBoard===boardSignature()&&!root.classList.contains("hidden")){
- applyDiagramDraft();aiStatus(aiProviderLabel(data)+" · "+count+" alumnos, "+decoded.length+" objetos. Propuesta abierta; aún no guardada.");
+ applyDiagramDraft();if(aq("[data-animated]").checked)controls.querySelector("[data-duration]").value=16;aiStatus(aiProviderLabel(data)+" · "+count+" alumnos, "+decoded.length+" objetos · "+summary+". Propuesta abierta; aún no guardada. Revisa las acciones.");
 }else aiStatus("Propuesta lista. La pizarra o la vista ha cambiado; pulsa Aplicar a una nueva pizarra cuando quieras abrirla.");
-}catch(e){aiStatus(e.message)}finally{button.disabled=false}};
+}catch(e){aiStatus(e.message+" No se ha creado una propuesta nueva; la pizarra anterior se conserva.")}finally{button.disabled=false}};
 const extraMaterials={chino:{label:"Chino",color:"#facc15",shape:symbols.chino},pica:{label:"Pica",color:"#fde047",shape:"M-17 0H17"},cuerda:{label:"Cuerda",color:"#f472b6",shape:"M-16 0Q-8 -15 0 0T16 0"},banco:{label:"Banco",color:"#d97706",shape:"M-18 -6H18V6H-18Z"},colchoneta:{label:"Colchoneta",color:"#60a5fa",shape:"M-18 -12H18V12H-18Z"},raqueta:{label:"Raqueta",color:"#c084fc",shape:"M0 4V18M0 4C-15 4 -15 -17 0 -17S15 4 0 4Z"}};
 // Distribución orientativa: solo agrupaciones explícitas y verificables.
 function layoutGroups(n, grouping){
@@ -571,7 +821,7 @@ tool('template').onclick=()=>{
  const motion=tool('motion').value,distance=Number(tool('length').value);
  const ids=new Set(group);if(selected!==null)ids.add(selected);
  let list=Array.from(ids,id=>objects.find(o=>o.id===id)).filter(Boolean);
- if(!list.length||list.some(o=>o.passLink))return notice('Selecciona objetos sin pases vinculados.');
+ if(!list.length||list.some(o=>o.passLink||o.shotLink))return notice('Selecciona objetos sin pases vinculados.');
  let plan;
  if(motion==='pass'){
    const balls=list.filter(o=>o.kind==='balon');
@@ -598,14 +848,14 @@ tool('template').onclick=()=>{
 };
 
 function loadDraft(id,items,name){
- reset();objects=items.map(o=>({...o,id:++serial}));selected=null;group.clear();
+ setSimpleStudio(false);reset();presentation={title:"",cues:[]};studio3D?.refreshPresentation();const ids=new Map(items.map((o,i)=>[o.id??i,++serial]));objects=items.map((o,i)=>({...structuredClone(o),id:ids.get(o.id??i),...(o.carryCues?{carryCues:o.carryCues.map(c=>({...c,player:ids.get(c.player)}))}:{}),...(o.passLink?{passLink:{from:ids.get(o.passLink.from),to:ids.get(o.passLink.to)}}:{}),...(o.shotLink?{shotLink:{from:ids.get(o.shotLink.from),goal:ids.get(o.shotLink.goal),style:o.shotLink.style}}:{})}));selected=null;group.clear();
  history=[];redo=[];opened=null;openedStamp=null;q("[data-update]").disabled=true;
  q("[data-name]").value=name;q("[data-game-search]").value="";gameOptions(id);
  mode="move";render();draft=null;aq("[data-ai-apply]").disabled=true;
  aiStatus("Propuesta cargada, editable y aún no guardada.");
 }
 function boardSignature(){
- return JSON.stringify([objects,opened,q("[data-name]").value,
+ return JSON.stringify([objects,presentation,opened,q("[data-name]").value,
    controls.querySelector("[data-duration]").value,controls.querySelector("[data-speed]").value,
    controls.querySelector("[data-loop]").checked]);
 }
@@ -613,7 +863,7 @@ function applyDiagramDraft(){
  if(!draft)return false;
  const game=catalog().find(g=>String(g.id)===draft.id);
  if(!game)return false;
- const name=draft.objects.some(o=>o.path.length)?'Animación · '+game.title:'Propuesta IA · '+game.title;
+ const name=draft.objects.some(o=>o.path.length||o.motionCues?.length||o.carryCues?.length)?'Animación · '+game.title:'Propuesta IA · '+game.title;
  loadDraft(draft.id,draft.objects,name.slice(0,120));
  switchView("studio");
  stage.style.scrollMarginTop=((document.querySelector(".topbar")?.offsetHeight||0)+12)+"px";
@@ -629,7 +879,16 @@ aq("[data-ai-apply]").onclick=()=>{
 
 const syncBox=document.createElement("section");syncBox.innerHTML='<button type="button" class="primary" data-studio-sync>Sincronizar representaciones con el NAS</button><p role="status"></p>';library.append(syncBox);
 const syncButton=syncBox.querySelector("button"),syncStatus=syncBox.querySelector("p"),tombKey=key+"_deleted";let tombs={};try{tombs=JSON.parse(localStorage.getItem(tombKey)||"{}");if(!tombs||Array.isArray(tombs)||typeof tombs!=="object")throw Error()}catch{storageOK=false}
-function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&["alumno","aro","balon","cono",...Object.keys(symbols)].includes(o.kind)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint))}
+function validShotBoard(board){
+ const byId=new Map(board.map(o=>[o.id,o]));
+ return board.every(o=>{
+  if(o.shotLink===undefined)return true;
+  const l=o.shotLink;
+  return !!(l&&Object.keys(l).length===3&&o.kind==="balon"&&!o.passLink&&!o.carryCues&&!o.closed&&o.path.length&&
+   byId.get(l.from)?.kind==="alumno"&&byId.get(l.goal)?.kind==="porteria"&&!byId.get(l.goal).path.length&&["kick","throw"].includes(l.style));
+ });
+}
+function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&["alumno","aro","balon","cono",...Object.keys(symbols)].includes(o.kind)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint)&&validCues(o))&&validCarryBoard(r.objects)&&validShotBoard(r.objects)&&validPresentation(r.presentation)}
 function validPoint(p){return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=20&&p.x<=780&&p.y>=20&&p.y<=460}
 function writeTombs(next){try{localStorage.setItem(tombKey,JSON.stringify(next));tombs=next;return true}catch(e){msg("No se pudo registrar la eliminación.");return false}}
 function mergeStudio(items){if(!items.some(r=>r.type==="studio-representation"))return;const map=new Map(records.map(r=>[r.id,r])),deleted={...tombs};for(const item of items){if(item.type!=="studio-representation"||typeof item.id!=="string"||!item.id.startsWith("studio:")||!Number.isFinite(Date.parse(item.updatedAt)))continue;const id=item.id.slice(7),remote=Date.parse(item.updatedAt),local=Date.parse(map.get(id)?.updated||"")||0,tomb=Date.parse(deleted[id]||"")||0;if(item.deleted){map.delete(id);deleted[id]=item.updatedAt}else if(validRecord(item.data)&&item.data.id===id){map.set(id,{...item.data,updated:item.updatedAt});delete deleted[id]}}if(!writeTombs(deleted)||!persist([...map.values()]))throw Error("No se pudo guardar la sincronización local.");if(opened&&!records.some(r=>r.id===opened)){opened=null;q("[data-update]").disabled=true}listRecords()}
@@ -642,12 +901,66 @@ window.studioSync={
 };
 syncButton.onclick=async()=>{syncStatus.textContent=await syncNow()?'Confirmado por el NAS':'Consulta el estado de sincronización'};
 
-const inspector=document.createElement("section");inspector.className="studio-recent";inspector.innerHTML='<h3>Editar objeto y trayectoria</h3><label>Objeto <select data-object-picker></select></label><div data-object-fields hidden><label>Posición X <input type="number" min="20" max="780" data-pos-x></label><label>Posición Y <input type="number" min="20" max="460" data-pos-y></label><button type="button" data-pos-apply>Aplicar posición</button><button type="button" data-object-delete>Eliminar objeto seleccionado</button><div data-waypoints></div><button type="button" data-waypoint-add>Añadir punto</button></div>';svg.before(inspector);
+function validCues(o){
+ if(o.motionCues===undefined)return true;
+ return o.kind==='alumno'&&Array.isArray(o.motionCues)&&o.motionCues.length<=20&&o.motionCues.every((cue,i,a)=>cue&&Object.keys(cue).length===3&&Object.hasOwn(motionNames,cue.action)&&Number.isInteger(cue.from)&&Number.isInteger(cue.to)&&cue.from>=0&&cue.to<=100&&cue.from<cue.to&&(!i||a[i-1].to<=cue.from));
+}
+const inspector=document.createElement("section");inspector.className="studio-recent";inspector.innerHTML='<h3>Editar objeto y trayectoria</h3><label>Objeto <select data-object-picker></select></label><div data-object-fields hidden><label>Posición X <input type="number" min="20" max="780" data-pos-x></label><label>Posición Y <input type="number" min="20" max="460" data-pos-y></label><button type="button" data-pos-apply>Aplicar posición</button><button type="button" data-object-delete>Eliminar objeto seleccionado</button><div data-waypoints></div><button type="button" data-waypoint-add>Añadir punto</button><fieldset data-motion-editor hidden><legend>Acciones del personaje (3D)</legend><p>Elige una acción y el intervalo de la representación. Para transportar un objeto, selecciónalo y configura su transporte por un alumno.</p><label>Acción <select data-cue-action></select></label><label>Desde (%) <input type="number" min="0" max="99" value="0" data-cue-from></label><label>Hasta (%) <input type="number" min="1" max="100" value="100" data-cue-to></label><button type="button" data-cue-add>Añadir acción</button><div data-cue-list></div><p data-cue-status role="status"></p></fieldset><fieldset data-carry-editor hidden><legend>Recoger y transportar material</legend><p>El material seguirá al alumno durante el intervalo y quedará en el suelo donde termine. Solo materiales sin recorrido propio.</p><label>Alumno <select data-carry-player></select></label><label>Recoger (%) <input type="number" min="0" max="99" value="0" data-carry-from></label><label>Soltar (%) <input type="number" min="1" max="100" value="100" data-carry-to></label><button type="button" data-carry-add>Añadir transporte</button><div data-carry-list></div><p data-carry-status role="status"></p></fieldset></div>';svg.before(inspector);
 const iq=s=>inspector.querySelector(s);
-function refreshInspector(){const picker=iq("[data-object-picker]");picker.replaceChildren(new Option("Selecciona un objeto",""));for(const o of objects)picker.add(new Option(o.kind+" "+o.id,String(o.id)));picker.value=selected===null?"":String(selected);const o=current();iq("[data-object-fields]").hidden=!o;const list=iq("[data-waypoints]");list.replaceChildren();if(!o)return;iq("[data-pos-x]").value=Math.round(o.x);iq("[data-pos-y]").value=Math.round(o.y);o.path.forEach((p,i)=>{const row=document.createElement("div");row.className="studio-recent-item";const label=document.createElement("span");label.textContent="Punto "+(i+1);row.append(label);for(const axis of ["x","y"]){const input=document.createElement("input");input.type="number";input.min=20;input.max=axis==="x"?780:460;input.value=Math.round(p[axis]);input.setAttribute("aria-label","Punto "+(i+1)+" "+axis);input.onchange=()=>{if(input.value===""||!input.checkValidity())return;reset();snapshot();if(i===o.path.length-1)delete o.passLink;p[axis]=Number(input.value);render()};row.append(input)}const remove=document.createElement("button");remove.type="button";remove.textContent="Eliminar punto";remove.onclick=()=>{reset();snapshot();if(i===o.path.length-1)delete o.passLink;o.path.splice(i,1);render()};row.append(remove);list.append(row)})}
+for(const [value,name] of Object.entries(motionNames))iq('[data-cue-action]').add(new Option(name,value));
+function refreshCarryInspector(o){
+ const field=iq('[data-carry-editor]');field.hidden=!o||!carryKinds.has(o.kind);
+ const list=iq('[data-carry-list]');list.replaceChildren();
+ if(field.hidden)return;
+ const picker=iq('[data-carry-player]'),previous=picker.value;
+ picker.replaceChildren(new Option('Selecciona un alumno',''));
+ for(const p of objects.filter(p=>p.kind==='alumno'))picker.add(new Option('Alumno '+p.id,String(p.id)));
+ if([...picker.options].some(x=>x.value===previous))picker.value=previous;
+ iq('[data-carry-add]').disabled=!!o.path.length||!!o.passLink||!!o.shotLink;
+ (o.carryCues||[]).forEach((cue,i)=>{
+  const row=document.createElement('div');row.className='studio-recent-item';
+  const label=document.createElement('span');label.textContent='Alumno '+cue.player+' · '+cue.from+'–'+cue.to+' %';
+  const b=document.createElement('button');b.type='button';b.dataset.carryRemove=String(i);b.textContent='Eliminar transporte';
+  b.onclick=()=>{reset();snapshot();o.carryCues.splice(i,1);if(!o.carryCues.length)delete o.carryCues;render()};
+  row.append(label,b);list.append(row);
+ });
+}
+iq('[data-carry-add]').onclick=()=>{
+ const o=current(),player=objects.find(p=>String(p.id)===iq('[data-carry-player]').value&&p.kind==='alumno');
+ const from=iq('[data-carry-from]').valueAsNumber,to=iq('[data-carry-to]').valueAsNumber,notice=iq('[data-carry-status]');
+ if(!o||!player||!carryKinds.has(o.kind)||o.path.length||o.passLink||o.shotLink){notice.textContent='Selecciona un material sin trayectoria y un alumno.';return}
+ const draft={...o,carryCues:[...(o.carryCues||[]),{player:player.id,from,to}].sort((a,b)=>a.from-b.from)};
+ const board=objects.map(p=>p===o?draft:p);
+ if(!validCarryBoard(board)){notice.textContent='Intervalo incorrecto o solapado: cada alumno transporta un objeto a la vez.';return}
+ const before=carryState(draft,from/100,board).rest,at=basePositionAt(player,from/100);
+ if(Math.hypot(before.x-at.x,before.y-at.y)>45){notice.textContent='El alumno está demasiado lejos del material al recogerlo. Acerca las posiciones o ajusta el intervalo.';return}
+ reset();snapshot();o.carryCues=draft.carryCues;render();notice.textContent='Transporte añadido. Revisa la recogida y la suelta en 3D.';
+};
+function refreshMotionInspector(o){
+ const field=iq('[data-motion-editor]');field.hidden=o?.kind!=='alumno';
+ const list=iq('[data-cue-list]');list.replaceChildren();
+ if(field.hidden)return;
+ (o.motionCues||[]).forEach((cue,index)=>{
+  const row=document.createElement('div');row.className='studio-recent-item';
+  const label=document.createElement('span');label.textContent=motionNames[cue.action]+' · '+cue.from+'–'+cue.to+' %';
+  const remove=document.createElement('button');remove.type='button';remove.textContent='Eliminar acción';remove.dataset.cueRemove=String(index);
+  remove.onclick=()=>{reset();snapshot();o.motionCues.splice(index,1);if(!o.motionCues.length)delete o.motionCues;render();};
+  row.append(label,remove);list.append(row);
+ });
+}
+iq('[data-cue-add]').onclick=()=>{
+ const pupils=selection().filter(o=>o.kind==='alumno');
+ if(!pupils.length)return;
+ const from=iq('[data-cue-from]').valueAsNumber,to=iq('[data-cue-to]').valueAsNumber,action=iq('[data-cue-action]').value;
+ const proposed=pupils.map(o=>({...o,motionCues:[...(o.motionCues||[]),{from,to,action}].sort((a,b)=>a.from-b.from)}));
+ if(proposed.some(o=>!validCues(o))){iq('[data-cue-status]').textContent='Intervalo incorrecto, solapado o más de 20 acciones.';return}
+ reset();snapshot();pupils.forEach((o,i)=>o.motionCues=proposed[i].motionCues);render();
+ iq('[data-cue-status]').textContent='Acción aplicada a '+pupils.length+' participante(s).';
+};
+function refreshInspector(){const picker=iq("[data-object-picker]");picker.replaceChildren(new Option("Selecciona un objeto",""));for(const o of objects)picker.add(new Option(o.kind+" "+o.id,String(o.id)));picker.value=selected===null?"":String(selected);const o=current();refreshMotionInspector(o);refreshCarryInspector(o);iq("[data-object-fields]").hidden=!o;const list=iq("[data-waypoints]");list.replaceChildren();if(!o)return;iq("[data-pos-x]").value=Math.round(o.x);iq("[data-pos-y]").value=Math.round(o.y);o.path.forEach((p,i)=>{const row=document.createElement("div");row.className="studio-recent-item";const label=document.createElement("span");label.textContent="Punto "+(i+1);row.append(label);for(const axis of ["x","y"]){const input=document.createElement("input");input.type="number";input.min=20;input.max=axis==="x"?780:460;input.value=Math.round(p[axis]);input.setAttribute("aria-label","Punto "+(i+1)+" "+axis);input.onchange=()=>{if(input.value===""||!input.checkValidity())return;reset();snapshot();if(i===o.path.length-1){delete o.passLink;delete o.shotLink;}p[axis]=Number(input.value);render()};row.append(input)}const remove=document.createElement("button");remove.type="button";remove.textContent="Eliminar punto";remove.onclick=()=>{reset();snapshot();if(i===o.path.length-1){delete o.passLink;delete o.shotLink;}o.path.splice(i,1);render()};row.append(remove);list.append(row)})}
 iq("[data-object-picker]").onchange=()=>{pause();group.clear();selected=iq("[data-object-picker]").value?Number(iq("[data-object-picker]").value):null;render();preview()};
 iq("[data-object-delete]").onclick=()=>deleteSelected();
-iq("[data-pos-apply]").onclick=()=>{const o=current(),x=iq("[data-pos-x]"),y=iq("[data-pos-y]");if(!o||!x.value||!y.value||!x.checkValidity()||!y.checkValidity())return;reset();snapshot();delete o.passLink;o.x=Number(x.value);o.y=Number(y.value);render()};
+iq("[data-pos-apply]").onclick=()=>{const o=current(),x=iq("[data-pos-x]"),y=iq("[data-pos-y]");if(!o||!x.value||!y.value||!x.checkValidity()||!y.checkValidity())return;reset();snapshot();delete o.passLink;delete o.shotLink;o.x=Number(x.value);o.y=Number(y.value);render()};
 iq("[data-waypoint-add]").onclick=()=>{const o=current();if(!o||o.path.length>=500)return;reset();snapshot();const p=o.path.at(-1)||o;addPoint(o,{x:p.x>730?p.x-50:p.x+50,y:p.y});render()};
 
 function renderHandles(){handles.replaceChildren();const o=current();if(!o||mode!=="path")return;o.path.forEach((p,i)=>{const g=el("g",{"data-waypoint":i,transform:"translate("+p.x+" "+p.y+")",style:"cursor:grab;touch-action:none"});g.append(el("circle",{r:15,fill:"#fde047",stroke:"#172554","stroke-width":2}));const t=el("text",{"text-anchor":"middle",y:4,fill:"#172554","font-size":12,"pointer-events":"none"});t.textContent=String(i+1);g.append(t);handles.append(g)})}
@@ -657,7 +970,1091 @@ const toolbar=root.querySelector(".studio-tools");toolbar.classList.add("studio-
 const stage=document.createElement("div");stage.className="studio-stage";
 toolbar.before(workspace);workspace.append(toolbar,stage,inspector);stage.append(svg,controls,status,options);
 inspector.classList.add("studio-inspector");library.classList.add("studio-library");
+options.classList.add("studio-advanced-only");
+const simpleBar=document.createElement("div");simpleBar.className="studio-simple-bar";
+const simpleButton=document.createElement("button"),simpleHint=document.createElement("span");simpleButton.type="button";simpleButton.className="primary";simpleButton.dataset.studioSimple="";simpleBar.append(simpleButton,simpleHint);workspace.before(simpleBar);
+function setSimpleStudio(enabled){
+ root.classList.toggle("studio-simple",enabled);
+ simpleButton.textContent=enabled?"Mostrar editor avanzado":"Vista sencilla · solo reproducción";
+ simpleButton.setAttribute("aria-pressed",String(enabled));
+ simpleHint.textContent=enabled?"Reproduce, elige cámara y descarga. Abre el editor avanzado solo si quieres modificar la escena.":"Añade o modifica objetos y trayectorias; puedes volver a una vista centrada en el vídeo.";
+}
+simpleButton.onclick=()=>setSimpleStudio(!root.classList.contains("studio-simple"));
+simpleBar.after(studioGenerationStatus);
+const generationJump=document.createElement("button");generationJump.type="button";generationJump.className="ghost";generationJump.textContent="Ir a generación con IA";generationJump.onclick=()=>{setSimpleStudio(false);aiBox.scrollIntoView({block:"center"})};simpleBar.append(generationJump);
+setSimpleStudio(false);
 const help=Array.from(root.children).find(n=>n.tagName==="P"&&n.textContent.startsWith("Modo trayectoria:"));if(help)help.textContent="Selecciona Trayectoria para dibujar y arrastrar puntos. Para borrar, selecciona un objeto y pulsa Eliminar o Supr; puedes deshacer y continuar desde el mismo momento. Pulsa Reiniciar para editar posiciones iniciales. Guarda la representación para conservar los cambios.";
+
+
+/* LUDO Studio 3D: a read-only renderer driven by the existing timeline.
+   No changes to scene serialization, trajectories, or catalogue. */
+function setupStudio3D(){
+ const panel=document.createElement('section');
+ panel.className='studio-3d-panel';
+ panel.hidden=true;
+ panel.style.cssText='position:relative;width:100%;aspect-ratio:5/3;background:#132d36;border-radius:12px;overflow:hidden';
+ panel.setAttribute('aria-label','Reproducción tridimensional de la pista');
+ const message=document.createElement('p');
+ message.style.cssText='position:absolute;inset:auto 10px 8px;color:white;background:#152b36;padding:6px;border-radius:6px;margin:0;z-index:2;pointer-events:none';
+ message.setAttribute('role','status');
+ panel.append(message);svg.before(panel);
+ const settings=document.createElement('div');settings.className='studio-tools';
+ settings.innerHTML='<label>Reproducción <select data-render-mode><option value="3d" selected>3D animado</option><option value="2d">Pizarra 2D</option></select></label><button type="button" data-edit-2d>Volver a editar en 2D</button><label>Cámara <select data-camera-3d><option value="wide">Perspectiva general</option><option value="auto">Realización automática</option><option value="vertical">Desde el fondo</option><option value="top">Vista aérea</option><option value="orbit">Giro cinematográfico</option><option value="group">Encuadre de la actividad</option><option value="follow">Seguir a un alumno</option><option value="close">Plano cercano del alumno</option><option value="pair">Plano de pareja / interacción</option></select></label><label>Escenario <select data-venue-3d><option value="gym">Pabellón deportivo</option><option value="outdoor">Pista exterior</option><option value="simple">Pista sencilla</option></select></label><label data-follow-label hidden>Alumno <select data-follow-player></select></label><label>Calidad <select data-quality-3d><option value="auto" selected>Automática</option><option value="high">Alta</option><option value="smooth">Fluida</option></select></label><label>Formato <select data-format-3d><option value="wide">Horizontal</option><option value="portrait">Vertical 9:16</option></select></label><label><input type="checkbox" data-export-voice> Incluir voz local del NAS en el vídeo</label><button type="button" data-record-3d disabled>Grabar vídeo 3D</button><button type="button" data-subtitles-3d>Exportar subtítulos SRT</button><label><input type="checkbox" data-narrate-3d> Narración durante la reproducción</label><label>Voz <select data-voice-3d><option value="">Español automático</option></select></label><p data-narration-status role="status">Para grabar con voz, activa la voz local del NAS (sintética).</p>';
+ controls.before(settings);
+ const presentationEditor=document.createElement("details");presentationEditor.className="studio-recent studio-advanced-only";presentationEditor.innerHTML='<summary>Textos y marcador del vídeo</summary><p>Los textos y las puntuaciones son programados por el docente; no se calculan automáticamente.</p><label>Título del vídeo <input data-presentation-title maxlength="100" placeholder="Nombre del juego"></label><label>Momento (%) <input data-presentation-at type="number" min="0" max="100" value="0"></label><label>Texto explicativo <input data-presentation-text maxlength="150" placeholder="Ej.: empieza el relevo"></label><label>Azul <input data-presentation-blue type="number" min="0" max="999" placeholder="Sin cambio"></label><label>Rojo <input data-presentation-red type="number" min="0" max="999" placeholder="Sin cambio"></label><button type="button" data-presentation-add>Añadir momento</button><div data-presentation-list></div><p data-presentation-status role="status"></p>';settings.after(presentationEditor);
+ const pq=k=>presentationEditor.querySelector("[data-presentation-"+k+"]");
+ const followPlayer=settings.querySelector("[data-follow-player]"),followLabel=settings.querySelector("[data-follow-label]");
+ const mode3d=settings.querySelector('[data-render-mode]'),cameraChoice=settings.querySelector('[data-camera-3d]'),formatChoice=settings.querySelector('[data-format-3d]'),recordButton=settings.querySelector('[data-record-3d]');
+ let T,renderer,scene,camera,loadPromise,venue,contactShadows,shadowDummy,courtFloor,courtApron,worldGround,keyLight,fillLight,skyLight,active=false,requested=false,recorder=null,chunks=[],failed=false,generation=0,playPending=false,playToken=0;
+ let overlayScene,overlayCamera,overlayTexture,overlayCanvas,overlayKey="";
+ const models=new Map();
+ const qualityChoice=settings.querySelector("[data-quality-3d]"),venueChoice=settings.querySelector("[data-venue-3d]");let qualityKey="";
+ const usesPlayerCamera=()=>["follow","close","pair"].includes(cameraChoice.value);
+ function applyQuality(){if(!renderer)return;const pupils=objects.filter(o=>o.kind==="alumno").length;const smooth=qualityChoice.value==="smooth"||(qualityChoice.value==="auto"&&pupils>=18);const key=smooth?"smooth":"high";if(key===qualityKey)return;qualityKey=key;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,smooth?1:1.5));renderer.shadowMap.enabled=!smooth;for(const m of models.values())m.g.traverse(n=>{if(n.isMesh)n.material.needsUpdate=true});renderer.setSize(Math.max(1,panel.clientWidth),Math.max(1,panel.clientHeight),false)}
+ let audioClock=null,preparingAudio=false;
+ function recordProgress(){return audioClock?Math.min(1,Math.max(0,(audioClock.context.currentTime-audioClock.start)/audioClock.duration)):null}
+ function stopAudioRecording(){if(audioClock&&recorder?.state==="recording")recorder.stop()}
+ function releaseAudio(){if(audioClock){const a=audioClock;audioClock=null;try{a.source.stop()}catch{}a.context.close().catch(()=>{})}}
+
+ const narration=settings.querySelector("[data-narrate-3d]"),voiceChoice=settings.querySelector("[data-voice-3d]"),narrationStatus=settings.querySelector("[data-narration-status]");
+ const synthesis=window.speechSynthesis;
+ let lastSpoken=null,utterance=null;
+ function stopNarration(){
+  lastSpoken=null;
+  if(utterance){utterance=null;try{synthesis?.cancel()}catch{}}
+ }
+ function refreshVoices(){
+  const previous=voiceChoice.value;
+  voiceChoice.replaceChildren(new Option("Español automático",""));
+  for(const v of (synthesis?.getVoices()||[]).filter(v=>/^es(?:-|_)/i.test(v.lang)||v.lang==="es"))voiceChoice.add(new Option(v.name+" ("+v.lang+")"+(v.localService?" · local":""),v.voiceURI));
+  if([...voiceChoice.options].some(o=>o.value===previous))voiceChoice.value=previous;
+ }
+ if(!synthesis||!window.SpeechSynthesisUtterance){narration.disabled=true;voiceChoice.disabled=true;narrationStatus.textContent="Este navegador no dispone de narración por voz."}
+ else{refreshVoices();synthesis.addEventListener?.("voiceschanged",refreshVoices)}
+ narration.onchange=()=>{stopNarration();if(narration.checked)narrate()};
+ voiceChoice.onchange=()=>{stopNarration();narrate()};
+ function narrate(){
+  if(!active||!playing||!narration.checked||!synthesis||recorder?.state==="recording")return;
+  const cue=presentation.cues.filter(c=>c.at<=progress*100+1e-7).at(-1);
+  const words=cue?.text||(!cue?presentation.title:"");
+  const key=cue?"cue:"+cue.at+":"+words:"title:"+words;
+  if(key===lastSpoken)return;
+  stopNarration();lastSpoken=key;
+  if(!words)return;
+  try{
+   const u=new SpeechSynthesisUtterance(words);u.lang="es-ES";u.rate=1;
+   const voices=synthesis.getVoices(),voice=voices.find(v=>v.voiceURI===voiceChoice.value)||voices.find(v=>v.lang==="es-ES"&&v.localService)||voices.find(v=>/^es/i.test(v.lang));
+   if(voice){u.voice=voice;u.lang=voice.lang}
+   utterance=u;
+   u.onend=()=>{if(utterance===u)utterance=null};
+   u.onerror=e=>{if(utterance===u){utterance=null;narrationStatus.textContent="La voz no está disponible en este dispositivo. Los subtítulos siguen activos."}};
+   synthesis.speak(u);
+  }catch{narrationStatus.textContent="No se pudo iniciar la voz del dispositivo."}
+ }
+ settings.querySelector("[data-subtitles-3d]").onclick=()=>{
+  const length=Math.max(1,Math.min(180,Number(controls.querySelector("[data-duration]").value)||6))/Number(controls.querySelector("[data-speed]").value);
+  const timecode=s=>{let ms=Math.max(0,Math.round(s*1000));const h=Math.floor(ms/3600000);ms%=3600000;const m=Math.floor(ms/60000);ms%=60000;const sec=Math.floor(ms/1000);return [h,m,sec].map(v=>String(v).padStart(2,"0")).join(":")+","+String(ms%1000).padStart(3,"0")};
+  const cues=presentation.cues.map(c=>({at:c.at,text:c.text}));
+  if(presentation.title&&(!cues.length||cues[0].at>0))cues.unshift({at:0,text:presentation.title});
+  const entries=cues.flatMap((c,i)=>{const end=cues[i+1]?.at??100;return c.text&&end>c.at?[{start:timecode(c.at*length/100),end:timecode(end*length/100),text:c.text.replace(/[\r\n]+/g," ")}]:[]});
+  if(!entries.length){narrationStatus.textContent="Añade un título o textos con duración para exportar subtítulos.";return}
+  const srt=entries.map((e,i)=>(i+1)+"\n"+e.start+" --> "+e.end+"\n"+e.text+"\n").join("\n");
+  const url=URL.createObjectURL(new Blob([srt],{type:"text/plain;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="ludomundo-subtitulos.srt";a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+ };
+
+ function refreshPresentation(){
+  pq("title").value=presentation.title;
+  const list=pq("list");list.replaceChildren();
+  for(const cue of presentation.cues){
+   const row=document.createElement("div");row.className="studio-recent-item";
+   const label=document.createElement("span");label.textContent=cue.at+" % · "+(cue.text||"(sin texto)")+(cue.blue===null?"":" · "+cue.blue+" – "+cue.red);
+   const button=document.createElement("button");button.type="button";button.textContent="Eliminar momento";button.dataset.presentationRemove=String(cue.at);
+   button.onclick=()=>{presentation.cues=presentation.cues.filter(c=>c!==cue);refreshPresentation();draw()};
+   row.append(label,button);list.append(row);
+  }
+  overlayKey="";
+ }
+ pq("title").oninput=()=>{presentation.title=pq("title").value;draw()};
+ pq("add").onclick=()=>{
+  const at=pq("at").valueAsNumber,text=pq("text").value.trim(),blue=pq("blue").value===""?null:pq("blue").valueAsNumber,red=pq("red").value===""?null:pq("red").valueAsNumber;
+  const draft={...presentation,cues:[...presentation.cues.filter(c=>c.at!==at),{at,text,blue,red}].sort((a,b)=>a.at-b.at)};
+  if(!validPresentation(draft)){pq("status").textContent="Revisa el momento, las dos puntuaciones y el límite de 30 entradas.";return}
+  presentation=draft;refreshPresentation();draw();pq("status").textContent="Momento guardado en la pizarra. Guarda la representación para conservarlo.";
+ };
+ function overlayState(){
+  let text="",blue=null,red=null;
+  for(const cue of presentation.cues){if(cue.at>progress*100+1e-7)break;text=cue.text;if(cue.blue!==null){blue=cue.blue;red=cue.red}}
+  return {title:presentation.title,text,blue,red};
+ }
+ function drawOverlay(){
+  if(!overlayCanvas)return;
+  const state=overlayState(),w=renderer.domElement.width,h=renderer.domElement.height;
+  const key=JSON.stringify([state,w,h]);if(key===overlayKey)return;overlayKey=key;
+  if(overlayCanvas.width!==w||overlayCanvas.height!==h){overlayCanvas.width=w;overlayCanvas.height=h;overlayTexture.dispose();overlayTexture=new T.CanvasTexture(overlayCanvas);overlayTexture.colorSpace=T.SRGBColorSpace;overlayScene.children[0].material.map=overlayTexture;overlayScene.children[0].material.needsUpdate=true;}
+  const ctx=overlayCanvas.getContext("2d"),scale=Math.min(w,h)/600,pad=16*scale;
+  ctx.clearRect(0,0,w,h);
+  const fit=(str,max,size)=>{ctx.font="600 "+size*scale+"px sans-serif";while(str.length>1&&ctx.measureText(str).width>max){str=str.slice(0,-2)+"…"}return str};
+  const bar=(str,y,size,fill)=>{if(!str)return;const value=fit(str,w-pad*4,size);const height=(size+20)*scale,bw=Math.min(w-pad*2,ctx.measureText(value).width+pad*2);ctx.fillStyle=fill;ctx.fillRect((w-bw)/2,y,bw,height);ctx.fillStyle="#ffffff";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(value,w/2,y+height/2)};
+  bar(state.title,pad,25,"rgba(12,33,48,.85)");
+  if(state.blue!==null){
+   const y=state.title?pad+52*scale:pad,sw=122*scale,sh=40*scale;
+   ctx.fillStyle="#1866ba";ctx.fillRect(w/2-sw,y,sw,sh);ctx.fillStyle="#c63f50";ctx.fillRect(w/2,y,sw,sh);
+   ctx.font="bold "+22*scale+"px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#fff";ctx.fillText("AZUL "+state.blue,w/2-sw/2,y+sh/2);ctx.fillText(state.red+" ROJO",w/2+sw/2,y+sh/2);
+  }
+  bar(state.text,h-pad-50*scale,22,"rgba(12,33,48,.88)");
+  overlayTexture.needsUpdate=true;
+ }
+ function setupOverlay(){
+  overlayCanvas=document.createElement("canvas");overlayTexture=new T.CanvasTexture(overlayCanvas);overlayTexture.colorSpace=T.SRGBColorSpace;
+  overlayScene=new T.Scene();overlayCamera=new T.OrthographicCamera(-1,1,1,-1,.1,10);overlayCamera.position.z=2;
+  overlayScene.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:overlayTexture,transparent:true,depthWrite:false,depthTest:false,toneMapped:false})));
+ }
+ let directorPlan=null,interactionPairs=null;
+ function refreshPlayers(){
+  directorPlan=null;interactionPairs=null;
+  const previous=followPlayer.value;followPlayer.replaceChildren(new Option('Primer alumno disponible',''));
+  for(const p of objects.filter(p=>p.kind==='alumno'))followPlayer.add(new Option('Alumno '+p.id,String(p.id)));
+  if([...followPlayer.options].some(o=>o.value===previous))followPlayer.value=previous;
+ }
+ const W=20,D=12,unit=W/800;
+ const toWorld=p=>({x:(p.x-400)*unit,z:(p.y-240)*unit});
+ function note(s){message.textContent=s;message.hidden=!s}
+ function mat(color,roughness=.74){return new T.MeshStandardMaterial({color,roughness})}
+ function mesh(parent,g,m,x=0,y=0,z=0){
+  const n=new T.Mesh(g,m);n.position.set(x,y,z);n.castShadow=true;n.receiveShadow=true;parent.add(n);return n;
+ }
+ function box(parent,w,h,d,m,x=0,y=0,z=0){return mesh(parent,new T.BoxGeometry(w,h,d),m,x,y,z)}
+ function ball(parent,r,m,x=0,y=0,z=0){return mesh(parent,new T.SphereGeometry(r,12,10),m,x,y,z)}
+ function cylinder(parent,rt,rb,h,m,x=0,y=0,z=0){return mesh(parent,new T.CylinderGeometry(rt,rb,h,16),m,x,y,z)}
+ function ring(parent,r,t,m,x=0,y=0,z=0){const n=mesh(parent,new T.TorusGeometry(r,t,8,32),m,x,y,z);n.rotation.x=-Math.PI/2;return n}
+ function limb(parent,x,y,z,len,r,upper,lower,shoe){
+  const pivot=new T.Group();pivot.position.set(x,y,z);parent.add(pivot);
+  const a=len*.51,b=len-a;
+  const rounded=(parent,length,radius,material,y)=>mesh(parent,new T.CapsuleGeometry(radius,Math.max(.001,length-2*radius),5,10),material,0,y,0);
+  // A continuous upper arm with a short sports sleeve, rather than a
+  // separate cylinder for the whole shirt-coloured upper limb.
+  rounded(pivot,a,r*.91,shoe?upper:lower,-a/2);
+  if(!shoe)rounded(pivot,a*.66,r*1.08,upper,-a*.24);
+  cylinder(pivot,r*.94,r*.91,.018,upper,0,-a*(shoe?.72:.51),0);
+  const joint=new T.Group();joint.position.y=-a;pivot.add(joint);
+  ball(joint,r*.9,lower);
+  rounded(joint,b,r*.78,lower,-b/2);
+  const tip=new T.Group();tip.position.y=-b;joint.add(tip);
+  if(shoe){
+   const sock=cylinder(joint,r*.75,r*.79,.055,mat(0xf4f5f2),0,-b+.045,0);
+   const foot=ball(tip,r*1.23,shoe,0,0,.045);foot.scale.set(.93,.65,1.75);
+   const sole=ball(tip,r*1.2,mat(0x415065),0,-.035,.052);sole.scale.set(.97,.23,1.72);
+   const accent=ball(tip,r*.7,upper,0,.025,.055);accent.scale.set(.95,.28,1.15);
+  }else{
+   const hand=ball(tip,r*1.03,lower,0,-.013,0);hand.scale.set(.82,1.08,.67);
+   // Joined, softly rounded fingers, not a closed spherical fist.
+   for(let f=0;f<4;f++){
+    const digit=ball(tip,r*.24,lower,(f-1.5)*r*.36,-.040+(f===0||f===3?.005:0),.005);
+    digit.scale.set(.90,1.70,.96);digit.rotation.z=(f-1.5)*.045;
+   }
+   const thumb=ball(tip,r*.42,lower,x<0?.035:-.035,-.005,.014);thumb.rotation.z=x<0?-.3:.3;
+  }
+  pivot.userData.joint=joint;pivot.userData.tip=tip;pivot.userData.length=len;pivot.userData.radius=r;
+  return pivot;
+ }
+ function pupil(o,g){
+  const skinColors=[0xf1ba89,0xc98d5d,0x985e3d,0xe6a57d,0x75472e],hairColors=[0x302018,0x181a1d,0x6a3b22,0x4e2d20];
+  const i=Math.abs(Number(o.id)||0),skin=mat(skinColors[i%skinColors.length]),hair=mat(hairColors[i%hairColors.length]),shirt=mat(o.color),shorts=mat(0x26374d),shoe=mat(0xf3f5f7),eyes=mat(0x29212a);
+  const body=new T.Group();g.add(body);
+  // Rounded continuous shirt silhouette, tapered waist and longer childlike limbs.
+  const profile=[[0,0],[.125,0],[.147,.025],[.157,.13],[.188,.235],[.183,.28],[.142,.315],[.078,.34],[0,.34]];
+  const torso=mesh(body,new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),28),shirt,0,.54,0);torso.scale.z=.72;
+  const waist=ball(body,.158,shorts,0,.535,0);waist.scale.set(1.03,.40,.81);
+  const hem=mesh(body,new T.CylinderGeometry(.137,.139,.024,24),shirt,0,.555,0);hem.scale.z=.72;
+  // Jersey number is stable across replays and independent of the selected camera.
+  const jersey=document.createElement('canvas');jersey.width=128;jersey.height=128;
+  const ctx=jersey.getContext('2d');ctx.fillStyle='#fff';ctx.font='bold 80px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(i%100),64,65);
+  const numberMap=new T.CanvasTexture(jersey);numberMap.colorSpace=T.SRGBColorSpace;
+  for(const z of [-.141,.141]){
+   const label=mesh(body,new T.PlaneGeometry(.22,.22),new T.MeshBasicMaterial({map:numberMap,transparent:true,depthWrite:false}),0,.72,z);
+   label.rotation.y=z<0?Math.PI:0;label.castShadow=false;label.receiveShadow=false;
+  }
+  cylinder(body,.068,.078,.115,skin,0,.895,0);
+  const head=new T.Group();head.position.y=1.095;head.scale.setScalar(.87);body.add(head);
+  // One continuous face surface instead of overlapping spheres for the jaw.
+  // Lower half tapers toward the chin; subtle cheeks broaden the mid-face.
+  const faceGeometry=new T.SphereGeometry(.245,32,24),fp=faceGeometry.getAttribute("position");
+  const width=.94+(i%3-1)*.025;
+  for(let n=0;n<fp.count;n++){
+   const x=fp.getX(n),y=fp.getY(n),z=fp.getZ(n),v=y/.245;
+   const taper=v<-.25?1-.19*Math.pow((-v-.25)/.75,1.3):1;
+   const cheek=Math.exp(-Math.pow((v+.22)/.28,2))*.035;
+   fp.setXYZ(n,x*width*taper*(1+cheek),y*1.06,z*(.94+(v<0?.035:0)));
+  }
+  fp.needsUpdate=true;faceGeometry.computeVertexNormals();
+  mesh(head,faceGeometry,skin);
+  const cap=mesh(head,new T.SphereGeometry(.251,24,16,0,Math.PI*2,0,Math.PI*.56),hair,0,.016,-.016);
+  cap.scale.set(.99,1,.98);
+  const back=ball(head,.22,hair,0,.025,-.09);back.scale.set(.98,1,.72);
+  const style=i%6;
+  if(style===0){for(let j=0;j<4;j++){const tuft=ball(head,.088,hair,-.135+j*.084,.157,.142);tuft.scale.set(1,.76,1.06)}}
+  if(style===1){for(let k=0;k<7;k++){const a=k*Math.PI*2/7;ball(head,.092,hair,Math.cos(a)*.15,.202,Math.sin(a)*.15)}}
+  if(style===2){const tail=ball(head,.105,hair,0,.02,-.27);tail.scale.set(.8,1.45,.8);ball(head,.049,shirt,0,.095,-.24)}
+  if(style===3){for(let j=0;j<3;j++){const lock=ball(head,.085,hair,-.14+j*.08,.14,.172);lock.rotation.z=.45;lock.scale.set(.8,1.2,.7)}}
+  if(style===4){for(const sign of [-1,1]){const lock=ball(head,.096,hair,sign*.169,.055,-.121);lock.scale.set(.9,1.6,.8);lock.rotation.z=sign*.12}for(let j=0;j<4;j++){const curl=ball(head,.085,hair,-.126+j*.084,.20,.09);curl.scale.set(1,.9,1.1)}}
+  if(style===5){for(let j=0;j<5;j++){const lock=ball(head,.081,hair,-.145+j*.069,.17,.142);lock.scale.set(.95,.74,1.1);lock.rotation.z=-.42}}
+  const whites=mat(0xfffaf3),iris=mat(i%3===0?0x493423:0x39464d),mouthMat=mat(0x7b4238);
+  const earInner=mat(new T.Color(skin.color).lerp(new T.Color(0xb45d54),.24));
+  const eyeGroups=[],gazeGroups=[],brows=[];
+  for(const sign of [-1,1]){
+   const x=sign*.085;
+   const eye=new T.Group();eye.position.set(x,.019,.212);head.add(eye);eyeGroups.push(eye);
+   const sclera=ball(eye,.038,whites);sclera.scale.set(1,.72,.42);
+   const gaze=new T.Group();eye.add(gaze);gazeGroups.push(gaze);
+   ball(gaze,.020,iris,0,0,.014);ball(gaze,.011,eyes,0,0,.029);ball(gaze,.005,whites,-.006,.007,.038);
+   const brow=new T.Group();brow.position.set(x,.073,.207);head.add(brow);brows.push(brow);
+   const browMesh=ball(brow,.034,hair);browMesh.scale.set(1.25,.25,.35);brow.rotation.z=sign*.1;
+   const ear=ball(head,.043,skin,sign*.218,-.02,0);ear.scale.set(.72,1.22,.81);
+   const inner=ball(head,.024,earInner,sign*.234,-.02,.022);inner.scale.set(.43,1.2,.65);
+  }
+  const nose=ball(head,.032,skin,0,-.031,.226);nose.scale.set(.77,.85,1.12);
+  const smileCurve=new T.QuadraticBezierCurve3(new T.Vector3(-.052,-.079,.209),new T.Vector3(0,-.113,.231),new T.Vector3(.052,-.079,.209));
+  const mouth=new T.Group();mouth.position.set(0,-.087,.216);head.add(mouth);
+  const smile=mesh(mouth,new T.TubeGeometry(smileCurve,12,.006,5,false).translate(0,.087,-.216),mouthMat);
+  // These two animated shapes must never be merged by rigid mesh batching.
+  const mouthMotion=new T.Group();mouth.add(mouthMotion);
+  const breathingMouth=ball(mouthMotion,.025,mouthMat,0,-.005,.002);breathingMouth.scale.set(1.16,.45,.22);breathingMouth.visible=false;
+  const legs=[limb(body,-.092,.54,0,.48,.073,shorts,skin,shoe),limb(body,.092,.54,0,.48,.073,shorts,skin,shoe)];
+  const arms=[limb(body,-.198,.81,0,.36,.050,shirt,skin),limb(body,.198,.81,0,.36,.050,shirt,skin)];
+  for(let j=0;j<2;j++){const shoulder=ball(body,.074,shirt,j===0?-.176:.176,.80,0);shoulder.scale.set(1,1.05,.94);arms[j].rotation.z=j===0?-.12:.12}
+  const collar=ring(body,.081,.012,mat(0xecefe6),0,.875,0);collar.scale.y=.82;
+  for(const leg of legs){const seam=ring(leg,.062,.007,mat(0x3d5065),0,-.16,0);seam.scale.z=.82;}
+  return {body,legs,arms,head,eyeGroups,gazeGroups,brows,smile,breathingMouth};
+ }
+ // Batch opaque rigid parts within each local joint. Do not merge across
+ // articulated groups or textured jersey labels. Vertex colours preserve the
+ // skin, fabric and shoe colours without a separate draw call per detail.
+ function batchRigidParts(root){
+  const groups=[],oldMaterials=new Set(),mergedMaterial=new T.MeshStandardMaterial({color:0xffffff,roughness:.74,vertexColors:true});
+  root.traverse(n=>{if(n.isGroup)groups.push(n)});
+  let before=0,after=0;
+  for(const parent of groups){
+   const parts=parent.children.filter(n=>n.isMesh&&n.material.isMeshStandardMaterial&&!n.material.map&&!n.material.transparent&&n.material.roughness===.74&&n.castShadow&&n.receiveShadow&&n.geometry.getAttribute("normal"));
+   if(parts.length<2)continue;
+   const positions=[],normals=[],colors=[],indices=[],v=new T.Vector3(),normalMatrix=new T.Matrix3();
+   let offset=0;
+   for(const part of parts){
+    part.updateMatrix();normalMatrix.getNormalMatrix(part.matrix);
+    const geometry=part.geometry,p=geometry.getAttribute("position"),n=geometry.getAttribute("normal"),color=part.material.color;
+    for(let i=0;i<p.count;i++){
+     v.fromBufferAttribute(p,i).applyMatrix4(part.matrix);positions.push(v.x,v.y,v.z);
+     v.fromBufferAttribute(n,i).applyMatrix3(normalMatrix).normalize();normals.push(v.x,v.y,v.z);
+     colors.push(color.r,color.g,color.b);
+    }
+    const idx=geometry.getIndex();
+    if(idx){for(let i=0;i<idx.count;i++)indices.push(offset+idx.getX(i))}
+    else for(let i=0;i<p.count;i++)indices.push(offset+i);
+    offset+=p.count;
+   }
+   const geometry=new T.BufferGeometry();
+   geometry.setAttribute("position",new T.Float32BufferAttribute(positions,3));
+   geometry.setAttribute("normal",new T.Float32BufferAttribute(normals,3));
+   geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+   geometry.setIndex(indices);geometry.computeBoundingSphere();
+   mesh(parent,geometry,mergedMaterial);
+   for(const part of parts){parent.remove(part);part.geometry.dispose();oldMaterials.add(part.material)}
+   before+=parts.length;after++;
+  }
+  const inUse=new Set();root.traverse(n=>{if(n.isMesh)inUse.add(n.material)});
+  for(const material of oldMaterials)if(!inUse.has(material))material.dispose();
+  if(!after)mergedMaterial.dispose();
+  return {before,after};
+ }
+ function model(o){
+  const g=new T.Group(),m=mat(o.color),white=mat(0xf4f3e7),dark=mat(0x36434a);
+  let pose=null,spin=null;
+  switch(o.kind){
+   case 'alumno':pose=pupil(o,g);break;
+   case 'balon':spin=new T.Group();spin.position.y=.24;g.add(spin);ball(spin,.23,m);for(let i=0;i<3;i++){const n=ring(spin,.229,.012,dark);n.rotation.set(i*Math.PI/3,0,i*Math.PI/3)}break;
+   case 'aro':ring(g,.39,.043,m,0,.05,0);break;
+   case 'cono':box(g,.62,.055,.62,m,0,.028,0);cylinder(g,.065,.25,.48,m,0,.27,0);cylinder(g,.11,.15,.07,white,0,.34,0);cylinder(g,.18,.22,.07,white,0,.17,0);break;
+   case 'chino':cylinder(g,.13,.32,.11,m,0,.065,0);ring(g,.12,.02,white,0,.13,0);break;
+   case 'pica':{const n=cylinder(g,.035,.035,.95,m,0,.045,0);n.rotation.z=Math.PI/2;break}
+   case 'cuerda':{const pts=[];for(let i=0;i<=24;i++)pts.push(new T.Vector3((i-12)*.047,.042,Math.sin(i/24*Math.PI*2)*.13));mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(pts),24,.025,6,false),m);break}
+   case 'banco':box(g,1.15,.10,.34,m,0,.38,0);for(const x of [-.41,.41])box(g,.11,.34,.29,dark,x,.17,0);break;
+   case 'colchoneta':box(g,1,.08,.65,m,0,.05,0);break;
+   case 'raqueta':{const n=ring(g,.22,.028,m,0,.045,-.18);n.scale.x=.8;box(g,.06,.05,.38,m,0,.045,.18);for(let j=-2;j<=2;j++){box(g,.008,.01,.32,white,j*.06,.046,-.18);box(g,.29,.01,.008,white,0,.046,-.18+j*.06)}break}
+   case 'porteria':{const width=1.5,h=.85;for(const x of [-width/2,width/2])box(g,.055,h,.055,m,x,h/2,0);box(g,width,.055,.055,m,0,h,0);for(let i=0;i<=10;i++)box(g,.012,h,.012,white,-width/2+i*width/10,h/2,-.33);for(let i=0;i<=6;i++)box(g,width,.012,.012,white,0,i*h/6,-.33);for(const x of [-width/2,width/2])box(g,.045,.045,.36,m,x,.025,-.18);break}
+   default:ball(g,.19,m,0,.19,0);
+  }
+  const batch=batchRigidParts(g);
+  scene.add(g);
+  return {g,pose,spin,batch,key:o.kind+'|'+o.color};
+ }
+ function disposeModel(model){const materials=new Set(),textures=new Set();model.g.traverse(n=>{if(n.isMesh){n.geometry.dispose();materials.add(n.material);if(n.material.map)textures.add(n.material.map)}});textures.forEach(t=>t.dispose());materials.forEach(m=>m.dispose());scene.remove(model.g)}
+ // Local, procedural venues: no external assets, downloads or paid API calls.
+ function floorTexture(){
+  const canvas=document.createElement("canvas");canvas.width=1024;canvas.height=640;
+  const ctx=canvas.getContext("2d");let seed=23;
+  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+  ctx.fillStyle="#c99359";ctx.fillRect(0,0,1024,640);
+  for(let row=0;row<32;row++){
+   const shift=(row%3)*51;
+   for(let x=-shift;x<1024;x+=153){
+    const light=56+rand()*12;ctx.fillStyle="hsl("+(28+rand()*7)+", 46%, "+light+"%)";
+    ctx.fillRect(x,row*20,153,20);
+    ctx.strokeStyle="rgba(79,48,29,.13)";ctx.strokeRect(x+.5,row*20+.5,152,19);
+    for(let i=0;i<5;i++){
+     const y=row*20+2+rand()*16;ctx.fillStyle="rgba(91,55,25,.05)";
+     ctx.fillRect(x+rand()*60,y,25+rand()*65,.65);
+    }
+   }
+  }
+  const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return tex;
+ }
+ function makeContactShadows(){
+  const cv=document.createElement("canvas");cv.width=cv.height=64;
+  const ctx=cv.getContext("2d"),grad=ctx.createRadialGradient(32,32,1,32,32,32);
+  grad.addColorStop(0,"rgba(35,26,20,.45)");grad.addColorStop(.45,"rgba(35,26,20,.25)");grad.addColorStop(1,"rgba(35,26,20,0)");
+  ctx.fillStyle=grad;ctx.fillRect(0,0,64,64);
+  const texture=new T.CanvasTexture(cv);texture.colorSpace=T.SRGBColorSpace;
+  const geometry=new T.PlaneGeometry(1,1);geometry.rotateX(-Math.PI/2);
+  contactShadows=new T.InstancedMesh(geometry,new T.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,toneMapped:false}),500);
+  contactShadows.count=0;contactShadows.frustumCulled=false;contactShadows.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  contactShadows.renderOrder=1;scene.add(contactShadows);shadowDummy=new T.Object3D();
+ }
+ function updateContactShadows(){
+  if(!contactShadows)return;
+  let i=0;
+  for(const m of models.values())if(m.pose){
+   const s=m.g.scale.x,spread=1+Math.min(.6,m.footHeight||0)*.35;
+   shadowDummy.position.set(m.g.position.x,.019,m.g.position.z);
+   shadowDummy.rotation.y=m.g.rotation.y;shadowDummy.scale.set(.65*s*spread,1,.48*s*spread);
+   shadowDummy.updateMatrix();contactShadows.setMatrixAt(i++,shadowDummy.matrix);
+  }
+  contactShadows.count=i;contactShadows.instanceMatrix.needsUpdate=true;
+  panel.dataset.contactShadows=String(i);
+ }
+ function court(){
+  worldGround=box(scene,80,.12,80,mat(0x498c96),0,-.17,0);
+  courtApron=box(scene,23,.06,15,mat(0x708e98),0,-.09,0);
+  courtFloor=box(scene,W,.14,D,mat(0x428d98),0,-.08,0);
+  const line=mat(0xecefe6),yellow=mat(0xe8c66c);
+  function stripe(x,z,w,d,m=line){const n=box(scene,w,.008,d,m,x,.005,z);n.castShadow=false}
+  for(const x of [-9.5,9.5])stripe(x,0,.055,11);
+  for(const z of [-5.5,5.5])stripe(0,z,19,.055);
+  stripe(0,0,.055,11);
+  const center=ring(scene,1.63,.023,line,0,.012,0);center.castShadow=false;
+  for(const x of [-7.8,7.8]){stripe(x,0,.045,5.6,yellow);stripe(x<0?-8.65:8.65,-2.8,1.7,.045,yellow);stripe(x<0?-8.65:8.65,2.8,1.7,.045,yellow)}
+  skyLight=new T.HemisphereLight(0xfff8ec,0x536e80,1.55);scene.add(skyLight);
+  keyLight=new T.DirectionalLight(0xfff1dc,2.5);keyLight.position.set(-8,15,7);
+  keyLight.castShadow=true;keyLight.shadow.mapSize.set(1024,1024);
+  Object.assign(keyLight.shadow.camera,{left:-14,right:14,top:14,bottom:-14,near:.5,far:45});
+  keyLight.shadow.normalBias=.018;keyLight.shadow.bias=-.0002;scene.add(keyLight);
+  fillLight=new T.DirectionalLight(0xdce9ff,.65);fillLight.position.set(6,7,-10);scene.add(fillLight);
+  makeContactShadows();setVenue();
+ }
+ function setVenue(){
+  if(!scene||!courtFloor)return;
+  if(venue){
+   const materials=new Set();
+   venue.traverse(n=>{if(n.isMesh){n.geometry.dispose();materials.add(n.material)}});
+   materials.forEach(m=>m.dispose());scene.remove(venue);
+  }
+  const mode=venueChoice.value;
+  venue=new T.Group();scene.add(venue);
+  const old=courtFloor.material;old.map?.dispose();old.dispose();
+  const gym=mode==="gym",outdoor=mode==="outdoor";
+  courtFloor.material=gym?new T.MeshStandardMaterial({map:floorTexture(),color:0xffffff,roughness:.67}):mat(outdoor?0x4c8381:0x428d98);
+  courtApron.material.color.set(gym?0x426576:outdoor?0xc38c69:0x498c96);
+  worldGround.material.color.set(gym?0xb7b9b8:outdoor?0x879a71:0x498c96);
+  scene.background=new T.Color(gym?0xc5d2d7:outdoor?0xb9dced:0x4c8790);
+  skyLight.color.set(gym?0xfaf2e4:0xd9edff);skyLight.groundColor.set(gym?0x8c7c69:0x6a795d);
+  skyLight.intensity=gym?1.65:1.75;keyLight.intensity=gym?2.05:2.55;fillLight.intensity=gym?.65:.40;
+  if(mode!=="simple"){
+   for(let side=0;side<4;side++){
+    const wall=new T.Group();wall.userData.side=side;venue.add(wall);
+    const long=side<2,length=long?23:15;
+    wall.position.set(long?0:side===2?-11.6:11.6,0,long?side===0?-7.6:7.6:0);
+    if(!long)wall.rotation.y=Math.PI/2;
+    const piece=(w,h,d,col,x,y,z=0)=>box(wall,w,h,d,mat(col),x,y,z);
+    if(gym){
+     piece(length,1.0,.22,0x42667a,0,.5);piece(length,2.25,.18,0xe3e6e2,0,2.125);
+     piece(length,.08,.28,0x7299a5,0,1.04);piece(length,.12,.28,0x8d9ba4,0,3.28);
+     for(let x=-length/2+1.5;x<length/2-2;x+=3){
+      piece(.10,3.3,.28,0xb7c4c7,x,1.65);
+      const face=side===0||side===3?1:-1;
+      piece(1.85,.85,.045,0x9ebdce,x+1.38,2.43,.13*face);
+      piece(.055,.90,.065,0xeaf0ee,x+1.38,2.43,.17*face);
+     }
+    }else{
+     piece(length,.12,.1,0x526d61,0,.15);piece(length,.08,.08,0x658476,0,1.10);
+     for(let x=-length/2+.1;x<length/2;x+=.85)piece(.035,1.1,.035,0x729286,x,.60);
+     for(let x=-length/2+.1;x<length/2;x+=3.4)piece(.10,1.28,.10,0x496a5f,x,.65);
+    }
+    batchRigidParts(wall);wall.traverse(n=>{if(n.isMesh)n.castShadow=false});
+   }
+  }
+  panel.dataset.venue=mode;
+ }
+ function updateVenueVisibility(){
+  if(!venue||!camera)return;
+  for(const wall of venue.children){
+   const s=wall.userData.side,p=camera.position;
+   wall.visible=s===0?p.z>=0:s===1?p.z<0:s===2?p.x>=0:p.x<0;
+  }
+ }
+ function resize(){
+  if(!renderer||!active)return;
+  const w=Math.max(1,panel.clientWidth),h=Math.max(1,panel.clientHeight),aspect=w/h;
+  renderer.setSize(w,h,false);
+  updateCamera();draw();
+ }
+ // A deterministic shot list derived from the existing choreography. It
+ // never writes to the scene and needs no additional AI request.
+ // For stationary imitation exercises, detect actual reciprocal orientations.
+ // Only use the paired director when the whole scene is a material-free pair
+ // exercise. This avoids inferring relationships in unrelated team games.
+ function stationaryPairs(pupils){
+  const fixed=pupils.filter(o=>!o.path.some(p=>Math.hypot(p.x-o.x,p.y-o.y)>.01)&&Number.isFinite(o.angle));
+  const nearest=new Map();
+  for(const a of fixed){
+   const heading=-(a.angle||0)*Math.PI/180;
+   const options=fixed.filter(b=>b!==a).map(b=>{
+    const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),yaw=Math.atan2(dx,dy);
+    return {b,d,faces:Math.cos(yaw-heading)>.88&&Math.cos(yaw+Math.PI+(b.angle||0)*Math.PI/180)>.88};
+   }).filter(v=>v.faces&&v.d>=25&&v.d<=150).sort((a,b)=>a.d-b.d||a.b.id-b.b.id);
+   if(options.length)nearest.set(a.id,options[0].b.id);
+  }
+  return [...nearest].filter(([a,b])=>a<b&&nearest.get(b)===a).map(([a,b])=>[a,b]);
+ }
+ function planShots(seconds){
+  if(seconds<9)return [{start:0,end:1,mode:"wide",ids:[]}];
+  const bookend=Math.min(3,seconds*.2)/seconds;
+  const count=Math.max(1,Math.round((1-2*bookend)*seconds/4));
+  const result=[{start:0,end:bookend,mode:"wide",ids:[]}];
+  const overlap=(a,b,start,end)=>a<end&&b>start;
+  const pupils=objects.filter(o=>o.kind==="alumno");
+  const pairs=objects.length===pupils.length?stationaryPairs(pupils):[];
+  const allPaired=pairs.length>0&&pairs.length*2===pupils.length;
+  const validIds=new Set(objects.map(o=>o.id));
+  for(let i=0;i<count;i++){
+   const start=bookend+(1-2*bookend)*i/count,end=bookend+(1-2*bookend)*(i+1)/count;
+   const actors=new Set(),props=new Set(),linked=new Set(),detail=new Set(),moving=new Set();
+   for(const p of pupils){
+    if(p.path.some(q=>Math.hypot(q.x-p.x,q.y-p.y)>.01)&&overlap((p.start??0)/100,(p.end??100)/100,start,end)){actors.add(p.id);moving.add(p.id)}
+    for(const cue of p.motionCues||[])if(cue.action!=="idle"&&overlap(cue.from/100,cue.to/100,start,end)){
+     actors.add(p.id);if(!["walk","run"].includes(cue.action))detail.add(p.id);
+    }
+   }
+   for(const o of objects){
+    const l=o.passLink||o.shotLink;
+    if(l&&overlap((o.start??0)/100,(o.end??100)/100,start,end)){
+     actors.add(l.from);linked.add(l.from);props.add(o.id);
+     if(o.passLink){actors.add(l.to);linked.add(l.to)}else props.add(l.goal);
+    }
+    for(const cue of o.carryCues||[])if(overlap(cue.from/100,cue.to/100,start,end)){
+     actors.add(cue.player);props.add(o.id);
+    }
+    // A material moving independently is also part of the explanation.
+    if(o.kind!=="alumno"&&o.path.length&&!l&&overlap((o.start??0)/100,(o.end??100)/100,start,end))props.add(o.id);
+   }
+   const ids=[...new Set([...actors,...props])].filter(id=>validIds.has(id));
+   let mode="wide";
+   if(actors.size>0&&actors.size<=3&&ids.length<=7){
+    mode=actors.size>1||linked.size||props.size>1?"group":moving.size?"follow":detail.size?"close":"group";
+   }
+   if(allPaired&&!props.size){
+    const activePairs=pairs.filter(pair=>pair.every(id=>detail.has(id)));
+    if(activePairs.length){result.push({start,end,mode:"close",ids:activePairs[i%activePairs.length]});continue}
+   }
+   result.push({start,end,mode,ids:mode==="wide"?[]:ids});
+  }
+  result.push({start:1-bookend,end:1,mode:"wide",ids:[]});
+  return result;
+ }
+ function directorShot(){
+  const seconds=Math.max(1,Math.min(180,Number(controls.querySelector("[data-duration]").value)||6));
+  if(!directorPlan||directorPlan.seconds!==seconds)directorPlan={seconds,shots:planShots(seconds)};
+  const shot=directorPlan.shots.find(s=>progress>=s.start&&progress<s.end)||directorPlan.shots.at(-1);
+  panel.dataset.directorShot=shot.mode;
+  panel.dataset.directorIds=JSON.stringify(shot.ids);
+  return shot;
+ }
+ // Compute an orthographic view from action bounds. The automatic overview
+ // shows the actual group, not empty sections of the whole sports hall.
+ function frameCoordinates(ids){
+  return ids.map(id=>{
+   const o=objects.find(o=>o.id===id),m=models.get(id);
+   if(!o)return null;
+   const p=m?m.g.position:toWorld(positionAt(o,progress)),s=o.scale||1;
+   return {x:p.x,z:p.z,y:p.y||0,s,kind:o.kind};
+  }).filter(Boolean);
+ }
+ function frameCorners(coords){
+  const vertices=[];
+  for(const p of coords){
+   // Full body, outstretched limbs, and the maximum supported jump height.
+   const radius=(p.kind==="alumno"?.74:.65)*p.s,h=(p.kind==="alumno"?2.05:.95)*p.s;
+   for(const dx of [-radius,radius])for(const dz of [-radius,radius])
+    for(const y of [0,p.y+h])vertices.push(new T.Vector3(p.x+dx,y,p.z+dz));
+  }
+  return vertices;
+ }
+ function fitSpan(vertices,aspect){
+  camera.updateMatrixWorld(true);
+  let hw=0,hh=0;
+  for(const vertex of vertices){
+   const v=vertex.clone().applyMatrix4(camera.matrixWorldInverse);
+   hw=Math.max(hw,Math.abs(v.x));hh=Math.max(hh,Math.abs(v.y));
+  }
+  return Math.max(hh,hw/aspect);
+ }
+ function setFrameSpan(span,aspect){
+  camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;camera.updateProjectionMatrix();
+ }
+ function captureView(){
+  return {position:camera.position.clone(),orientation:camera.quaternion.clone(),span:camera.top};
+ }
+ function frameDirected(shot,aspect){
+  const coords=frameCoordinates(shot.ids);
+  if(!coords.length)return false;
+  const minX=Math.min(...coords.map(p=>p.x-p.s*.65)),maxX=Math.max(...coords.map(p=>p.x+p.s*.65));
+  const minZ=Math.min(...coords.map(p=>p.z-p.s*.65)),maxZ=Math.max(...coords.map(p=>p.z+p.s*.65));
+  const x=(minX+maxX)/2,z=(minZ+maxZ)/2;
+  const height=Math.max(...coords.map(p=>p.y+(p.kind==="alumno"?2.05:.95)*p.s));
+  const close=shot.mode==="close",follow=shot.mode==="follow",wide=shot.mode==="wide";
+  let ox=close?3.5:follow?5:wide?4:7,oz=close?7:follow?8:wide?14:12;
+  let cy=close?1.95:follow?4.8:wide?12:8.5;
+  // With two participants, view their interaction from the side, not
+  // through the back of one child. Fixed orientation for stationary pairs.
+  if(close&&coords.length===2&&coords.every(p=>p.kind==="alumno")){
+   const dx=coords[1].x-coords[0].x,dz=coords[1].z-coords[0].z,d=Math.hypot(dx,dz);
+   if(d>.1){const side=dx>=0?1:-1;ox=(-dz/d*7)*side;oz=(dx/d*7)*side;cy=2.15}
+  }
+  camera.position.set(x+ox,cy,z+oz);camera.up.set(0,1,0);camera.lookAt(x,height*.43,z);
+  const span=Math.max(close?1.05:follow?2.45:wide?2.8:2.1,fitSpan(frameCorners(coords),aspect))*(wide?1.14:1.13);
+  setFrameSpan(span,aspect);
+  if(panel.dataset.inspectDirector==="1")inspectFrame(coords);
+  return true;
+ }
+ function inspectFrame(coords){
+  const bounds=frameCorners(coords).map(v=>{v.project(camera);return Math.max(Math.abs(v.x),Math.abs(v.y))});
+  panel.dataset.directorFrameExtent=String(bounds.length?Math.max(...bounds):0);
+ }
+ function autoCamera(aspect){
+  const shot=directorShot();
+  const whole=objects.map(o=>o.id);
+  if(!whole.length)return false;
+  if(!frameDirected({mode:"wide",ids:whole},aspect))return false;
+  const overview=captureView();
+  if(shot.mode==="wide"){
+   if(panel.dataset.inspectDirector==="1")panel.dataset.cameraBlend="0";
+   return true;
+  }
+  if(!frameDirected(shot,aspect))return false;
+  const target=captureView(),seconds=directorPlan.seconds;
+  const fade=Math.min(.70,(shot.end-shot.start)*seconds*.28);
+  const mix=smooth01(Math.min((progress-shot.start)*seconds/fade,(shot.end-progress)*seconds/fade,1));
+  // A common overview at both ends of a shot produces a continuous camera
+  // path even when the next action is elsewhere. It is timeline-derived:
+  // scrubbing, replaying and recording yield identical framing.
+  camera.position.copy(overview.position).lerp(target.position,mix);
+  camera.quaternion.copy(overview.orientation).slerp(target.orientation,mix);
+  const coords=frameCoordinates(shot.ids);
+  const span=Math.max(overview.span+(target.span-overview.span)*mix,fitSpan(frameCorners(coords),aspect)*1.13);
+  setFrameSpan(span,aspect);
+  if(panel.dataset.inspectDirector==="1"){
+   inspectFrame(coords);panel.dataset.cameraBlend=String(mix);
+  }
+  return true;
+ }
+ function updateCamera(){
+  const aspect=Math.max(1,panel.clientWidth)/Math.max(1,panel.clientHeight);
+  if(cameraChoice.value==="auto"){
+   if(autoCamera(aspect))return;
+  }else{delete panel.dataset.directorShot;delete panel.dataset.directorIds;delete panel.dataset.cameraBlend;}
+  const vertical=cameraChoice.value==='vertical',top=cameraChoice.value==='top',orbit=cameraChoice.value==='orbit';
+  if(cameraChoice.value==="group"&&objects.length){
+   const coords=objects.map(o=>({p:toWorld(positionAt(o,progress)),s:o.scale||1}));
+   const minX=Math.min(...coords.map(o=>o.p.x-o.s*.5)),maxX=Math.max(...coords.map(o=>o.p.x+o.s*.5)),minZ=Math.min(...coords.map(o=>o.p.z-o.s*.5)),maxZ=Math.max(...coords.map(o=>o.p.z+o.s*.5));
+   const x=(minX+maxX)/2,z=(minZ+maxZ)/2;
+   camera.position.set(x+(aspect<1?15:4),16,z+(aspect<1?4:14));camera.up.set(0,1,0);camera.lookAt(x,.5,z);camera.updateMatrixWorld(true);
+   let hw=0,hh=0;
+   for(const px of [minX,maxX])for(const pz of [minZ,maxZ])for(const y of [0,Math.max(...coords.map(o=>o.s))*1.6]){const v=new T.Vector3(px,y,pz).applyMatrix4(camera.matrixWorldInverse);hw=Math.max(hw,Math.abs(v.x));hh=Math.max(hh,Math.abs(v.y));}
+   const span=Math.max(2.2,hh,hw/aspect)*1.22;
+   camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;camera.updateProjectionMatrix();return;
+  }
+  if(usesPlayerCamera()){
+   const pupil=objects.find(o=>o.kind==="alumno"&&String(o.id)===followPlayer.value)||objects.find(o=>o.kind==="alumno");
+   if(pupil){
+    if(cameraChoice.value==="pair"){
+     const p=positionAt(pupil,progress);
+     const pair=stationaryPairs(objects.filter(o=>o.kind==="alumno")).find(ids=>ids.includes(pupil.id));
+     const other=(pair&&objects.find(o=>o.id===pair.find(id=>id!==pupil.id)))||objects.filter(o=>o.kind==="alumno"&&o.id!==pupil.id).map(o=>({o,d:Math.hypot(positionAt(o,progress).x-p.x,positionAt(o,progress).y-p.y)})).sort((a,b)=>a.d-b.d||a.o.id-b.o.id)[0]?.o;
+     if(other&&frameDirected({mode:"close",ids:[pupil.id,other.id]},aspect))return;
+    }
+    const p=toWorld(positionAt(pupil,progress)),s=pupil.scale||1,close=cameraChoice.value==="close";
+    const span=(close?Math.max(1.15,1.15/aspect):Math.max(3,3/aspect))*s;
+    const yaw=close?(models.get(pupil.id)?.g.rotation.y??0)+.65:.62;
+    camera.position.set(p.x+Math.sin(yaw)*(close?6:8.6),close?2.8*s:5,p.z+Math.cos(yaw)*(close?6:8.6));
+    camera.up.set(0,1,0);camera.lookAt(p.x,.65*s,p.z);
+    camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;camera.updateProjectionMatrix();return
+   }
+  }
+  if(orbit){const theta=(-.25+progress*.65)*Math.PI;camera.position.set(Math.sin(theta)*23,20,Math.cos(theta)*23)}else camera.position.set(top?0:vertical?20:3,top?24:vertical?24:21,top ? .001 : vertical ? 0 : 16);
+  camera.up.set(0,1,0);camera.lookAt(0,0,0);
+  // Fit every corner in camera space, including the tallest scaled figure.
+  camera.updateMatrixWorld(true);
+  let halfW=0,halfH=0;
+  for(const x of [-10.2,10.2])for(const z of [-6.2,6.2])for(const y of [0,3.8]){
+   const v=new T.Vector3(x,y,z).applyMatrix4(camera.matrixWorldInverse);halfW=Math.max(halfW,Math.abs(v.x));halfH=Math.max(halfH,Math.abs(v.y));
+  }
+  const span=Math.max(halfH,halfW/aspect)*1.09;
+  camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;camera.updateProjectionMatrix();
+ }
+ // Analytic foot support for the articulated shoes. Compute the lowest point
+ // of the two ellipsoids (shoe and sole), including hip/knee/ankle and trunk
+ // rotations. This avoids sinking into the court and floating during crouches.
+ function footFloor(leg,body){
+  const hip=leg.rotation.x,knee=leg.userData.joint.rotation.x,ankle=leg.userData.tip.rotation.x,
+        a=leg.userData.length*.51,b=leg.userData.length-a,r=leg.userData.radius,
+        theta=hip+knee+ankle,rx=body.rotation.x,rz=body.rotation.z,
+        X=Math.sin(rz)*Math.cos(rx),Y=Math.cos(rz)*Math.cos(rx),Z=-Math.sin(rx),
+        y=leg.position.y-a*Math.cos(hip)-b*Math.cos(hip+knee),
+        z=leg.position.z-a*Math.sin(hip)-b*Math.sin(hip+knee),
+        A=Y*Math.cos(theta)+Z*Math.sin(theta),B=-Y*Math.sin(theta)+Z*Math.cos(theta),
+        center=X*leg.position.x+Y*y+Z*z;
+  const bottom=(dy,dz,sx,sy,sz)=>center+A*dy+B*dz-Math.hypot(X*sx,A*sy,B*sz);
+  return Math.min(bottom(0,.045,r*1.23*.93,r*1.23*.65,r*1.23*1.75),
+                  bottom(-.035,.052,r*1.2*.97,r*1.2*.23,r*1.2*1.72));
+ }
+ const smooth01=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+ function pathFacing(o,t,seconds){
+  const pts=points(o),segments=[];let total=0;
+  for(let i=1;i<pts.length;i++){
+   const dx=pts[i].x-pts[i-1].x,dy=pts[i].y-pts[i-1].y,len=Math.hypot(dx,dy);
+   if(len>1e-6){segments.push({start:total,len,angle:Math.atan2(dx,dy)});total+=len}
+  }
+  if(!segments.length)return -(o.angle||0)*Math.PI/180;
+  const from=(o.start??0)/100,to=(o.end??100)/100;
+  const distance=total*Math.max(0,Math.min(1,(t-from)/Math.max(.001,to-from)));
+  const look=total*.30/Math.max(.01,seconds*(to-from));
+  for(let i=1;i<segments.length;i++){
+   const prev=segments[i-1],next=segments[i],radius=Math.min(prev.len*.45,next.len*.45,look);
+   if(radius>1e-6&&Math.abs(distance-next.start)<=radius){
+    const delta=((next.angle-prev.angle+3*Math.PI)%(2*Math.PI))-Math.PI;
+    return prev.angle+delta*smooth01((distance-next.start+radius)/(2*radius));
+   }
+  }
+  return (segments.find(s=>distance<s.start+s.len)||segments.at(-1)).angle;
+ }
+ function posePupil(m,o,moving,seconds){
+  const t=progress*100,cue=(o.motionCues||[]).find(c=>t>=c.from&&t<c.to);
+  const path=points(o),length=path.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-path[i].x,p.y-path[i].y)*unit,0),start=(o.start??0)/100,end=(o.end??100)/100;
+  const travel=Math.max(0,Math.min(1,(progress-start)/Math.max(.001,end-start)));
+  const scale=o.scale||1,speed=length/Math.max(.01,seconds*(end-start))/scale;
+  const action=cue?.action||(moving?(speed<1.6?'walk':'run'):'idle');
+  const ballSkill=action==='bounce'||action==='dribble';
+  const gaitAction=ballSkill?(speed<1.6?'walk':'run'):action;
+  const k=cue?Math.max(0,Math.min(1,(t-cue.from)/(cue.to-cue.from))):0;
+  // Match gait phase to distance rather than frame rate; blend in/out of a path.
+  const ease=smooth01;
+  const ramp=Math.min(.18,.22/Math.max(.01,seconds*(end-start)));
+  const gait=moving?ease(travel/ramp)*ease((1-travel)/ramp):cue?Math.sin(Math.PI*k):0;
+  const stride=gaitAction==='walk'?.57:.92;
+  const phase=moving?travel*length/scale/stride*Math.PI*2+(o.id%5)*.24:progress*seconds*Math.PI*2*(gaitAction==='walk'?1.2:1.9)+(o.id%5)*.24;
+  const e=Math.sin(Math.PI*k);
+  const cueSeconds=cue?Math.max(.01,(cue.to-cue.from)*seconds/100):0;
+  // Use real seconds for ordinary gestures: long instructions hold a pose,
+  // they do not stretch a single arm lift into twenty seconds.
+  const gesture=smooth01(Math.min(k*cueSeconds/.46,(1-k)*cueSeconds/.46,1));
+  const {body,legs,arms,head,eyeGroups,gazeGroups,brows,smile,breathingMouth}=m.pose;
+  body.position.y=0;body.rotation.set(0,0,0);let lift=0;
+  const clock=progress*seconds;const blink=(clock+(o.id%11)*.29)%4.3;const openness=blink<.15?Math.max(.06,Math.abs(blink-.075)/.075):1;
+  eyeGroups.forEach(eye=>eye.scale.y=openness);head.rotation.set(0,0,0);
+  for(let i=0;i<2;i++){legs[i].rotation.set(0,0,0);legs[i].userData.joint.rotation.x=0;legs[i].userData.tip.rotation.x=0;arms[i].rotation.set(0,0,i===0?-.12:.12);arms[i].userData.joint.rotation.x=0;arms[i].userData.tip.rotation.set(0,0,0);}
+  if(gaitAction==='run'||gaitAction==='walk'){
+   const running=gaitAction==='run',amp=(running?.7:.36)*(ballSkill&&!moving?0:gait);
+   for(let i=0;i<2;i++){
+    const cycle=phase+i*Math.PI,s=Math.sin(cycle);
+    // Contact, mid-stance, toe-off and swing: interpolated local joint poses.
+    const u=((cycle/(2*Math.PI))%1+1)%1;
+    const poses=running?[[0,-.68,.22,.07],[.22,.04,.42,-.10],[.44,.66,.54,-.27],[.65,.18,1.52,.12],[.83,-.59,.78,.18],[1,-.68,.22,.07]]:[[0,-.39,.10,.08],[.25,.03,.20,-.06],[.55,.37,.45,-.20],[.72,.05,.80,.14],[.88,-.30,.35,.09],[1,-.39,.10,.08]];
+    let a=poses[0],b=poses[1];for(let j=1;j<poses.length;j++){if(u<=poses[j][0]){a=poses[j-1];b=poses[j];break}}
+    const mix=ease((u-a[0])/(b[0]-a[0])),sample=j=>(a[j]+(b[j]-a[j])*mix)*(ballSkill&&!moving?0:gait);
+    legs[i].rotation.x=sample(1);legs[i].userData.joint.rotation.x=sample(2);legs[i].userData.tip.rotation.x=-sample(1)-sample(2)+sample(3);
+    arms[i].rotation.x=-amp*s*.76;arms[i].userData.joint.rotation.x=-(running?.82+.14*Math.cos(cycle):.25+.08*Math.cos(cycle))*gait;
+   }
+   body.rotation.x=(running?.13:.045)*gait;body.rotation.z=Math.sin(phase)*.027*gait;head.rotation.x=-body.rotation.x*.6;
+   if(ballSkill){
+    const pulse=((clock-(cue?.from||0)*seconds/100)*1.75%1+1)%1;
+    if(action==='bounce'){const high=Math.cos(pulse*Math.PI)**2;arms[1].rotation.x=-.50-.92*high;arms[1].rotation.z=.22;arms[1].userData.joint.rotation.x=-.35-.75*high;}
+    else{arms[0].rotation.z=-.29;arms[1].rotation.z=.29;head.rotation.x=.18;}
+   }
+  }else if(action==='jump'||action==='hurdle'){
+   // A jump is an impulse, not a prolonged levitation. Centre its physical
+   // takeoff and landing on the scheduled action/obstacle midpoint.
+   const j=Math.max(0,Math.min(1,.5+(k-.5)*Math.max(1,cueSeconds/1.30)));
+   const flight=j>=.23&&j<=.77?4*((j-.23)/.54)*(1-(j-.23)/.54):0;
+   const prep=j<.23?smooth01(j/.17):j<.37?1-smooth01((j-.23)/.14):0;
+   const land=j<.77?0:j<.85?smooth01((j-.77)/.08):1-smooth01((j-.85)/.15);
+   const compress=Math.max(prep,land);
+   lift=(action==='hurdle'?.66:.40)*flight;body.rotation.x=.24*compress;
+   for(let i=0;i<2;i++){
+    legs[i].rotation.x=-.45*flight-.65*compress;legs[i].userData.joint.rotation.x=.7*flight+1.15*compress;
+    legs[i].userData.tip.rotation.x=-legs[i].rotation.x-legs[i].userData.joint.rotation.x-body.rotation.x;
+    arms[i].rotation.x=-1.65*flight+.45*prep-.35*land;
+    arms[i].userData.joint.rotation.x=-.45*flight-.30*compress;
+   }
+  }else if(action==='crouch'||action==='pick'){
+   const pick=action==='pick',bend=pick?smooth01(e):gesture;
+   body.rotation.x=(pick?.58:.30)*bend;
+   for(let i=0;i<2;i++){
+    legs[i].rotation.x=-(pick?1.12:.85)*bend;
+    legs[i].userData.joint.rotation.x=(pick?1.95:1.5)*bend;
+    legs[i].userData.tip.rotation.x=-legs[i].rotation.x-legs[i].userData.joint.rotation.x-body.rotation.x;
+    arms[i].rotation.x=-(pick?.08:.45)*bend;
+    arms[i].rotation.z=(i===0?-.12:.12)*(1-.55*bend);
+   }
+   head.rotation.x=(pick?.12:-.15)*bend;
+  }else if(action==='kick'){
+   const wind=k<.38?smooth01(k/.38):1-smooth01((k-.38)/.18);
+   const swing=k<.38?0:k<.62?smooth01((k-.38)/.24):1-smooth01((k-.62)/.38);
+   legs[1].rotation.x=.55*wind-.98*swing;
+   legs[1].userData.joint.rotation.x=1.1*wind+.12*swing;
+   legs[1].userData.tip.rotation.x=-.25*swing;
+   legs[0].rotation.x=-.14*e;legs[0].userData.joint.rotation.x=.26*e;
+   arms[0].rotation.x=-.55*swing;arms[1].rotation.x=.36*swing;
+   arms[0].rotation.z=-.42*e;arms[1].rotation.z=.36*e;
+   body.rotation.x=-.12*swing+.09*wind;body.rotation.z=-.06*e;head.rotation.x=.15*e;
+  }else if(action==='throw'){
+   // Wind-up, release and follow-through. The animation illustrates a gesture;
+   // ball trajectories remain governed by the saved representation.
+   const wind=k<.32?smooth01(k/.32):1-smooth01((k-.32)/.23);
+   const release=k<.32?0:k<.57?smooth01((k-.32)/.25):1-smooth01((k-.57)/.43);
+   arms[1].rotation.x=.85*wind-2.25*release;arms[1].rotation.z=.22*wind;
+   arms[1].userData.joint.rotation.x=-1.45*wind-.25*release;
+   arms[0].rotation.x=-.48*e;body.rotation.z=-.08*release;body.rotation.x=-.12*wind+.16*release;head.rotation.x=-body.rotation.x*.6;
+  }else if(action==='catch'){
+   for(const a of arms){a.rotation.x=-1.2*e;a.userData.joint.rotation.x=-.6*e}
+  }else if(action==='arms'){
+   body.rotation.x=-.045*gesture;head.rotation.x=.045*gesture;
+   for(let i=0;i<2;i++){
+    const a=arms[i],sign=i===0?-1:1;
+    a.rotation.x=-2.62*gesture;a.rotation.z=sign*(.12+.32*gesture);
+    a.userData.joint.rotation.x=-.25*gesture;a.userData.tip.rotation.x=.16*gesture;
+   }
+  }else if(action==='reach_left'||action==='reach_right'){
+   const i=action==='reach_left'?0:1,sign=i===0?-1:1;
+   arms[i].rotation.x=-1.85*gesture;arms[i].rotation.z=sign*.65*gesture;arms[i].userData.joint.rotation.x=-.30*gesture;
+   arms[1-i].rotation.z=-sign*.30*gesture;body.rotation.z=sign*.10*gesture;head.rotation.z=-body.rotation.z*.6;
+   arms[i].userData.tip.rotation.x=.20*gesture;head.rotation.x=-.07*gesture;
+  }else if(action==='balance_left'||action==='balance_right'){
+   const i=action==='balance_left'?0:1,sign=i===0?-1:1;
+   legs[i].rotation.x=-1.22*gesture;legs[i].userData.joint.rotation.x=1.48*gesture;legs[i].userData.tip.rotation.x=-.26*gesture;
+   body.rotation.z=-sign*.13*gesture;head.rotation.z=-body.rotation.z*.75;
+   arms[0].rotation.z=-.12-1.00*gesture;arms[1].rotation.z=.12+1.00*gesture;
+   for(const a of arms){a.userData.joint.rotation.x=-.18*gesture;a.userData.tip.rotation.x=.09*gesture}
+  }else if(action==='turn'){
+   m.g.rotation.y+=k*Math.PI*2;
+  }else if(action==="idle"){
+   const sway=Math.sin(clock*1.1+o.id);
+   body.rotation.z=.014*sway;body.rotation.x=.018;
+   head.rotation.y=Math.sin(clock*.75+o.id)*.07;head.rotation.z=-body.rotation.z*.7;
+   for(let i=0;i<2;i++){arms[i].rotation.x=-.055+.025*Math.sin(clock*1.5+o.id+i);arms[i].userData.joint.rotation.x=-.12}
+  }
+  // Expressions are deterministic at the same timeline position, including
+  // seeking and video export. No randomized face changes between replays.
+  const exertion=action==="run"?gait:ballSkill&&moving?.6*gait:0;
+  const focus=["pick","dribble","bounce","kick","catch","throw"].includes(action)?Math.max(e,.35):0;
+  const smileWeight=Math.max(.35,1-.55*focus-.35*exertion);
+  smile.scale.set(1,smileWeight,1);
+  breathingMouth.visible=exertion>.45;
+  smile.visible=!breathingMouth.visible;
+  breathingMouth.scale.y=.35+.26*(1+Math.sin(clock*4.8))*exertion;
+  gazeGroups.forEach(g=>{g.position.x=.006*Math.sin(clock*.85+o.id);g.position.y=-.008*focus});
+  brows.forEach((b,i)=>{const sign=i===0?-1:1;b.position.y=.073+.006*exertion;b.rotation.z=sign*(.10-.22*focus)});
+  const floor=Math.min(...legs.map(leg=>footFloor(leg,body)));
+  body.position.y=.006-floor+lift;
+  m.footHeight=(floor+body.position.y)*(o.scale||1);
+
+ }
+ // Passes reuse the saved path and timing. Their airborne endpoints are in
+ // front of the participants at chest height, instead of at floor level.
+ // The trajectory is an illustrative arc rather than a physics simulation.
+ function passAnchor(player,other,t,seconds){
+  const pos=toWorld(basePositionAt(player,t)),target=toWorld(basePositionAt(other,t)),s=player.scale||1;
+  const dx=target.x-pos.x,dz=target.z-pos.z,dist=Math.hypot(dx,dz);
+  const yaw=dist>.001?Math.atan2(dx,dz):pathFacing(player,t,seconds);
+  return {x:pos.x+Math.sin(yaw)*.27*s,z:pos.z+Math.cos(yaw)*.27*s,y:.84*s};
+ }
+ function posePassParticipants(ball,seconds,players){
+  const source=players.get(ball.passLink.from),target=players.get(ball.passLink.to);
+  if(!source||!target)return;
+  const start=(ball.start??0)/100,end=(ball.end??100)/100,fade=.36/seconds;
+  const roles=[[source,target,1-smooth01((progress-start)/fade)],[target,source,smooth01((progress-end+fade)/fade)]];
+  for(const [player,other,weight] of roles){
+   const model=models.get(player.id),cue=(player.motionCues||[]).find(c=>progress*100>=c.from&&progress*100<c.to);
+   const moving=player.path.length&&progress>(player.start??0)/100&&progress<(player.end??100)/100;
+   if(!model?.pose||weight<=0||moving||(cue&&cue.action!=="idle")||
+      objects.some(o=>o.carryCues?.some(c=>c.player===player.id&&progress*100>=c.from&&progress*100<c.to)))continue;
+   const a=basePositionAt(player,progress),b=basePositionAt(other,progress),dx=b.x-a.x,dz=b.y-a.y;
+   if(Math.hypot(dx,dz)>.001){
+    const yaw=Math.atan2(dx,dz),delta=((yaw-model.g.rotation.y+3*Math.PI)%(2*Math.PI))-Math.PI;
+    model.g.rotation.y+=delta*weight;
+   }
+   for(let i=0;i<2;i++){
+    const arm=model.pose.arms[i];
+    arm.rotation.x+=(-1.32-arm.rotation.x)*weight;
+    arm.rotation.z+=((i===0?.34:-.34)-arm.rotation.z)*weight;
+    arm.userData.joint.rotation.x+=(-.48-arm.userData.joint.rotation.x)*weight;
+   }
+  }
+ }
+ function passPose(ball,m,seconds,players){
+  const source=players.get(ball.passLink.from),target=players.get(ball.passLink.to);
+  if(!source||!target)return;
+  const start=(ball.start??0)/100,end=(ball.end??100)/100;
+  if(!(end>start))return;
+  const k=Math.max(0,Math.min(1,(progress-start)/(end-start)));
+  const height=.24*(ball.scale||1);
+  if(progress<=start||progress>=end){
+   const first=progress<=start,anchor=passAnchor(first?source:target,first?target:source,progress,seconds);
+   m.g.position.set(anchor.x,Math.max(0,anchor.y-height),anchor.z);
+   return;
+  }
+  const a=passAnchor(source,target,start,seconds),b=passAnchor(target,source,end,seconds);
+  const sourceGround=toWorld(basePositionAt(source,start)),targetGround=toWorld(basePositionAt(target,end));
+  const q=toWorld(basePositionAt(ball,progress));
+  const arc=Math.min(.85,Math.max(.22,Math.hypot(b.x-a.x,b.z-a.z)*.18));
+  m.g.position.set(q.x+(a.x-sourceGround.x)*(1-k)+(b.x-targetGround.x)*k,
+   Math.max(0,a.y*(1-k)+b.y*k+4*arc*k*(1-k)-height),
+   q.z+(a.z-sourceGround.z)*(1-k)+(b.z-targetGround.z)*k);
+  if(m.spin)m.spin.rotation.set(k*Math.PI*4,0,k*Math.PI*.7);
+ }
+ function shotPose(ball,m,byId){
+  const source=byId.get(ball.shotLink.from),goal=byId.get(ball.shotLink.goal);
+  if(!source||!goal||!m)return;
+  const start=(ball.start??0)/100,end=(ball.end??100)/100,foot=ball.shotLink.style==="kick";
+  if(!(end>start))return;
+  const dest=toWorld(basePositionAt(goal,end)),s=source.scale||1,r=.24*(ball.scale||1);
+  const a=toWorld(basePositionAt(source,start)),p=toWorld(basePositionAt(source,Math.min(progress,start)));
+  const yaw=Math.atan2(dest.x-a.x,dest.z-a.z),offset=(foot?.50:.30)*s;
+  const dx=Math.sin(yaw)*offset,dz=Math.cos(yaw)*offset;
+  const actor=models.get(source.id),cue=(source.motionCues||[]).find(c=>progress*100>=c.from&&progress*100<c.to&&c.action===ball.shotLink.style);
+  if(actor?.pose&&cue)actor.g.rotation.y=yaw;
+  const h=foot?0:Math.max(0,.84*s-r);
+  if(progress<=start){m.g.position.set(p.x+dx,h,p.z+dz);return}
+  if(progress>=end){m.g.position.set(dest.x,0,dest.z);return}
+  const k=(progress-start)/(end-start),q=toWorld(basePositionAt(ball,progress));
+  m.g.position.set(q.x+dx*(1-k),Math.max(0,h*(1-k)+(foot?.08:.36)*4*k*(1-k)),q.z+dz*(1-k));
+  m.g.rotation.y=yaw;if(m.spin)m.spin.rotation.x=k*Math.PI*5;
+ }
+ function draw(){
+  if(!active||!renderer)return;
+  applyQuality();
+  const ids=new Set(objects.map(o=>o.id));
+  for(const [id,m] of models)if(!ids.has(id)){disposeModel(m);models.delete(id)}
+  const seconds=Math.max(1,Math.min(180,Number(controls.querySelector('[data-duration]').value)||6));
+  for(const o of objects){
+   let m=models.get(o.id);
+   if(m&&m.key!==o.kind+'|'+o.color){disposeModel(m);models.delete(o.id);m=null}
+   if(!m){m=model(o);models.set(o.id,m)}
+   const p=positionAt(o,progress),q=toWorld(p),a=positionAt(o,Math.max(0,progress-.001)),b=positionAt(o,Math.min(1,progress+.001));
+   const moving=progress>=(o.start??0)/100&&progress<(o.end??100)/100&&(Math.hypot(b.x-a.x,b.y-a.y)>.0001||(o.kind==='alumno'&&points(o).some((p,i,pts)=>i&&Math.hypot(p.x-pts[i-1].x,p.y-pts[i-1].y)>.0001)));
+   m.g.position.set(q.x,0,q.z);m.g.scale.setScalar(o.scale||1);
+   m.g.rotation.set(0,-(o.angle||0)*Math.PI/180,0);if(m.spin)m.spin.rotation.set(0,0,0);
+   if(o.kind==='alumno'&&o.path.length)m.g.rotation.y=pathFacing(o,progress,seconds);
+   if(m.pose)posePupil(m,o,moving,seconds);
+  }
+  const players=new Map(objects.filter(o=>o.kind==='alumno').map(o=>[o.id,o]));
+  // Facing stationary partners are detected once per scene; looking at the
+  // other child adds attention without altering any saved positions/actions.
+  if(!interactionPairs)interactionPairs=stationaryPairs([...players.values()]);
+  for(const pair of interactionPairs)for(let i=0;i<2;i++){
+   const a=models.get(pair[i]),b=models.get(pair[1-i]);
+   if(!a?.pose||!b?.pose)continue;
+   const dx=b.g.position.x-a.g.position.x,dz=b.g.position.z-a.g.position.z;
+   const delta=((Math.atan2(dx,dz)-a.g.rotation.y+3*Math.PI)%(2*Math.PI))-Math.PI;
+   if(Math.abs(delta)<.65){a.pose.head.rotation.y=delta*.52-a.pose.head.rotation.y*.15;
+    for(const eye of a.pose.gazeGroups)eye.position.x=.018*Math.sin(delta)}
+  }
+  for(const ball of objects)if(ball.kind==='balon'&&ball.passLink){posePassParticipants(ball,seconds,players);passPose(ball,models.get(ball.id),seconds,players)}
+  const byId=new Map(objects.map(o=>[o.id,o]));
+  for(const ball of objects)if(ball.shotLink)shotPose(ball,models.get(ball.id),byId);
+  // Update all players first, then attach held material to the articulated hand.
+  scene.updateMatrixWorld(true);
+  for(const o of objects){
+   if(!o.carryCues?.length)continue;
+   const state=carryState(o,progress),held=state.held,m=models.get(o.id);
+   if(!held||!m)continue;
+   const carrier=models.get(held.player.id);
+   if(!carrier?.pose)continue;
+   const arm=carrier.pose.arms[1],joint=arm.userData.joint;
+   const carryAction=(held.player.motionCues||[]).find(c=>progress*100>=c.from&&progress*100<c.to)?.action;
+   if(o.kind==='balon'&&['bounce','dribble'].includes(carryAction)){
+    const p=carrier.g.position,yaw=carrier.g.rotation.y,s=held.player.scale||1;
+    const cue=held.player.motionCues.find(c=>progress*100>=c.from&&progress*100<c.to);
+    const elapsed=(progress-cue.from/100)*seconds,pulse=((elapsed*1.75)%1+1)%1;
+    const k=(progress*100-held.cue.from)/(held.cue.to-held.cue.from),blend=smooth01(Math.min(k*10,(1-k)*10));
+    const start=toWorld(state.rest),end=toWorld(basePositionAt(held.player,held.cue.to/100)),base=k<.1?start:k>.9?end:p;
+    const foot=carryAction==='dribble';
+    const forward=(foot?.53+.17*Math.sin(pulse*Math.PI*2):.28)*s,side=(foot?.10*Math.cos(pulse*Math.PI*2):.30)*s;
+    const x=p.x+Math.sin(yaw)*forward+Math.cos(yaw)*side,z=p.z+Math.cos(yaw)*forward-Math.sin(yaw)*side;
+    const hand=foot?null:arm.userData.tip.getWorldPosition(new T.Vector3());
+    // At the high point the upper surface of the ball meets the hand;
+    // at the low point the ball rests on the court.
+    const ballScale=o.scale||1;
+    const high=foot?0:Math.max(0,hand.y-.47*ballScale-.035*s);
+    const height=foot?0:high*Math.abs(2*pulse-1)**.78;
+    const px=foot?x:hand.x,pz=foot?z:hand.z;
+    m.g.position.set(base.x+(px-base.x)*blend,height*blend,base.z+(pz-base.z)*blend);
+    m.g.rotation.y=yaw;
+    if(m.spin)m.spin.rotation.set(foot?elapsed*5:elapsed*2,0,0);
+    continue;
+   }
+   if(!['pick','crouch','throw','catch','arms','jump'].includes(carryAction)){arm.rotation.x=-.44;arm.rotation.z=.10;joint.rotation.x=-.86;carrier.g.updateMatrixWorld(true)}
+   const hand=arm.userData.tip.getWorldPosition(new T.Vector3());
+   // The material's model has its own ground-origin height. Place the origin
+   // just below the hand, with smooth pickup and set-down transitions.
+   const k=(progress*100-held.cue.from)/(held.cue.to-held.cue.from);
+   const blend=Math.min(1,Math.max(0,k*10),Math.max(0,(1-k)*10));
+   const ground=toWorld(k<.5?state.rest:basePositionAt(held.player,held.cue.to/100));
+   const floor=toWorld(basePositionAt(held.player,progress));
+   const base=k<.1||k>.9?ground:floor;
+   m.g.position.set(base.x+(hand.x-base.x)*blend,Math.max(0,hand.y-.12*(o.scale||1))*blend,base.z+(hand.z-base.z)*blend);
+   m.g.rotation.y=carrier.g.rotation.y;
+  }
+  if(["auto","follow","close","pair","orbit","group"].includes(cameraChoice.value))updateCamera();
+  updateVenueVisibility();updateContactShadows();
+  renderer.autoClear=true;renderer.render(scene,camera);
+  panel.dataset.drawCalls=String(renderer.info.render.calls);
+  const heights=[...models.values()].filter(m=>m.pose).map(m=>m.footHeight);
+  panel.dataset.minFootHeight=String(heights.length?Math.min(...heights):0);
+  panel.dataset.maxFootHeight=String(heights.length?Math.max(...heights):0);
+  // Optional test instrumentation checks actual transformed shoe vertices,
+  // not just the analytic support value. No extra vertex work in normal playback.
+  if(panel.dataset.inspectBallSkill==="1")panel.dataset.ballSkillPositions=JSON.stringify(objects.filter(o=>o.kind==="balon"&&o.carryCues?.length).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));
+  if(panel.dataset.inspectShot==="1")panel.dataset.shotPositions=JSON.stringify(objects.filter(o=>o.shotLink).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));
+  if(panel.dataset.inspectPass==="1")panel.dataset.passPositions=JSON.stringify(objects.filter(o=>o.passLink).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));
+  if(panel.dataset.inspectFeet==="1"){
+   const actual=[];
+   for(const m of models.values())if(m.pose){
+    let bottom=Infinity;
+    for(const leg of m.pose.legs)leg.userData.tip.traverse(n=>{
+     if(!n.isMesh)return;
+     const p=n.geometry.getAttribute("position"),e=n.matrixWorld.elements;
+     for(let i=0;i<p.count;i++)bottom=Math.min(bottom,e[1]*p.getX(i)+e[5]*p.getY(i)+e[9]*p.getZ(i)+e[13]);
+    });
+    actual.push(bottom);
+   }
+   panel.dataset.actualFootMin=String(actual.length?Math.min(...actual):0);
+   panel.dataset.actualFootMax=String(actual.length?Math.max(...actual):0);
+  }
+  if(panel.dataset.inspectDirector==="1")panel.dataset.cameraPose=JSON.stringify({position:camera.position.toArray(),quaternion:camera.quaternion.toArray(),span:camera.top});
+  if(panel.dataset.inspectMotion==="1")panel.dataset.motionPose=JSON.stringify([...models.values()].filter(m=>m.pose).map(m=>({arms:m.pose.arms.map(a=>[a.rotation.x,a.rotation.z,a.userData.joint.rotation.x,a.userData.tip.rotation.x]),legs:m.pose.legs.map(l=>[l.rotation.x,l.userData.joint.rotation.x]),head:m.pose.head.rotation.y,feet:m.footHeight})));
+  if(panel.dataset.inspectFaces==='1')panel.dataset.faces=JSON.stringify([...models.values()].filter(m=>m.pose).map(m=>({eyes:m.pose.eyeGroups.map(g=>g.scale.y),gaze:m.pose.gazeGroups.map(g=>g.position.y),smile:m.pose.smile.scale.y,mouthOpen:m.pose.breathingMouth.visible})));
+  panel.dataset.batchedParts=String([...models.values()].reduce((n,m)=>n+m.batch.before-m.batch.after,0));
+  drawOverlay();if(overlayScene){renderer.autoClear=false;renderer.clearDepth();renderer.render(overlayScene,overlayCamera);renderer.autoClear=true}
+  narrate();
+  if(progress>=1&&recorder?.state==="recording"&&!controls.querySelector("[data-loop]").checked)recorder.stop();
+ }
+ async function start(){
+  requested=true;if(active)return true;
+  const requestGeneration=generation;
+  panel.hidden=false;note('Cargando motor 3D…');
+  try{
+   if(!renderer){
+    // Bundled MIT-licensed Three.js, served and cached with the application.
+    if(!loadPromise)loadPromise=import('./three-r160.module.js');
+    T=await Promise.race([loadPromise,new Promise((_,reject)=>setTimeout(()=>reject(Error('Tiempo de carga agotado')),4000))]);
+    if(!requested||requestGeneration!==generation)return false;
+    if(!renderer){
+    renderer=new T.WebGLRenderer({antialias:true,alpha:false,preserveDrawingBuffer:false});
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+    renderer.domElement.style.cssText='display:block;width:100%;height:100%';
+    renderer.domElement.setAttribute('aria-label','Pista deportiva animada en 3D');
+    renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();stop();note('Se perdió el contexto 3D. Continúa en 2D y recarga para volver al 3D.');status.textContent=message.textContent;failed=true});
+    panel.prepend(renderer.domElement);
+    scene=new T.Scene();camera=new T.OrthographicCamera(-12,12,8,-8,.1,100);court();setupOverlay();
+    }
+   }
+   if(!requested||requestGeneration!==generation)return false;
+   if(failed)throw Error('Contexto gráfico no disponible');
+   active=true;svg.style.display='none';note('');
+   recordButton.disabled=!(renderer.domElement.captureStream&&window.MediaRecorder);resize();return true;
+  }catch(e){if(requestGeneration!==generation)return false;loadPromise=null;stop(false);status.textContent='3D no disponible: comprueba la conexión o WebGL. Puedes seguir en 2D.';return false}
+ }
+ function stop(cancelPlay=true){
+  stopNarration();
+  if(cancelPlay){playPending=false;playToken++;if(!playing)play.textContent='▶ Reproducir'}
+  generation++;requested=false;active=false;panel.hidden=true;svg.style.display='';sync2DPositions();recordButton.disabled=true;
+  if(recorder&&recorder.state!=='inactive')recorder.stop();
+ }
+ settings.querySelector('[data-edit-2d]').onclick=()=>{setSimpleStudio(false);pause();stop();preview();svg.focus({preventScroll:true})};
+ controls.querySelector('[data-reset]').onclick=()=>{stop();reset()};
+ mode3d.onchange=()=>{if(mode3d.value==='2d'){setSimpleStudio(false);stop()}else start()};
+ cameraChoice.onchange=()=>{followLabel.hidden=!usesPlayerCamera();resize()};followPlayer.onchange=resize;qualityChoice.onchange=()=>{applyQuality();draw()};
+ venueChoice.onchange=()=>{if(scene){setVenue();draw()}};
+ formatChoice.onchange=()=>{if(formatChoice.value==='portrait'&&['wide','orbit'].includes(cameraChoice.value))cameraChoice.value='group';followLabel.hidden=!usesPlayerCamera();panel.style.aspectRatio=formatChoice.value==='portrait'?'9/16':'5/3';panel.style.maxWidth=formatChoice.value==='portrait'?'430px':'none';panel.style.margin='0 auto';resize()};
+ if(window.ResizeObserver)new ResizeObserver(resize).observe(panel);
+ window.addEventListener('resize',resize);
+ // Record only the clean canvas. Browser support determines the container.
+ recordButton.onclick=async()=>{
+  if(recorder&&recorder.state!=='inactive'){recorder.stop();return}
+  if(!active||!renderer||preparingAudio)return;
+  const exportVoice=settings.querySelector("[data-export-voice]").checked;
+  const requestGeneration=generation;
+  let stream,context,source,buffer,localRecorder;
+  const duration=Math.max(1,Math.min(180,Number(controls.querySelector("[data-duration]").value)||6))/Number(controls.querySelector("[data-speed]").value);
+  try{
+   if(exportVoice){
+    if(controls.querySelector("[data-loop]").checked)throw Error("Desactiva la repetición para grabar con voz.");
+    const Audio=window.AudioContext||window.webkitAudioContext;
+    if(!Audio)throw Error("Este navegador no permite mezclar audio y vídeo.");
+    const cfg=getSettings(),u=new URL(cfg.url);
+    if(u.origin!==location.origin||!cfg.token)throw Error("Configura el acceso al NAS para generar voz local.");
+    const cues=presentation.cues.filter(c=>c.at<100).map(c=>({at:c.at,text:c.text}));
+    if(presentation.title&&(!cues.length||cues[0].at>0))cues.unshift({at:0,text:presentation.title});
+    if(!cues.some(c=>c.text.trim()))throw Error("Añade textos en la línea de tiempo para grabar con voz.");
+    pause();preparingAudio=true;recordButton.disabled=true;recordButton.textContent="Preparando voz…";
+    context=new Audio();await context.resume();
+    const response=await fetch(cfg.url.replace(/\/$/,"")+"/studio/narration",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({duration,cues}),signal:AbortSignal.timeout(45000)});
+    if(!response.ok){let msg="No se pudo generar la voz en el NAS.";try{msg=(await response.json()).error||msg}catch{}throw Error(msg)}
+    buffer=await context.decodeAudioData(await response.arrayBuffer());
+    if(!active||generation!==requestGeneration)throw Error("Grabación cancelada al cambiar de vista.");
+   }
+   reset();stopNarration();
+   stream=renderer.domElement.captureStream(30);
+   if(context&&buffer){
+    const output=context.createMediaStreamDestination();source=context.createBufferSource();source.buffer=buffer;source.connect(output);
+    for(const track of output.stream.getAudioTracks())stream.addTrack(track);
+   }
+   const formats=exportVoice?['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/webm;codecs=vp8,opus','video/webm']:['video/mp4;codecs=avc1.42001f','video/webm;codecs=vp8','video/webm'];
+   const mime=formats.find(t=>MediaRecorder.isTypeSupported(t));
+   localRecorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);recorder=localRecorder;chunks=[];
+   localRecorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+   localRecorder.onstop=()=>{const type=localRecorder.mimeType||'video/webm';stream.getTracks().forEach(t=>t.stop());releaseAudio();recordButton.textContent='Grabar vídeo 3D';if(!chunks.length)return;const url=URL.createObjectURL(new Blob(chunks,{type}));const a=document.createElement('a');a.href=url;a.download='ludomundo-studio-3d.'+(type.includes('mp4')?'mp4':'webm');a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};
+   localRecorder.onerror=()=>{status.textContent='No se pudo grabar el vídeo.';if(localRecorder.state!=='inactive')localRecorder.stop()};
+   localRecorder.start(250);recordButton.textContent='■ Detener y descargar';
+   if(context&&source){const start=context.currentTime+.08;audioClock={context,source,start,duration};source.start(start)}
+   play.click();
+  }catch(e){if(localRecorder?.state==="recording")localRecorder.stop();stream?.getTracks().forEach(t=>t.stop());releaseAudio();if(context&&context.state!=="closed")context.close().catch(()=>{});recordButton.textContent="Grabar vídeo 3D";status.textContent=e.message||"Grabación no disponible en este navegador.";narrationStatus.textContent=status.textContent}
+  finally{preparingAudio=false;recordButton.disabled=!active||!(renderer?.domElement.captureStream&&window.MediaRecorder)}
+ };
+ const original=play.onclick;
+ play.onclick=async()=>{
+  if(playPending){stop();return}
+  if(playing||mode3d.value==='2d'||active){original();return}
+  playPending=true;const token=++playToken;play.textContent='Cargando 3D…';
+  await start();
+  if(token!==playToken)return;
+  playPending=false;play.textContent='▶ Reproducir';
+  if(!root.classList.contains('hidden')&&!playing)original();
+ };
+ // Editing is always available, and the 3D scene is never the data source.
+ root.addEventListener('click',e=>{if((active||playPending)&&e.target.closest('[data-add],[data-act],[data-object-delete],[data-new],[data-pos-apply],[data-waypoint-add],[data-cue-add],[data-cue-remove],[data-carry-add],[data-carry-remove]')){stop()}},true);
+ new MutationObserver(()=>{if(root.classList.contains('hidden'))stop()}).observe(root,{attributes:true,attributeFilter:['class']});
+ refreshPresentation();refreshPlayers();
+ return {draw,stop,refreshPlayers,refreshPresentation,stopNarration,recordProgress,stopAudioRecording};
+}
+studio3D=setupStudio3D();
 
 render();
 })();

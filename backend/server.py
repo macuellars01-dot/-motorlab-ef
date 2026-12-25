@@ -41,8 +41,23 @@ def validate_scene(data):
         raise ValueError
     if type(data.get("speed",1)) not in (int,float) or data.get("speed",1) not in (.5,1,2) or type(data.get("loop",False)) is not bool:
         raise ValueError
+    if "presentation" in data:
+        p = data["presentation"]
+        if (not isinstance(p,dict) or set(p)!={"title","cues"} or not isinstance(p["title"],str)
+                or len(p["title"])>100 or not isinstance(p["cues"],list) or len(p["cues"])>30):
+            raise ValueError
+        previous = -1
+        for cue in p["cues"]:
+            if (not isinstance(cue,dict) or set(cue)!={"at","text","blue","red"}
+                    or type(cue["at"]) is not int or not previous < cue["at"] <= 100
+                    or not isinstance(cue["text"],str) or len(cue["text"])>150
+                    or (cue["blue"] is None)!=(cue["red"] is None)
+                    or any(v is not None and (type(v) is not int or not 0<=v<=999) for v in (cue["blue"],cue["red"]))):
+                raise ValueError
+            previous = cue["at"]
     ids = set()
     players = {o["id"] for o in objects if o["kind"] == "alumno"}
+    carry_busy = {}
     for obj in objects:
         if type(obj["id"]) != int or obj["id"] in ids:
             raise ValueError
@@ -58,12 +73,52 @@ def validate_scene(data):
             raise ValueError
         if not isinstance(obj["path"],list) or len(obj["path"])>500:
             raise ValueError
+        if "motionCues" in obj:
+            cues = obj["motionCues"]
+            allowed = {"walk","run","jump","crouch","pick","throw","catch","arms","turn","idle","bounce","dribble","kick","hurdle","reach_left","reach_right","balance_left","balance_right"}
+            if obj["kind"] != "alumno" or not isinstance(cues, list) or len(cues) > 20:
+                raise ValueError
+            previous = 0
+            for cue in cues:
+                if (not isinstance(cue, dict) or set(cue) != {"action","from","to"}
+                        or not isinstance(cue["action"],str) or cue["action"] not in allowed
+                        or type(cue["from"]) is not int or type(cue["to"]) is not int
+                        or not previous <= cue["from"] < cue["to"] <= 100):
+                    raise ValueError
+                previous = cue["to"]
+        if "carryCues" in obj:
+            cues = obj["carryCues"]
+            if (obj["kind"] not in {"balon","aro","cono","chino","pica","cuerda","raqueta"}
+                    or obj["path"] or "passLink" in obj or "shotLink" in obj
+                    or not isinstance(cues, list) or len(cues) > 20):
+                raise ValueError
+            previous = 0
+            for cue in cues:
+                if (not isinstance(cue, dict) or set(cue) != {"player","from","to"}
+                        or type(cue["player"]) is not int or cue["player"] not in players
+                        or type(cue["from"]) is not int or type(cue["to"]) is not int
+                        or not previous <= cue["from"] < cue["to"] <= 100):
+                    raise ValueError
+                used = carry_busy.setdefault(cue["player"], [])
+                if any(a < cue["to"] and cue["from"] < b for a,b in used):
+                    raise ValueError
+                used.append((cue["from"],cue["to"]))
+                previous = cue["to"]
         if "passLink" in obj:
             link = obj["passLink"]
             if (obj["kind"] != "balon" or not obj["path"] or obj.get("closed")
                     or not isinstance(link, dict) or set(link) != {"from", "to"}
                     or any(type(i) is not int or i not in players for i in link.values())
                     or link["from"] == link["to"]):
+                raise ValueError
+        if "shotLink" in obj:
+            link=obj["shotLink"]
+            goals={o["id"] for o in objects if o["kind"]=="porteria" and not o["path"]}
+            if (obj["kind"]!="balon" or not obj["path"] or obj.get("closed") or "passLink" in obj
+                    or not isinstance(link,dict) or set(link)!={"from","goal","style"}
+                    or type(link["from"]) is not int or link["from"] not in players
+                    or type(link["goal"]) is not int or link["goal"] not in goals
+                    or link["style"] not in ("kick","throw")):
                 raise ValueError
         for point in [obj,*obj["path"]]:
             if not bounded(point["x"],20,780) or not bounded(point["y"],20,460):
@@ -401,6 +456,23 @@ class Handler(BaseHTTPRequestHandler):
                             result=video_ai.commit(payload,TOKEN,existing.values(),sync)
                 finally:
                     video_ai.LOCK.release()
+            elif path == "/api/studio/narration" and self.command == "POST":
+                import studio_voice
+                if not studio_voice.LOCK.acquire(blocking=False):
+                    return self.send(409, {"error":"Hay otra narración en curso."})
+                try:
+                    audio = studio_voice.build(payload)
+                except studio_voice.VoiceError as exc:
+                    return self.send(400, {"error":str(exc)})
+                finally:
+                    studio_voice.LOCK.release()
+                self.send_response(200)
+                self.send_header("Content-Type","audio/wav")
+                self.send_header("Cache-Control","no-store")
+                self.send_header("Content-Length",str(len(audio)))
+                self.end_headers()
+                self.wfile.write(audio)
+                return
             elif path == "/api/ai/chat":
                 if self.command != "POST":
                     return self.send(405, {})

@@ -16,7 +16,7 @@ module.exports=async function cardAnimation(page,peer){
       const items=[{kind:'blue',x:45,y:45},{kind:'red',x:300,y:150}];
       if(++attempts>1)items[0].path=[{x:100,y:140},{x:225,y:45}];
       return Promise.resolve(new Response(JSON.stringify({reply:'Simulación gráfica',
-        proposal:{format:'ludomundo-diagram-v1',gameId:request.catalog[0].id,items}})));
+        proposal:{format:'ludomundo-diagram-v1',gameId:request.catalog[0].id,items,...(request.choreography?{actions:[],transports:[]}:{})}})));
     };
   });
   const accept=d=>d.accept();

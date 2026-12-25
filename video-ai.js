@@ -106,8 +106,8 @@
    const matches=document.createElement('p');
    const suggestions=games.filter(g=>String(g.title||'').trim().toLowerCase()===game.title.trim().toLowerCase()).slice(0,5);
    matches.textContent=suggestions.length?'Posibles coincidencias por título: '+suggestions.map(g=>g.title).join(', ')+'. Comprueba antes de guardar.':'Sin coincidencias exactas de título en la biblioteca local.';
-   const settings=document.createElement('fieldset');settings.className='form-grid';settings.innerHTML='<legend>Representación ilustrativa · '+result.students+' alumnos</legend><label>Distribución<select data-layout><option value="circle">Círculo</option><option value="pairs">Parejas</option><option value="rows">Filas</option><option value="teams">Equipos</option><option value="spread">Dispersos</option></select></label><label>Movimiento<select data-move><option value="none">Sin desplazamiento</option><option value="short">Desplazamientos cortos</option><option value="forward">Ida y vuelta</option><option value="circle">Giro / recorrido circular</option><option value="relay">Relevos por calles · primer turno</option><option value="slalom">Circuito de slalom · primer turno</option><option value="pass">Pases de balón</option></select></label><label>Número de calles para circuitos<input data-lanes type="number" min="1" max="6" value="2"></label><p class="full">En slalom y relevos: se muestra el primer turno de cada fila, con el resto esperando. La animación es editable en LUDO Studio.</p>';
-   settings.querySelector('[data-layout]').value=plan.layout;settings.querySelector('[data-move]').value=plan.movement;settings.querySelector('[data-lanes]').value=plan.lanes||Math.max(2,Math.ceil(result.students/12));
+   const settings=document.createElement('fieldset');settings.className='form-grid';settings.innerHTML='<legend>Representación ilustrativa · '+result.students+' alumnos</legend><label>Distribución<select data-layout><option value="circle">Círculo</option><option value="pairs">Parejas</option><option value="rows">Filas</option><option value="teams">Equipos</option><option value="spread">Dispersos</option></select></label><label>Movimiento<select data-move><option value="none">Sin desplazamiento</option><option value="short">Desplazamientos cortos</option><option value="forward">Ida y vuelta</option><option value="circle">Giro / recorrido circular</option><option value="relay">Relevos por calles · primer turno</option><option value="slalom">Circuito de slalom · primer turno</option><option value="pass">Pases de balón</option></select></label><label>Habilidad de balón observada<select data-skill><option value="none">Sin especificar</option><option value="bounce">Bote con la mano</option><option value="dribble">Conducción con el pie</option><option value="air_pass">Pase aéreo entre alumnos</option></select></label><label>Número de calles para circuitos<input data-lanes type="number" min="1" max="6" value="2"></label><p class="full">En slalom y relevos: se muestra el primer turno de cada fila, con el resto esperando. La animación es editable en LUDO Studio.</p>';
+   settings.querySelector('[data-layout]').value=plan.layout;settings.querySelector('[data-move]').value=plan.movement;settings.querySelector('[data-skill]').value=plan.skill||'none';settings.querySelector('[data-lanes]').value=plan.lanes||Math.max(2,Math.ceil(result.students/12));
    const names={ball:'Balones',hoop:'Aros',cone:'Conos',disc:'Chinos (conos bajos)',stick:'Picas',rope:'Cuerdas',bench:'Bancos',mat:'Colchonetas',racket:'Raquetas',goal:'Porterías'};
    for(const [kind,name] of Object.entries(names)){const l=document.createElement('label'),n=document.createElement('input');l.textContent=name;n.type='number';n.min=0;n.max=100;n.value=plan.materials[kind]||0;n.dataset.material=kind;l.append(n);settings.append(l)}
    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 800 480');svg.setAttribute('aria-label','Vista previa ilustrativa de la representación');svg.style.cssText='width:100%;background:#17684e;border-radius:8px;display:block';
@@ -130,9 +130,9 @@
    const save=document.createElement('button');save.type='button';save.className='primary';save.textContent='Guardar juego, vídeo y representación';
    const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cerrar';cancel.onclick=()=>dialog.close();
    let previewFresh=!result.warning;
-   const updatePlan=()=>{plan.layout=settings.querySelector('[data-layout]').value;plan.movement=settings.querySelector('[data-move]').value;const lanes=settings.querySelector('[data-lanes]');if(!lanes.checkValidity()||!lanes.value)throw Error('Revisa el número de calles.');plan.lanes=Number(lanes.value);for(const n of settings.querySelectorAll('[data-material]')){if(!n.checkValidity()||n.value==='')throw Error('Revisa las cantidades.');plan.materials[n.dataset.material]=Number(n.value)}};
+   const updatePlan=()=>{plan.layout=settings.querySelector('[data-layout]').value;plan.movement=settings.querySelector('[data-move]').value;plan.skill=settings.querySelector('[data-skill]').value;const lanes=settings.querySelector('[data-lanes]');if(!lanes.checkValidity()||!lanes.value)throw Error('Revisa el número de calles.');plan.lanes=Number(lanes.value);for(const n of settings.querySelectorAll('[data-material]')){if(!n.checkValidity()||n.value==='')throw Error('Revisa las cantidades.');plan.materials[n.dataset.material]=Number(n.value)}};
    settings.oninput=()=>{previewFresh=false;approval.checked=false;status.textContent='Actualiza la vista previa después de cambiar la organización.'};
-   preview.onclick=async()=>{preview.disabled=true;const snapshot=()=>JSON.stringify([settings.querySelector('[data-layout]').value,settings.querySelector('[data-move]').value,settings.querySelector('[data-lanes]').value,...[...settings.querySelectorAll('[data-material]')].map(n=>n.value)]);try{const before=snapshot();updatePlan();const updated=await api('preview',{ticket:result.ticket,plan});if(before!==snapshot()){previewFresh=false;status.textContent='La organización cambió. Actualiza de nuevo.';return}draw(updated.objects);previewFresh=true;approval.checked=false;status.textContent='Vista previa actualizada.'}catch(err){status.textContent=err.message}finally{preview.disabled=false}};
+   preview.onclick=async()=>{preview.disabled=true;const snapshot=()=>JSON.stringify([settings.querySelector('[data-layout]').value,settings.querySelector('[data-move]').value,settings.querySelector('[data-skill]').value,settings.querySelector('[data-lanes]').value,...[...settings.querySelectorAll('[data-material]')].map(n=>n.value)]);try{const before=snapshot();updatePlan();const updated=await api('preview',{ticket:result.ticket,plan});if(before!==snapshot()){previewFresh=false;status.textContent='La organización cambió. Actualiza de nuevo.';return}draw(updated.objects);previewFresh=true;approval.checked=false;status.textContent='Vista previa actualizada.'}catch(err){status.textContent=err.message}finally{preview.disabled=false}};
    save.onclick=async()=>{
      if(!approval.checked||!previewFresh){status.textContent='Revisa la ficha y la vista previa antes de guardar.';return}
      save.disabled=cancel.disabled=preview.disabled=true;status.textContent='Guardando en el NAS…';
@@ -144,12 +144,21 @@
        if(activeSync)await activeSync;
        const synced=await syncNow();dialog.close();
        out.textContent='Guardado confirmado por el NAS: '+response.title+' · '+response.objects+' elementos · '+(response.localVideo?'MP4 y miniatura archivados.':'Enlace de YouTube asociado.')+(synced?'':' Revisa la sincronización de este navegador.');
-       if(synced&&games.some(g=>g.id===response.id))openGame(response.id);
+       const savedGame=games.find(g=>g.id===response.id);
+       if(synced&&savedGame)openGame(response.id);
+       if(response.narratedTemplate){
+         out.textContent+=' · 3D con textos y narración local disponible desde la ficha.';
+       }else if(synced&&savedGame&&window.studioAutoEnabled?.()){
+         const counts=Object.fromEntries(Object.keys(names).map(k=>[k,plan.materials[k]||0]));
+         await window.studioAutoAfterSave([savedGame],out,{students:result.students,counts,reviewedVideo:true});
+       }
      }catch(err){status.textContent=err.message;save.disabled=cancel.disabled=preview.disabled=false}
    };
    dialog.addEventListener('cancel',ev=>{if(save.disabled)ev.preventDefault()});
    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-   dialog.append(heading,notice,observed,matches,grid,settings,svg,preview,approveLabel,save,cancel,status);
+   dialog.append(heading,notice,observed,matches,grid,settings,svg,preview,approveLabel);
+   if(window.studioAutoControls)dialog.append(window.studioAutoControls());
+   dialog.append(save,cancel,status);
    document.body.append(dialog);dialog.showModal();
  }
 })();

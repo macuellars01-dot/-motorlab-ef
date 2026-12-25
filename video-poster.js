@@ -1,27 +1,98 @@
-// A supplied poster takes priority. Decode a silent preview only near the viewport.
-function hydrateVideoThumbnail(container, value){
-  const url=displayMedia(value);
-  if(!container || !url || youtubeVideoId(url))return;
-  const preview=()=>{
-    if(container.dataset.playing==='1')return;
-    if(!('IntersectionObserver' in window)){
-      renderVideoFrame(container,url);
-      return;
+// Keep library cards light: request JPEGs, never MP4s, for missing posters.
+const thumbnailQueue=[],thumbnailCache=new Map();
+let thumbnailBusy=false;
+function localThumbnail(value){
+  try{
+    const u=new URL(displayMedia(value),location.href);
+    const match=u.pathname.match(/^\/(?:motorlab\/)?media\/videos\/([^/]+)$/);
+    if(u.origin!==location.origin||!match||u.search)return '';
+    const name=decodeURIComponent(match[1]);
+    if(!name||name.startsWith('.')||/[\\/]/.test(name)||!/\.(mp4|mov|m4v|avi|mkv|webm)$/i.test(name))return '';
+    return '/motorlab/thumbnail?file='+encodeURIComponent(name);
+  }catch{return ''}
+}
+function showVideoPlaceholder(container){
+  container.replaceChildren();
+  const label=document.createElement('div');label.className='video-thumb-loading';
+  label.textContent='Pulsa para reproducir el vídeo';
+  label.style.cssText='font-size:13px;text-align:center;padding:12px';
+  const play=document.createElement('span');play.className='video-play';play.textContent='▶';
+  container.append(label,play);
+}
+function showThumbnail(container,image){
+  if(container.dataset.playing==='1'||!container.isConnected)return;
+  image.alt='Miniatura del vídeo';
+  image.style.cssText='width:100%;height:100%;object-fit:cover;display:block';
+  image.decoding='async';
+  const play=document.createElement('span');play.className='video-play';play.textContent='▶';
+  container.replaceChildren(image,play);
+}
+function loadThumbnail(url){
+  // Native image loading works on Safari/WebKit as well as Chromium.
+  // Never require fetch, AbortSignal.timeout or blob URL support.
+  return new Promise((resolve,reject)=>{
+    const image=new Image();
+    const timer=setTimeout(()=>{image.onload=image.onerror=null;image.removeAttribute('src');reject(Error('timeout'))},18000);
+    image.onload=()=>{clearTimeout(timer);image.onload=image.onerror=null;resolve(image)};
+    image.onerror=()=>{clearTimeout(timer);image.onload=image.onerror=null;reject(Error('image'))};
+    image.src=url;
+  });
+}
+function rememberThumbnail(url,image){
+  try{
+    if(!image.naturalWidth||!image.naturalHeight)return;
+    const canvas=document.createElement('canvas'),s=Math.min(1,640/image.naturalWidth,360/image.naturalHeight);
+    canvas.width=Math.max(1,Math.round(image.naturalWidth*s));canvas.height=Math.max(1,Math.round(image.naturalHeight*s));
+    canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+    const data=canvas.toDataURL('image/jpeg',.78);
+    if(data.length>200000)return;
+    thumbnailCache.set(url,data);
+    if(thumbnailCache.size>100)thumbnailCache.delete(thumbnailCache.keys().next().value);
+  }catch{/* Still use the loaded image if canvas caching is unavailable. */}
+}
+async function drainThumbnails(){
+  if(thumbnailBusy)return;
+  thumbnailBusy=true;
+  try{
+    while(thumbnailQueue.length){
+      const {container,url}=thumbnailQueue.shift();
+      if(!container.isConnected||container.dataset.playing==='1')continue;
+      try{
+        const cached=thumbnailCache.get(url);
+        let image;
+        if(cached){image=new Image();image.src=cached}
+        else{
+          for(let attempt=0;attempt<2;attempt++){
+            try{image=await loadThumbnail(url);break}
+            catch(err){if(attempt)throw err;await new Promise(r=>setTimeout(r,700))}
+          }
+          rememberThumbnail(url,image);
+        }
+        showThumbnail(container,image);
+      }catch{/* Keep the playable placeholder if the NAS cannot render a frame. */}
     }
-    const observer=new IntersectionObserver(entries=>{
-      if(!entries.some(entry=>entry.isIntersecting))return;
-      observer.disconnect();
-      if(container.isConnected && container.dataset.playing!=='1'){
-        renderVideoFrame(container,url);
-      }
-    },{rootMargin:'120px'});
-    observer.observe(container);
+  }finally{thumbnailBusy=false}
+}
+const thumbnailObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+  for(const entry of entries)if(entry.isIntersecting){
+    thumbnailObserver.unobserve(entry.target);
+    thumbnailQueue.push({container:entry.target,url:entry.target.dataset.frameUrl});
+  }
+  drainThumbnails();
+},{rootMargin:'100px'}):null;
+function hydrateVideoThumbnail(container,value){
+  if(!container||!displayMedia(value))return;
+  const fallback=()=>{
+    if(container.dataset.playing==='1')return;
+    showVideoPlaceholder(container);
+    const url=localThumbnail(value);
+    if(!url)return;
+    container.dataset.frameUrl=url;
+    if(thumbnailObserver)thumbnailObserver.observe(container);
+    else{thumbnailQueue.push({container,url});drainThumbnails()}
   };
   const poster=container.querySelector('img');
-  if(!poster)return preview();
-  if(poster.complete){
-    if(!poster.naturalWidth)preview();
-  }else{
-    poster.addEventListener('error',preview,{once:true});
-  }
+  if(!poster)return fallback();
+  if(poster.complete){if(!poster.naturalWidth)fallback()}
+  else poster.addEventListener('error',fallback,{once:true});
 }

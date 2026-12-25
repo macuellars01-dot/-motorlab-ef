@@ -14,6 +14,61 @@ const assert = require('node:assert/strict');
    await page.locator('#homeGames').waitFor({state:'visible'});
    assert.ok(Number(await page.locator('#homeGames').textContent())>0);
    assert.equal(await page.locator('#homeSessions').textContent(),'0');
+   // The library must not request full video files just to draw a thumbnail.
+   assert.deepEqual(await page.evaluate(()=>{
+     const host=document.createElement('div');
+     const original=window.renderVideoFrame;
+     let previewRequests=0;
+     window.renderVideoFrame=()=>{previewRequests++};
+     try{
+       hydrateVideoThumbnail(host,'/media/videos/test.mp4');
+       const withoutPoster=host.textContent.includes('Pulsa para reproducir');
+       const img=document.createElement('img');
+       Object.defineProperty(img,'complete',{value:false});
+       host.replaceChildren(img);
+       hydrateVideoThumbnail(host,'/media/videos/test.mp4');
+       const posterPreserved=host.contains(img);
+       img.dispatchEvent(new Event('error'));
+       return {withoutPoster,posterPreserved,failedPoster:host.textContent.includes('Pulsa para reproducir'),previewRequests,videoCount:host.querySelectorAll('video').length};
+     }finally{window.renderVideoFrame=original}
+   }),{withoutPoster:true,posterPreserved:true,failedPoster:true,previewRequests:0,videoCount:0});
+
+   // A visible video with no poster must fetch only a small authenticated image.
+   // Serve a real local fixture instead of intercepting the request: WebKit
+   // may bypass Playwright routing for requests from a service-worker client.
+   const fs=require('node:fs'),path=require('node:path');
+   const dir=path.resolve('motorlab'),fixture=path.join(dir,'thumbnail');
+   const existed=fs.existsSync(dir);
+   if(!existed)fs.mkdirSync(dir);
+   let created=false;
+   try{
+    fs.writeFileSync(fixture,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAAF0lEQVR4nGMUqchjIAUwkaR6VAOtNAAAvaUBDMNoVeMAAAAASUVORK5CYII=','base64'),{flag:'wx'});
+    created=true;
+    let videoRequests=0;
+    page.on('request',req=>{if(new URL(req.url()).pathname==='/media/videos/ludo-thumb-test.mp4')videoRequests++});
+    await page.evaluate(()=>{
+      const host=document.createElement('div');host.id='thumb-test';host.style.cssText='position:fixed;top:80px;left:8px;width:180px;height:110px;z-index:10000';document.body.append(host);
+      hydrateVideoThumbnail(host,'/media/videos/ludo-thumb-test.mp4');
+    });
+    try{await page.waitForFunction(()=>document.querySelector('#thumb-test img')?.naturalWidth===16)}
+    catch(err){console.log(engine.name(),'thumbnail diagnostics',await page.evaluate(()=>({html:document.querySelector('#thumb-test')?.outerHTML,queue:thumbnailQueue.length,busy:thumbnailBusy,endpoint:localThumbnail('/media/videos/ludo-thumb-test.mp4')})));throw err}
+    assert.equal(videoRequests,0);
+    assert.equal(await page.locator('#thumb-test video').count(),0);
+    assert.match(await page.locator('#thumb-test img').getAttribute('src'),/\/motorlab\/thumbnail\?file=ludo-thumb-test\.mp4$/);
+    await page.evaluate(()=>document.querySelector('#thumb-test').remove());
+   }finally{if(created)fs.unlinkSync(fixture);if(!existed)fs.rmdirSync(dir)}
+   // Older manual and imported cards must remain discoverable by origin.
+   assert.deepEqual(await page.evaluate(()=>[
+     {id:'manual-test',manual:true,source:'Creación propia'},
+     {id:'legacy-test',source:'Creación original mediante IA',manual:true},
+     {id:'legacy-video',videoSource:'https://www.facebook.com/reel/123'},
+     {id:'video-test',source:'YouTube · LUDO Vídeo IA'},
+     {id:'ordinary',source:'Manual de juegos'},
+     {id:'bad-host',videoSource:'https://facebook.com.invalid/reel/123'}
+   ].map(g=>[...gameCreationOrigins(g)].sort())),[['own'],['ai'],['facebook'],['video','youtube'],[],[]]);
+   assert.equal(await page.locator('#filters [data-field=creation] option[value=own]').count(),1);
+   assert.equal(await page.locator('#filters [data-field=creation] option[value=facebook]').count(),1);
+
    await page.locator('[data-home-view=ai]').click();
    await page.locator('#ludoAiView').waitFor({state:'visible'});
    const planner=page.locator('#ludoAiView .studio-recent').filter({has:page.locator('[name=grade]')});
@@ -94,6 +149,90 @@ const assert = require('node:assert/strict');
    await page.locator('#studioView').waitFor({state:'visible'});
    for(const kind of ['alumno','aro','balon','cono'])await page.locator('[data-add='+kind+']').click();
    assert.equal(await page.locator('#studioView [data-object]').count(),4);
+   // The default playback uses the bundled, same-origin Three.js module.
+   const studio=page.locator('#studioView');
+   assert.equal(await studio.locator('[data-render-mode]').inputValue(),'3d');
+   const supportsWebGL=await page.evaluate(()=>{const canvas=document.createElement('canvas');const gl=canvas.getContext('webgl2')||canvas.getContext('webgl');if(!gl)return false;gl.getExtension('WEBGL_lose_context')?.loseContext();return true});
+   await studio.locator('[data-add=chino]').click();
+   await studio.locator('[data-object-picker]').selectOption({index:1});
+   await studio.locator('[data-cue-action]').selectOption('jump');
+   await studio.locator('[data-cue-from]').fill('10');
+   await studio.locator('[data-cue-to]').fill('35');
+   await studio.locator('[data-cue-add]').click();
+   assert.match(await studio.locator('[data-cue-list]').textContent(),/Saltar · 10–35/);
+   await studio.locator('[data-cue-action]').selectOption('throw');
+   await studio.locator('[data-cue-from]').fill('30');
+   await studio.locator('[data-cue-to]').fill('50');
+   await studio.locator('[data-cue-add]').click();
+   assert.match(await studio.locator('[data-cue-status]').textContent(),/solapado/);
+   assert.equal(await studio.locator('[data-cue-remove]').count(),1);
+   await studio.locator('[data-cue-from]').fill('35');
+   await studio.locator('[data-cue-add]').click();
+   assert.equal(await studio.locator('[data-cue-remove]').count(),2);
+   await studio.locator('[data-cue-remove]').last().click();
+   assert.equal(await studio.locator('[data-cue-remove]').count(),1);
+   await studio.locator('[data-act=undo]').click();
+   await studio.locator('[data-object-picker]').selectOption({index:1});
+   assert.equal(await studio.locator('[data-cue-remove]').count(),2);
+   await studio.locator('[data-waypoint-add]').click();
+   const pupil=await studio.locator('[data-object-picker]').inputValue();
+   const x=await studio.locator('[data-pos-x]').inputValue(),y=await studio.locator('[data-pos-y]').inputValue();
+   await studio.locator('[data-object-picker]').selectOption({index:5});
+   await studio.locator('[data-pos-x]').fill(x);
+   await studio.locator('[data-pos-y]').fill(y);
+   await studio.locator('[data-pos-apply]').click();
+   await studio.locator('[data-carry-player]').selectOption(pupil);
+   await studio.locator('[data-carry-from]').fill('0');
+   await studio.locator('[data-carry-to]').fill('60');
+   await studio.locator('[data-carry-add]').click();
+   assert.match(await studio.locator('[data-carry-list]').textContent(),/0–60/);
+   await studio.locator('[data-carry-from]').fill('50');
+   await studio.locator('[data-carry-to]').fill('80');
+   await studio.locator('[data-carry-add]').click();
+   assert.match(await studio.locator('[data-carry-status]').textContent(),/solapado/);
+   assert.equal(await studio.locator('[data-carry-remove]').count(),1);
+   const carrier=studio.locator('[data-object="'+pupil+'"]'),carried=studio.locator('[aria-label^="chino "]');
+   const translation=async locator=>(await locator.getAttribute('transform')).split(' rotate')[0];
+   const scrub=async value=>studio.locator('[data-time]').evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}))},value);
+   await scrub(300);
+   assert.equal(await translation(carrier),await translation(carried));
+   await scrub(600);
+   const released=await translation(carried);
+   await scrub(900);
+   assert.equal(await translation(carried),released);
+   assert.notEqual(await translation(carrier),released);
+   await studio.locator('[data-reset]').click();
+   await studio.locator('[data-play]').click();
+   await page.waitForFunction(()=>Number(document.querySelector('#studioView [data-time]').value)>0,{},{timeout:10000});
+   const canvas=studio.locator('.studio-3d-panel canvas');
+   if(supportsWebGL){
+     await canvas.waitFor({state:'visible',timeout:5000});
+     assert.equal(await studio.locator('svg.studio-pitch').isVisible(),false);
+     await studio.locator('[data-camera-3d]').selectOption('vertical');
+     await studio.locator('[data-format-3d]').selectOption('portrait');
+     const dimensions=await canvas.boundingBox();
+     assert.ok(dimensions.height>dimensions.width);
+     await studio.locator('[data-format-3d]').selectOption('wide');
+     await studio.locator('[data-camera-3d]').selectOption('top');
+     await studio.locator('[data-camera-3d]').selectOption('follow');
+     await studio.locator('[data-follow-player]').selectOption(pupil);
+     assert.equal(await studio.locator('[data-follow-player]').inputValue(),pupil);
+     await studio.locator('[data-camera-3d]').selectOption('orbit');
+     await studio.locator('[data-camera-3d]').selectOption('wide');
+   }else{
+     assert.equal(await studio.locator('svg.studio-pitch').isVisible(),true);
+     assert.match(await studio.locator('.studio-status').textContent(),/3D no disponible/);
+   }
+   await studio.locator('[data-reset]').click();
+   await studio.locator('svg.studio-pitch').waitFor({state:'visible'});
+   await studio.locator('[data-render-mode]').selectOption('2d');
+   await studio.locator('[data-object-picker]').selectOption({index:1});
+   await studio.locator('[data-act=clearpath]').click();
+   await studio.locator('[data-object-picker]').selectOption({index:5});
+   await studio.locator('[data-object-delete]').click();
+   assert.equal(await studio.locator('[data-object]').count(),4);
+   await studio.locator('[data-object-picker]').selectOption({index:4});
+
    await page.locator('[data-act=duplicate]').click();
    assert.equal(await page.locator('#studioView [data-object]').count(),5);
    await page.locator('[data-act=delete]').click();
@@ -154,11 +293,55 @@ const assert = require('node:assert/strict');
    await page.locator('[data-view=studio]').click();
    assert.match(await page.locator('#studioView [data-list]').textContent(),/Smoke test/);
    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('motorlab_sessions'))[0].id),'production-sentinel');
+   // Generated choreography is reviewed, imported with fresh IDs, and saved.
+   await page.evaluate(()=>window.reviewStudioDiagram({
+    format:'ludomundo-diagram-v1',gameId:'120j-001',
+    items:[{kind:'blue',x:100,y:100,path:[{x:200,y:100}]},{kind:'disc',x:100,y:100,path:[]}],
+    actions:[{player:0,action:'pick',from:0,to:10},{player:0,action:'run',from:10,to:100}],
+    transports:[{item:1,player:0,from:0,to:50}]
+   }));
+   await studio.locator('[data-ai-apply]').click();
+   await studio.locator('[data-name]').fill('Coreografia 3D');
+   await studio.locator('details:has([data-presentation-title]) summary').click();
+   await studio.locator('[data-presentation-title]').fill('Relevo de prueba');
+   await studio.locator('[data-presentation-text]').fill('Comienza el juego');
+   await studio.locator('[data-presentation-blue]').fill('0');
+   await studio.locator('[data-presentation-red]').fill('0');
+   await studio.locator('[data-presentation-add]').click();
+   await studio.locator('[data-presentation-at]').fill('50');
+   await studio.locator('[data-presentation-text]').fill('Entrega del material');
+   await studio.locator('[data-presentation-blue]').fill('1');
+   await studio.locator('[data-presentation-add]').click();
+   assert.equal(await studio.locator('[data-presentation-remove]').count(),2);
+   const subtitleDownload=page.waitForEvent('download');
+   await studio.locator('[data-subtitles-3d]').click();
+   const subtitles=await subtitleDownload;
+   assert.equal(subtitles.suggestedFilename(),'ludomundo-subtitulos.srt');
+   const srt=require('node:fs').readFileSync(await subtitles.path(),'utf8');
+   assert.match(srt,/00:00:00,000 --> 00:00:03,000/);
+   assert.match(srt,/Comienza el juego/);
+   assert.match(srt,/Entrega del material/);
+   await studio.locator('[data-save]').click();
+   const generatedScene=await page.evaluate(()=>window.studioSync.collect().find(r=>r.data?.name==='Coreografia 3D')?.data);
+   assert.equal(generatedScene.objects.length,2);
+   assert.deepEqual(generatedScene.presentation,{title:'Relevo de prueba',cues:[
+    {at:0,text:'Comienza el juego',blue:0,red:0},
+    {at:50,text:'Entrega del material',blue:1,red:0}
+   ]});
+   assert.deepEqual(generatedScene.objects[0].motionCues.map(c=>c.action),['pick','run']);
+   assert.equal(generatedScene.objects[1].carryCues[0].player,generatedScene.objects[0].id);
+   assert.notEqual(generatedScene.objects[0].id,0);
+   await studio.locator('[data-object-picker]').selectOption(String(generatedScene.objects[1].id));
+   assert.match(await studio.locator('[data-carry-list]').textContent(),/0–50/);
    // RC45 layout, material quantities, timed relay and undo.
-   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('ludomundo:studio-layout',{detail:{
+   await page.evaluate(()=>{
+    const original=window.confirm;window.confirm=()=>true;
+    try{window.dispatchEvent(new CustomEvent('ludomundo:studio-layout',{detail:{
      gameId:'120j-001',students:6,grouping:'Parejas',materialPlan:{items:[{kind:'aro',n:3}],pending:false}
-   }})));
-   const studio=page.locator('#studioView');
+    }}))}finally{window.confirm=original}
+   });
+   assert.equal(await studio.locator('[data-presentation-title]').inputValue(),'');
+   assert.equal(await studio.locator('[data-presentation-remove]').count(),0);
    assert.equal(await studio.locator('[data-object]').count(),9);
    assert.equal(await studio.locator('[data-ai-students]').inputValue(),'6');
    assert.match(await studio.locator('[data-ai-notes]').inputValue(),/Parejas/);
