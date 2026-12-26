@@ -238,6 +238,23 @@ class TransportGeometryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"alumno 2.*cuerda.*descansa donde lo suelta") as ctx:
             self.run_diagram(proposal, students=2)
         self.assertIn("unidades", str(ctx.exception))
+    def test_first_pickup_retimes_preserving_rule_placement(self):
+        # El aro está en el otro extremo (posición fijada por las reglas) y la
+        # recogida se retrasa hasta que el corredor llega a él; el aro no se mueve.
+        runner=dict(kind="blue", x=100, y=100, path=[dict(x=500,y=100)], start=0, end=100)
+        hoop=dict(kind="hoop", x=500, y=120, path=[])
+        proposal=dict(format="ludomundo-diagram-v1", gameId="fixture-game",
+                      items=[runner, hoop],
+                      actions=[{"player":0,"action":"run","from":0,"to":94},
+                               {"player":0,"action":"hold_hoop_vertical","from":95,"to":100}],
+                      transports=[{"item":1,"player":0,"from":0,"to":100}])
+        out=self.run_diagram(proposal, students=1)
+        cue=out["proposal"]["transports"][0]
+        self.assertGreaterEqual(cue["from"], 90)
+        self.assertEqual((hoop["x"], hoop["y"]), (500, 120))
+        self.assertTrue(any("retrasada" in r for r in out["choreographyRepairs"]))
+        # La acción de sostener (que exige el aro) sigue cubierta por el transporte.
+        self.assertLessEqual(cue["from"], 95)
     def test_hurdle_obstacle_is_never_moved(self):
         # El cono es obstáculo de un salto: moverlo rompería el salto, así que
         # la incoherencia se informa en lugar de repararse.

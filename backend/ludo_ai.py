@@ -272,13 +272,16 @@ def plan_transport_geometry(proposal):
 
     Calcula, con la interpolación exacta del motor 3D, dónde estará cada
     alumno al recoger el material y dónde queda el material entre transportes:
-    - primera recogida: sitúa el material junto al alumno en ese instante
-      (un material sin recorrido propio es colocación ilustrativa; moverlo no
-      altera las reglas ni los tiempos);
-    - recogida encadenada (entrega entre alumnos): el material descansa donde
-      lo suelta el alumno anterior, así que retrasa la recogida hasta un
-      momento cercano que mantenga cubiertas las acciones con material y al
-      alumno libre de otros transportes.
+    - retrasa la recogida hasta que el alumno pasa cerca del material,
+      conservando su posición (que puede estar fijada por las reglas, p. ej.
+      un aro en el otro extremo del gimnasio) y la cobertura de las acciones
+      con material vinculadas;
+    - si el alumno nunca pasa cerca (portador quieto, material fuera del
+      recorrido), sitúa el material junto al alumno en el instante de la
+      recogida: sin recorrido propio es colocación ilustrativa y moverlo no
+      altera reglas ni tiempos;
+    - en entregas encadenadas el material descansa donde lo suelta el alumno
+      anterior, así que el retraso se aplica al punto de entrega.
     Nunca toca tiempos de acciones, ni obstáculos de salto, ni materiales con
     recorrido propio. Devuelve avisos; las incoherencias no reparables se
     dejan intactas para que el validador explique la causa concreta.
@@ -332,10 +335,13 @@ def plan_transport_geometry(proposal):
         return (material.get("kind") in HURDLE_OBSTACLE_KINDS
                 and any(hypot(x-material["x"], y-material["y"]) <= 12 for x, y in hurdle_midpoints))
     def retime(cue, carrier, rest):
-        """Retrasa la recogida hasta pasar cerca del punto de entrega anterior.
+        """Retrasa la recogida hasta que el alumno pase cerca del material.
 
-        Solo acepta un instante que conserve cubiertas las acciones con
-        material de ese alumno y sin solapar sus otros transportes.
+        Prefiere conservar la posición del material (puede estar fijada por
+        las reglas, p. ej. un aro en el otro extremo del gimnasio) y ajustar
+        solo el instante de la recogida. Solo acepta un momento que conserve
+        cubiertas las acciones con material de ese alumno y sin solapar sus
+        otros transportes.
         """
         mid = _material_id(items[cue["item"]]["kind"])
         linked = [a for a in carry_actions.get(cue["player"], [])
@@ -364,14 +370,16 @@ def plan_transport_geometry(proposal):
             carrier = items[cue["player"]]
             pickup = board_position(carrier, cue["from"])
             if hypot(rest[0]-pickup[0], rest[1]-pickup[1]) > PICKUP_REACH:
-                if order == 0:
-                    if not blocks_hurdle(material):
-                        dx, dy = _motion_direction(carrier, cue["from"])
-                        material["x"] = min(BOARD_MAX_X, max(BOARD_MIN_X, round(pickup[0]+dx*12, 2)))
-                        material["y"] = min(BOARD_MAX_Y, max(BOARD_MIN_Y, round(pickup[1]+dy*12, 2)))
-                        notices.append(f"Material {index+1} situado junto al alumno {cue['player']+1} en el momento de la recogida.")
-                elif retime(cue, carrier, rest):
-                    notices.append(f"Recogida del material {index+1} retrasada al paso del alumno {cue['player']+1} por el punto de entrega.")
+                if retime(cue, carrier, rest):
+                    notices.append(f"Recogida del material {index+1} retrasada hasta el paso del alumno {cue['player']+1} junto al material.")
+                elif order == 0 and not blocks_hurdle(material):
+                    # El portador nunca pasa cerca: la colocación del material
+                    # es ilustrativa (no está fijada por las reglas) y se
+                    # sitúa donde el alumno lo recoge.
+                    dx, dy = _motion_direction(carrier, cue["from"])
+                    material["x"] = min(BOARD_MAX_X, max(BOARD_MIN_X, round(pickup[0]+dx*12, 2)))
+                    material["y"] = min(BOARD_MAX_Y, max(BOARD_MIN_Y, round(pickup[1]+dy*12, 2)))
+                    notices.append(f"Material {index+1} situado junto al alumno {cue['player']+1} en el momento de la recogida.")
             rest = board_position(carrier, cue["to"])
     return notices
 
