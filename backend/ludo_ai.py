@@ -221,6 +221,160 @@ def normalize_choreography(proposal):
         proposal["actions"]=sorted(repaired,key=lambda c:(c["player"],c["from"],c["to"]))
     return notices
 
+# Coherencia espacial de recogidas y entregas compartida con el validador.
+PICKUP_REACH = 30      # Objetivo de planificación; el validador admite 33.
+BOARD_MIN_X, BOARD_MAX_X = 15, 585
+BOARD_MIN_Y, BOARD_MAX_Y = 15, 345
+HURDLE_OBSTACLE_KINDS = ("cone", "disc", "bench", "stick")
+
+def board_position(item, t):
+    """Posición interpolada de un objeto en el porcentaje t (0–100).
+
+    Es la misma trayectoria que ejecuta el motor 3D: el planificador espacial
+    y el validador comparten este cálculo para no divergir jamás.
+    """
+    from math import hypot
+    pts = [(item["x"], item["y"])]
+    pts += [(p["x"], p["y"]) for p in item.get("path", [])]
+    if "tx" in item:
+        pts.append((item["tx"], item["ty"]))
+    lens = [hypot(b[0]-a[0], b[1]-a[1]) for a, b in zip(pts, pts[1:])]
+    start, end = item.get("start", 0), item.get("end", 100)
+    distance = sum(lens)*max(0, min(1, (t-start)/((end-start) or 1)))
+    for a, b, length in zip(pts, pts[1:], lens):
+        if length and distance <= length:
+            k = distance/length
+            return (a[0]+(b[0]-a[0])*k, a[1]+(b[1]-a[1])*k)
+        distance -= length
+    return pts[-1]
+
+def _motion_direction(item, t):
+    """Unitario de avance del alumno en t; si está quieto, su orientación."""
+    from math import hypot, sin, cos, radians
+    a = board_position(item, t)
+    b = board_position(item, min(100, t+2))
+    dx, dy = b[0]-a[0], b[1]-a[1]
+    length = hypot(dx, dy)
+    if length >= .01:
+        return (dx/length, dy/length)
+    angle = item.get("angle")
+    if isinstance(angle, (int, float)) and 0 <= angle <= 360:
+        rad = radians(angle)
+        # 0 mira hacia y creciente; 90 hacia x decreciente; 180 hacia y decreciente; 270 hacia x creciente.
+        return (-sin(rad), cos(rad))
+    return (0.0, 0.0)
+
+def _material_id(kind):
+    return BOARD_ALIASES.get(kind, kind)
+
+def plan_transport_geometry(proposal):
+    """Planifica la coherencia espacial de recogidas antes de validar o ejecutar.
+
+    Calcula, con la interpolación exacta del motor 3D, dónde estará cada
+    alumno al recoger el material y dónde queda el material entre transportes:
+    - primera recogida: sitúa el material junto al alumno en ese instante
+      (un material sin recorrido propio es colocación ilustrativa; moverlo no
+      altera las reglas ni los tiempos);
+    - recogida encadenada (entrega entre alumnos): el material descansa donde
+      lo suelta el alumno anterior, así que retrasa la recogida hasta un
+      momento cercano que mantenga cubiertas las acciones con material y al
+      alumno libre de otros transportes.
+    Nunca toca tiempos de acciones, ni obstáculos de salto, ni materiales con
+    recorrido propio. Devuelve avisos; las incoherencias no reparables se
+    dejan intactas para que el validador explique la causa concreta.
+    """
+    from math import hypot
+    items = proposal.get("items")
+    transports = proposal.get("transports")
+    if not isinstance(items, list) or not isinstance(transports, list):
+        return []
+    pupils = {i for i, o in enumerate(items)
+              if isinstance(o, dict) and o.get("kind") in ("blue", "red")}
+    def usable(cue):
+        return (isinstance(cue, dict)
+                and {"item", "player", "from", "to"} <= set(cue)
+                and set(cue) <= {"item", "player", "from", "to", "coPlayer"}
+                and all(type(cue.get(k)) is int for k in ("item", "player", "from", "to"))
+                and 0 <= cue["item"] < len(items) and cue["player"] in pupils
+                and isinstance(items[cue["item"]], dict)
+                and items[cue["item"]].get("kind") not in ("blue", "red")
+                and not items[cue["item"]].get("path") and "tx" not in items[cue["item"]]
+                and 0 <= cue["from"] < cue["to"] <= 100)
+    cues = [c for c in transports if usable(c)]
+    if not cues:
+        return []
+    actions = [a for a in (proposal.get("actions") or [])
+               if isinstance(a, dict)
+               and {"player", "action", "from", "to"} <= set(a)
+               and set(a) <= {"player", "action", "from", "to"}
+               and type(a.get("player")) is int and a["player"] in pupils
+               and isinstance(a.get("action"), str) and a["action"] in REQUIRE_CARRY
+               and all(type(a.get(k)) is int for k in ("from", "to"))
+               and 0 <= a["from"] < a["to"] <= 100]
+    carry_actions = {}
+    for action in actions:
+        carry_actions.setdefault(action["player"], []).append(action)
+    by_player = {}
+    for cue in cues:
+        by_player.setdefault(cue["player"], []).append(cue)
+    # Un material que sirve de obstáculo a un salto no se mueve: rompería el salto.
+    hurdle_midpoints = []
+    for action in proposal.get("actions") or []:
+        if (isinstance(action, dict) and action.get("action") == "hurdle"
+                and type(action.get("player")) is int and action["player"] in pupils
+                and type(action.get("from")) is int and type(action.get("to")) is int
+                and 0 <= action["from"] < action["to"] <= 100):
+            try:
+                hurdle_midpoints.append(board_position(items[action["player"]], (action["from"]+action["to"])/2))
+            except (KeyError, TypeError, ValueError):
+                pass
+    def blocks_hurdle(material):
+        return (material.get("kind") in HURDLE_OBSTACLE_KINDS
+                and any(hypot(x-material["x"], y-material["y"]) <= 12 for x, y in hurdle_midpoints))
+    def retime(cue, carrier, rest):
+        """Retrasa la recogida hasta pasar cerca del punto de entrega anterior.
+
+        Solo acepta un instante que conserve cubiertas las acciones con
+        material de ese alumno y sin solapar sus otros transportes.
+        """
+        mid = _material_id(items[cue["item"]]["kind"])
+        linked = [a for a in carry_actions.get(cue["player"], [])
+                  if mid in REQUIRE_CARRY.get(a["action"], ())
+                  and cue["from"] <= a["from"] and a["to"] <= cue["to"]]
+        for t in range(cue["from"]+1, cue["to"]):
+            p = board_position(carrier, t)
+            if hypot(rest[0]-p[0], rest[1]-p[1]) > PICKUP_REACH:
+                continue
+            if any(a["from"] < t for a in linked):
+                continue
+            if any(o is not cue and o["from"] < cue["to"] and t < o["to"] for o in by_player.get(cue["player"], [])):
+                continue
+            cue["from"] = t
+            return True
+        return False
+    notices = []
+    chains = {}
+    for cue in cues:
+        chains.setdefault(cue["item"], []).append(cue)
+    for index, chain in chains.items():
+        chain.sort(key=lambda c: c["from"])
+        material = items[index]
+        rest = (material["x"], material["y"])
+        for order, cue in enumerate(chain):
+            carrier = items[cue["player"]]
+            pickup = board_position(carrier, cue["from"])
+            if hypot(rest[0]-pickup[0], rest[1]-pickup[1]) > PICKUP_REACH:
+                if order == 0:
+                    if not blocks_hurdle(material):
+                        dx, dy = _motion_direction(carrier, cue["from"])
+                        material["x"] = min(BOARD_MAX_X, max(BOARD_MIN_X, round(pickup[0]+dx*12, 2)))
+                        material["y"] = min(BOARD_MAX_Y, max(BOARD_MIN_Y, round(pickup[1]+dy*12, 2)))
+                        notices.append(f"Material {index+1} situado junto al alumno {cue['player']+1} en el momento de la recogida.")
+                elif retime(cue, carrier, rest):
+                    notices.append(f"Recogida del material {index+1} retrasada al paso del alumno {cue['player']+1} por el punto de entrega.")
+            rest = board_position(carrier, cue["to"])
+    return notices
+
 def validate_choreography(proposal, required=False):
     """Validate optional indexed actions before sending any draft to the editor."""
     from math import hypot
@@ -242,19 +396,7 @@ def validate_choreography(proposal, required=False):
             if a<cue["to"] and cue["from"]<b:
                 raise AIValidationError(f"{label} {key+1}: transportes [{a}–{b}] y [{cue['from']}–{cue['to']}] incompatibles.")
         used.append((cue["from"],cue["to"]))
-    def position(item,t):
-        pts = [(item["x"],item["y"])]
-        pts += [(p["x"],p["y"]) for p in item.get("path",[])]
-        if "tx" in item: pts.append((item["tx"],item["ty"]))
-        lens = [hypot(b[0]-a[0],b[1]-a[1]) for a,b in zip(pts,pts[1:])]
-        start,end=item.get("start",0),item.get("end",100)
-        distance = sum(lens)*max(0,min(1,(t-start)/(end-start)))
-        for a,b,length in zip(pts,pts[1:],lens):
-            if length and distance<=length:
-                k=distance/length
-                return (a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k)
-            distance-=length
-        return pts[-1]
+    position = board_position
     busy_actions, busy_players, busy_materials = {}, {}, {}
     for cue in actions:
         if (not isinstance(cue,dict) or set(cue)!={"player","action","from","to"} or type(cue["player"]) is not int
@@ -329,8 +471,15 @@ def validate_choreography(proposal, required=False):
         index=cue["item"]
         rest=resting.get(index,(items[index]["x"],items[index]["y"]))
         at=position(items[cue["player"]],cue["from"])
-        if hypot(rest[0]-at[0],rest[1]-at[1])>33:
-            raise AIValidationError("El alumno no está cerca del material al recogerlo.")
+        gap=hypot(rest[0]-at[0],rest[1]-at[1])
+        if gap>33:
+            label=STUDIO_MATERIALS.get(_material_id(items[index]["kind"]),{}).get("label",items[index]["kind"])
+            cause=("el material descansa donde lo suelta el alumno anterior y este alumno no pasa cerca de ese punto sin dejar de cubrir una acción vinculada"
+                   if index in resting else
+                   "el material no puede situarse junto al alumno sin alterar un obstáculo o la escena")
+            raise AIValidationError(
+                f"El alumno {cue['player']+1} queda a {round(gap)} unidades del {label.lower()} {index+1} al recogerlo: {cause}. "
+                "Revisa la posición del material o el recorrido del alumno.")
         resting[index]=position(items[cue["player"]],cue["to"])
     return bool(actions or transports)
 
@@ -564,7 +713,7 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
         prompt += "\nCantidades exactas. students es el total de blue y red. moving cuenta alumnos con desplazamiento real. " + json.dumps(limits)
         prompt += "\nUsa exclusivamente el formato JSON de representación descrito. Cada objeto contiene kind, x, y y path. Cada punto de path es un objeto con x e y numéricos; x entre 15 y 585, y entre 15 y 345, incluso durante giros. No uses tx ni ty en esta solicitud. Usa de uno a tres puntos para los objetos móviles y [] para los inmóviles. Distribuye los grupos por la pista con espacio suficiente. Revisa las cantidades y coordenadas de todos los objetos antes de responder."
         if choreography:
-            prompt += "\nIncluye arrays actions y transports en proposal. Los índices player e item empiezan en 0 y corresponden al orden exacto de items. actions: {player,action,from,to}; solo jugadores blue/red, acciones walk,run,jump,crouch,pick,throw,catch,arms,turn,idle,bounce (bote con la mano),dribble (conducción con el pie), kick (golpeo con el pie), hurdle (salto de obstáculo bajo), reach_left/reach_right (alcanzar en diagonal con un brazo), balance_left/balance_right (equilibrio elevando la rodilla de ese lado), hoop_spin (aro girando alrededor de la cintura mientras el alumno se desplaza), hold_hoop_vertical (un alumno sujeta un aro de pie como cueva), approach_hoop (se aproxima corriendo), duck_hoop (se agacha), pass_through_hoop (atraviesa el aro agachado) y continue_after_hoop (continúa la carrera). Para hoop_cave usa hold_hoop_vertical en los compañeros que sostienen cada aro (con transports hacia ellos), y en el corredor encadena approach_hoop, duck_hoop + pass_through_hoop superpuestos al cruzar cada aro y continue_after_hoop; no uses hoop_spin para aros sostenidos verticalmente. Para hurdle el alumno debe desplazarse y pasar sobre un cono, chino, banco bajo o pica fija a mitad del intervalo; no inventes obstáculos. transports: {item,player,from,to}; solo ball,hoop,cone,disc,stick,rope,racket,scarf sin path propio. from y to son porcentajes enteros 0–100. Organiza fases de inicio, desplazamiento, recogida, transporte y retorno cuando proceda. Los participantes pueden actuar simultáneamente. walk/run pueden coincidir con arms/reach/throw/catch/bounce/turn; pick/crouch/jump/hurdle/kick/balance interrumpen la marcha. Un único transporte simultáneo por alumno y por objeto. Máximo 60 acciones por alumno y 1800 en total. El jugador debe estar junto al material al recogerlo, el material queda donde termina el jugador. Añade solo acciones justificadas por las reglas del catálogo o las instrucciones explícitas del docente. No inventes movimientos, transportes ni reglas; devuelve [] si no se justifican. Para bounce o dribble usa un solo ball sin trayectoria propia, vinculado al mismo alumno mediante transports durante todo ese intervalo; no dupliques el balón. Para dribble usa un desplazamiento real del alumno durante ese intervalo. Para hoop_spin usa un hoop sin trayectoria propia vinculado al mismo alumno mediante transports durante toda la acción; el alumno debe desplazarse por una calle. No simules lanzamientos físicos con transports. Los gestos son ilustrativos y editables."
+            prompt += "\nIncluye arrays actions y transports en proposal. Los índices player e item empiezan en 0 y corresponden al orden exacto de items. actions: {player,action,from,to}; solo jugadores blue/red, acciones walk,run,jump,crouch,pick,throw,catch,arms,turn,idle,bounce (bote con la mano),dribble (conducción con el pie), kick (golpeo con el pie), hurdle (salto de obstáculo bajo), reach_left/reach_right (alcanzar en diagonal con un brazo), balance_left/balance_right (equilibrio elevando la rodilla de ese lado), hoop_spin (aro girando alrededor de la cintura mientras el alumno se desplaza), hold_hoop_vertical (un alumno sujeta un aro de pie como cueva), approach_hoop (se aproxima corriendo), duck_hoop (se agacha), pass_through_hoop (atraviesa el aro agachado) y continue_after_hoop (continúa la carrera). Para hoop_cave usa hold_hoop_vertical en los compañeros que sostienen cada aro (con transports hacia ellos), y en el corredor encadena approach_hoop, duck_hoop + pass_through_hoop superpuestos al cruzar cada aro y continue_after_hoop; no uses hoop_spin para aros sostenidos verticalmente. Para hurdle el alumno debe desplazarse y pasar sobre un cono, chino, banco bajo o pica fija a mitad del intervalo; no inventes obstáculos. transports: {item,player,from,to}; solo ball,hoop,cone,disc,stick,rope,racket,scarf sin path propio. from y to son porcentajes enteros 0–100. Organiza fases de inicio, desplazamiento, recogida, transporte y retorno cuando proceda. Los participantes pueden actuar simultáneamente. walk/run pueden coincidir con arms/reach/throw/catch/bounce/turn; pick/crouch/jump/hurdle/kick/balance interrumpen la marcha. Un único transporte simultáneo por alumno y por objeto. Máximo 60 acciones por alumno y 1800 en total. El jugador debe estar junto al material al recogerlo, el material queda donde termina el jugador: sitúa cada material transportado en el punto exacto donde estará el alumno que lo recoge en el porcentaje from de su transporte, y encadena las entregas de modo que el siguiente alumno pase por el punto donde el anterior suelta el material. Añade solo acciones justificadas por las reglas del catálogo o las instrucciones explícitas del docente. No inventes movimientos, transportes ni reglas; devuelve [] si no se justifican. Para bounce o dribble usa un solo ball sin trayectoria propia, vinculado al mismo alumno mediante transports durante todo ese intervalo; no dupliques el balón. Para dribble usa un desplazamiento real del alumno durante ese intervalo. Para hoop_spin usa un hoop sin trayectoria propia vinculado al mismo alumno mediante transports durante toda la acción; el alumno debe desplazarse por una calle. No simules lanzamientos físicos con transports. Los gestos son ilustrativos y editables."
     if choreography:
         prompt += "\nIncluye angle en todos los alumnos inmóviles: 0 mira hacia y creciente, 90 hacia x decreciente, 180 hacia y decreciente, 270 hacia x creciente. Si la ficha pide parejas enfrentadas, sitúalas próximas y con orientaciones opuestas. Si pide imitación, coordina los intervalos de ambos compañeros; alterna gestos justificados, no un único gesto lento durante toda la escena. Usa reach_left y reach_right o balance_left y balance_right de forma simétrica en compañeros enfrentados. Para una escena breve de 12–20 segundos, distribuye los gestos en intervalos de aproximadamente 10–20 puntos porcentuales. No añadas gestos que contradigan las reglas."
     if presentation:
@@ -721,6 +870,11 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
                 raise AIValidationError("Juego del esquema inexistente.")
             validate_diagram_items(proposal.get("items"))
             repairs = normalize_choreography(proposal) if choreography else []
+            if choreography:
+                # Planificación espacial determinista: recalcula posiciones de
+                # recogida con la misma interpolación del motor, sin otra
+                # llamada al proveedor.
+                repairs = [*repairs, *plan_transport_geometry(proposal)]
             validate_choreography(proposal, choreography)
             if repairs:
                 output["choreographyRepairs"] = repairs[:30]

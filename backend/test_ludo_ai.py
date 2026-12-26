@@ -161,6 +161,95 @@ class AdapterTests(unittest.TestCase):
             chat(dict(payload, prompt="Otra consulta distinta"))
             self.assertEqual(gen.call_count, 2)
         ludo_ai._RESPONSE_CACHE.clear()
+
+class TransportGeometryTests(unittest.TestCase):
+    """Planificación espacial de recogidas y entregas (sin nuevas llamadas al proveedor)."""
+    def setUp(self):
+        for mock in (patch("providers.reserve_free",return_value=("fixture",)),patch("providers.log_free"),patch("providers.log_provider_error")):
+            mock.start()
+            self.addCleanup(mock.stop)
+        self.env = patch.dict(os.environ, {"GEMINI_API_KEY":"test-only","GEMINI_MODEL":"test-model"})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.payload = {"prompt":"test","catalog":[{"id":"fixture-game"}]}
+    def run_diagram(self, proposal, students):
+        request=dict(self.payload, operation="generate_diagram", animated=True, choreography=True, students=students)
+        with patch("providers.generate", return_value=dict(reply="Representación", proposal=proposal)):
+            return chat(request)
+    def test_first_pickup_moves_material_next_to_carrier(self):
+        # Casa de aros verticales: el portador sostiene el aro desde el inicio
+        # pero el modelo lo dejó lejos de él.
+        from math import hypot
+        holder=dict(kind="blue", x=100, y=100, path=[], angle=180)
+        runner=dict(kind="red", x=100, y=200, path=[dict(x=300,y=200)])
+        hoop=dict(kind="hoop", x=520, y=320, path=[])
+        proposal=dict(format="ludomundo-diagram-v1", gameId="fixture-game",
+                      items=[holder, runner, hoop],
+                      actions=[{"player":0,"action":"hold_hoop_vertical","from":0,"to":100}],
+                      transports=[{"item":2,"player":0,"from":0,"to":100}])
+        out=self.run_diagram(proposal, students=2)
+        self.assertTrue(any("junto al alumno" in r for r in out["choreographyRepairs"]), out["choreographyRepairs"])
+        self.assertLessEqual(hypot(hoop["x"]-holder["x"], hoop["y"]-holder["y"]), 30)
+        # El aro sigue vinculado al portador durante toda la acción.
+        self.assertEqual(out["proposal"]["transports"][0]["player"], 0)
+    def test_moving_carrier_gets_material_on_the_route(self):
+        from math import hypot
+        runner=dict(kind="blue", x=100, y=100, path=[dict(x=400,y=100)], start=20, end=80)
+        scarf=dict(kind="scarf", x=100, y=300, path=[])
+        proposal=dict(format="ludomundo-diagram-v1", gameId="fixture-game",
+                      items=[runner, scarf],
+                      actions=[{"player":0,"action":"pick","from":40,"to":60}],
+                      transports=[{"item":1,"player":0,"from":40,"to":100}])
+        out=self.run_diagram(proposal, students=1)
+        self.assertTrue(any("junto al alumno" in r for r in out["choreographyRepairs"]))
+        # El pañuelo aparece a ~12 unidades del punto de recogida (t=40 → x=200).
+        self.assertLessEqual(hypot(scarf["x"]-200, scarf["y"]-100), 30)
+    def test_handoff_retimes_pickup_to_drop_point(self):
+        # A suelta la cuerda al final de su recorrido; B pasa por ese punto más
+        # tarde y su recogida se retrasa hasta ese momento sin tocar la acción.
+        a=dict(kind="blue", x=100, y=100, path=[dict(x=300,y=100)], start=0, end=50)
+        b=dict(kind="red", x=300, y=40, path=[dict(x=300,y=200)], start=50, end=100)
+        rope=dict(kind="rope", x=100, y=100, path=[])
+        proposal=dict(format="ludomundo-diagram-v1", gameId="fixture-game",
+                      items=[a, b, rope],
+                      actions=[{"player":0,"action":"walk","from":0,"to":50},
+                               {"player":1,"action":"jump_rope","from":70,"to":95}],
+                      transports=[{"item":2,"player":0,"from":0,"to":50},
+                                  {"item":2,"player":1,"from":50,"to":100}])
+        out=self.run_diagram(proposal, students=2)
+        second=out["proposal"]["transports"][1]
+        self.assertGreater(second["from"], 50)
+        self.assertLessEqual(second["from"], 70)
+        self.assertTrue(any("retrasada" in r for r in out["choreographyRepairs"]))
+        # La acción con material de B sigue cubierta por el transporte retrasado.
+        self.assertLessEqual(second["from"], 70)
+    def test_unrepairable_handoff_reports_concrete_cause(self):
+        # La acción de B empieza demasiado pronto: retrasar la recogida dejaría
+        # de cubrirla y el error explica la causa con material y distancia.
+        a=dict(kind="blue", x=100, y=100, path=[dict(x=300,y=100)], start=0, end=50)
+        b=dict(kind="red", x=300, y=40, path=[dict(x=300,y=200)], start=50, end=100)
+        rope=dict(kind="rope", x=100, y=100, path=[])
+        proposal=dict(format="ludomundo-diagram-v1", gameId="fixture-game",
+                      items=[a, b, rope],
+                      actions=[{"player":0,"action":"walk","from":0,"to":50},
+                               {"player":1,"action":"jump_rope","from":55,"to":95}],
+                      transports=[{"item":2,"player":0,"from":0,"to":50},
+                                  {"item":2,"player":1,"from":50,"to":100}])
+        with self.assertRaisesRegex(ValueError, r"alumno 2.*cuerda.*descansa donde lo suelta") as ctx:
+            self.run_diagram(proposal, students=2)
+        self.assertIn("unidades", str(ctx.exception))
+    def test_hurdle_obstacle_is_never_moved(self):
+        # El cono es obstáculo de un salto: moverlo rompería el salto, así que
+        # la incoherencia se informa en lugar de repararse.
+        jumper=dict(kind="blue", x=100, y=100, path=[dict(x=300,y=100)], start=0, end=100)
+        cone=dict(kind="cone", x=200, y=100, path=[])
+        proposal=dict(format="ludomundo-diagram-v1", gameId="fixture-game",
+                      items=[jumper, cone],
+                      actions=[{"player":0,"action":"hurdle","from":40,"to":60}],
+                      transports=[{"item":1,"player":0,"from":90,"to":100}])
+        with self.assertRaisesRegex(ValueError, "obstáculo"):
+            self.run_diagram(proposal, students=1)
+        self.assertEqual((cone["x"], cone["y"]), (200, 100))
 if __name__=="__main__":
     unittest.main()
 
