@@ -267,6 +267,73 @@ class TransportGeometryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "obstáculo"):
             self.run_diagram(proposal, students=1)
         self.assertEqual((cone["x"], cone["y"]), (200, 100))
+class HoopCaveCoordinationTests(unittest.TestCase):
+    """Cableado determinista del encadenado recoger → sostener → atravesar."""
+    def setUp(self):
+        for mock in (patch("providers.reserve_free",return_value=("fixture",)),patch("providers.log_free"),patch("providers.log_provider_error")):
+            mock.start()
+            self.addCleanup(mock.stop)
+        self.env = patch.dict(os.environ, {"GEMINI_API_KEY":"test-only","GEMINI_MODEL":"test-model"})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.payload = {"prompt":"test","catalog":[{"id":"fixture-game"}]}
+    def run_diagram(self, proposal, students):
+        request=dict(self.payload, operation="generate_diagram", animated=True, choreography=True, students=students)
+        with patch("providers.generate", return_value=dict(reply="Representación", proposal=proposal)):
+            return chat(request)
+    def lane(self, y, fetch, passer):
+        return [
+            dict(kind="blue", x=60, y=y, path=[dict(x=540, y=y)], start=0, end=55),
+            dict(kind="blue", x=60, y=y, path=[dict(x=540, y=y), dict(x=60, y=y)], start=40, end=100),
+        ]
+    def test_hold_without_transport_gets_hoop_linked(self):
+        # Modo B observado en el NAS: «hold_hoop_vertical» sin ningún transporte.
+        items=self.lane(120,0,1)+[dict(kind="hoop", x=540, y=138, path=[])]
+        proposal=dict(format="ludomundo-diagram-v1", gameId="fixture-game", items=items,
+                      actions=[{"player":0,"action":"run","from":0,"to":55},
+                               {"player":0,"action":"hold_hoop_vertical","from":55,"to":100},
+                               {"player":1,"action":"approach_hoop","from":40,"to":83},
+                               {"player":1,"action":"duck_hoop","from":84,"to":94},
+                               {"player":1,"action":"pass_through_hoop","from":85,"to":89},
+                               {"player":1,"action":"continue_after_hoop","from":95,"to":100}],
+                      transports=[])
+        out=self.run_diagram(proposal, students=2)
+        # El aro se vincula al alumno que la IA designó como sostenedor y el
+        # transporte cubre todo el sostener y todo el paso.
+        self.assertEqual(out["proposal"]["transports"], [{"item":2,"player":0,"from":55,"to":100}])
+        # El paso se mueve al cruce real: el corredor llega al aro hacia t=70.
+        cues={c["action"]:(c["from"],c["to"]) for c in out["proposal"]["actions"] if c["player"]==1}
+        self.assertGreaterEqual(cues["pass_through_hoop"][0], 66)
+        self.assertLessEqual(cues["pass_through_hoop"][0], 72)
+        # El aro del otro extremo conserva su posición (fijada por las reglas).
+        self.assertEqual((items[2]["x"], items[2]["y"]), (540, 138))
+    def test_partial_transport_widened_and_pass_wired_to_own_lane(self):
+        # Modo A observado: el transporte no cubre el paso y además hay un aro
+        # de la otra calle; el paso debe cablearse al aro de su propia calle.
+        blue=self.lane(120,0,1); red=self.lane(260,0,1)
+        items=blue+[dict(kind="hoop", x=540, y=138, path=[])]+red+[dict(kind="hoop", x=540, y=278, path=[])]
+        proposal=dict(format="ludomundo-diagram-v1", gameId="fixture-game", items=items,
+                      actions=[{"player":0,"action":"run","from":0,"to":55},
+                               {"player":0,"action":"hold_hoop_vertical","from":55,"to":100},
+                               {"player":1,"action":"approach_hoop","from":40,"to":73},
+                               {"player":1,"action":"duck_hoop","from":74,"to":84},
+                               {"player":1,"action":"pass_through_hoop","from":75,"to":79},
+                               {"player":1,"action":"continue_after_hoop","from":85,"to":100},
+                               {"player":3,"action":"run","from":0,"to":55},
+                               {"player":3,"action":"hold_hoop_vertical","from":55,"to":100},
+                               {"player":4,"action":"approach_hoop","from":40,"to":73},
+                               {"player":4,"action":"duck_hoop","from":74,"to":84},
+                               {"player":4,"action":"pass_through_hoop","from":75,"to":79},
+                               {"player":4,"action":"continue_after_hoop","from":85,"to":100}],
+                      transports=[{"item":5,"player":3,"from":80,"to":100}])
+        out=self.run_diagram(proposal, students=4)
+        # El aro de la calle roja se amplía para cubrir el paso de su corredor.
+        red_hoop=[c for c in out["proposal"]["transports"] if c["item"]==5]
+        self.assertEqual(red_hoop, [{"item":5,"player":3,"from":55,"to":100}])
+        # El paso azul se cablea al aro azul con su propio sostenedor.
+        blue_hoop=[c for c in out["proposal"]["transports"] if c["item"]==2]
+        self.assertEqual(blue_hoop, [{"item":2,"player":0,"from":55,"to":100}])
+        self.assertTrue(any("enlazado" in r or "cubierto" in r for r in out["choreographyRepairs"]))
 if __name__=="__main__":
     unittest.main()
 

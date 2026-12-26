@@ -21,36 +21,46 @@ received = {"catalog": [], "prompt": ""}
 lock = threading.Lock()
 
 # Escenarios con incoherencia espacial que el planificador debe reparar.
-CAVE_RUNNER = [
-    {"player": 0, "action": "approach_hoop", "from": 0, "to": 44},
-    {"player": 0, "action": "duck_hoop", "from": 45, "to": 55},
-    {"player": 0, "action": "pass_through_hoop", "from": 48, "to": 52},
-    {"player": 0, "action": "continue_after_hoop", "from": 56, "to": 100},
+# «Conejos en la Cueva» según la ficha v4: cada fila corre al otro extremo a
+# coger su aro y sostenerlo en vertical; después el siguiente corredor lo
+# atraviesa. La propuesta llega con las incoherencias observadas en el NAS:
+# sostener sin transporte vinculado, un transporte que no cubre el paso y un
+# paso desplazado del punto de cruce.
+CAVE_FETCH = [
+    {"kind": "blue", "x": 60, "y": 120, "path": [{"x": 540, "y": 120}], "start": 0, "end": 55},
+    {"kind": "blue", "x": 60, "y": 120, "path": [{"x": 540, "y": 120}, {"x": 60, "y": 120}], "start": 40, "end": 100},
 ]
 SCENARIOS = {
-    # «Conejos en la Cueva»: dos filas de 12, un aro vertical sostenido por un
-    # compañero en cada calle, con los aros colocados lejos de sus portadores.
     "video-cave-test": {
         "format": "ludomundo-diagram-v1", "gameId": "video-cave-test",
         "items": (
-            [{"kind": "blue", "x": 60, "y": 120, "path": [{"x": 540, "y": 120}]},
-             {"kind": "blue", "x": 300, "y": 138, "path": [], "angle": 180}] +
+            CAVE_FETCH +
             [{"kind": "blue", "x": 40 + (i % 5) * 20, "y": 60 + (i // 5) * 16, "path": []} for i in range(10)] +
-            [{"kind": "red", "x": 60, "y": 260, "path": [{"x": 540, "y": 260}]},
-             {"kind": "red", "x": 300, "y": 278, "path": [], "angle": 180}] +
+            [{**p, "kind": "red", "y": p["y"] + 140, "path": [{"x": q["x"], "y": q["y"] + 140} for q in p["path"]]}
+             for p in CAVE_FETCH] +
             [{"kind": "red", "x": 40 + (i % 5) * 20, "y": 308 + (i // 5) * 14, "path": []} for i in range(10)] +
-            [{"kind": "hoop", "x": 90, "y": 330, "path": []},
-             {"kind": "hoop", "x": 520, "y": 330, "path": []}]
+            [{"kind": "hoop", "x": 540, "y": 138, "path": []},
+             {"kind": "hoop", "x": 540, "y": 278, "path": []}]
         ),
-        "actions": (
-            CAVE_RUNNER +
-            [{"player": 1, "action": "hold_hoop_vertical", "from": 0, "to": 100}] +
-            [{**cue, "player": 12} for cue in CAVE_RUNNER] +
-            [{"player": 13, "action": "hold_hoop_vertical", "from": 0, "to": 100}]
-        ),
+        "actions": [
+            # Fila 1: el primero corre a coger el aro (sostener SIN transporte) y
+            # el segundo lo atraviesa, pero con el paso desplazado del cruce.
+            {"player": 0, "action": "run", "from": 0, "to": 55},
+            {"player": 0, "action": "hold_hoop_vertical", "from": 55, "to": 100},
+            {"player": 1, "action": "approach_hoop", "from": 40, "to": 83},
+            {"player": 1, "action": "duck_hoop", "from": 84, "to": 94},
+            {"player": 1, "action": "pass_through_hoop", "from": 85, "to": 89},
+            {"player": 1, "action": "continue_after_hoop", "from": 95, "to": 100},
+            # Fila 2: el transporte del aro no cubre todo el paso del corredor.
+            {"player": 12, "action": "run", "from": 0, "to": 55},
+            {"player": 12, "action": "hold_hoop_vertical", "from": 55, "to": 100},
+            {"player": 13, "action": "approach_hoop", "from": 40, "to": 73},
+            {"player": 13, "action": "duck_hoop", "from": 74, "to": 84},
+            {"player": 13, "action": "pass_through_hoop", "from": 75, "to": 79},
+            {"player": 13, "action": "continue_after_hoop", "from": 85, "to": 100},
+        ],
         "transports": [
-            {"item": 24, "player": 1, "from": 0, "to": 100},
-            {"item": 25, "player": 13, "from": 0, "to": 100},
+            {"item": 25, "player": 12, "from": 80, "to": 100},
         ],
     },
     # «El pañuelo»: el pañuelo queda lejos del recorrido del alumno que lo recoge.

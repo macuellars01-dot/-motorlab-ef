@@ -383,6 +383,288 @@ def plan_transport_geometry(proposal):
             rest = board_position(carrier, cue["to"])
     return notices
 
+HOLD_ACTION = "hold_hoop_vertical"
+PASS_ACTION = "pass_through_hoop"
+
+def _path_points(item):
+    pts = [(item["x"], item["y"])]
+    pts += [(p["x"], p["y"]) for p in item.get("path", [])]
+    if "tx" in item:
+        pts.append((item["tx"], item["ty"]))
+    return pts
+
+def _distance_to_path(x, y, item):
+    """Distancia de un punto a la polilínea de un objeto (recorrido del alumno)."""
+    from math import hypot
+    pts = _path_points(item)
+    best = float("inf")
+    for a, b in zip(pts, pts[1:]):
+        dx, dy = b[0]-a[0], b[1]-a[1]
+        length = dx*dx + dy*dy
+        k = max(0.0, min(1.0, ((x-a[0])*dx + (y-a[1])*dy)/length)) if length else 0.0
+        best = min(best, hypot(x-(a[0]+dx*k), y-(a[1]+dy*k)))
+    return best if len(pts) > 1 else hypot(x-pts[0][0], y-pts[0][1])
+
+def _closest_point_on_path(x, y, item):
+    """Punto más cercano de la polilínea de un objeto a (x, y)."""
+    from math import hypot
+    pts = _path_points(item)
+    best, point = float("inf"), pts[0]
+    for a, b in zip(pts, pts[1:]):
+        dx, dy = b[0]-a[0], b[1]-a[1]
+        length = dx*dx + dy*dy
+        k = max(0.0, min(1.0, ((x-a[0])*dx + (y-a[1])*dy)/length)) if length else 0.0
+        candidate = (a[0]+dx*k, a[1]+dy*k)
+        d = hypot(x-candidate[0], y-candidate[1])
+        if d < best:
+            best, point = d, candidate
+    return point
+
+def plan_hoop_cave_coordination(proposal):
+    """Cablea el encadenado aro-cueva que la IA propone pero no calcula:
+    recoger el aro, sostenerlo en vertical y que el corredor lo atraviese.
+
+    - cada paso («pass_through_hoop») queda cubierto por un aro transportado
+      por OTRO alumno y por su «hold_hoop_vertical»: se amplían transporte y
+      sostener cuando no cubren el paso, o se enlaza un aro libre al alumno
+      mejor situado cuando nadie lo transporta;
+    - cada «hold_hoop_vertical» sin aro vinculado recibe el aro más cercano;
+    - el paso se mueve al instante en que el corredor cruza el aro sostenido,
+      ajustando aproximación, cuclillas y continuación;
+    - un sostenedor quieto demasiado lejos del recorrido se sitúa junto al
+      punto de cruce (colocación ilustrativa; las reglas no fijan sus marcas).
+    Nunca añade pasos ni sostenedores que la propia propuesta no justifique;
+    las incoherencias no reparables se dejan para el validador.
+    """
+    from math import hypot, atan2, degrees
+    items = proposal.get("items")
+    actions = proposal.get("actions")
+    transports = proposal.get("transports")
+    if not all(isinstance(x, list) for x in (items, actions, transports)):
+        return []
+    def ok_action(a):
+        return (isinstance(a, dict) and set(a) == {"player", "action", "from", "to"}
+                and type(a.get("player")) is int and 0 <= a["player"] < len(items)
+                and isinstance(items[a["player"]], dict) and items[a["player"]].get("kind") in ("blue", "red")
+                and isinstance(a.get("action"), str)
+                and all(type(a.get(k)) is int for k in ("from", "to"))
+                and 0 <= a["from"] < a["to"] <= 100)
+    def ok_transport(c):
+        return (isinstance(c, dict) and {"item", "player", "from", "to"} <= set(c)
+                and set(c) <= {"item", "player", "from", "to", "coPlayer"}
+                and all(type(c.get(k)) is int for k in ("item", "player", "from", "to"))
+                and 0 <= c["item"] < len(items) and 0 <= c["player"] < len(items)
+                and isinstance(items[c["player"]], dict) and items[c["player"]].get("kind") in ("blue", "red")
+                and isinstance(items[c["item"]], dict)
+                and not items[c["item"]].get("path") and "tx" not in items[c["item"]]
+                and 0 <= c["from"] < c["to"] <= 100)
+    pupils = {i for i, o in enumerate(items)
+              if isinstance(o, dict) and o.get("kind") in ("blue", "red")}
+    hoops = [i for i, o in enumerate(items)
+             if isinstance(o, dict) and o.get("kind") == "hoop"
+             and not o.get("path") and "tx" not in o]
+    passes = [a for a in actions if ok_action(a) and a["action"] == PASS_ACTION]
+    holds = [a for a in actions if ok_action(a) and a["action"] == HOLD_ACTION]
+    if not hoops or not (passes or holds):
+        return []
+    notices = []
+    def cues():
+        return [c for c in transports if ok_transport(c)]
+    def covers(c, f, t):
+        return c["from"] <= f and c["to"] >= t
+    def blocked(item_index, player, f, t, skip=()):
+        """Un transporte nuevo o ampliado no puede solapar otros del mismo material o alumno."""
+        for o in cues():
+            if o in skip:
+                continue
+            if (o["item"] == item_index or o["player"] == player) and o["from"] < t and f < o["to"]:
+                return True
+        return False
+    def widen(cue, f, t):
+        new_from, new_to = min(cue["from"], f), max(cue["to"], t)
+        if blocked(cue["item"], cue["player"], new_from, new_to, skip=(cue,)):
+            return False
+        cue["from"], cue["to"] = new_from, new_to
+        return True
+    def add_transport(item_index, player, f, t):
+        if blocked(item_index, player, f, t):
+            return None
+        cue = {"item": item_index, "player": player, "from": f, "to": t}
+        transports.append(cue)
+        return cue
+    hold_channels = set(ACTION_CHANNELS[HOLD_ACTION])
+    def trim_idle(player, f, t):
+        """Recorta el «idle» del alumno alrededor de [f,t]: sostener sustituye a esperar."""
+        for a in list(actions):
+            if (ok_action(a) and a["player"] == player and a["action"] == "idle"
+                    and a["from"] < t and f < a["to"]):
+                pieces = []
+                if a["from"] < f:
+                    pieces.append({"player": player, "action": "idle", "from": a["from"], "to": f})
+                if t < a["to"]:
+                    pieces.append({"player": player, "action": "idle", "from": t, "to": a["to"]})
+                actions[actions.index(a):actions.index(a)+1] = pieces
+    def hold_conflict(player, f, t, skip=()):
+        for a in actions:
+            if (not ok_action(a) or a["player"] != player or a in skip
+                    or a["action"] not in ACTION_CHANNELS or a["action"] == "idle"):
+                continue
+            if a["from"] < t and f < a["to"] and set(ACTION_CHANNELS[a["action"]]) & hold_channels:
+                return a
+        return None
+    def ensure_hold(player, f, t):
+        """Garantiza «hold_hoop_vertical» cubriendo [f,t] sin conflicto de canales."""
+        for a in actions:
+            if ok_action(a) and a["player"] == player and a["action"] == HOLD_ACTION and covers(a, f, t):
+                return True
+        trim_idle(player, f, t)
+        for a in list(actions):
+            if (ok_action(a) and a["player"] == player and a["action"] == HOLD_ACTION
+                    and a["from"] <= t and f <= a["to"]):
+                new_from, new_to = min(a["from"], f), max(a["to"], t)
+                if hold_conflict(player, new_from, new_to, skip=(a,)):
+                    return False
+                a["from"], a["to"] = new_from, new_to
+                return True
+        if hold_conflict(player, f, t):
+            return False
+        actions.append({"player": player, "action": HOLD_ACTION, "from": f, "to": t})
+        return True
+    # 1) Cada paso queda cubierto por un aro sostenido por otro alumno.
+    for cue in passes:
+        runner, a, b = cue["player"], cue["from"], cue["to"]
+        mid = (a + b) / 2
+        candidates = []
+        for c in cues():
+            if c["player"] == runner or items[c["item"]]["kind"] != "hoop":
+                continue
+            new_from, new_to = min(c["from"], a), max(c["to"], b)
+            if blocked(c["item"], c["player"], new_from, new_to, skip=(c,)):
+                continue
+            holder_at = board_position(items[c["player"]], mid)
+            distance = _distance_to_path(holder_at[0], holder_at[1], items[runner])
+            # El sostenedor debe poder estar junto al recorrido en el paso.
+            if distance > 31.5:
+                continue
+            candidates.append((covers(c, a, b), distance, c))
+        done = False
+        for _, _, c in sorted(candidates, key=lambda x: (not x[0], x[1])):
+            holder = c["player"]
+            if not covers(c, a, b) and not widen(c, a, b):
+                continue
+            if not ensure_hold(holder, a, b):
+                continue
+            notices.append(f"Paso del aro del alumno {runner+1} cubierto por el aro {c['item']+1} sostenido por el alumno {holder+1}.")
+            done = True
+            break
+        if done:
+            continue
+        # Ningún aro transportado sirve: se enlaza un aro libre al alumno que
+        # la IA designó como sostenedor o, en su defecto, al mejor situado
+        # junto al aro y al recorrido del corredor.
+        free = [i for i in hoops if not any(c["item"] == i and c["from"] < b and a < c["to"] for c in cues())]
+        free_holders = [p for p in pupils if p != runner
+                        and not any(c["player"] == p and c["from"] < b and a < c["to"] for c in cues())]
+        if free and free_holders:
+            hoop = min(free, key=lambda i: _distance_to_path(items[i]["x"], items[i]["y"], items[runner]))
+            hoop_pos = (items[hoop]["x"], items[hoop]["y"])
+            def holder_rank(p):
+                designated = any(ok_action(h) and h["player"] == p and h["action"] == HOLD_ACTION
+                                 and h["from"] <= b and a <= h["to"] for h in actions)
+                at = board_position(items[p], mid)
+                return (not designated, hypot(at[0]-hoop_pos[0], at[1]-hoop_pos[1]))
+            holder = min(free_holders, key=holder_rank)
+            trim_idle(holder, a, b)
+            if not hold_conflict(holder, a, b) and add_transport(hoop, holder, a, b) and ensure_hold(holder, a, b):
+                notices.append(f"Aro {hoop+1} enlazado al alumno {holder+1} para sostenerlo durante el paso del alumno {runner+1}.")
+    # 2) Cada «hold_hoop_vertical» sin aro vinculado recibe el aro más cercano.
+    for hold in list(actions):
+        if not ok_action(hold) or hold["action"] != HOLD_ACTION:
+            continue
+        player, f, t = hold["player"], hold["from"], hold["to"]
+        if any(c["player"] == player and items[c["item"]]["kind"] == "hoop" and covers(c, f, t) for c in cues()):
+            continue
+        position = board_position(items[player], (f+t)/2)
+        own = [c for c in cues() if c["player"] == player and items[c["item"]]["kind"] == "hoop"
+               and c["from"] <= t and f <= c["to"]]
+        if own and widen(own[0], f, t):
+            notices.append(f"Transporte del aro {own[0]['item']+1} ampliado para sostenerlo durante toda la acción del alumno {player+1}.")
+            continue
+        free = [i for i in hoops if not any(c["item"] == i and c["from"] <= t and f <= c["to"] for c in cues())]
+        if free:
+            best = min(free, key=lambda i: hypot(items[i]["x"]-position[0], items[i]["y"]-position[1]))
+            if add_transport(best, player, f, t):
+                notices.append(f"Aro {best+1} vinculado al alumno {player+1} para sostenerlo en vertical.")
+    # 3) El paso ocurre donde el corredor cruza el aro sostenido.
+    for cue in passes:
+        runner, a, b = cue["player"], cue["from"], cue["to"]
+        linked = [c for c in cues() if c["player"] != runner and items[c["item"]]["kind"] == "hoop" and covers(c, a, b)]
+        held = [c for c in linked
+                if any(ok_action(h) and h["player"] == c["player"] and h["action"] == HOLD_ACTION and covers(h, a, b)
+                       for h in actions)]
+        if not held:
+            continue
+        carrier = held[0]["player"]
+        mid = (a + b) / 2
+        holder_at = board_position(items[carrier], mid)
+        # Sostenedor quieto lejos del recorrido: se coloca junto al punto de cruce.
+        if not items[carrier].get("path") and "tx" not in items[carrier]:
+            if _distance_to_path(holder_at[0], holder_at[1], items[runner]) > 31.5:
+                crossing = _closest_point_on_path(holder_at[0], holder_at[1], items[runner])
+                away = hypot(holder_at[0]-crossing[0], holder_at[1]-crossing[1]) or 1.0
+                ux, uy = (holder_at[0]-crossing[0])/away, (holder_at[1]-crossing[1])/away
+                items[carrier]["x"] = min(BOARD_MAX_X, max(BOARD_MIN_X, round(crossing[0]+ux*14, 2)))
+                items[carrier]["y"] = min(BOARD_MAX_Y, max(BOARD_MIN_Y, round(crossing[1]+uy*14, 2)))
+                angle = (degrees(atan2(-(crossing[0]-items[carrier]["x"]), crossing[1]-items[carrier]["y"])) + 360) % 360
+                items[carrier]["angle"] = int(round(angle))
+                holder_at = (items[carrier]["x"], items[carrier]["y"])
+                notices.append(f"Alumno {carrier+1} situado junto al recorrido para sostener el aro del paso del alumno {runner+1}.")
+        # Instante en que el corredor cruza el aro sostenido: encuentro real
+        # de ambas trayectorias (el sostenedor puede estar desplazándose).
+        best_t, best_d = None, float("inf")
+        for t in range(1, 100):
+            p = board_position(items[runner], t)
+            q = board_position(items[carrier], t)
+            d = hypot(p[0]-q[0], p[1]-q[1])
+            if d < best_d:
+                best_d, best_t = d, t
+        if best_d > 31.5 or abs(best_t - mid) <= 2:
+            continue
+        width = b - a
+        na = max(0, min(100 - width, best_t - width//2))
+        nb = na + width
+        shift = na - a
+        duck = [x for x in actions if ok_action(x) and x["player"] == runner and x["action"] == "duck_hoop"
+                and x["from"] <= b and a <= x["to"]]
+        approach = [x for x in actions if ok_action(x) and x["player"] == runner and x["action"] == "approach_hoop"
+                    and x["to"] <= a]
+        cont = [x for x in actions if ok_action(x) and x["player"] == runner and x["action"] == "continue_after_hoop"
+                and x["from"] >= b]
+        moved = [cue, *duck, *approach, *cont]
+        window_start = min([na] + [x["from"]+shift for x in duck]) if duck else na
+        window_end = max([nb] + [x["to"]+shift for x in duck]) if duck else nb
+        moved_channels = set(ACTION_CHANNELS[PASS_ACTION]) | set(ACTION_CHANNELS["duck_hoop"])
+        for x in actions:
+            if (not ok_action(x) or x["player"] != runner or x in moved
+                    or x["action"] not in ACTION_CHANNELS):
+                continue
+            if x["from"] < window_end and window_start < x["to"] and set(ACTION_CHANNELS[x["action"]]) & moved_channels:
+                shift = None
+                break
+        if shift is None:
+            continue
+        cue["from"], cue["to"] = na, nb
+        for x in list(duck):
+            x["from"], x["to"] = max(0, x["from"]+shift), min(100, x["to"]+shift)
+            if x["from"] >= x["to"]:
+                actions.remove(x)
+        for x in approach:
+            x["to"] = max(x["from"]+1, min(x["to"], window_start-1))
+        for x in cont:
+            x["from"] = min(x["to"]-1, max(x["from"], window_end+1))
+        notices.append(f"Paso del aro del alumno {runner+1} ajustado al punto de cruce con el aro sostenido por el alumno {carrier+1}.")
+    return notices
+
 def validate_choreography(proposal, required=False):
     """Validate optional indexed actions before sending any draft to the editor."""
     from math import hypot
@@ -721,7 +1003,7 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
         prompt += "\nCantidades exactas. students es el total de blue y red. moving cuenta alumnos con desplazamiento real. " + json.dumps(limits)
         prompt += "\nUsa exclusivamente el formato JSON de representación descrito. Cada objeto contiene kind, x, y y path. Cada punto de path es un objeto con x e y numéricos; x entre 15 y 585, y entre 15 y 345, incluso durante giros. No uses tx ni ty en esta solicitud. Usa de uno a tres puntos para los objetos móviles y [] para los inmóviles. Distribuye los grupos por la pista con espacio suficiente. Revisa las cantidades y coordenadas de todos los objetos antes de responder."
         if choreography:
-            prompt += "\nIncluye arrays actions y transports en proposal. Los índices player e item empiezan en 0 y corresponden al orden exacto de items. actions: {player,action,from,to}; solo jugadores blue/red, acciones walk,run,jump,crouch,pick,throw,catch,arms,turn,idle,bounce (bote con la mano),dribble (conducción con el pie), kick (golpeo con el pie), hurdle (salto de obstáculo bajo), reach_left/reach_right (alcanzar en diagonal con un brazo), balance_left/balance_right (equilibrio elevando la rodilla de ese lado), hoop_spin (aro girando alrededor de la cintura mientras el alumno se desplaza), hold_hoop_vertical (un alumno sujeta un aro de pie como cueva), approach_hoop (se aproxima corriendo), duck_hoop (se agacha), pass_through_hoop (atraviesa el aro agachado) y continue_after_hoop (continúa la carrera). Para hoop_cave usa hold_hoop_vertical en los compañeros que sostienen cada aro (con transports hacia ellos), y en el corredor encadena approach_hoop, duck_hoop + pass_through_hoop superpuestos al cruzar cada aro y continue_after_hoop; no uses hoop_spin para aros sostenidos verticalmente. Para hurdle el alumno debe desplazarse y pasar sobre un cono, chino, banco bajo o pica fija a mitad del intervalo; no inventes obstáculos. transports: {item,player,from,to}; solo ball,hoop,cone,disc,stick,rope,racket,scarf sin path propio. from y to son porcentajes enteros 0–100. Organiza fases de inicio, desplazamiento, recogida, transporte y retorno cuando proceda. Los participantes pueden actuar simultáneamente. walk/run pueden coincidir con arms/reach/throw/catch/bounce/turn; pick/crouch/jump/hurdle/kick/balance interrumpen la marcha. Un único transporte simultáneo por alumno y por objeto. Máximo 60 acciones por alumno y 1800 en total. El jugador debe estar junto al material al recogerlo, el material queda donde termina el jugador: sitúa cada material transportado en el punto exacto donde estará el alumno que lo recoge en el porcentaje from de su transporte, y encadena las entregas de modo que el siguiente alumno pase por el punto donde el anterior suelta el material. Añade solo acciones justificadas por las reglas del catálogo o las instrucciones explícitas del docente. No inventes movimientos, transportes ni reglas; devuelve [] si no se justifican. Para bounce o dribble usa un solo ball sin trayectoria propia, vinculado al mismo alumno mediante transports durante todo ese intervalo; no dupliques el balón. Para dribble usa un desplazamiento real del alumno durante ese intervalo. Para hoop_spin usa un hoop sin trayectoria propia vinculado al mismo alumno mediante transports durante toda la acción; el alumno debe desplazarse por una calle. No simules lanzamientos físicos con transports. Los gestos son ilustrativos y editables."
+            prompt += "\nIncluye arrays actions y transports en proposal. Los índices player e item empiezan en 0 y corresponden al orden exacto de items. actions: {player,action,from,to}; solo jugadores blue/red, acciones walk,run,jump,crouch,pick,throw,catch,arms,turn,idle,bounce (bote con la mano),dribble (conducción con el pie), kick (golpeo con el pie), hurdle (salto de obstáculo bajo), reach_left/reach_right (alcanzar en diagonal con un brazo), balance_left/balance_right (equilibrio elevando la rodilla de ese lado), hoop_spin (aro girando alrededor de la cintura mientras el alumno se desplaza), hold_hoop_vertical (un alumno sujeta un aro de pie como cueva), approach_hoop (se aproxima corriendo), duck_hoop (se agacha), pass_through_hoop (atraviesa el aro agachado) y continue_after_hoop (continúa la carrera). Para hoop_cave usa hold_hoop_vertical en los compañeros que sostienen cada aro (con transports hacia ellos), y en el corredor encadena approach_hoop, duck_hoop + pass_through_hoop superpuestos al cruzar cada aro y continue_after_hoop; no uses hoop_spin para aros sostenidos verticalmente. En aros sostenidos, el transporte del aro y hold_hoop_vertical del sostenedor deben cubrir todo el intervalo de pass_through_hoop del corredor; si el aro se recoge en el otro extremo, el transporte comienza cuando el sostenedor llega a él y continúa mientras lo sostiene. Para hurdle el alumno debe desplazarse y pasar sobre un cono, chino, banco bajo o pica fija a mitad del intervalo; no inventes obstáculos. transports: {item,player,from,to}; solo ball,hoop,cone,disc,stick,rope,racket,scarf sin path propio. from y to son porcentajes enteros 0–100. Organiza fases de inicio, desplazamiento, recogida, transporte y retorno cuando proceda. Los participantes pueden actuar simultáneamente. walk/run pueden coincidir con arms/reach/throw/catch/bounce/turn; pick/crouch/jump/hurdle/kick/balance interrumpen la marcha. Un único transporte simultáneo por alumno y por objeto. Máximo 60 acciones por alumno y 1800 en total. El jugador debe estar junto al material al recogerlo, el material queda donde termina el jugador: sitúa cada material transportado en el punto exacto donde estará el alumno que lo recoge en el porcentaje from de su transporte, y encadena las entregas de modo que el siguiente alumno pase por el punto donde el anterior suelta el material. Añade solo acciones justificadas por las reglas del catálogo o las instrucciones explícitas del docente. No inventes movimientos, transportes ni reglas; devuelve [] si no se justifican. Para bounce o dribble usa un solo ball sin trayectoria propia, vinculado al mismo alumno mediante transports durante todo ese intervalo; no dupliques el balón. Para dribble usa un desplazamiento real del alumno durante ese intervalo. Para hoop_spin usa un hoop sin trayectoria propia vinculado al mismo alumno mediante transports durante toda la acción; el alumno debe desplazarse por una calle. No simules lanzamientos físicos con transports. Los gestos son ilustrativos y editables."
     if choreography:
         prompt += "\nIncluye angle en todos los alumnos inmóviles: 0 mira hacia y creciente, 90 hacia x decreciente, 180 hacia y decreciente, 270 hacia x creciente. Si la ficha pide parejas enfrentadas, sitúalas próximas y con orientaciones opuestas. Si pide imitación, coordina los intervalos de ambos compañeros; alterna gestos justificados, no un único gesto lento durante toda la escena. Usa reach_left y reach_right o balance_left y balance_right de forma simétrica en compañeros enfrentados. Para una escena breve de 12–20 segundos, distribuye los gestos en intervalos de aproximadamente 10–20 puntos porcentuales. No añadas gestos que contradigan las reglas."
     if presentation:
@@ -877,12 +1159,15 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
             if str(proposal.get("gameId")) not in ids:
                 raise AIValidationError("Juego del esquema inexistente.")
             validate_diagram_items(proposal.get("items"))
-            repairs = normalize_choreography(proposal) if choreography else []
+            repairs = []
             if choreography:
-                # Planificación espacial determinista: recalcula posiciones de
-                # recogida con la misma interpolación del motor, sin otra
-                # llamada al proveedor.
-                repairs = [*repairs, *plan_transport_geometry(proposal)]
+                # Planificación determinista: cablea la coordinación aro-cueva,
+                # reorganiza los tiempos de las acciones y corrige la geometría
+                # de recogidas con la misma interpolación del motor 3D, sin
+                # ninguna llamada adicional al proveedor.
+                repairs += plan_hoop_cave_coordination(proposal)
+                repairs += normalize_choreography(proposal)
+                repairs += plan_transport_geometry(proposal)
             validate_choreography(proposal, choreography)
             if repairs:
                 output["choreographyRepairs"] = repairs[:30]

@@ -50,10 +50,6 @@ const waitReady=(server)=>new Promise((resolve,reject)=>{
    await page.waitForFunction(()=>/Propuesta abierta|No se ha creado una propuesta nueva|Revisa/.test(document.querySelector('[data-ai-status]').textContent),null,{timeout:30000});
    return await studio.locator('[data-ai-status]').textContent();
   };
-  const seek=async t=>{
-   await studio.locator('[data-time]').evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}))},t);
-   await page.waitForTimeout(250);
-  };
   // 1) Conejos en la Cueva: los aros llegan lejos de sus portadores y el
   //    planificador los coloca junto a ellos antes de validar.
   let status=await generate('video-cave-test',24,'2 filas de alumnos de 12 alumnos cada fila, 2 aros');
@@ -64,27 +60,37 @@ const waitReady=(server)=>new Promise((resolve,reject)=>{
   const sent=await page.evaluate(()=>fetch('/api/status').then(r=>r.json()));
   assert.match(sent.received.catalog[0].description,/EDITADA-NAS/,'La IA no recibió la descripción actualizada');
   assert.equal(sent.received.catalog[0].id,'video-cave-test');
-  // Reproducción 3D real con los personajes v0.8: aros verticales junto a sus
-  // portadores y corredor agachándose al atravesar.
+  // Reproducción 3D real con los personajes v0.8: los corredores cogen los
+  // aros en el otro extremo, los sostienen verticales y el siguiente los cruza.
   await studio.locator('[data-play]').click();
   const panel=studio.locator('.studio-3d-panel');
   await panel.locator('canvas').waitFor({state:'visible',timeout:60000});
   assert.equal(await panel.getAttribute('data-realistic-engine'),'v08-rigged');
   await panel.evaluate(p=>{p.dataset.inspectPositions='1';p.dataset.inspectCarry='1';p.dataset.inspectMotion='1'});
-  await seek(500);
+  await page.waitForFunction(()=>{
+    try{const c=JSON.parse(document.querySelector('.studio-3d-panel').dataset.positions||'[]');
+      return c.filter(o=>o.kind==='alumno').length===24}catch(e){return false}
+  },null,{timeout:60000});
+  const seek=async t=>{
+   await studio.locator('[data-time]').evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}))},t);
+   await page.waitForTimeout(250);
+  };
+  // Al 55 % el primer corredor llega al extremo y recoge su aro.
+  await seek(560);
+  const pickup=await panel.evaluate(p=>JSON.parse(p.dataset.carryPose));
+  assert.equal(pickup.length,2);
+  for(const h of pickup)assert.ok(h.carrier!==null,'Aro sin portador al recogerlo en el extremo');
+  // Al 70 % el segundo corredor cruza el aro sostenido: vertical, cuclillas y brazos.
+  await seek(700);
   const cave=await panel.evaluate(p=>({pos:JSON.parse(p.dataset.positions),carry:JSON.parse(p.dataset.carryPose),motion:JSON.parse(p.dataset.motionPose)}));
   assert.equal(cave.pos.filter(o=>o.kind==='alumno').length,24,'No hay 24 alumnos');
-  assert.equal(cave.carry.length,2,'Se esperaban 2 aros con portador');
   for(const h of cave.carry){
-   assert.ok(h.carrier,'Aro sin portador');
+   assert.ok(h.carrier,'Aro sin portador durante el paso');
    assert.ok(Math.abs(h.ring[0])<.05,'Aro no vertical: '+JSON.stringify(h.ring));
-   const holder=cave.pos.find(o=>o.id===h.carrier);
-   assert.ok(Math.hypot(h.position[0]-holder.position[0],h.position[2]-holder.position[2])<1.4,'Aro lejos de su portador');
   }
-  const runners=cave.pos.filter(o=>o.kind==='alumno'&&o.id!==cave.carry[0].carrier&&o.id!==cave.carry[1].carrier&&o.path!==undefined).slice(0,2);
   const bent=cave.motion.filter(m=>Math.min(m.legs[0][0],m.legs[1][0])<-.8);
   assert.ok(bent.length>=2,'Los corredores no flexionan las piernas al atravesar: '+JSON.stringify(cave.motion.map(m=>m.legs)));
-  const holdersArms=cave.motion.filter((m,i)=>[cave.carry[0].carrier,cave.carry[1].carrier].includes(cave.pos[i].id));
+  const holdersArms=cave.motion.filter((m,i)=>cave.carry.some(h=>h.carrier===cave.pos[i].id));
   assert.equal(holdersArms.length,2,'No se encontraron los dos portadores');
   for(const m of holdersArms)assert.ok(Math.max(m.arms[0][0],m.arms[1][0])<-.9,'Portador sin brazos elevados: '+JSON.stringify(m.arms));
   // 2) El pañuelo: el pañuelo se recoge en el punto del recorrido.

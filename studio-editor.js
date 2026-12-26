@@ -304,13 +304,16 @@ function validHoopCaveBoard(board){
   if(o.kind!=='alumno')continue;
   for(const cue of (o.motionCues||[]).filter(c=>c.action==='pass_through_hoop')){
    const poly=[{x:o.x,y:o.y},...(o.path||[])];
+   // Posición real en el instante del paso: el sostenedor puede desplazarse a
+   // buscar el aro antes de sostenerlo, y el aro va con él mientras lo lleva.
+   const mid=(cue.from+cue.to)/2;
    const linked=board.some(h=>h.kind==='aro'&&!h.path.length&&(h.carryCues||[]).some(cc=>{
     const holder=byId.get(cc.player);
     if(!holder||holder.kind!=='alumno'||cc.player===o.id)return false;
     if(cc.from>cue.from||cc.to<cue.to)return false;
     if(!(holder.motionCues||[]).some(hc=>hc.action==='hold_hoop_vertical'&&hc.from<=cue.from&&hc.to>=cue.to))return false;
-    if(Math.hypot(holder.x-h.x,holder.y-h.y)>90)return false;
-    return distanceToPath(h.x,h.y,poly)<=42;
+    const at=basePositionAt(holder,mid/100);
+    return distanceToPath(at.x,at.y,poly)<=42;
    }));
    if(!linked)return false;
   }
