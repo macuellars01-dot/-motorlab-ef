@@ -384,7 +384,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, public_catalog())
         # Only serve packaged web assets, never the source tree or configuration.
         path = "index.html" if path == "/" else path.lstrip("/")
-        if not re.fullmatch(r"(?:data/[\w.-]+\.json|catalog-studio\.json|[\w.-]+\.(?:html|css|js|png|jpg|webmanifest))", path) or not (ROOT/path).is_file():
+        if not re.fullmatch(r"(?:data/[\w.-]+\.json|realistic-engine-v08/assets/[\w.-]+\.glb|catalog-studio\.json|[\w.-]+\.(?:html|css|js|png|jpg|webmanifest))", path) or not (ROOT/path).is_file():
             return self.send(404, {})
         import mimetypes
         body = (ROOT/path).read_bytes()
