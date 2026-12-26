@@ -4,6 +4,7 @@ import hmac
 import json
 import os
 import re
+import traceback
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -517,6 +518,9 @@ class Handler(BaseHTTPRequestHandler):
         except Conflict as exc:
             return self.send(409, {"error":"Conflicto de versiones","remote":exc.args[0]})
         except (ValueError, KeyError, TypeError, AttributeError):
+            # Traza completa en el registro del contenedor para diagnosticar la
+            # causa concreta; el cliente recibe un mensaje genérico.
+            traceback.print_exc()
             return self.send(400, {"error": "Datos inválidos o proveedor no disponible"})
         except Exception:
             return self.send(503, {"error": "Servicio no disponible"})
