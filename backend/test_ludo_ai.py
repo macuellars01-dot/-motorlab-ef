@@ -255,6 +255,41 @@ class TransportGeometryTests(unittest.TestCase):
         self.assertTrue(any("retrasada" in r for r in out["choreographyRepairs"]))
         # La acción de sostener (que exige el aro) sigue cubierta por el transporte.
         self.assertLessEqual(cue["from"], 95)
+    def test_handoff_shifts_linked_action_to_reach_material(self):
+        # Caso observado en el NAS: la recogida encadenada está lejos del punto
+        # de entrega y una acción vinculada bloquea el retraso; se desplaza
+        # también la acción para mantener la cobertura.
+        a=dict(kind="blue", x=100, y=100, path=[dict(x=300,y=100)], start=0, end=50)
+        b=dict(kind="red", x=300, y=200, path=[dict(x=300,y=20)], start=50, end=100)
+        rope=dict(kind="rope", x=100, y=100, path=[])
+        proposal=dict(format="ludomundo-diagram-v1", gameId="fixture-game",
+                      items=[a, b, rope],
+                      actions=[{"player":0,"action":"walk","from":0,"to":50},
+                               {"player":1,"action":"jump_rope","from":60,"to":90}],
+                      transports=[{"item":2,"player":0,"from":0,"to":50},
+                                  {"item":2,"player":1,"from":60,"to":100}])
+        out=self.run_diagram(proposal, students=2)
+        second=out["proposal"]["transports"][1]
+        jump=[x for x in out["proposal"]["actions"] if x["player"]==1][0]
+        self.assertGreaterEqual(second["from"], 68)
+        self.assertEqual((jump["from"], jump["to"]), (second["from"], 100))
+        self.assertTrue(any("retrasada" in r for r in out["choreographyRepairs"]))
+    def test_handoff_retunes_drop_point_to_next_carrier(self):
+        # El portador anterior suelta el material en el punto de su recorrido
+        # más cercano a la posición de la siguiente recogida.
+        a=dict(kind="blue", x=100, y=100, path=[dict(x=500,y=100)], start=0, end=50)
+        b=dict(kind="red", x=290, y=125, path=[], angle=0)
+        rope=dict(kind="rope", x=100, y=100, path=[])
+        proposal=dict(format="ludomundo-diagram-v1", gameId="fixture-game",
+                      items=[a, b, rope],
+                      actions=[{"player":0,"action":"walk","from":0,"to":50},
+                               {"player":1,"action":"jump_rope","from":60,"to":95}],
+                      transports=[{"item":2,"player":0,"from":0,"to":50},
+                                  {"item":2,"player":1,"from":60,"to":100}])
+        out=self.run_diagram(proposal, students=2)
+        first=out["proposal"]["transports"][0]
+        self.assertLess(first["to"], 50)
+        self.assertTrue(any("Suelta" in r for r in out["choreographyRepairs"]))
     def test_hurdle_obstacle_is_never_moved(self):
         # El cono es obstáculo de un salto: moverlo rompería el salto, así que
         # la incoherencia se informa en lugar de repararse.

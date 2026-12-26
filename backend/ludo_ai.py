@@ -334,6 +334,24 @@ def plan_transport_geometry(proposal):
     def blocks_hurdle(material):
         return (material.get("kind") in HURDLE_OBSTACLE_KINDS
                 and any(hypot(x-material["x"], y-material["y"]) <= 12 for x, y in hurdle_midpoints))
+    pass_cues = [a for a in (proposal.get("actions") or [])
+                 if isinstance(a, dict) and a.get("action") == PASS_ACTION
+                 and isinstance(a.get("player"), int)
+                 and all(type(a.get(k)) is int for k in ("from", "to"))
+                 and 0 <= a.get("from", -1) < a.get("to", 101) <= 100]
+    def shiftable(action):
+        """Un «hold» que cubre un paso no se mueve: rompería su cobertura."""
+        if action.get("action") != HOLD_ACTION:
+            return True
+        return not any(p["player"] == action["player"]
+                       and action["from"] <= p["from"] and p["to"] <= action["to"]
+                       for p in pass_cues)
+    def actions_of(player):
+        return [a for a in (proposal.get("actions") or [])
+                if isinstance(a, dict) and a.get("player") == player
+                and isinstance(a.get("action"), str) and a["action"] in ACTION_CHANNELS
+                and all(type(a.get(k)) is int for k in ("from", "to"))
+                and 0 <= a.get("from", -1) < a.get("to", 101) <= 100]
     def retime(cue, carrier, rest):
         """Retrasa la recogida hasta que el alumno pase cerca del material.
 
@@ -341,21 +359,65 @@ def plan_transport_geometry(proposal):
         las reglas, p. ej. un aro en el otro extremo del gimnasio) y ajustar
         solo el instante de la recogida. Solo acepta un momento que conserve
         cubiertas las acciones con material de ese alumno y sin solapar sus
-        otros transportes.
+        otros transportes; cuando una acción vinculada bloquea el momento
+        adecuado, se desplaza también esa acción si no rompe cobertura.
         """
         mid = _material_id(items[cue["item"]]["kind"])
         linked = [a for a in carry_actions.get(cue["player"], [])
                   if mid in REQUIRE_CARRY.get(a["action"], ())
                   and cue["from"] <= a["from"] and a["to"] <= cue["to"]]
+        player_actions = actions_of(cue["player"])
         for t in range(cue["from"]+1, cue["to"]):
             p = board_position(carrier, t)
             if hypot(rest[0]-p[0], rest[1]-p[1]) > PICKUP_REACH:
                 continue
-            if any(a["from"] < t for a in linked):
-                continue
+            blockers = [a for a in linked if a["from"] < t]
+            if blockers:
+                shift = t - cue["from"]
+                if not all(shiftable(a) for a in blockers) or any(a["to"]+shift > 100 for a in blockers):
+                    continue
+                ok = True
+                for a in blockers:
+                    nf, nt = a["from"]+shift, a["to"]+shift
+                    for other in player_actions:
+                        if other in blockers:
+                            continue
+                        if other["from"] < nt and nf < other["to"] and set(ACTION_CHANNELS[other["action"]]) & set(ACTION_CHANNELS[a["action"]]):
+                            ok = False
+                            break
+                    if not ok:
+                        break
+                if not ok:
+                    continue
+                for a in blockers:
+                    a["from"], a["to"] = a["from"]+shift, a["to"]+shift
+                cue["from"] = t
+                return True
             if any(o is not cue and o["from"] < cue["to"] and t < o["to"] for o in by_player.get(cue["player"], [])):
                 continue
             cue["from"] = t
+            return True
+        return False
+    def retune_drop(prev, nxt, rest):
+        """Ajusta el momento de la suelta para acercar el material a la
+        siguiente recogida: el punto de entrega se mueve por el recorrido del
+        alumno que lo transporta, sin tocar posiciones ni reglas."""
+        prev_carrier = items[prev["player"]]
+        nxt_at = board_position(items[nxt["player"]], nxt["from"])
+        mid = _material_id(items[prev["item"]]["kind"])
+        linked_prev = [a for a in carry_actions.get(prev["player"], [])
+                       if mid in REQUIRE_CARRY.get(a["action"], ())
+                       and prev["from"] <= a["from"] and a["to"] <= prev["to"]]
+        candidates = list(range(prev["to"]-1, prev["from"], -1)) + list(range(prev["to"]+1, nxt["from"]+1))
+        for t in candidates:
+            if t <= prev["from"] or t > 100 or t > nxt["from"]:
+                continue
+            drop = board_position(prev_carrier, t)
+            if hypot(drop[0]-nxt_at[0], drop[1]-nxt_at[1]) > PICKUP_REACH:
+                continue
+            if any(a["to"] > t for a in linked_prev):
+                continue
+            prev["to"] = t
             return True
         return False
     notices = []
@@ -372,6 +434,8 @@ def plan_transport_geometry(proposal):
             if hypot(rest[0]-pickup[0], rest[1]-pickup[1]) > PICKUP_REACH:
                 if retime(cue, carrier, rest):
                     notices.append(f"Recogida del material {index+1} retrasada hasta el paso del alumno {cue['player']+1} junto al material.")
+                elif order > 0 and retune_drop(chain[order-1], cue, rest):
+                    notices.append(f"Suelta del material {index+1} ajustada al recorrido para la recogida del alumno {cue['player']+1}.")
                 elif order == 0 and not blocks_hurdle(material):
                     # El portador nunca pasa cerca: la colocación del material
                     # es ilustrativa (no está fijada por las reglas) y se
