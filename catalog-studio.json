@@ -136,7 +136,12 @@
         "roll",
         "jump",
         "jump_rope",
-        "pick"
+        "pick",
+        "hold_hoop_vertical",
+        "approach_hoop",
+        "duck_hoop",
+        "pass_through_hoop",
+        "continue_after_hoop"
       ],
       "compatibility": {
         "board2d": true,
@@ -3049,6 +3054,89 @@
         "paracaidas",
         "red",
         "panuelo"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "hold_hoop_vertical",
+      "label": "Sostener aro vertical (cueva)",
+      "channels": [
+        "arms",
+        "trunk",
+        "interaction"
+      ],
+      "description": "El alumno sujeta un aro de pie, perpendicular al recorrido, como una cueva por la que pasan sus compañeros.",
+      "compatibleMaterials": [
+        "aro"
+      ],
+      "requiresCarry": [
+        "aro"
+      ],
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "approach_hoop",
+      "label": "Aproximarse al aro",
+      "channels": [
+        "displacement",
+        "legs",
+        "arms",
+        "trunk"
+      ],
+      "description": "Carrera de aproximación hacia el aro vertical sostenido por un compañero.",
+      "compatibleMaterials": [
+        "aro"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "duck_hoop",
+      "label": "Agacharse para atravesar el aro",
+      "channels": [
+        "legs",
+        "trunk",
+        "arms"
+      ],
+      "description": "Flexión profunda de rodillas y tronco para pasar por dentro del aro vertical.",
+      "compatibleMaterials": [
+        "aro"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "pass_through_hoop",
+      "label": "Atravesar el aro",
+      "channels": [
+        "displacement",
+        "interaction"
+      ],
+      "description": "Desplazamiento agachado a través del hueco del aro vertical; se combina con agacharse.",
+      "compatibleMaterials": [
+        "aro"
+      ],
+      "requiresCarry": null,
+      "requiresCoPlayer": false,
+      "reusable": true
+    },
+    {
+      "id": "continue_after_hoop",
+      "label": "Continuar tras el aro",
+      "channels": [
+        "displacement",
+        "legs",
+        "arms",
+        "trunk"
+      ],
+      "description": "Vuelta a la carrera tras atravesar la cueva de aros.",
+      "compatibleMaterials": [
+        "aro"
       ],
       "requiresCarry": null,
       "requiresCoPlayer": false,

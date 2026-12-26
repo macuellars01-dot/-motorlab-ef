@@ -338,6 +338,54 @@ class VideoAI(unittest.TestCase):
         with self.assertRaises(ValueError):
             v.scene(dict(plan,movement="short"),24)
 
+    def test_hoop_cave_vertical_scene(self):
+        # «Conejos en la Cueva» real: compañeros sostienen aros verticales y el
+        # corredor se aproxima, se agacha, atraviesa y continúa la vuelta.
+        plan=dict(layout="rows",movement="relay",lanes=2,materials=dict(hoop=4),skill="hoop_cave")
+        objects=v.scene(plan,24)
+        pupils=[o for o in objects if o["kind"]=="alumno"]
+        hoops=[o for o in objects if o["kind"]=="aro"]
+        self.assertEqual(len(pupils),24)
+        self.assertEqual(len(hoops),4)
+        self.assertFalse(any("hoop_spin" in str(c) for o in pupils for c in (o.get("motionCues") or [])))
+        runners=[o for o in pupils if any(c["action"]=="pass_through_hoop" for c in (o.get("motionCues") or []))]
+        self.assertEqual(len(runners),2)
+        holders=[o for o in pupils if o.get("motionCues")==[{"action":"hold_hoop_vertical","from":0,"to":100}]]
+        self.assertEqual(len(holders),4)
+        for runner in runners:
+            cues=runner["motionCues"]
+            self.assertEqual(cues[0]["action"],"approach_hoop")
+            self.assertEqual(cues[-1]["action"],"continue_after_hoop")
+            passes=[c for c in cues if c["action"]=="pass_through_hoop"]
+            ducks=[c for c in cues if c["action"]=="duck_hoop"]
+            self.assertEqual(len(passes),2)
+            self.assertEqual(len(ducks),2)
+            for p,d in zip(passes,ducks):
+                self.assertTrue(d["from"]<=p["from"] and p["to"]<=d["to"])
+        for hoop in hoops:
+            self.assertEqual(hoop["path"],[])
+            self.assertEqual(len(hoop["carryCues"]),1)
+            holder=next(h for h in pupils if h["id"]==hoop["carryCues"][0]["player"])
+            self.assertEqual(holder["motionCues"],[{"action":"hold_hoop_vertical","from":0,"to":100}])
+            self.assertNotEqual(holder["id"],hoop["id"])
+            # El portador queda detrás del aro, mirando hacia él.
+            self.assertEqual(holder["x"],hoop["x"])
+            self.assertGreater(holder["y"],hoop["y"])
+            self.assertEqual(holder["angle"],180)
+        for o in objects:
+            for p in [o,*o["path"]]:
+                self.assertTrue(20<=p["x"]<=780 and 20<=p["y"]<=460)
+            if o.get("path"):
+                self.assertGreaterEqual(len(o["path"]),2)
+        with self.assertRaises(ValueError):
+            v.scene(dict(plan,materials=dict(hoop=1)),24)
+        with self.assertRaises(ValueError):
+            v.scene(dict(plan),5)
+        with self.assertRaises(ValueError):
+            v.scene(dict(plan,movement="short"),24)
+        cleaned=v.clean_plan(dict(layout="rows",movement="relay",materials=dict(hoop=4),lanes=2,skill="hoop_cave"),24)
+        self.assertEqual(cleaned["skill"],"hoop_cave")
+
     def test_disc_distinct_from_cone(self):
         plan=dict(layout="rows",movement="slalom",lanes=2,materials=dict(cone=4,disc=8,ball=2))
         objects=v.scene(plan,24)
@@ -399,6 +447,22 @@ class VideoAI(unittest.TestCase):
 
 
 class VideoFidelity(unittest.TestCase):
+    def test_hoop_cave_fidelity_warnings(self):
+        plan=dict(layout="teams",movement="relay",lanes=2,materials=dict(hoop=4),skill="hoop_cave")
+        waist=dict(description="Los alumnos giran el aro alrededor de la cintura.",development="",rules="",organization="")
+        self.assertTrue(any("aro vertical" in w for w in v.fidelity_warnings(waist,plan)))
+        floor=dict(description="Saltan dentro de un aro en el suelo.",development="",rules="",organization="")
+        self.assertTrue(any("aro tumbado" in w for w in v.fidelity_warnings(floor,plan)))
+        vague=dict(description="Juego de relevos con aros.",development="",rules="",organization="")
+        self.assertTrue(any("no describe" in w for w in v.fidelity_warnings(vague,plan)))
+        good=dict(description="Un compañero sostiene el aro vertical y el corredor se agacha para atravesarlo.",development="",rules="",organization="")
+        self.assertFalse(any("vertical" in w or "no describe" in w for w in v.fidelity_warnings(good,plan)))
+        # hoop_spin se conserva como habilidad independiente.
+        cleaned=v.clean_plan(dict(layout="teams",movement="relay",lanes=4,materials=dict(hoop=4),skill="hoop_spin"),24)
+        self.assertEqual(cleaned["skill"],"hoop_spin")
+        with self.assertRaises(ValueError):
+            v.clean_plan(dict(layout="teams",movement="relay",lanes=4,materials=dict(hoop=4),skill="inventada"),24)
+
     def test_hoop_fidelity_warnings_and_catalog(self):
         plan = dict(layout="teams", movement="relay", lanes=4, materials=dict(hoop=4), skill="hoop_spin")
         bad = dict(description="Los alumnos deben atravesar el aro en el suelo.", development="", rules="", organization="")

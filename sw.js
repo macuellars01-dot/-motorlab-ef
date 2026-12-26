@@ -1,5 +1,5 @@
-const CACHE='ludomundo-final-v30-studio-engine';
-const shell=['./','./index.html','./styles.css','./studio-theme.css','./app.js','./studio-editor.js','./three-r160.module.js',
+const CACHE='ludomundo-final-v32-studio-realistic-lod';
+const shell=['./','./index.html','./styles.css','./studio-theme.css','./app.js','./studio-editor.js','./three-r160.module.js','./studio-realistic.js','./gltf-loader-r160.js','./gltf-buffer-utils-r160.js','./catalog-client.js','./studio-engine-adapter.js','./realistic-engine-v08/assets/teen-rigged-lod.glb',
  './recovery.js','./participation.js','./studio-local-planner.js','./ludo-ai.js','./video-ai.js','./video-card.js','./video-poster.js','./manifest.webmanifest',
  './apple-touch-icon.png','./icon-192.png','./icon-512.png','./ludomundo-icon.jpg'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{

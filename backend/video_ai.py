@@ -588,7 +588,7 @@ def clean_plan(plan,students):
     if plan["movement"] in ("slalom","relay") and math.ceil(students/lanes)>12:
         fail("Máximo 12 alumnos por fila; aumenta el número de circuitos.")
     skill=plan.get("skill","none")
-    if skill not in ("none","bounce","dribble","air_pass","hoop_spin"):
+    if skill not in ("none","bounce","dribble","air_pass","hoop_spin","hoop_cave"):
         fail("Selecciona una habilidad válida.")
     if skill in ("bounce","dribble","air_pass") and not materials["ball"]:
         fail("La habilidad seleccionada necesita al menos un balón.")
@@ -597,6 +597,13 @@ def clean_plan(plan,students):
             fail("El giro de aro necesita al menos un aro.")
         if plan["movement"] not in ("relay","slalom"):
             fail("El giro de aro necesita una actividad por calles o slalom.")
+    if skill=="hoop_cave":
+        if plan["movement"] not in ("relay","slalom"):
+            fail("La dinámica de aros verticales necesita una actividad por calles o slalom.")
+        if materials["hoop"] < 2*lanes:
+            fail("La dinámica de aros verticales necesita al menos dos aros por calle (un aro sostenido por un compañero en cada cueva).")
+        if students < 3*lanes:
+            fail("Cada calle necesita al menos tres alumnos: uno que corre y dos que sostienen los aros.")
     if skill in ("bounce","dribble") and plan["movement"] not in ("slalom","relay"):
         fail("El bote o la conducción de esta plantilla requiere calles o slalom.")
     if skill=="air_pass" and (plan["movement"]!="pass" or students<2):
@@ -680,6 +687,81 @@ def circuit_scene(plan,students):
                     add(kind,color,35+(k%7)*24,y+min(30,lane_height*.38)-(k//7)*8)
     return objects
 
+
+def hoop_cave_scene(plan,students):
+    """Aros verticales tipo cueva: dos compañeros sostienen dos aros por calle,
+    el corredor se aproxima, se agacha, atraviesa cada aro y continúa la vuelta.
+    Plantilla ilustrativa de ida y vuelta; no inventa reglas ausentes del vídeo."""
+    n=plan["lanes"]
+    materials=plan["materials"]
+    objects=[]
+    palette=("#38bdf8","#fb7185","#a3e635","#c084fc","#22d3ee","#f97316")
+    def add(kind,color,x,y,path=(),angle=None):
+        p=lambda a,b:{"x":round(a,2),"y":round(b,2)}
+        o=dict(id=len(objects)+1,kind=kind,color=color,**p(x,y),path=[p(*q) for q in path])
+        if path:o.update(start=0,end=100)
+        if angle is not None:o["angle"]=angle
+        objects.append(o)
+        return o
+    def split(count,i):
+        return count//n+int(i<count%n)
+    lane_height=400/n
+    for i in range(n):
+        y=40+(i+.5)*lane_height
+        offset=min(34,lane_height*.32)
+        hold_offset=min(26,lane_height*.30)
+        count=split(students,i)
+        hx=[350.0,555.0]
+        far=710.0
+        start=(150.0,y)
+        # Ida por el centro de las cuevas; vuelta por el lado exterior sin
+        # volver a atravesar los aros (como se observa en el vídeo).
+        path=[(hx[0],y),(hx[1],y),(far,y),(far,y-offset),(start[0],y-offset),(start[0],y)]
+        runner=add("alumno",palette[i],*start,path)
+        # Porcentaje del recorrido total en el que el corredor cruza cada aro.
+        pts=[start,*path]
+        lengths=[math.hypot(pts[k+1][0]-pts[k][0],pts[k+1][1]-pts[k][1]) for k in range(len(pts)-1)]
+        total=sum(lengths) or 1.0
+        cross=[];acc=0.0
+        for k,length in enumerate(lengths):
+            acc+=length
+            if k<2:cross.append(acc/total*100)
+        cues=[]
+        first=int(round(cross[0]))
+        approach_to=max(1,first-6)
+        cues.append({"action":"approach_hoop","from":0,"to":approach_to})
+        for pct in cross:
+            c=int(round(pct))
+            cues.append({"action":"duck_hoop","from":max(0,c-5),"to":min(100,c+5)})
+            cues.append({"action":"pass_through_hoop","from":max(0,c-2),"to":min(100,c+2)})
+        cues.append({"action":"continue_after_hoop","from":min(99,int(round(cross[-1]))+6),"to":100})
+        cues.sort(key=lambda c:c["from"])
+        runner["motionCues"]=cues
+        holders=[]
+        for h in range(2):
+            holder=add("alumno",palette[i],hx[h],y+hold_offset,angle=180)
+            holder["motionCues"]=[{"action":"hold_hoop_vertical","from":0,"to":100}]
+            holders.append(holder)
+        # Compañeros y compañeras que esperan su turno en la zona de salida.
+        waiting=count-3
+        for j in range(max(0,waiting)):
+            wx=112-(j//5)*22
+            wy=y-24+(j%5)*12
+            # Compensar calles estrechas para no salir del tablero.
+            wy=max(30,min(450,wy))
+            add("alumno",palette[i],wx,wy)
+        for h in range(2):
+            hoop=add("aro","#fbbf24",hx[h],y)
+            hoop["carryCues"]=[{"player":holders[h]["id"],"from":0,"to":100}]
+        used=2*n
+        spare=split(materials["hoop"],i)
+        # Los aros sobrantes quedan aparcados junto a la zona de espera.
+        for k in range(max(0,spare-2)):
+            add("aro","#fbbf24",35+(k%7)*18,y+min(28,lane_height*.34))
+    # Otros materiales solicitados (neveras, conos, etc.) no se inventan en la
+    # plantilla: solo los aros forman parte de esta dinámica observada.
+    return objects
+
 def fidelity_warnings(game, plan):
     """Avisos de coherencia entre la ficha y la plantilla ilustrativa elegida.
 
@@ -691,6 +773,13 @@ def fidelity_warnings(game, plan):
         return []
     text = " ".join(str(game.get(k, "")) for k in ("description","development","rules","organization")).lower()
     warnings = []
+    if plan.get("skill") == "hoop_cave":
+        if re.search(r"alrededor\s+(?:de\s+la\s+cintura|del\s+cuerpo)|girando\s+alrededor|hula", text):
+            warnings.append("La ficha describe el aro girando alrededor del cuerpo, pero la dinámica de aro vertical lo muestra sostenido como una cueva. Revisa la descripción y la representación.")
+        if re.search(r"aro[s]?\s+(?:en|sobre|tumbado[s]?\s+en)\s+el\s+suelo", text):
+            warnings.append("La ficha describe un aro tumbado en el suelo, pero la dinámica de aro vertical lo muestra sostenido de pie por un compañero. Revisa la descripción y la representación.")
+        if not re.search(r"agach|atraves|pasar\s+por|sujet|sostien|vertical|cueva", text):
+            warnings.append("La ficha no describe que un compañero sostiene el aro vertical y que el corredor se agacha para atravesarlo. Revisa la descripción y la representación.")
     if plan.get("skill") == "hoop_spin":
         floor = re.search(r"aro[s]?\s+(?:en|sobre|tumbado[s]?\s+en)\s+el\s+suelo", text)
         if floor:
@@ -711,6 +800,8 @@ def scene(plan,students):
     """Illustrative templates; never accept model-generated coordinates."""
     plan=clean_plan(plan,students)
     layout,movement=plan["layout"],plan["movement"]
+    if plan["skill"]=="hoop_cave":
+        return hoop_cave_scene(plan,students)
     if movement in ("slalom","relay"):
         return circuit_scene(plan,students)
     objects=[]
@@ -875,10 +966,10 @@ def analyze(payload,secret,existing):
         "Edad, curso, objetivos, adaptaciones, variantes y seguridad son propuestas docentes revisables. "
         "Devuelve JSON con reply, game (todos estos campos de texto no vacíos: "+", ".join(FIELDS)+"), "
         "y plan: layout (circle, pairs, rows, teams, spread), movement (none, short, forward, circle, relay, pass, slalom), lanes (entero de 1 a 6 para circuitos), "
-        "materials (objeto de cantidades enteras para "+", ".join(MATERIALS)+"), skill (none, bounce, dribble, air_pass, hoop_spin). Usa bounce solo si se observa bote con la mano en calles o slalom; dribble solo si se observa conducción con el pie en calles o slalom; air_pass solo si se observa pase aéreo de un alumno a otro en una actividad pass; hoop_spin solo si se observa un aro girando alrededor de la cintura de un alumno que se desplaza por una calle, y debe existir al menos un aro. Si no se distingue con claridad, usa none. No confundas transportar, botar, conducir, rodar, lanzar y girar un aro en la cintura. "
-        "Distingue disc (chinos, conos bajos flexibles o setas) de cone (conos altos). Para conducción en zigzag con conos o chinos usa slalom, para relevos por calles usa relay. Ajusta lanes para no superar 12 alumnos por fila. Estas plantillas representan un primer turno: un alumno activo por calle, compañeros esperando, balón/pica/aro acompañando al participante y porterías al final. En hoop_spin el aro acompaña al alumno activo mientras gira en su cintura y el relevo va y vuelve. "
+        "materials (objeto de cantidades enteras para "+", ".join(MATERIALS)+"), skill (none, bounce, dribble, air_pass, hoop_spin, hoop_cave). Usa bounce solo si se observa bote con la mano en calles o slalom; dribble solo si se observa conducción con el pie en calles o slalom; air_pass solo si se observa pase aéreo de un alumno a otro en una actividad pass; hoop_spin solo si se observa un aro girando alrededor de la cintura de un alumno que se desplaza por una calle, y debe existir al menos un aro. Usa hoop_cave solo si se observan participantes que sostienen aros de pie, verticales, como cuevas, y corredores que se agachan para atravesarlos y seguir; en ese caso indica al menos dos aros por calle. Si no se distingue con claridad, usa none. No confundas transportar, botar, conducir, rodar, lanzar, girar un aro en la cintura (hoop_spin) y sostener un aro vertical para atravesarlo (hoop_cave). "
+        "Distingue disc (chinos, conos bajos flexibles o setas) de cone (conos altos). Para conducción en zigzag con conos o chinos usa slalom, para relevos por calles usa relay. Ajusta lanes para no superar 12 alumnos por fila. Estas plantillas representan un primer turno: un alumno activo por calle, compañeros esperando, balón/pica/aro acompañando al participante y porterías al final. En hoop_spin el aro acompaña al alumno activo mientras gira en su cintura y el relevo va y vuelve. En hoop_cave cada calle tiene dos compañeros que sostienen sendos aros verticales; el corredor se aproxima, se agacha, atraviesa cada aro y continúa la vuelta. "
         "Usa el movimiento específico solo cuando lo justifique el vídeo. La representación es una adaptación ilustrativa para "+str(students)+" alumnos, no una copia exacta. "
-        "Los aros son de plástico y se observan alrededor del cuerpo o sostenidos a la altura de la cintura; no describas aros tumbados en el suelo ni 'introducirse o atravesar el aro en el suelo' si no se ve así. En hoop_spin la plantilla ilustrativa muestra el relevo por calles y el aro girando alrededor de la cintura del alumno activo: no es una reconstrucción exacta del vídeo ni inventa número de aros. "
+        "Los aros son de plástico y se observan alrededor de la cintura (hoop_spin) o sostenidos de pie, verticales, por compañeros para que el corredor se agache y los atraviese (hoop_cave); no describas aros tumbados en el suelo ni 'introducirse o atravesar el aro en el suelo' si no se ve así. En hoop_spin la plantilla ilustrativa muestra el relevo por calles y el aro girando alrededor de la cintura del alumno activo. En hoop_cave la plantilla muestra aros verticales sostenidos por compañeros, con el corredor agachándose al atravesarlos. Ninguna es una reconstrucción exacta del vídeo ni inventa número de aros. "
         "Si el vídeo muestra un aro que se sostiene o se pasa por el cuerpo, descríbelo solo hasta donde se observe; no completes reglas, materiales ni movimientos ausentes. "
         "Catálogo compartido de sinónimos de material (úsalos para reconocer el material observado): " + catalog_reference() + ". "
         "No inventes material observado; si las cantidades no son visibles, propón cantidades y acláralo. "

@@ -10,7 +10,7 @@ const CORE_MATERIALS=[
  ["pica","Pica","stick"],["cuerda","Cuerda","rope"],["banco","Banco","bench"],["colchoneta","Colchoneta","mat"],
  ["raqueta","Raqueta","racket"],["porteria","Portería","goal"],["panuelo","Pañuelo","cloth"],["peto","Peto","bib"]
 ];
-const CORE_ACTIONS=["walk","run","jump","crouch","pick","throw","catch","arms","turn","idle","bounce","dribble","kick","hurdle","reach_left","reach_right","balance_left","balance_right","hoop_spin","grab","grab_both","carry_walk","carry_run","strike","roll","jump_rope","group_jump_rope","climb_bench","walk_bench","roll_mat","racket_strike","interact_net_goal","wear_bib","stilts_walk","group_carry","stretch","wave"];
+const CORE_ACTIONS=["walk","run","jump","crouch","pick","throw","catch","arms","turn","idle","bounce","dribble","kick","hurdle","reach_left","reach_right","balance_left","balance_right","hoop_spin","grab","grab_both","carry_walk","carry_run","strike","roll","jump_rope","group_jump_rope","climb_bench","walk_bench","roll_mat","racket_strike","interact_net_goal","wear_bib","stilts_walk","group_carry","stretch","wave","hold_hoop_vertical","approach_hoop","duck_hoop","pass_through_hoop","continue_after_hoop"];
 function fallback(){
  const colors={balon:"#ffffff",aro:"#fbbf24",cono:"#fb923c",chino:"#facc15",pica:"#fef08a",cuerda:"#fda4af",banco:"#fed7aa",colchoneta:"#93c5fd",raqueta:"#86efac",porteria:"#ffffff",panuelo:"#f43f5e",peto:"#22c55e"};
  const carry=new Set(["balon","aro","cono","chino","pica","cuerda","raqueta","panuelo","peto","banco","colchoneta","porteria","trampolin","valla","red","diana","escalera","churro","goma","zanco","esqui","base","ladrillo","poste","paracaidas","saco","globo","saquito","plataforma","disco_equilibrio"]);

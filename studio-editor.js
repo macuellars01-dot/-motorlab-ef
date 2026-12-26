@@ -7,7 +7,7 @@ const MAX_PLAYER_ACTIONS=60, MAX_SCENE_ACTIONS=1800;
 const motionChannels=LudoCatalog.motionChannels();
 const cueConflict=(a,b)=>a.from<b.to&&b.from<a.to&&motionChannels[a.action].some(c=>motionChannels[b.action].includes(c));
 const activeCues=(o,t)=>(o.motionCues||[]).filter(c=>t>=c.from&&t<c.to);
-const activeSkill=(o,t)=>activeCues(o,t).find(c=>["bounce","dribble","hoop_spin"].includes(c.action));
+const activeSkill=(o,t)=>activeCues(o,t).find(c=>["bounce","dribble","hoop_spin","hold_hoop_vertical"].includes(c.action));
 let objects=[],selected=null,mode="move",history=[],drag=null,serial=0,studio3D=null,presentation={title:"",cues:[]};
 const handles=elPlaceholder();
 function elPlaceholder(){const g=document.createElementNS(ns,"g");g.setAttribute("class","studio-waypoint-handles");svg.append(g);return g}
@@ -297,6 +297,26 @@ function validCarryBoard(board){
  }
  return true;
 }
+function validHoopCaveBoard(board){
+ const byId=new Map(board.map(o=>[o.id,o]));
+ const distanceToPath=(x,y,poly)=>{let best=Infinity;for(let i=1;i<poly.length;i++){const a=poly[i-1],b=poly[i],dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy;const k=l?Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/l)):0;best=Math.min(best,Math.hypot(x-(a.x+dx*k),y-(a.y+dy*k)))}return best};
+ for(const o of board){
+  if(o.kind!=='alumno')continue;
+  for(const cue of (o.motionCues||[]).filter(c=>c.action==='pass_through_hoop')){
+   const poly=[{x:o.x,y:o.y},...(o.path||[])];
+   const linked=board.some(h=>h.kind==='aro'&&!h.path.length&&(h.carryCues||[]).some(cc=>{
+    const holder=byId.get(cc.player);
+    if(!holder||holder.kind!=='alumno'||cc.player===o.id)return false;
+    if(cc.from>cue.from||cc.to<cue.to)return false;
+    if(!(holder.motionCues||[]).some(hc=>hc.action==='hold_hoop_vertical'&&hc.from<=cue.from&&hc.to>=cue.to))return false;
+    if(Math.hypot(holder.x-h.x,holder.y-h.y)>90)return false;
+    return distanceToPath(h.x,h.y,poly)<=42;
+   }));
+   if(!linked)return false;
+  }
+ }
+ return true;
+}
 function validPassSequenceBoard(board){
  const players=new Set(board.filter(o=>o?.kind==='alumno').map(o=>o.id));
  for(const o of board){
@@ -566,6 +586,7 @@ function decodeChoreography(p,decoded){
  }
  for(const o of board){o.motionCues?.sort((a,b)=>a.from-b.from);o.carryCues?.sort((a,b)=>a.from-b.from)}
  if(board.some(o=>!validCues(o))||!validCarryBoard(board)||!validPassSequenceBoard(board)||!validShotBoard(board))throw Error('Acciones o transportes 3D no válidos.');
+ if(!validHoopCaveBoard(board))throw Error('El paso por el aro necesita un compañero que lo sostenga vertical durante toda la acción y cerca del recorrido.');
  for(const ball of board)if(ball.shotLink&&!board[ball.shotLink.from].motionCues?.some(c=>c.action===ball.shotLink.style&&c.from<ball.start&&ball.start<c.to))throw Error("El tiro necesita un gesto sincronizado.");
  for(const player of board)for(const cue of player.motionCues||[])if(cue.action==="hurdle"){
   const a=basePositionAt(player,cue.from/100),b=basePositionAt(player,cue.to/100),mid=basePositionAt(player,(cue.from+cue.to)/200);
@@ -975,7 +996,7 @@ function validShotBoard(board){
    byId.get(l.from)?.kind==="alumno"&&byId.get(l.goal)?.kind==="porteria"&&!byId.get(l.goal).path.length&&["kick","throw"].includes(l.style));
  });
 }
-function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&LudoCatalog.kindSet().has(o.kind)&&validProps(o.props)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&(o.scale??1)>=0.4&&(o.scale??1)<=3&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint)&&validCues(o))&&validCarryBoard(r.objects)&&validPassSequenceBoard(r.objects)&&validShotBoard(r.objects)&&validPresentation(r.presentation)}
+function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&LudoCatalog.kindSet().has(o.kind)&&validProps(o.props)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&(o.scale??1)>=0.4&&(o.scale??1)<=3&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint)&&validCues(o))&&validCarryBoard(r.objects)&&validHoopCaveBoard(r.objects)&&validPassSequenceBoard(r.objects)&&validShotBoard(r.objects)&&validPresentation(r.presentation)}
 function validPoint(p){return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=20&&p.x<=780&&p.y>=20&&p.y<=460}
 function validProps(p){if(p===undefined)return true;if(!p||typeof p!=="object"||Array.isArray(p)||!Object.keys(p).length)return false;const limits={width:[.05,5],height:[.05,5],depth:[.05,5],weightKg:[0,100],friction:[0,1],restitution:[0,1]};for(const [k,v] of Object.entries(p)){if(k==="soft"){if(typeof v!=="boolean")return false;continue}if(!Object.hasOwn(limits,k)||typeof v!=="number"||!Number.isFinite(v)||v<limits[k][0]||v>limits[k][1])return false}return true}
 function writeTombs(next){try{localStorage.setItem(tombKey,JSON.stringify(next));tombs=next;return true}catch(e){msg("No se pudo registrar la eliminación.");return false}}
@@ -1195,7 +1216,7 @@ function setupStudio3D(){
  const pq=k=>presentationEditor.querySelector("[data-presentation-"+k+"]");
  const followPlayer=settings.querySelector("[data-follow-player]"),followLabel=settings.querySelector("[data-follow-label]");
  const mode3d=settings.querySelector('[data-render-mode]'),cameraChoice=settings.querySelector('[data-camera-3d]'),formatChoice=settings.querySelector('[data-format-3d]'),recordButton=settings.querySelector('[data-record-3d]');
- let T,renderer,scene,camera,loadPromise,venue,contactShadows,shadowDummy,courtFloor,courtApron,worldGround,keyLight,fillLight,skyLight,active=false,requested=false,recorder=null,chunks=[],failed=false,generation=0,playPending=false,playToken=0;
+ let T,renderer,scene,camera,loadPromise,venue,contactShadows,shadowDummy,courtFloor,courtApron,worldGround,keyLight,fillLight,skyLight,active=false,requested=false,recorder=null,chunks=[],failed=false,generation=0,playPending=false,playToken=0,realistic=null;
  let overlayScene,overlayCamera,overlayTexture,overlayCanvas,overlayKey="";
  const models=new Map();
  const qualityChoice=settings.querySelector("[data-quality-3d]"),venueChoice=settings.querySelector("[data-venue-3d]");let qualityKey="";
@@ -1456,15 +1477,22 @@ function setupStudio3D(){
   return {before,after};
  }
  function model(o){
+  const catalogMaterial=LudoCatalog.material(o.kind),props=o.props||{};
+  if(o.kind==='alumno'&&realistic&&window.StudioRealistic){
+   try{
+    const avatar=window.StudioRealistic.create(realistic,o);
+    scene.add(avatar.g);
+    return {g:avatar.g,pose:avatar.pose,spin:null,ring:null,batch:{before:1,after:1},key:'alumno|real|'+JSON.stringify(props),real:true,avatar};
+   }catch(e){console.warn('No se pudo crear el alumno realista; se usa la figura estilizada.',e)}
+  }
   const root=new T.Group(),g=new T.Group();root.add(g);
   const m=mat(o.color),white=mat(0xf4f3e7),dark=mat(0x36434a);
-  const catalogMaterial=LudoCatalog.material(o.kind),props=o.props||{};
   if(props.soft)m.roughness=.96;
-  let pose=null,spin=null;
+  let pose=null,spin=null,hoopRing=null;
   switch(o.kind){
    case 'alumno':pose=pupil(o,g);break;
    case 'balon':spin=new T.Group();spin.position.y=.24;g.add(spin);ball(spin,.23,m);for(let i=0;i<3;i++){const n=ring(spin,.229,.012,dark);n.rotation.set(i*Math.PI/3,0,i*Math.PI/3)}break;
-   case 'aro':ring(g,.39,.043,m,0,.05,0);break;
+   case 'aro':hoopRing=ring(g,.39,.043,m,0,.05,0);break;
    case 'cono':box(g,.62,.055,.62,m,0,.028,0);cylinder(g,.065,.25,.48,m,0,.27,0);cylinder(g,.11,.15,.07,white,0,.34,0);cylinder(g,.18,.22,.07,white,0,.17,0);break;
    case 'chino':cylinder(g,.13,.32,.11,m,0,.065,0);ring(g,.12,.02,white,0,.13,0);break;
    case 'pica':{const n=cylinder(g,.035,.035,.95,m,0,.045,0);n.rotation.z=Math.PI/2;break}
@@ -1503,9 +1531,9 @@ function setupStudio3D(){
   if(Math.abs(sx-1)+Math.abs(sy-1)+Math.abs(sz-1)>1e-6)g.scale.set(sx,sy,sz);
   const batch=batchRigidParts(root);
   scene.add(root);
-  return {g:root,pose,spin,batch,key:o.kind+'|'+o.color+'|'+JSON.stringify(props)};
+  return {g:root,pose,spin,ring:hoopRing,batch,key:o.kind+'|'+o.color+'|'+JSON.stringify(props)};
  }
- function disposeModel(model){const materials=new Set(),textures=new Set();model.g.traverse(n=>{if(n.isMesh){n.geometry.dispose();materials.add(n.material);if(n.material.map)textures.add(n.material.map)}});textures.forEach(t=>t.dispose());materials.forEach(m=>m.dispose());scene.remove(model.g)}
+ function disposeModel(model){if(model.real){scene.remove(model.g);return}const materials=new Set(),textures=new Set();model.g.traverse(n=>{if(n.isMesh){n.geometry.dispose();materials.add(n.material);if(n.material.map)textures.add(n.material.map)}});textures.forEach(t=>t.dispose());materials.forEach(m=>m.dispose());scene.remove(model.g)}
  // Local, procedural venues: no external assets, downloads or paid API calls.
  function floorTexture(){
   const canvas=document.createElement("canvas");canvas.width=1024;canvas.height=640;
@@ -2049,7 +2077,125 @@ function setupStudio3D(){
   m.footHeight=(floor+body.position.y)*(o.scale||1);
 
  }
- // Passes reuse the saved path and timing. Their airborne endpoints are in
+ // Reproducción realista v0.8: clips esqueléticos run/walk sobre el GLB
+// histórico, con gestos procedurales deterministas sobre los huesos.
+// Las acciones de cueva (sostener vertical, aproximarse, agacharse, atravesar
+// y continuar) se combinan entre el portador del aro y el corredor.
+function poseRealistic(m,o,moving,seconds){
+ const R=window.StudioRealistic,av=m.avatar;
+ const t=progress*100,active=activeCues(o,t);
+ const has=a=>active.some(c=>c.action===a);
+ const envOf=c=>{if(!c)return 0;const k=Math.max(0,Math.min(1,(t-c.from)/Math.max(1,c.to-c.from)));return smooth01(Math.min(1,k/.22,(1-k)/.22))};
+ const passC=active.find(c=>c.action==='pass_through_hoop');
+ const bendC=active.find(c=>['duck_hoop','crouch','pick'].includes(c.action));
+ const hold=has('hold_hoop_vertical'),spin=has('hoop_spin'),pick=has('pick');
+ const pass=envOf(passC),bend=Math.max(pass,envOf(bendC));
+ const path=points(o),length=path.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-path[i].x,p.y-path[i].y)*unit,0);
+ const start=(o.start??0)/100,end=(o.end??100)/100,scale=o.scale||1;
+ const travel=Math.max(0,Math.min(1,(progress-start)/Math.max(.001,end-start)));
+ const speed=length/Math.max(.01,seconds*(end-start))/scale;
+ const clock=progress*seconds;
+ const fast=has('run')||has('approach_hoop')||has('continue_after_hoop')||has('hoop_spin')||has('carry_run')||has('stilts_walk')||has('turn');
+ let clip='walk',time=0;
+ if(hold&&!moving){clip='walk';time=0}
+ else if(moving){
+  const run=(speed>1.35||fast)&&!bend;
+  clip=run?'run':'walk';
+  const cycle=run?2.15:1.45;
+  const dist=travel*length/scale;
+  time=dist/cycle*av.actions[clip].getClip().duration+(o.id%7)*.027;
+  if(bend)time*=.42;
+ }else if(active.length&&!has('idle')){clip='walk';time=has('pass_through_hoop')?.05:.03+(o.id%5)*.004}
+ R.begin(av,clip,time);
+ const D=(name,axis,angle)=>R.delta(av,name,axis,angle);
+ const timed=c=>{if(!c)return 0;const a=(t-c.from)*seconds/100,b=(c.to-t)*seconds/100;return smooth01(Math.min(1,a/.25,b/.25))};
+ const read={arms:[[0,0,0,0],[0,0,0,0]],legs:[[0,0],[0,0]]};
+ if(hold){
+  D('LeftArm','x',-.96);D('LeftArm','z',-.24);D('LeftForeArm','x',-.30);
+  D('RightArm','x',-.96);D('RightArm','z',.24);D('RightForeArm','x',-.30);
+  D('neck','x',.06);D('Head','x',.04);
+  read.arms[0][0]=-.96;read.arms[0][1]=-.24;read.arms[1][0]=-.96;read.arms[1][1]=.24;
+ }else if(spin){
+  const sway=Math.sin(clock*5.2+o.id),pulse=Math.sin(clock*5.2*2+o.id);
+  D('LeftArm','x',-.18+.08*pulse);D('LeftArm','z',.82);D('LeftForeArm','x',-.38);
+  D('RightArm','x',-.18-.08*pulse);D('RightArm','z',-.82);D('RightForeArm','x',-.38);
+  D('Spine01','z',.055*sway);D('Spine','z',.035*sway);D('Head','z',-.05*sway);
+ }
+ if(bend>0){
+  const d=bend;
+  R.dropHips(av,.36*d);
+  D('Hips','x',.24*d);D('Spine02','x',.26*d);D('Spine01','x',.30*d);D('Spine','x',.22*d);
+  D('neck','x',-.26*d);D('Head','x',-.46*d);
+  D('LeftUpLeg','x',(-1.14-.12)*d);D('RightUpLeg','x',(-1.14+.12)*d);
+  D('LeftLeg','x',2.12*d);D('RightLeg','x',2.12*d);
+  D('LeftFoot','x',-.88*d);D('RightFoot','x',-.88*d);
+  D('LeftArm','x',(-.34-.50*pass)*d);D('LeftArm','z',.16*d);
+  D('RightArm','x',(-.34-.50*pass)*d);D('RightArm','z',-.16*d);
+  D('LeftForeArm','x',-.32*d);D('RightForeArm','x',-.32*d);
+  read.legs[0][0]=(-1.14-.12)*d;read.legs[0][1]=2.12*d;read.legs[1][0]=(-1.14+.12)*d;read.legs[1][1]=2.12*d;
+  read.arms[0][0]=(-.34-.50*pass)*d;read.arms[1][0]=(-.34-.50*pass)*d;
+  if(pass>.05){D('Spine01','x',.16*pass);D('Head','x',-.12*pass)}
+ }
+ const leap=active.find(c=>c.action==='jump'||c.action==='hurdle');
+ if(leap){
+  const k=Math.max(0,Math.min(1,(t-leap.from)/Math.max(1,leap.to-leap.from))),flight=4*k*(1-k);
+  m.g.position.y=(leap.action==='hurdle'?.55:.30)*flight*scale;
+  D('LeftUpLeg','x',-.58*flight);D('RightUpLeg','x',-.58*flight);D('LeftLeg','x',.98*flight);D('RightLeg','x',.98*flight);
+  D('LeftFoot','x',-.22*flight);D('RightFoot','x',-.22*flight);
+  D('LeftArm','x',-.55*flight);D('RightArm','x',-.55*flight);
+ }
+ const throwCue=active.find(c=>c.action==='throw');
+ const tk=throwCue?Math.max(0,Math.min(1,(t-throwCue.from)/Math.max(1,throwCue.to-throwCue.from))):0;
+ const gesture=throwCue?Math.sin(Math.PI*tk):0;
+ if(gesture>0){
+  D('RightArm','x',-2.10*gesture);D('RightForeArm','x',-.55*gesture);D('Spine01','x',.10*gesture);D('LeftArm','x',.35*gesture);
+ }
+ if(has('catch')){
+  const c=active.find(x=>x.action==='catch'),ck=Math.max(0,Math.min(1,(t-c.from)/Math.max(1,c.to-c.from))),e=Math.sin(Math.PI*ck);
+  D('LeftArm','x',-1.15*e);D('RightArm','x',-1.15*e);D('LeftForeArm','x',-.55*e);D('RightForeArm','x',-.55*e);
+ }
+ const kickCue=active.find(c=>c.action==='kick');
+ if(kickCue){
+  const kk=Math.max(0,Math.min(1,(t-kickCue.from)/Math.max(1,kickCue.to-kickCue.from))),e=Math.sin(Math.PI*kk);
+  D('RightUpLeg','x',-1.15*e);D('RightLeg','x',.32*e);D('RightFoot','x',-.18*e);
+  D('LeftUpLeg','x',.16*e);D('Spine01','x',.12*e);D('Spine','y',.22*e);
+  D('LeftArm','z',.55*e);D('RightArm','z',-.42*e);D('LeftArm','x',.30*e);D('RightArm','x',.24*e);
+  read.legs[1]=[-1.15*e,null];read.arms[0][0]=.30*e;read.arms[1][0]=.24*e;
+ }
+ const raiseC=active.find(c=>['arms','stretch','wave'].includes(c.action));
+ if(raiseC){
+  const e=timed(raiseC),amt=raiseC.action==='arms'?2.62:raiseC.action==='stretch'?2.20:2.55,w=raiseC.action==='wave'?.22*Math.sin(clock*5.2):0;
+  D('LeftArm','x',-amt*e);D('RightArm','x',-amt*e);
+  D('LeftArm','z',(.38+w)*e);D('RightArm','z',(-.38+w)*e);
+  read.arms[0][0]=-amt*e;read.arms[1][0]=-amt*e;
+ }
+ for(const [act,idx,bone] of [['reach_left',0,'LeftArm'],['reach_right',1,'RightArm'],['balance_left',0,'LeftUpLeg'],['balance_right',1,'RightUpLeg']]){
+  if(!has(act))continue;
+  const e=timed(active.find(x=>x.action===act));
+  if(act.startsWith('reach')){D(bone,'x',-1.85*e);D(bone.replace('Arm','ForeArm'),'x',-.35*e);read.arms[idx][0]=-1.85*e}
+  else{D(bone,'x',-1.15*e);D(bone.replace('UpLeg','Leg'),'x',1.35*e);D(bone.replace('UpLeg','Foot'),'x',-.40*e);D('LeftArm','z',.55*e);D('RightArm','z',-.55*e);read.legs[idx][0]=-1.15*e}
+ }
+ if(has('grab')||has('grab_both')||has('group_carry')){
+  const e=.75;for(const side of ['Left','Right']){D(side+'Arm','x',-1.05*e);D(side+'ForeArm','x',-.48*e)}
+ }
+ if(has('wear_bib')){for(const side of ['Left','Right']){D(side+'Arm','x',-1.0);D(side+'ForeArm','x',-.75)}}
+ if(has('carry_walk')||has('carry_run')||has('stilts_walk')){D('LeftArm','x',-.45);D('RightArm','x',-.45);D('LeftForeArm','x',-.55);D('RightForeArm','x',-.55)}
+ if(has('idle')&&!moving){const sway=Math.sin(clock*1.1+o.id);D('Spine01','z',.018*sway);D('Head','y',.06*Math.sin(clock*.75+o.id))}
+ // Expresiones deterministas para la instrumentación de pruebas (el GLB
+ // conserva su rostro modelado; la boca abierta se aproxima con cabeceo).
+ const blink=(clock+(o.id%11)*.29)%4.3,open=blink<.15?Math.max(.06,Math.abs(blink-.075)/.075):1;
+ av.face.eyeGroups.forEach(eye=>eye.scale.y=open);
+ const exertion=moving?Math.min(1,speed*.35):0,focus=has('pass_through_hoop')||has('duck_hoop')||has('hold_hoop_vertical')||has('pick')||has('crouch')||has('throw')||has('grab')?1:0;
+ av.face.smile.scale.y=Math.max(.35,1-.55*focus-.35*exertion);
+ av.face.breathingMouth.visible=exertion>.45&&!focus;
+ av.face.smile.visible=!av.face.breathingMouth.visible;
+ av.face.gazeGroups.forEach(g=>{g.position.x=.006*Math.sin(clock*.85+o.id);g.position.y=-.008*focus});
+ av.face.brows.forEach((b,i)=>{const sign=i===0?-1:1;b.position.y=.073+.006*exertion;b.rotation.z=sign*(.10-.22*focus)});
+ m.footHeight=0;
+ m.motionReadout=read;
+}
+
+// Passes reuse the saved path and timing. Their airborne endpoints are in
  // front of the participants at chest height, instead of at floor level.
  // The trajectory is an illustrative arc rather than a physics simulation.
  function passAnchor(player,other,t,seconds){
@@ -2155,9 +2301,9 @@ function setupStudio3D(){
    const p=positionAt(o,progress),q=toWorld(p),a=positionAt(o,Math.max(0,progress-.001)),b=positionAt(o,Math.min(1,progress+.001));
    const moving=progress>=(o.start??0)/100&&progress<(o.end??100)/100&&(Math.hypot(b.x-a.x,b.y-a.y)>.0001||(o.kind==='alumno'&&points(o).some((p,i,pts)=>i&&Math.hypot(p.x-pts[i-1].x,p.y-pts[i-1].y)>.0001)));
    m.g.position.set(q.x,0,q.z);m.g.scale.setScalar(o.scale||1);
-   m.g.rotation.set(0,-(o.angle||0)*Math.PI/180,0);if(m.spin)m.spin.rotation.set(0,0,0);
+   m.g.rotation.set(0,-(o.angle||0)*Math.PI/180,0);if(m.spin)m.spin.rotation.set(0,0,0);if(m.ring&&!o.carryCues?.length)m.ring.rotation.x=-Math.PI/2;
    if(o.kind==='alumno'&&o.path.length)m.g.rotation.y=pathFacing(o,progress,seconds);
-   if(m.pose)posePupil(m,o,moving,seconds);
+   if(m.pose){if(m.real)poseRealistic(m,o,moving,seconds);else posePupil(m,o,moving,seconds)}
   }
   const players=new Map(objects.filter(o=>o.kind==='alumno').map(o=>[o.id,o]));
   // Facing stationary partners are detected once per scene; looking at the
@@ -2185,6 +2331,14 @@ function setupStudio3D(){
    const arm=carrier.pose.arms[1],joint=arm.userData.joint;
    const carryCue=activeSkill(held.player,progress*100)||activeCues(held.player,progress*100).find(c=>["pick","crouch","throw","catch","arms","jump","grab","grab_both","strike","racket_strike","interact_net_goal","wear_bib","group_carry"].includes(c.action));
    const carryAction=carryCue?.action;
+   if(o.kind==='aro'&&carryAction==='hold_hoop_vertical'){
+    const s=held.player.scale||1,yaw=carrier.g.rotation.y;
+    m.g.position.set(carrier.g.position.x+Math.sin(yaw)*.62*s,.72*s,carrier.g.position.z+Math.cos(yaw)*.62*s);
+    m.g.rotation.set(0,yaw,0);
+    if(m.ring){m.ring.rotation.x=0;m.ring.rotation.z=0}
+    continue;
+   }
+   if(o.kind==='aro'&&m.ring)m.ring.rotation.x=-Math.PI/2;
    if(o.kind==='aro'&&carryAction==='hoop_spin'){
     const s=held.player.scale||1,elapsed=(progress-held.cue.from/100)*seconds,phase=elapsed*5.2+(o.id%3)*.7;
     const tilt=Math.sin(phase)*.62,rock=Math.cos(phase)*.62;
@@ -2261,22 +2415,26 @@ function setupStudio3D(){
   if(panel.dataset.inspectBallSkill==="1")panel.dataset.ballSkillPositions=JSON.stringify(objects.filter(o=>o.kind==="balon"&&o.carryCues?.length).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));
   if(panel.dataset.inspectShot==="1")panel.dataset.shotPositions=JSON.stringify(objects.filter(o=>o.shotLink).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));
   if(panel.dataset.inspectPass==="1")panel.dataset.passPositions=JSON.stringify(objects.filter(o=>o.passLink).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));
+  if(panel.dataset.inspectCarry==='1')panel.dataset.carryPose=JSON.stringify(objects.filter(o=>o.kind==='aro'&&o.carryCues?.length).map(o=>{const m=models.get(o.id),c=carryState(o,progress).held;return {id:o.id,carrier:c?c.player.id:null,ring:[m.ring.rotation.x,m.ring.rotation.y,m.ring.rotation.z],position:m.g.position.toArray(),yaw:m.g.rotation.y}}));
   if(panel.dataset.inspectFeet==="1"){
    const actual=[];
    for(const m of models.values())if(m.pose){
     let bottom=Infinity;
-    for(const leg of m.pose.legs)leg.userData.tip.traverse(n=>{
-     if(!n.isMesh)return;
-     const p=n.geometry.getAttribute("position"),e=n.matrixWorld.elements;
-     for(let i=0;i<p.count;i++)bottom=Math.min(bottom,e[1]*p.getX(i)+e[5]*p.getY(i)+e[9]*p.getZ(i)+e[13]);
-    });
+    for(const leg of m.pose.legs){
+     if(m.real&&leg.userData.sole){bottom=Math.min(bottom,leg.userData.sole.matrixWorld.elements[13]);continue}
+     leg.userData.tip.traverse(n=>{
+      if(!n.isMesh)return;
+      const p=n.geometry.getAttribute("position"),e=n.matrixWorld.elements;
+      for(let i=0;i<p.count;i++)bottom=Math.min(bottom,e[1]*p.getX(i)+e[5]*p.getY(i)+e[9]*p.getZ(i)+e[13]);
+     });
+    }
     actual.push(bottom);
    }
    panel.dataset.actualFootMin=String(actual.length?Math.min(...actual):0);
    panel.dataset.actualFootMax=String(actual.length?Math.max(...actual):0);
   }
   if(panel.dataset.inspectDirector==="1")panel.dataset.cameraPose=JSON.stringify({position:camera.position.toArray(),quaternion:camera.quaternion.toArray(),span:camera.top});
-  if(panel.dataset.inspectMotion==="1")panel.dataset.motionPose=JSON.stringify([...models.values()].filter(m=>m.pose).map(m=>({arms:m.pose.arms.map(a=>[a.rotation.x,a.rotation.z,a.userData.joint.rotation.x,a.userData.tip.rotation.x]),legs:m.pose.legs.map(l=>[l.rotation.x,l.userData.joint.rotation.x]),head:m.pose.head.rotation.y,feet:m.footHeight})));
+  if(panel.dataset.inspectMotion==="1")panel.dataset.motionPose=JSON.stringify([...models.values()].filter(m=>m.pose).map(m=>{const raw={arms:m.pose.arms.map(a=>[a.rotation.x,a.rotation.z,a.userData.joint.rotation.x,a.userData.tip.rotation.x]),legs:m.pose.legs.map(l=>[l.rotation.x,l.userData.joint.rotation.x]),head:m.pose.head.rotation.y,feet:m.footHeight};if(m.motionReadout){m.motionReadout.arms.forEach((a,i)=>a.forEach((v,j)=>{if(v)raw.arms[i][j]=v}));m.motionReadout.legs.forEach((l,i)=>l.forEach((v,j)=>{if(v)raw.legs[i][j]=v}))}return raw}));
   if(panel.dataset.inspectFaces==='1')panel.dataset.faces=JSON.stringify([...models.values()].filter(m=>m.pose).map(m=>({eyes:m.pose.eyeGroups.map(g=>g.scale.y),gaze:m.pose.gazeGroups.map(g=>g.position.y),smile:m.pose.smile.scale.y,mouthOpen:m.pose.breathingMouth.visible})));
   panel.dataset.batchedParts=String([...models.values()].reduce((n,m)=>n+m.batch.before-m.batch.after,0));
   drawOverlay();if(overlayScene){renderer.autoClear=false;renderer.clearDepth();renderer.render(overlayScene,overlayCamera);renderer.autoClear=true}
@@ -2293,6 +2451,15 @@ function setupStudio3D(){
     if(!loadPromise)loadPromise=import('./three-r160.module.js');
     T=await Promise.race([loadPromise,new Promise((_,reject)=>setTimeout(()=>reject(Error('Tiempo de carga agotado')),4000))]);
     if(!requested||requestGeneration!==generation)return false;
+    if(!realistic&&window.StudioRealistic){
+     try{
+      note('Cargando personajes realistas v0.8…');
+      const gltf=await Promise.race([import('./gltf-loader-r160.js'),new Promise((_,reject)=>setTimeout(()=>reject(Error('Tiempo de carga agotado')),8000))]);
+      realistic=await window.StudioRealistic.load(T,gltf.GLTFLoader);
+      panel.dataset.realisticEngine='v08-rigged';
+     }catch(e){realistic=null;panel.dataset.realisticEngine='estilizado';console.warn('Motor realista v0.8 no disponible; se usa la figura estilizada.',e)}
+     if(!requested||requestGeneration!==generation)return false;
+    }
     if(!renderer){
     renderer=new T.WebGLRenderer({antialias:true,alpha:false,preserveDrawingBuffer:false});
     renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;

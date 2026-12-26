@@ -46,7 +46,8 @@ const {chromium}=require('playwright');
   const automatic=await measure('auto');
   assert.equal(await studio.locator('.studio-3d-panel').getAttribute('data-director-shot'),'wide');
   const metrics=await studio.locator('.studio-3d-panel').evaluate(p=>({drawCalls:Number(p.dataset.drawCalls),batchedParts:Number(p.dataset.batchedParts),contactShadows:Number(p.dataset.contactShadows)}));
-  assert.ok(metrics.batchedParts>=500,'Rigid mesh batching did not reduce enough parts');
+  // Los alumnos usan ahora el GLB realista v0.8 (mallas con esqueleto, no fusionables); el resto de materiales rígidos conserva el loteo.
+  assert.ok(metrics.batchedParts>=5,'Rigid materials did not batch alongside rigged pupils');
   assert.ok(metrics.drawCalls<900,'Unexpected draw call count');
   assert.equal(metrics.contactShadows,25,'Every pupil has a single instanced contact shadow');
   const fluid=await measure('smooth');
