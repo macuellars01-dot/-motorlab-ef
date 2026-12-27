@@ -258,7 +258,39 @@ root.addEventListener("keydown",e=>{if(root.classList.contains("hidden")||e.defa
 let progress=0,playing=false,frame=0,last=null;
 const controls=document.createElement("div");controls.className="studio-tools";controls.innerHTML='<button type="button" data-play>▶ Reproducir</button><button type="button" data-reset>Reiniciar</button><label>Tiempo <input type="range" min="0" max="1000" value="0" data-time></label><label>Segundos <input type="number" min="1" max="180" value="6" data-duration></label><label>Velocidad <select data-speed><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label><label><input type="checkbox" data-loop> Repetir</label>';svg.after(controls);
 const time=controls.querySelector("[data-time]"),play=controls.querySelector("[data-play]");
-function basePositionAt(o,t){const pts=points(o);t=(100*t-(o.start||0))/((o.end||100)-(o.start||0));if(pts.length===1)return o;const lengths=pts.slice(1).map((p,i)=>Math.hypot(p.x-pts[i].x,p.y-pts[i].y));let distance=lengths.reduce((a,b)=>a+b,0)*Math.max(0,Math.min(1,t));for(let i=0;i<lengths.length;i++){if(distance<=lengths[i]&&lengths[i]>0){const k=distance/lengths[i];return {x:pts[i].x+(pts[i+1].x-pts[i].x)*k,y:pts[i].y+(pts[i+1].y-pts[i].y)*k}}distance-=lengths[i]}return pts[pts.length-1]}
+function pathState(o,t){
+ // Posición y distancia recorrida en la trayectoria. Admite puntos
+ // temporizados («at», porcentaje 0–100) para esperas y tramos con ritmo
+ // propio: ir, detenerse a sostener y volver con un solo objeto. Sin «at»
+ // el reparto es uniforme por longitud, idéntico al histórico.
+ const pts=points(o);
+ const start=o.start||0,end=o.end||100;
+ const f=Math.max(0,Math.min(1,(t*100-start)/Math.max(.0001,end-start)));
+ if(pts.length<2)return {x:o.x,y:o.y,d:0};
+ const seg=(i,j)=>{let L=0;for(let k=i;k<j;k++)L+=Math.hypot(pts[k+1].x-pts[k].x,pts[k+1].y-pts[k].y);return L};
+ const anchors=[{f:0,i:0}];
+ for(let i=1;i<pts.length;i++){
+  const at=pts[i].at;
+  if(Number.isInteger(at)&&start<=at&&at<=end){
+   const af=(at-start)/(end-start);
+   if(af>anchors[anchors.length-1].f+1e-9)anchors.push({f:af,i});
+  }
+ }
+ const walk=(i,j,d)=>{let acc=0;for(let k=i;k<j;k++){const l=Math.hypot(pts[k+1].x-pts[k].x,pts[k+1].y-pts[k].y);if(acc+l>=d&&l>0){const k2=(d-acc)/l;return {x:pts[k].x+(pts[k+1].x-pts[k].x)*k2,y:pts[k].y+(pts[k+1].y-pts[k].y)*k2}}acc+=l}return {x:pts[j].x,y:pts[j].y}};
+ if(anchors.length<2){
+  const L=seg(0,pts.length-1);
+  return {...walk(0,pts.length-1,L*f),d:L*f};
+ }
+ const cum=[0];
+ for(let k=1;k<anchors.length;k++)cum.push(cum[k-1]+seg(anchors[k-1].i,anchors[k].i));
+ let a=0;
+ for(let k=0;k<anchors.length-1;k++)if(f<=anchors[k+1].f){a=k;break}else a=k;
+ const b=Math.min(a+1,anchors.length-1);
+ const local=Math.max(0,Math.min(1,(f-anchors[a].f)/Math.max(1e-9,anchors[b].f-anchors[a].f)));
+ const L=seg(anchors[a].i,anchors[b].i);
+ return {...walk(anchors[a].i,anchors[b].i,L*local),d:cum[a]+L*local};
+}
+function basePositionAt(o,t){const s=pathState(o,t);return {x:s.x,y:s.y}}
 function carryState(o,t,board=objects){
  const time=Math.max(0,Math.min(1,t))*100;
  let rest={x:o.x,y:o.y},held=null;
@@ -313,7 +345,8 @@ function validHoopCaveBoard(board){
     if(cc.from>cue.from||cc.to<cue.to)return false;
     if(!(holder.motionCues||[]).some(hc=>hc.action==='hold_hoop_vertical'&&hc.from<=cue.from&&hc.to>=cue.to))return false;
     const at=basePositionAt(holder,mid/100);
-    return distanceToPath(at.x,at.y,poly)<=42;
+    if(Math.hypot(at.x-h.x,at.y-h.y)>90)return false;
+    return distanceToPath(h.x,h.y,poly)<=42;
    }));
    if(!linked)return false;
   }
@@ -1021,7 +1054,7 @@ function validShotBoard(board){
  });
 }
 function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&LudoCatalog.kindSet().has(o.kind)&&validProps(o.props)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&(o.scale??1)>=0.4&&(o.scale??1)<=3&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint)&&validCues(o))&&validCarryBoard(r.objects)&&validHoopCaveBoard(r.objects)&&validPassSequenceBoard(r.objects)&&validShotBoard(r.objects)&&validPresentation(r.presentation)}
-function validPoint(p){return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=20&&p.x<=780&&p.y>=20&&p.y<=460}
+function validPoint(p){return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=20&&p.x<=780&&p.y>=20&&p.y<=460&&(!("at"in p)||Number.isInteger(p.at)&&p.at>=0&&p.at<=100)}
 function validProps(p){if(p===undefined)return true;if(!p||typeof p!=="object"||Array.isArray(p)||!Object.keys(p).length)return false;const limits={width:[.05,5],height:[.05,5],depth:[.05,5],weightKg:[0,100],friction:[0,1],restitution:[0,1]};for(const [k,v] of Object.entries(p)){if(k==="soft"){if(typeof v!=="boolean")return false;continue}if(!Object.hasOwn(limits,k)||typeof v!=="number"||!Number.isFinite(v)||v<limits[k][0]||v>limits[k][1])return false}return true}
 function writeTombs(next){try{localStorage.setItem(tombKey,JSON.stringify(next));tombs=next;return true}catch(e){msg("No se pudo registrar la eliminación.");return false}}
 function mergeStudio(items){if(!items.some(r=>r.type==="studio-representation"))return;const map=new Map(records.map(r=>[r.id,r])),deleted={...tombs};for(const item of items){if(item.type!=="studio-representation"||typeof item.id!=="string"||!item.id.startsWith("studio:")||!Number.isFinite(Date.parse(item.updatedAt)))continue;const id=item.id.slice(7),remote=Date.parse(item.updatedAt),local=Date.parse(map.get(id)?.updated||"")||0,tomb=Date.parse(deleted[id]||"")||0;if(item.deleted){map.delete(id);deleted[id]=item.updatedAt}else if(validRecord(item.data)&&item.data.id===id){map.set(id,{...item.data,updated:item.updatedAt});delete deleted[id]}}if(!writeTombs(deleted)||!persist([...map.values()]))throw Error("No se pudo guardar la sincronización local.");if(opened&&!records.some(r=>r.id===opened)){opened=null;q("[data-update]").disabled=true}listRecords()}
@@ -2114,10 +2147,12 @@ function poseRealistic(m,o,moving,seconds){
  const bendC=active.find(c=>['duck_hoop','crouch','pick'].includes(c.action));
  const hold=has('hold_hoop_vertical'),spin=has('hoop_spin'),pick=has('pick');
  const pass=envOf(passC),bend=Math.max(pass,envOf(bendC));
- const path=points(o),length=path.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-path[i].x,p.y-path[i].y)*unit,0);
  const start=(o.start??0)/100,end=(o.end??100)/100,scale=o.scale||1;
- const travel=Math.max(0,Math.min(1,(progress-start)/Math.max(.001,end-start)));
- const speed=length/Math.max(.01,seconds*(end-start))/scale;
+ // Velocidad y avance reales del instante: con puntos temporizados («at»)
+ // la marcha puede detenerse (esperar, sostener) o cambiar de ritmo.
+ const step=.004,pa=pathState(o,Math.max(0,progress-step)),pb=pathState(o,Math.min(1,progress+step));
+ const speed=Math.hypot(pb.x-pa.x,pb.y-pa.y)*unit/Math.max(.02,2*step*seconds)/scale;
+ const distNow=pathState(o,progress).d*unit/scale;
  const clock=progress*seconds;
  const fast=has('run')||has('approach_hoop')||has('continue_after_hoop')||has('hoop_spin')||has('carry_run')||has('stilts_walk')||has('turn');
  let clip='walk',time=0;
@@ -2126,8 +2161,7 @@ function poseRealistic(m,o,moving,seconds){
   const run=(speed>1.35||fast)&&!bend;
   clip=run?'run':'walk';
   const cycle=run?2.15:1.45;
-  const dist=travel*length/scale;
-  time=dist/cycle*av.actions[clip].getClip().duration+(o.id%7)*.027;
+  time=distNow/cycle*av.actions[clip].getClip().duration+(o.id%7)*.027;
   if(bend)time*=.42;
  }else if(active.length&&!has('idle')){clip='walk';time=has('pass_through_hoop')?.05:.03+(o.id%5)*.004}
  R.begin(av,clip,time);
@@ -2135,10 +2169,12 @@ function poseRealistic(m,o,moving,seconds){
  const timed=c=>{if(!c)return 0;const a=(t-c.from)*seconds/100,b=(c.to-t)*seconds/100;return smooth01(Math.min(1,a/.25,b/.25))};
  const read={arms:[[0,0,0,0],[0,0,0,0]],legs:[[0,0],[0,0]]};
  if(hold){
-  D('LeftArm','x',-.96);D('LeftArm','z',-.24);D('LeftForeArm','x',-.30);
-  D('RightArm','x',-.96);D('RightArm','z',.24);D('RightForeArm','x',-.30);
+  // Brazos hacia el tubo lateral del aro: las manos tocan el aro que
+  // sostienen (altura de cintura-pecho), no por encima de él.
+  D('LeftArm','x',-.52);D('LeftArm','z',-.18);D('LeftForeArm','x',-.18);
+  D('RightArm','x',-.52);D('RightArm','z',.18);D('RightForeArm','x',-.18);
   D('neck','x',.06);D('Head','x',.04);
-  read.arms[0][0]=-.96;read.arms[0][1]=-.24;read.arms[1][0]=-.96;read.arms[1][1]=.24;
+  read.arms[0][0]=-.52;read.arms[0][1]=-.18;read.arms[1][0]=-.52;read.arms[1][1]=.18;
  }else if(spin){
   const sway=Math.sin(clock*5.2+o.id),pulse=Math.sin(clock*5.2*2+o.id);
   D('LeftArm','x',-.18+.08*pulse);D('LeftArm','z',.82);D('LeftForeArm','x',-.38);
@@ -2349,17 +2385,47 @@ function poseRealistic(m,o,moving,seconds){
   for(const o of objects){
    if(!o.carryCues?.length)continue;
    const state=carryState(o,progress),held=state.held,m=models.get(o.id);
-   if(!held||!m)continue;
+   if(!held||!m){
+    // Entre entregas, el aro de la cueva sigue vertical en su sitio,
+    // apoyado en el suelo, sin desaparecer ni tumbarse.
+    if(o.kind==='aro'&&m&&(o.carryCues||[]).some(cc=>{
+      const p=objects.find(x=>x&&x.id===cc.player&&x.kind==='alumno');
+      return p&&(p.motionCues||[]).some(c=>c.action==='hold_hoop_vertical'&&c.from<=cc.to&&c.to>=cc.from);
+    })){
+     const s=o.scale||1,own=toWorld({x:o.x,y:o.y});
+     m.g.position.set(own.x,(.39+.05)*s,own.z);
+     m.g.rotation.set(0,m.g.userData.holdYaw??0,0);
+     if(m.ring){m.ring.rotation.x=0;m.ring.rotation.z=0}
+    }
+    continue;
+   }
    const carrier=models.get(held.player.id);
    if(!carrier?.pose)continue;
    const arm=carrier.pose.arms[1],joint=arm.userData.joint;
    const carryCue=activeSkill(held.player,progress*100)||activeCues(held.player,progress*100).find(c=>["pick","crouch","throw","catch","arms","jump","grab","grab_both","strike","racket_strike","interact_net_goal","wear_bib","group_carry"].includes(c.action));
    const carryAction=carryCue?.action;
    if(o.kind==='aro'&&carryAction==='hold_hoop_vertical'){
-    const s=held.player.scale||1,yaw=carrier.g.rotation.y;
-    m.g.position.set(carrier.g.position.x+Math.sin(yaw)*.62*s,.72*s,carrier.g.position.z+Math.cos(yaw)*.62*s);
-    m.g.rotation.set(0,yaw,0);
+    // El aro se sostiene en su posición de pizarra —la calle del corredor—,
+    // vertical, apoyado en el suelo y perpendicular a quien lo sostiene: la
+    // abertura queda en el plano de carrera para atravesarla, y el portador,
+    // junto al aro, llega a él con las manos.
+    const s=o.scale||1,own=toWorld({x:o.x,y:o.y});
+    // El portador se gira hacia el aro que sostiene y el aro queda
+    // perpendicular a su mirada: la abertura mira a la calle del corredor.
+    const yaw=Math.atan2(own.x-carrier.g.position.x,own.z-carrier.g.position.z);
+    carrier.g.rotation.y=yaw;
+    m.g.position.set(own.x,(.39+.05)*s,own.z);
+    m.g.rotation.set(0,yaw+Math.PI/2,0);
+    m.g.userData.holdYaw=yaw+Math.PI/2;
     if(m.ring){m.ring.rotation.x=0;m.ring.rotation.z=0}
+    if(panel.dataset.inspectCarry==='1'){
+     // Diagnóstico genérico: distancia real entre las manos y el aro.
+     const hands=[carrier.pose.arms[0],carrier.pose.arms[1]].map(a=>a.userData.tip.getWorldPosition(new T.Vector3()));
+     const center=new T.Vector3(m.g.position.x,m.g.position.y,m.g.position.z),r=.39*s;
+     const contact=Math.min(...hands.map(h=>Math.abs(Math.hypot(h.x-center.x,h.y-center.y,h.z-center.z)-r)));
+     (panel.dataset.hoopContact=panel.dataset.hoopContact||'[]');
+     try{const list=JSON.parse(panel.dataset.hoopContact);list.push({id:o.id,carrier:held.player.id,contact:+contact.toFixed(3),dist:+Math.min(...hands.map(h=>Math.hypot(h.x-center.x,h.y-center.y,h.z-center.z))).toFixed(3),r:+r.toFixed(3),hand:hands[1].toArray().map(v=>+v.toFixed(2)).join(','),center:center.toArray().map(v=>+v.toFixed(2)).join(','),carrierPos:carrier.g.position.toArray().map(v=>+v.toFixed(2)).join(','),yaw:+carrier.g.rotation.y.toFixed(2)});panel.dataset.hoopContact=JSON.stringify(list.slice(-40))}catch(e){}
+    }
     continue;
    }
    if(o.kind==='aro'&&m.ring)m.ring.rotation.x=-Math.PI/2;

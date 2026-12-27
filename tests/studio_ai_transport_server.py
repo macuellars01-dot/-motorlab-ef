@@ -161,7 +161,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(plan, dict) or plan.get("movement") not in ("slalom", "relay"):
                 return self._send(400, {"error": "Selecciona slalom o relevos."})
             try:
-                return self._send(200, {"objects": video_ai.scene(plan, body.get("students")), "duration": 12})
+                return self._send(200, {"objects": video_ai.scene(plan, body.get("students")), "duration": video_ai.SCENE_DURATIONS.get(plan.get("skill"), 12)})
             except ValueError as exc:
                 return self._send(400, {"error": str(exc)})
         if path == "/api/ai/chat":

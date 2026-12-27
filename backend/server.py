@@ -452,7 +452,8 @@ class Handler(BaseHTTPRequestHandler):
                     plan["materials"]={to_code.get(k,k):n for k,n in plan["materials"].items()}
                 if not isinstance(plan,dict) or plan.get("movement") not in ("slalom","relay"):
                     raise AIValidationError("Selecciona slalom o relevos.")
-                result={"objects":video_ai.scene(plan,payload.get("students")),"duration":12}
+                SCENE_DURATION=video_ai.SCENE_DURATIONS.get(plan.get("skill"),12) if isinstance(plan,dict) else 12
+                result={"objects":video_ai.scene(plan,payload.get("students")),"duration":SCENE_DURATION}
             elif path == "/api/video-ai/metadata" and self.command == "POST":
                 import video_ai
                 if not video_ai.LOCK.acquire(blocking=False):

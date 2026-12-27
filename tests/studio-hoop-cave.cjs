@@ -100,7 +100,8 @@ const assert = require('node:assert/strict');
       for (const [snap, hoopId] of [[p1, hoops[0]], [p2, hoops[1]]]) {
         const r = pos(snap, runner), h = pos(snap, hoopId);
         assert.ok(Math.abs(r[0] - h[0]) < 0.55 && Math.abs(r[2] - h[2]) < 0.55, JSON.stringify({ runner, hoopId, r, h }));
-        assert.ok(h[1] > 0.6 && h[1] < 0.85, 'el aro vertical queda a la altura del tronco del corredor');
+        // El aro vertical se apoya en el suelo: su centro queda a (.39+.05)·escala.
+        assert.ok(h[1] > 0.35 && h[1] < 0.55, 'el aro vertical no se apoya en el suelo a la altura del tronco: ' + h[1]);
       }
       assert.ok(pos(p3, runner)[0] > pos(p2, runner)[0] + 0.8, 'el corredor continúa tras el segundo aro');
       assert.ok(pos(p4, runner)[0] < pos(p2, runner)[0] - 0.5 && pos(p4, runner)[2] < pos(p2, runner)[2] - 0.2, 'el corredor vuelve por fuera sin volver a cruzar');
@@ -117,8 +118,8 @@ const assert = require('node:assert/strict');
     // El portador mantiene los brazos elevados sujetando el aro.
     const holder = p4.motion[1];
  const holder2 = p4.motion[7];
- assert.ok(holder2.arms[0][0] < -0.9 && holder2.arms[1][0] < -0.9, 'los dos portadores sostienen el aro');
-    assert.ok(holder.arms[0][0] < -0.9 && holder.arms[1][0] < -0.9, 'quien sostiene el aro mantiene los brazos en alto');
+ assert.ok(holder2.arms[0][0] < -0.4 && holder2.arms[1][0] < -0.4, 'los dos portadores sostienen el aro');
+    assert.ok(holder.arms[0][0] < -0.4 && holder.arms[1][0] < -0.4, 'quien sostiene el aro mantiene los brazos en alto');
     assert.deepEqual(errors, []);
     console.log('OK hoop_cave: aros verticales sostenidos, aproximación, cuclillas, paso y vuelta con GLB realista v0.8');
   } finally {

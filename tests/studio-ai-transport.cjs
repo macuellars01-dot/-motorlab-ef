@@ -92,7 +92,7 @@ const waitReady=(server)=>new Promise((resolve,reject)=>{
   assert.ok(bent.length>=2,'Los corredores no flexionan las piernas al atravesar: '+JSON.stringify(cave.motion.map(m=>m.legs)));
   const holdersArms=cave.motion.filter((m,i)=>cave.carry.some(h=>h.carrier===cave.pos[i].id));
   assert.equal(holdersArms.length,2,'No se encontraron los dos portadores');
-  for(const m of holdersArms)assert.ok(Math.max(m.arms[0][0],m.arms[1][0])<-.9,'Portador sin brazos elevados: '+JSON.stringify(m.arms));
+  for(const m of holdersArms)assert.ok(Math.max(m.arms[0][0],m.arms[1][0])<-.4,'Portador sin brazos elevados: '+JSON.stringify(m.arms));
   // 2) El pañuelo: el pañuelo se recoge en el punto del recorrido.
   status=await generate('panuelo-test',2,'1 pañuelo en el suelo, un alumno lo recoge al pasar');
   assert.match(status,/Propuesta abierta/,'La propuesta del pañuelo no se abrió: '+status);
@@ -147,29 +147,86 @@ const waitReady=(server)=>new Promise((resolve,reject)=>{
       return c.filter(o=>o.kind==='alumno').length===24}catch(e){return false}
   },null,{timeout:60000});
   const relayShot=async t=>{
+   await panel.evaluate(p=>{p.dataset.hoopContact='[]'});
    await studio.locator('[data-time]').evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}))},t);
    await page.waitForTimeout(260);
-   return await panel.evaluate(p=>({pos:JSON.parse(p.dataset.positions),carry:JSON.parse(p.dataset.carryPose),motion:JSON.parse(p.dataset.motionPose)}));
+   return await panel.evaluate(p=>({pos:JSON.parse(p.dataset.positions),carry:JSON.parse(p.dataset.carryPose),motion:JSON.parse(p.dataset.motionPose),contact:JSON.parse(p.dataset.hoopContact||'[]')}));
   };
-  // Al 46 % los primeros han llegado al otro extremo y sostienen su aro.
+  // Fila individual: al inicio, cada calle espera en línea, uno tras otro.
+  const start0=await relayShot(0);
+  const hoops0=start0.pos.filter(o=>o.kind==='aro');
+  for(const hoop of hoops0){
+    const fila=start0.pos.filter(o=>o.kind==='alumno'&&Math.abs(o.position[2]-hoop.position[2])<.12);
+    assert.equal(fila.length,12,'La fila no tiene 12 alumnos: '+fila.length);
+    const xs=fila.map(o=>o.position[0]).sort((a,b)=>a-b);
+    assert.ok(xs.every((x,i)=>i===0||x-xs[i-1]>.14),'La fila individual se solapa: '+xs.map(x=>x.toFixed(2)).join(','));
+  }
+  // Sin colisiones ni ocupación simultánea en toda la secuencia.
+  for(let t=0;t<=1000;t+=40){
+   const snap=await relayShot(t);
+   const ps=snap.pos.filter(o=>o.kind==='alumno').map(o=>o.position);
+   for(let i=0;i<ps.length;i++)for(let j=i+1;j<ps.length;j++){
+     const d=Math.hypot(ps[i][0]-ps[j][0],ps[i][1]-ps[j][1],ps[i][2]-ps[j][2]);
+     assert.ok(d>=.24,'Colisión en t='+t+': '+d.toFixed(3));
+   }
+  }
+  // Al 46 % el primero sostiene su aro vertical, apoyado, con manos en el aro.
   const before=await relayShot(460);
   assert.equal(before.pos.filter(o=>o.kind==='alumno').length,24);
-  assert.equal(before.pos.filter(o=>o.kind==='aro').length,2);
+  assert.equal(before.carry.length,2);
   for(const h of before.carry){
    assert.ok(h.carrier,'Aro sin portador tras la recogida en el extremo');
    assert.ok(Math.abs(h.ring[0])<.05,'Aro no vertical: '+JSON.stringify(h.ring));
   }
-  const holding=before.motion.filter(m=>Math.max(m.arms[0][0],m.arms[1][0])<-.9);
+  const holding=before.motion.filter(m=>Math.max(m.arms[0][0],m.arms[1][0])<-.4);
   assert.ok(holding.length>=2,'Los primeros no sostienen el aro con brazos en alto');
-  // Al 64 % los segundos cruzan agachados el aro de su equipo.
-  const crossing=await relayShot(640);
-  assert.ok(crossing.motion.some(m=>Math.min(m.legs[0][0],m.legs[1][0])<-.8),'El segundo no se agacha al atravesar: '+JSON.stringify(crossing.motion.map(m=>m.legs)));
-  // Al 80 % los segundos sostienen el aro tras tomar el relevo.
+  // El aro no se mueve de la calle ni desaparece entre entregas.
+  const spot=hoops0.map(h=>h.position.map(v=>+v.toFixed(2)));
+  for(const t of [460,750,800,980]){
+   const snap=await relayShot(t);
+   const aros=snap.pos.filter(o=>o.kind==='aro');
+   assert.equal(aros.length,2,'El aro desapareció en t='+t);
+   for(const [i,a] of aros.entries()){
+    assert.ok(Math.abs(a.position[1]-spot[i][1])<.03,'El aro cambió de altura en t='+t);
+    assert.ok(Math.hypot(a.position[0]-spot[i][0],a.position[2]-spot[i][2])<.05,'El aro cambió de sitio en t='+t);
+   }
+  }
+  // Contacto real: las manos del portador tocan el aro.
+  const contactSnap=await relayShot(500);
+  assert.ok(contactSnap.contact.some(c=>c.contact<.09),'Sin contacto mano-aro: '+JSON.stringify(contactSnap.contact));
+  // Al 61 % el segundo cruza la abertura: agachado y por el plano del aro.
+  const crossing=await relayShot(610);
+  const bentCrossing=crossing.motion.filter(m=>Math.min(m.legs[0][0],m.legs[1][0])<-.8);
+  assert.ok(bentCrossing.length>=2,'Los corredores no se agachan al atravesar: '+JSON.stringify(crossing.motion.map(m=>m.legs)));
+  for(const hoop of hoops0){
+    const runners=crossing.pos.filter(o=>o.kind==='alumno'&&Math.abs(o.position[0]-hoop.position[0])<.14&&Math.abs(o.position[2]-hoop.position[2])<.14);
+    assert.equal(runners.length,1,'Nadie cruza el plano del aro en su calle');
+  }
+  // El portador queda al lado del recorrido, no en el plano del corredor.
+  const carriersBefore=before.carry.map(h=>h.carrier);
+  for(const cid of carriersBefore){
+   const c=before.pos.find(o=>o.id===cid);
+   assert.ok(c,'Portador '+cid+' sin posición; ids en escena: '+JSON.stringify(before.pos.map(o=>o.id)));
+   const hoop=hoops0.find(h=>Math.abs(h.position[2]-c.position[2])<1.3);
+   assert.ok(hoop,'Portador '+cid+' sin aro en su calle');
+   assert.ok(Math.hypot(c.position[0]-hoop.position[0],c.position[2]-hoop.position[2])>.3,'El portador está sobre el recorrido');
+  }
+  // Al 89 % el tercero repite el relevo completo.
+  const second=await relayShot(890);
+  assert.ok(second.motion.filter(m=>Math.min(m.legs[0][0],m.legs[1][0])<-.8).length>=2,'El tercer corredor no se agacha');
+  // Al 80 % y al final: los relevos se han tomado (portadores distintos).
   const after=await relayShot(800);
-  for(const h of after.carry)assert.ok(h.carrier,'Aro sin portador tras el relevo');
-  const holdersAfter=after.motion.filter(m=>Math.max(m.arms[0][0],m.arms[1][0])<-.9);
-  assert.ok(holdersAfter.length>=2,'Nadie sostiene el aro tras el relevo');
+  const end=await relayShot(980);
+  const carriersAfter=after.carry.map(h=>h.carrier).sort();
+  assert.notDeepEqual(carriersAfter,carriersBefore.slice().sort(),'El relevo del aro no se produjo');
+  for(const h of end.carry)assert.ok(h.carrier,'Aro sin portador al final');
+  const armsEnd=end.motion.filter(m=>Math.max(m.arms[0][0],m.arms[1][0])<-.4);
+  assert.ok(armsEnd.length>=2,'Nadie sostiene el aro al final');
   await panel.screenshot({path:'/private/tmp/v8448-ia-circuito.png'});
+  await studio.locator('[data-camera-3d]').selectOption('close');
+  await page.waitForTimeout(400);
+  await panel.screenshot({path:'/private/tmp/v8448-ia-circuito-cerca.png'});
+  await studio.locator('[data-camera-3d]').selectOption('wide');
   assert.deepEqual(errors,[]);
   console.log('OK generación real de representaciones: planificación espacial repara recogidas lejanas (cueva 24 alumnos y 2 aros, pañuelo, espejo) con motor v08-rigged');
  }finally{

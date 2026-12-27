@@ -703,11 +703,12 @@ def hoop_cave_scene(plan,students):
     materials=plan["materials"]
     objects=[]
     palette=("#38bdf8","#fb7185","#a3e635","#c084fc","#22d3ee","#f97316")
-    def add(kind,color,x,y,path=(),angle=None):
+    def add(kind,color,x,y,path=(),angle=None,scale=None):
         p=lambda a,b:{"x":round(a,2),"y":round(b,2)}
         o=dict(id=len(objects)+1,kind=kind,color=color,**p(x,y),path=[p(*q) for q in path])
         if path:o.update(start=0,end=100)
         if angle is not None:o["angle"]=angle
+        if scale is not None:o["scale"]=scale
         objects.append(o)
         return o
     def split(count,i):
@@ -716,7 +717,10 @@ def hoop_cave_scene(plan,students):
     for i in range(n):
         y=40+(i+.5)*lane_height
         offset=min(34,lane_height*.32)
-        hold_offset=min(26,lane_height*.30)
+        # El portador se sitúa al lado del aro con espacio para el brazo y el
+        # aro se dibuja con abertura real para pasar agachado.
+        hold_offset=max(30,min(lane_height*.34,40))
+        hoop_scale=round(min(1.7,max(1.05,hold_offset*.025*.75/.39)),2)
         count=split(students,i)
         hx=[350.0,555.0]
         far=710.0
@@ -758,7 +762,7 @@ def hoop_cave_scene(plan,students):
             wy=max(30,min(450,wy))
             add("alumno",palette[i],wx,wy)
         for h in range(2):
-            hoop=add("aro","#fbbf24",hx[h],y)
+            hoop=add("aro","#fbbf24",hx[h],y,scale=hoop_scale)
             hoop["carryCues"]=[{"player":holders[h]["id"],"from":0,"to":100}]
         used=2*n
         spare=split(materials["hoop"],i)
@@ -769,21 +773,33 @@ def hoop_cave_scene(plan,students):
     # plantilla: solo los aros forman parte de esta dinámica observada.
     return objects
 
+# Duración orientativa por dinámica: el relevo con dos entregas necesita
+# más segundos que un circuito de un solo turno.
+SCENE_DURATIONS = {"hoop_cave_relay": 20}
+
 def hoop_cave_relay_scene(plan, students):
-    """Relevo de aro vertical: un aro por calle, en el otro extremo. El
-    primero corre a buscarlo y lo sostiene de pie; el segundo llega, se agacha
-    para atravesarlo y toma el relevo sosteniéndolo en la misma posición.
-    Plantilla ilustrativa de la primera ronda; no inventa reglas."""
+    """Relevo de aro vertical fiel a la dinámica observada: filas individuales;
+    el primero corre a coger el aro del otro extremo y lo sostiene vertical
+    apoyado en el suelo; cuando lo tiene, sale el segundo, se agacha y
+    atraviesa la abertura, toma el relevo de sostenerlo y el anterior vuelve
+    a colocarse el último de su fila. Se representan dos relevos completos
+    por calle con puntos temporizados («at»): esperar, sprint, sostener y
+    regreso con un solo objeto por alumno. No inventa reglas."""
     n = plan["lanes"]
     materials = plan["materials"]
     objects = []
     palette = ("#38bdf8", "#fb7185", "#a3e635", "#c084fc", "#22d3ee", "#f97316")
-    def add(kind, color, x, y, path=()):
-        p = lambda a, b: {"x": round(a, 2), "y": round(b, 2)}
-        o = dict(id=len(objects)+1, kind=kind, color=color, **p(x, y),
-                 path=[p(*q) for q in path])
+    def add(kind, color, x, y, path=(), scale=None, angle=None):
+        waypoints = [{"x": round(q[0], 2), "y": round(q[1], 2), **({"at": q[2]} if len(q) > 2 else {})}
+                     for q in path]
+        o = dict(id=len(objects)+1, kind=kind, color=color,
+                 x=round(x, 2), y=round(y, 2), path=waypoints)
         if path:
             o.update(start=0, end=100)
+        if scale is not None:
+            o["scale"] = scale
+        if angle is not None:
+            o["angle"] = angle
         objects.append(o)
         return o
     def split(count, i):
@@ -791,35 +807,59 @@ def hoop_cave_relay_scene(plan, students):
     lane_height = 400/n
     for i in range(n):
         y = 40+(i+.5)*lane_height
-        start, far = 150.0, 560.0
-        arrival, handover = 45, 70
-        # Primero: corre al otro extremo, coge el aro y lo sostiene vertical.
-        fetcher = add("alumno", palette[i], start, y, [(far, y)])
-        fetcher["end"] = arrival
+        front, far, spacing = 290.0, 640.0, 24
+        # El aro queda en la línea del corredor, con abertura suficiente para
+        # pasar agachado; el portador, a unos 40 cm (1 m de tablero), llega a
+        # él con las manos sin entrar en el plano del corredor.
+        off = max(30, min(lane_height*.34, 40))
+        hoop_scale = round(min(1.7, max(1.05, off*.025*.75/.39)), 2)
+        count = split(students, i)
+        # Fila individual: corredor en cabeza y resto detrás, uno a uno.
+        slots = [front-spacing*j for j in range(max(1, count))]
+        # Primero: espera la señal, corre hasta el aro, se pone a su lado y lo
+        # sostiene; tras la entrega vuelve al final de la fila por fuera.
+        fetcher = add("alumno", palette[i], slots[0], y, [
+            (slots[0], y, 0), (slots[0], y, 5), (far, y, 36), (far, y+off, 40),
+            (far, y+off, 74), (max(35, slots[-1]-spacing), y+off, 100)])
         fetcher["motionCues"] = [
-            {"action": "approach_hoop", "from": 0, "to": arrival-5},
-            {"action": "hold_hoop_vertical", "from": arrival, "to": handover},
+            {"action": "approach_hoop", "from": 5, "to": 34},
+            {"action": "hold_hoop_vertical", "from": 40, "to": 74},
         ]
-        # Segundo: corre, se agacha y atraviesa el aro; luego lo sostiene.
-        passer = add("alumno", palette[i], start, y, [(far, y)])
-        passer["end"] = 66
-        passer["motionCues"] = [
-            {"action": "approach_hoop", "from": 0, "to": 59},
-            {"action": "duck_hoop", "from": 60, "to": 68},
-            {"action": "pass_through_hoop", "from": 62, "to": 66},
-            {"action": "hold_hoop_vertical", "from": handover, "to": 100},
+        # Segundo: espera a que el aro esté sostenido, cruza la abertura
+        # agachado, pasa el plano, toma el relevo y luego empieza a volver.
+        passer1 = add("alumno", palette[i], slots[1], y, [
+            (slots[1], y, 0), (slots[1], y, 40), (far, y, 60), (far+22, y, 66),
+            (far, y+off, 76), (far, y+off, 92), (far-130, y+off, 100)])
+        passer1["motionCues"] = [
+            {"action": "approach_hoop", "from": 42, "to": 54},
+            {"action": "duck_hoop", "from": 55, "to": 65},
+            {"action": "pass_through_hoop", "from": 58, "to": 62},
+            {"action": "hold_hoop_vertical", "from": 76, "to": 92},
         ]
-        # El resto de la fila espera su turno junto a la salida.
-        waiting = split(students, i)-2
-        for j in range(max(0, waiting)):
-            add("alumno", palette[i], 112-(j//5)*22, y-24+(j % 5)*12)
-        # Un aro por calle, en el otro extremo; relevo con entrega en el sitio.
-        hoop = add("aro", "#fbbf24", far, y)
-        hoop["carryCues"] = [
-            {"player": fetcher["id"], "from": arrival, "to": handover},
-            {"player": passer["id"], "from": handover, "to": 100},
-        ]
-        # Aros sobrantes aparcados junto a la zona de espera.
+        # Tercero: espera su relevo, cruza agachado y sostiene hasta el final.
+        passer2 = None
+        if count >= 3:
+            passer2 = add("alumno", palette[i], slots[2], y, [
+                (slots[2], y, 0), (slots[2], y, 76), (far, y, 88), (far+22, y, 92),
+                (far, y+off, 96), (far, y+off, 100)])
+            passer2["motionCues"] = [
+                {"action": "approach_hoop", "from": 77, "to": 85},
+                {"action": "duck_hoop", "from": 86, "to": 92},
+                {"action": "pass_through_hoop", "from": 87, "to": 91},
+                {"action": "hold_hoop_vertical", "from": 96, "to": 100},
+            ]
+        # El resto de la fila espera su turno, en fila individual.
+        for j in range(3, count):
+            add("alumno", palette[i], slots[j], y, angle=270)
+        # Un aro por calle, en la línea del corredor; los relevos se entregan
+        # en el mismo sitio: el aro no cambia de posición en toda la ronda.
+        hoop = add("aro", "#fbbf24", far, y, scale=hoop_scale)
+        carry = [{"player": fetcher["id"], "from": 40, "to": 74},
+                 {"player": passer1["id"], "from": 76, "to": 92}]
+        if passer2 is not None:
+            carry.append({"player": passer2["id"], "from": 94, "to": 100})
+        hoop["carryCues"] = carry
+        # Aros sobrantes aparcados junto a la fila.
         spare = split(materials["hoop"], i)
         for k in range(max(0, spare-1)):
             add("aro", "#fbbf24", 35+(k % 7)*18, y+min(28, lane_height*.34))
