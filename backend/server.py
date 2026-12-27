@@ -442,7 +442,14 @@ class Handler(BaseHTTPRequestHandler):
                 result = {"videos": search_videos(payload["query"])}
             elif path == "/api/video-ai/circuit" and self.command == "POST":
                 import video_ai
+                from studio_catalog import BOARD_ALIASES
                 plan=payload.get("plan")
+                if isinstance(plan,dict) and isinstance(plan.get("materials"),dict):
+                    # El circuito de Studio puede llegar con ids del catálogo
+                    # (aro, cono…) o con códigos históricos (hoop, cone…);
+                    # se unifican en el código que espera el planificador.
+                    to_code={v:k for k,v in BOARD_ALIASES.items() if k not in ("blue","red")}
+                    plan["materials"]={to_code.get(k,k):n for k,n in plan["materials"].items()}
                 if not isinstance(plan,dict) or plan.get("movement") not in ("slalom","relay"):
                     raise AIValidationError("Selecciona slalom o relevos.")
                 result={"objects":video_ai.scene(plan,payload.get("students")),"duration":12}

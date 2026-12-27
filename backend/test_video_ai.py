@@ -1,6 +1,7 @@
 import unittest
 from unittest.mock import patch, Mock
 import video_ai as v
+from studio_catalog import ACTION_CHANNELS
 
 class VideoAI(unittest.TestCase):
     def setUp(self):
@@ -385,6 +386,60 @@ class VideoAI(unittest.TestCase):
             v.scene(dict(plan,movement="short"),24)
         cleaned=v.clean_plan(dict(layout="rows",movement="relay",materials=dict(hoop=4),lanes=2,skill="hoop_cave"),24)
         self.assertEqual(cleaned["skill"],"hoop_cave")
+
+    def test_hoop_cave_relay_scene(self):
+        # «Conejos en la Cueva» v4: un aro por calle en el otro extremo; el
+        # primero corre a cogerlo y lo sostiene, el segundo lo atraviesa y
+        # toma el relevo de sostenerlo en el mismo sitio.
+        plan=dict(layout="rows",movement="relay",lanes=2,materials=dict(hoop=2),skill="hoop_cave_relay")
+        objects=v.scene(plan,24)
+        pupils=[o for o in objects if o["kind"]=="alumno"]
+        hoops=[o for o in objects if o["kind"]=="aro"]
+        self.assertEqual(len(pupils),24)
+        self.assertEqual(len(hoops),2)
+        for lane_hoop in hoops:
+            cues=lane_hoop["carryCues"]
+            self.assertEqual(len(cues),2)
+            fetcher_cue,passer_cue=cues
+            # El relevo se entrega en el sitio: el segundo recogida empieza
+            # justo donde termina la primera.
+            self.assertEqual(fetcher_cue["to"],passer_cue["from"])
+            by_id={o["id"]:o for o in objects}
+            fetcher=by_id[fetcher_cue["player"]];passer=by_id[passer_cue["player"]]
+            # Quien busca el aro lo sostiene hasta la entrega; quien lo
+            # atraviesa lo sostiene después de recibirlo.
+            self.assertIn({"action":"hold_hoop_vertical","from":fetcher_cue["from"],"to":fetcher_cue["to"]},fetcher["motionCues"])
+            self.assertIn({"action":"hold_hoop_vertical","from":passer_cue["from"],"to":100},passer["motionCues"])
+            # El paso del corredor queda cubierto por el aro y por el
+            # sostenedor durante todo el intervalo.
+            passes=[c for c in passer["motionCues"] if c["action"]=="pass_through_hoop"]
+            self.assertEqual(len(passes),1)
+            self.assertLessEqual(fetcher_cue["from"],passes[0]["from"])
+            self.assertGreaterEqual(fetcher_cue["to"],passes[0]["to"])
+            # El aro está en el otro extremo del recorrido de ambos corredores.
+            far=lane_hoop["x"]
+            self.assertGreater(far,fetcher["x"])
+            self.assertEqual(fetcher["path"][-1]["x"],far)
+            self.assertEqual(passer["path"][-1]["x"],far)
+        # Los canales de las acciones del corredor no entran en conflicto.
+        for o in pupils:
+            cues=sorted(o.get("motionCues",[]),key=lambda c:c["from"])
+            for a,b in zip(cues,cues[1:]):
+                if a["to"]>b["from"]:
+                    shared=set(ACTION_CHANNELS[a["action"]])&set(ACTION_CHANNELS[b["action"]])
+                    self.assertFalse(shared,f"{a} y {b} comparten {shared}")
+        for o in objects:
+            for p in [o,*o["path"]]:
+                self.assertTrue(20<=p["x"]<=780 and 20<=p["y"]<=460)
+        with self.assertRaises(ValueError):
+            v.scene(dict(plan,materials=dict(hoop=1)),24)
+        with self.assertRaises(ValueError):
+            v.scene(dict(plan,movement="slalom"),24)
+        with self.assertRaises(ValueError):
+            v.scene(dict(plan),3)
+        cleaned=v.clean_plan(dict(layout="rows",movement="relay",materials=dict(hoop=2),lanes=2,skill="hoop_cave_relay"),24)
+        self.assertEqual(cleaned["skill"],"hoop_cave_relay")
+
 
     def test_disc_distinct_from_cone(self):
         plan=dict(layout="rows",movement="slalom",lanes=2,materials=dict(cone=4,disc=8,ball=2))

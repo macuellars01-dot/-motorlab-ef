@@ -367,15 +367,36 @@ function openCircuitDialog(id){
  for(const o of recent?.objects||[])counts[o.kind]=(counts[o.kind]||0)+1;
  const dialog=document.createElement("dialog");dialog.className="video-ai-review";
  const form=document.createElement("form");form.className="form-grid";
- form.innerHTML='<h2 class="full">Circuito editable sin IA</h2><p class="full">Conserva las representaciones anteriores. Ajusta la primera ronda del circuito antes de abrir una pizarra nueva. No consume Gemini ni descarga el vídeo.</p><label>Movimiento<select name="movement"><option value="slalom">Slalom</option><option value="relay">Relevos por calles</option></select></label><label>Alumnos<input name="students" type="number" min="1" max="60" required></label><label>Calles<input name="lanes" type="number" min="1" max="6" required></label>';
+ form.innerHTML='<h2 class="full">Circuito editable sin IA</h2><p class="full">Conserva las representaciones anteriores. Ajusta la primera ronda del circuito antes de abrir una pizarra nueva. No consume Gemini ni descarga el vídeo.</p><label>Movimiento<select name="movement"><option value="slalom">Slalom</option><option value="relay">Relevos por calles</option></select></label><label>Dinámica<select name="skill"><option value="none">Sin habilidad específica</option><option value="hoop_cave_relay">Relevo de aro vertical (buscarlo, sostenerlo y atravesarlo)</option><option value="hoop_cave">Aros verticales tipo cueva</option><option value="hoop_spin">Aro girando en la cintura</option><option value="bounce">Bote con la mano</option><option value="dribble">Conducción con el pie</option></select></label><label>Alumnos<input name="students" type="number" min="1" max="60" required></label><label>Calles<input name="lanes" type="number" min="1" max="6" required></label>';
  const students=Math.max(1,Math.min(60,counts.alumno||24));
  form.elements.students.value=students;form.elements.lanes.value=Math.max(2,Math.ceil(students/12));
  if(!/slalom|zig.?zag|eslalon/i.test(g.title+" "+g.description))form.elements.movement.value="relay";
+ // Dinámica detectada en la ficha: el circuito local representa lo observado
+ // sin consumir cuota de IA.
+ const ficha=norm(g.title+" "+g.description+" "+g.material);
+ const fetchHoop=/(coger|buscar|recoger|ir a por)\s+(un\s+|el\s+)?aro|aro.{0,30}otro extremo/.test(ficha);
+ const verticalHoop=/vertical|sostiene[nr]?\s+(el\s+)?aro|sostiene[nr]?\s+de\s+pie/.test(ficha);
+ const detectedSkill=
+   verticalHoop&&fetchHoop?"hoop_cave_relay":
+   /cueva|sostiene[nr]?.{0,30}vertical|aro.{0,20}vertical/.test(ficha)?"hoop_cave":
+   /(girar|gira|girando|rota).{0,30}aro|aro.{0,30}(cintura|cuerpo)/.test(ficha)?"hoop_spin":
+   /\bbota(?:r|n)?\b|bote con la mano/.test(ficha)?"bounce":
+   /(conduc|dribl|regate).{0,20}(balon|pelota|conduccion)/.test(ficha)?"dribble":"none";
+ form.elements.skill.value=detectedSkill;
  const types={ball:["Balones","balon"],hoop:["Aros","aro"],cone:["Conos","cono"],disc:["Chinos (conos bajos)","chino"],stick:["Picas / bastones","pica"],rope:["Cuerdas","cuerda"],bench:["Bancos","banco"],mat:["Colchonetas","colchoneta"],racket:["Raquetas","raqueta"],goal:["Porterías","porteria"]};
  for(const material of LudoCatalog.materials())if(!Object.values(types).some(([,symbol])=>symbol===material.id))types[material.id]=[material.label,material.id];
  for(const [kind,[label,symbol]] of Object.entries(types)){
    const l=document.createElement("label"),n=document.createElement("input");l.textContent=label;n.type="number";n.name=kind;n.min=0;n.max=100;n.required=true;n.value=counts[symbol]||0;l.append(n);form.append(l);
  }
+ // La dinámica de aros necesita al menos un aro por calle (dos en la cueva
+ // estática); se ajusta al elegir la habilidad o cambiar las calles.
+ const syncHoops=()=>{
+   const skill=form.elements.skill.value,lanesNow=Number(form.elements.lanes.value)||2;
+   if(skill==="hoop_cave_relay"||skill==="hoop_cave")
+     form.elements.hoop.value=Math.max(Number(form.elements.hoop.value)||0,skill==="hoop_cave"?2*lanesNow:lanesNow);
+ };
+ syncHoops();
+ form.elements.skill.onchange=syncHoops;form.elements.lanes.oninput=syncHoops;
  const message=document.createElement("p");message.className="full";message.setAttribute("role","status");
  const create=document.createElement("button");create.type="submit";create.className="primary";create.textContent="Abrir circuito en LUDO Studio";
  const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Cancelar";cancel.onclick=()=>dialog.close();
@@ -388,7 +409,7 @@ function openCircuitDialog(id){
    create.disabled=cancel.disabled=true;
    try{
      const cfg=getSettings();if(!cfg.token)throw Error("Conecta primero con el NAS.");
-     const plan={layout:"rows",movement:form.elements.movement.value,lanes:Number(form.elements.lanes.value),materials:Object.fromEntries(Object.keys(types).map(k=>[k,Number(form.elements[k].value)]))};
+     const plan={layout:"rows",movement:form.elements.movement.value,lanes:Number(form.elements.lanes.value),skill:form.elements.skill.value,materials:Object.fromEntries(Object.keys(types).map(k=>[k,Number(form.elements[k].value)]))};
      const r=await fetch(cfg.url+"/video-ai/circuit",{method:"POST",headers:{"X-MotorLab-Token":cfg.token,"Content-Type":"application/json"},body:JSON.stringify({plan,students:Number(form.elements.students.value)}),signal:AbortSignal.timeout(15000)});
      const data=await r.json();if(!r.ok||!Array.isArray(data.objects))throw Error(data.error||"Circuito no disponible.");
      dialog.close();if(gameDialog.open)gameDialog.close();

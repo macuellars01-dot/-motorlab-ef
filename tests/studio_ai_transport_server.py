@@ -151,6 +151,19 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path == "/api/sync":
             return self._send(200, {"protocol": 2, "items": [], "legacyMedia": []})
+        if path == "/api/video-ai/circuit":
+            import video_ai
+            from studio_catalog import BOARD_ALIASES
+            plan = body.get("plan")
+            if isinstance(plan, dict) and isinstance(plan.get("materials"), dict):
+                to_code = {v: k for k, v in BOARD_ALIASES.items() if k not in ("blue", "red")}
+                plan["materials"] = {to_code.get(k, k): n for k, n in plan["materials"].items()}
+            if not isinstance(plan, dict) or plan.get("movement") not in ("slalom", "relay"):
+                return self._send(400, {"error": "Selecciona slalom o relevos."})
+            try:
+                return self._send(200, {"objects": video_ai.scene(plan, body.get("students")), "duration": 12})
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
         if path == "/api/ai/chat":
             try:
                 return self._send(200, ludo_ai.chat(body))

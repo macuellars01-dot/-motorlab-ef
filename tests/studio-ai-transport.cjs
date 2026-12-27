@@ -29,7 +29,7 @@ const waitReady=(server)=>new Promise((resolve,reject)=>{
   await page.evaluate(()=>{
    games.push(
     {id:'video-cave-test',title:'Conejos en la Cueva',needsReview:false,updatedAt:'2026-12-27T00:00:00Z',
-     description:'EDITADA-NAS: dos filas; compañeros sostienen aros de pie y en vertical y el corredor se agacha para atravesarlos.',
+     description:'EDITADA-NAS: dos equipos en fila; el primero sale corriendo a coger un aro que está en el otro extremo del gimnasio, lo sostienen verticalmente apoyado en el suelo y el segundo pasa por dentro del aro antes de tomar el relevo.',
      rules:'El corredor se agacha y atraviesa el aro vertical sostenido por su compañero.',organization:'Dos filas paralelas',material:'2 aros'},
     {id:'panuelo-test',title:'El pañuelo',needsReview:false,updatedAt:'2026-12-27T00:00:00Z',
      description:'Un alumno corre a recoger el pañuelo y regresa con él.',organization:'Parejas',material:'1 pañuelo'},
@@ -122,6 +122,54 @@ const waitReady=(server)=>new Promise((resolve,reject)=>{
     try{const c=JSON.parse(document.querySelector('.studio-3d-panel').dataset.positions||'[]');
       return c.length===2&&c.every(o=>o.kind==='alumno')}catch(e){return false}
   },null,{timeout:30000});
+  // 4) Circuito local sin IA: la dinámica de la ficha v4 (buscar el aro al
+  //    otro extremo, sostenerlo y atravesarlo) se detecta y genera sin Gemini.
+  await page.locator('[data-view=library]').click();
+  await page.fill('#search','Conejos en la Cueva');
+  await page.waitForFunction(()=>[...document.querySelectorAll('#gameGrid .game-card h3')].some(h=>/Conejos en la Cueva/.test(h.textContent)),null,{timeout:30000});
+  await page.locator('#gameGrid .game-card',{hasText:'Conejos en la Cueva'}).first().click();
+  const circuitButton=page.locator('#dialogContent button',{hasText:'Crear circuito sin IA'});
+  await circuitButton.click();
+  const circuit=page.locator('dialog.video-ai-review');
+  await circuit.waitFor({state:'visible',timeout:10000});
+  assert.equal(await circuit.locator('[name=skill]').inputValue(),'hoop_cave_relay','La dinámica de relevo no se detectó en la ficha');
+  await circuit.locator('[name=students]').fill('24');
+  await circuit.locator('[name=lanes]').fill('2');
+  assert.ok(Number(await circuit.locator('[name=hoop]').inputValue())>=2,'Los aros no se ajustaron a la dinámica');
+  await circuit.locator('button',{hasText:'Abrir circuito en LUDO Studio'}).click();
+  await page.waitForFunction(()=>!/Circuito no disponible|Revisa/.test(document.querySelector('#studioView [data-message]')?.textContent||'')&&document.querySelector('#studioView [data-play]'),null,{timeout:20000});
+  await studio.locator('[data-play]').click();
+  await panel.locator('canvas').waitFor({state:'visible',timeout:60000});
+  assert.equal(await panel.getAttribute('data-realistic-engine'),'v08-rigged');
+  await panel.evaluate(p=>{p.dataset.inspectPositions='1';p.dataset.inspectCarry='1';p.dataset.inspectMotion='1'});
+  await page.waitForFunction(()=>{
+    try{const c=JSON.parse(document.querySelector('.studio-3d-panel').dataset.positions||'[]');
+      return c.filter(o=>o.kind==='alumno').length===24}catch(e){return false}
+  },null,{timeout:60000});
+  const relayShot=async t=>{
+   await studio.locator('[data-time]').evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}))},t);
+   await page.waitForTimeout(260);
+   return await panel.evaluate(p=>({pos:JSON.parse(p.dataset.positions),carry:JSON.parse(p.dataset.carryPose),motion:JSON.parse(p.dataset.motionPose)}));
+  };
+  // Al 46 % los primeros han llegado al otro extremo y sostienen su aro.
+  const before=await relayShot(460);
+  assert.equal(before.pos.filter(o=>o.kind==='alumno').length,24);
+  assert.equal(before.pos.filter(o=>o.kind==='aro').length,2);
+  for(const h of before.carry){
+   assert.ok(h.carrier,'Aro sin portador tras la recogida en el extremo');
+   assert.ok(Math.abs(h.ring[0])<.05,'Aro no vertical: '+JSON.stringify(h.ring));
+  }
+  const holding=before.motion.filter(m=>Math.max(m.arms[0][0],m.arms[1][0])<-.9);
+  assert.ok(holding.length>=2,'Los primeros no sostienen el aro con brazos en alto');
+  // Al 64 % los segundos cruzan agachados el aro de su equipo.
+  const crossing=await relayShot(640);
+  assert.ok(crossing.motion.some(m=>Math.min(m.legs[0][0],m.legs[1][0])<-.8),'El segundo no se agacha al atravesar: '+JSON.stringify(crossing.motion.map(m=>m.legs)));
+  // Al 80 % los segundos sostienen el aro tras tomar el relevo.
+  const after=await relayShot(800);
+  for(const h of after.carry)assert.ok(h.carrier,'Aro sin portador tras el relevo');
+  const holdersAfter=after.motion.filter(m=>Math.max(m.arms[0][0],m.arms[1][0])<-.9);
+  assert.ok(holdersAfter.length>=2,'Nadie sostiene el aro tras el relevo');
+  await panel.screenshot({path:'/private/tmp/v8448-ia-circuito.png'});
   assert.deepEqual(errors,[]);
   console.log('OK generación real de representaciones: planificación espacial repara recogidas lejanas (cueva 24 alumnos y 2 aros, pañuelo, espejo) con motor v08-rigged');
  }finally{
