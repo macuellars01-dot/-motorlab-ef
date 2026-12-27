@@ -2328,13 +2328,13 @@ function poseRealistic(m,o,moving,seconds){
   const seg=activePassSegment(ball);if(!seg)return;
   const source=players.get(seg.from),target=players.get(seg.to);
   if(!source||!target)return;
-  const start=seg.start/100,end=seg.end/100,fade=.36/seconds;
-  // Lanzador: gesto de lanzamiento al inicio del vuelo; receptor: recepción al
-  // final; ambos se miran. El resto de participantes sigue el balón con la
-  // mirada (orientación corporal hacia el material en juego).
+  const start=seg.start/100,end=seg.end/100,fade=.9/seconds;
+  // Lanzador: mantiene el gesto de lanzamiento durante todo el vuelo y lo
+  // suelta después; el receptor adopta la recepción progresivamente. Ambos
+  // se miran. El resto de participantes sigue el balón con la mirada.
   const ballModel=models.get(ball.id);
   const ballPos=ballModel?ballModel.g.position:null;
-  const roles=[[source,target,1-smooth01((progress-start)/fade)],[target,source,smooth01((progress-end+fade)/fade)]];
+  const roles=[[source,target,1-smooth01((progress-end)/fade)],[target,source,smooth01((end-progress)/fade)]];
   for(const [player,other,weight] of roles){
    const model=models.get(player.id),active=activeCues(player,progress*100);
    const moving=player.path.length&&progress>(player.start??0)/100&&progress<(player.end??0)/100;
