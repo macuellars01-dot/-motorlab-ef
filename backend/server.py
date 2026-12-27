@@ -525,6 +525,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(412, {"error":"El destino no contiene las revisiones confirmadas."})
         except Conflict as exc:
             return self.send(409, {"error":"Conflicto de versiones","remote":exc.args[0]})
+        except psycopg.OperationalError:
+            # La base de datos está reiniciando o inaccesible: nada que
+            # corregir en la solicitud; el cliente puede reintentar.
+            traceback.print_exc()
+            return self.send(503, {"error": "La base de datos no está disponible ahora mismo. Reintenta en unos segundos."})
         except (ValueError, KeyError, TypeError, AttributeError):
             # Traza completa en el registro del contenedor para diagnosticar la
             # causa concreta; el cliente recibe un mensaje genérico.
