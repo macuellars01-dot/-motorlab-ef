@@ -634,7 +634,7 @@ function checkDiagramCounts(items,counts){
    if(actual!==expected)throw Error(diagramLabels[kind]+' · se pidieron '+expected+' y se recibieron '+actual+'.');
  }
 }
-function decodeDiagram(p,id){if(!p||p.format!=="ludomundo-diagram-v1"||String(p.gameId)!==id||!Array.isArray(p.items)||p.items.length<1||p.items.length>100)throw Error("Propuesta gráfica no válida.");const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=15&&x<=585&&y>=15&&y<=345;const map=(x,y)=>({x:20+(x-15)*760/570,y:20+(y-15)*440/330});const kinds={blue:["alumno","#38bdf8"],red:["alumno","#fb7185"],cone:["cono","#fb923c"],disc:["chino","#facc15"],hoop:["aro","#fbbf24"],ball:["balon","#ffffff"],stick:["pica","#fef08a"],rope:["cuerda","#fda4af"],bench:["banco","#fed7aa"],mat:["colchoneta","#93c5fd"],racket:["raqueta","#86efac"],goal:["porteria","#ffffff"],scarf:["panuelo","#f43f5e"],peto:["peto","#22c55e"]};for(const id of LudoCatalog.kinds())if(!Object.hasOwn(kinds,id))kinds[id]=[id,LudoCatalog.defaultColor(id)];const decoded=p.items.map(item=>{if(!item||!Object.hasOwn(kinds,item.kind)||!valid(item.x,item.y))throw Error("Objeto o posición no válida.");const has=item.tx!==undefined||item.ty!==undefined;if(item.path!==undefined&&(has||!Array.isArray(item.path)||item.path.length>12||item.path.some(p=>!p||!valid(p.x,p.y))))throw Error("Trayectoria inválida");if(has&&!valid(item.tx,item.ty))throw Error("Destino no válido.");if((item.start===undefined)!==(item.end===undefined)||(item.start!==undefined&&(!Number.isInteger(item.start)||!Number.isInteger(item.end)||item.start<0||item.end>100||item.start>=item.end)))throw Error("Intervalo de desplazamiento no válido.");if(item.angle!==undefined&&(!Number.isFinite(item.angle)||item.angle<0||item.angle>360))throw Error("Orientación no válida.");const [kind,color]=kinds[item.kind];return {kind,color,...map(item.x,item.y),...(item.angle!==undefined?{angle:item.angle}:{}),...(item.start!==undefined?{start:item.start,end:item.end}:{}),path:has?[map(item.tx,item.ty)]:(item.path||[]).map(p=>({...map(p.x,p.y),...(p.at!==undefined&&Number.isInteger(p.at)&&p.at>=0&&p.at<=100?{at:p.at}:{})}))}});return decodeChoreography(p,decoded)}
+function decodeDiagram(p,id){if(!p||p.format!=="ludomundo-diagram-v1"||String(p.gameId)!==id||!Array.isArray(p.items)||p.items.length<1||p.items.length>100)throw Error("Propuesta gráfica no válida.");const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=15&&x<=585&&y>=15&&y<=345;const map=(x,y)=>({x:20+(x-15)*760/570,y:20+(y-15)*440/330});const kinds={blue:["alumno","#38bdf8"],red:["alumno","#fb7185"],cone:["cono","#fb923c"],disc:["chino","#facc15"],hoop:["aro","#fbbf24"],ball:["balon","#ffffff"],stick:["pica","#fef08a"],rope:["cuerda","#fda4af"],bench:["banco","#fed7aa"],mat:["colchoneta","#93c5fd"],racket:["raqueta","#86efac"],goal:["porteria","#ffffff"],scarf:["panuelo","#f43f5e"],peto:["peto","#22c55e"]};for(const id of LudoCatalog.kinds())if(!Object.hasOwn(kinds,id))kinds[id]=[id,LudoCatalog.defaultColor(id)];const decoded=p.items.map(item=>{if(!item||!Object.hasOwn(kinds,item.kind)||!valid(item.x,item.y))throw Error("Objeto o posición no válida.");const has=item.tx!==undefined||item.ty!==undefined;if(item.path!==undefined&&(has||!Array.isArray(item.path)||item.path.length>12||item.path.some(p=>!p||!valid(p.x,p.y))))throw Error("Trayectoria inválida");if(has&&!valid(item.tx,item.ty))throw Error("Destino no válido.");if((item.start===undefined)!==(item.end===undefined)||(item.start!==undefined&&(!Number.isInteger(item.start)||!Number.isInteger(item.end)||item.start<0||item.end>100||item.start>=item.end)))throw Error("Intervalo de desplazamiento no válido.");if(item.angle!==undefined&&(!Number.isFinite(item.angle)||item.angle<0||item.angle>360))throw Error("Orientación no válida.");const [kind,color]=kinds[item.kind];return {kind,color:(/^#[0-9a-fA-F]{6}$/.test(String(item.color||""))?item.color:color),...(item.scale!==undefined&&Number.isFinite(item.scale)&&item.scale>=.4&&item.scale<=5?{scale:item.scale}:{}),...map(item.x,item.y),...(item.angle!==undefined?{angle:item.angle}:{}),...(item.start!==undefined?{start:item.start,end:item.end}:{}),path:has?[map(item.tx,item.ty)]:(item.path||[]).map(p=>({...map(p.x,p.y),...(p.at!==undefined&&Number.isInteger(p.at)&&p.at>=0&&p.at<=100?{at:p.at}:{})}))}});return decodeChoreography(p,decoded)}
 function decodeChoreography(p,decoded){
  const actions=p.actions===undefined?[]:p.actions,transports=p.transports===undefined?[]:p.transports;
  if(!Array.isArray(actions)||!Array.isArray(transports)||actions.length>MAX_SCENE_ACTIONS||transports.length>200)throw Error('Secuencia 3D no válida.');
@@ -2530,9 +2530,17 @@ function poseRealistic(m,o,moving,seconds){
     const partner=models.get(held.cue.coPlayer);
     if(partner?.pose){
      const w=smooth01(Math.min((progress*100-held.cue.from)*seconds/100/.24,(held.cue.to-progress*100)*seconds/100/.24));
+     // Agarre cooperativo: los dos brazos de ambos compañeros se dirigen a
+     // la carga y dominan el swing del ciclo de carrera (peso alto y ambos
+     // brazos), de modo que las manos sostienen de verdad la pica compartida.
      for(const pModel of [carrier,partner]){
-      const pArm=pModel.pose.arms[1],pJoint=pArm.userData.joint;
-      pArm.rotation.x+=(-.58-pArm.rotation.x)*w;pArm.rotation.z+=(.24-pArm.rotation.z)*w;pJoint.rotation.x+=(-.72-pJoint.rotation.x)*w;
+      for(let ai=0;ai<2;ai++){
+       const pArm=pModel.pose.arms[ai],pJoint=pArm.userData.joint;
+       const target=-.55-ai*.12;
+       pArm.rotation.x+=(target-pArm.rotation.x)*Math.max(.55,w);
+       pArm.rotation.z+=((ai===0?-.30:.30)-pArm.rotation.z)*Math.max(.55,w);
+       pJoint.rotation.x+=(-.6-pJoint.rotation.x)*Math.max(.55,w);
+      }
       pModel.g.updateMatrixWorld(true);
      }
      const hA=carrier.pose.arms[1].userData.tip.getWorldPosition(new T.Vector3());
@@ -2541,7 +2549,7 @@ function poseRealistic(m,o,moving,seconds){
      const k=(progress*100-held.cue.from)/(held.cue.to-held.cue.from);
      const blend=smooth01(Math.min(1,Math.max(0,(progress*100-held.cue.from)*seconds/100/.40),Math.max(0,(held.cue.to-progress*100)*seconds/100/.40)));
      const ground=toWorld(k<.5?state.rest:basePositionAt(held.player,held.cue.to/100));
-     m.g.position.set(ground.x+(mid.x-ground.x)*blend,Math.max(0,mid.y-.10*(o.scale||1))*blend,ground.z+(mid.z-ground.z)*blend);
+     m.g.position.set(ground.x+(mid.x-ground.x)*blend,Math.max(0,(mid.y+.115*(o.scale||1))*blend),ground.z+(mid.z-ground.z)*blend);
      m.g.rotation.y=Math.atan2(partner.g.position.x-carrier.g.position.x,partner.g.position.z-carrier.g.position.z);
      continue;
     }
@@ -2549,9 +2557,9 @@ function poseRealistic(m,o,moving,seconds){
    // Material transportado en pareja (p. ej. la pica de La Mudanza): se
    // alinea horizontalmente con el compañero, a la altura de las manos de
    // ambos, formando la superficie sobre la que viaja la carga compartida.
-   const partnerCue=objects.flatMap(o=>(o.carryCues||[])).find(c=>c.coPlayer===held.player.id&&progress*100>=c.from&&progress*100<c.to);
+   const partnerCue=objects.flatMap(o=>(o.carryCues||[])).find(c=>c.coPlayer!==undefined&&progress*100>=c.from&&progress*100<c.to&&(c.coPlayer===held.player.id||c.player===held.player.id));
    if(partnerCue&&o.kind==='pica'){
-    const partner=models.get(partnerCue.player);
+    const partner=models.get(partnerCue.coPlayer===held.player.id?partnerCue.player:partnerCue.coPlayer);
     if(partner?.pose){
      const handA=arm.userData.tip.getWorldPosition(new T.Vector3());
      const handB=partner.pose.arms[1].userData.tip.getWorldPosition(new T.Vector3());
