@@ -529,7 +529,7 @@ function fidelityHints(game){
  const missing=[];
  for(const m of (window.LudoCatalog?LudoCatalog.materials():[])){
   const words=[m.label,...(m.synonyms||[])].map(norm);
-  if(words.some(w=>w.length>3&&text.includes(w))){
+  if(words.some(w=>w.length>3&&new RegExp("(?:^|[^a-zà-ÿ])"+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(?:[^a-zà-ÿ]|$)").test(text))){
    const kind=m.id==="balon"?"balon":m.id;
    if(!objects.some(o=>o.kind===kind))missing.push(m.label.toLowerCase());
   }
