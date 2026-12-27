@@ -2450,6 +2450,47 @@ function poseRealistic(m,o,moving,seconds){
     for(const eye of a.pose.gazeGroups)eye.position.x=.018*Math.sin(delta)}
   }
   for(const ball of objects)if(ball.kind==='balon'&&(ball.passLink||ball.passSequence?.length)){posePassParticipants(ball,seconds,players);passPose(ball,models.get(ball.id),seconds,players)}
+  // Anticipación de trayectorias: el receptor se acerca al punto de caída y
+  // los compañeros próximos se recolocan (capacidad general del motor).
+  for(const ball of objects)if(ball.kind==='balon'&&(ball.passLink||ball.passSequence?.length)){
+   const seg=activePassSegment(ball);if(!seg||seg.state==='after')continue;
+   const source=players.get(seg.from),target=players.get(seg.to);
+   if(!source||!target)continue;
+   const end=seg.end/100,ballModel=models.get(ball.id);
+   const landing=ballModel?{x:ballModel.g.position.x,z:ballModel.g.position.z}:null;
+   const anchor=passAnchor(target,source,end,seconds,ball.scale||1);
+   const k=seg.state==='flight'?Math.max(0,Math.min(1,(progress-seg.start/100)/Math.max(.001,end-seg.start/100))):0;
+   const receiver=models.get(target.id);
+   if(receiver?.pose&&receiver.g.position){
+    const dx=anchor.x-receiver.g.position.x,dz=anchor.z-receiver.g.position.z,d=Math.hypot(dx,dz);
+    if(d>.05){
+     const step=Math.min(.5,d*.55)*k;
+     receiver.g.position.x+=dx/d*step;receiver.g.position.z+=dz/d*step;
+    }
+    // El receptor mira al balón mientras lo espera.
+    if(ballModel){
+     const yaw=Math.atan2(ballModel.g.position.x-receiver.g.position.x,ballModel.g.position.z-receiver.g.position.z);
+     receiver.g.rotation.y=yaw;
+    }
+   }
+   // Recolocación colectiva: los compañeros del receptor se abren hacia la
+   // trayectoria sin acumularse en el punto de caída.
+   if(landing){
+    for(const [pid,player] of players){
+     if(pid===seg.from||pid===seg.to)continue;
+     const model=models.get(pid);
+     if(!model?.pose)continue;
+     const px=model.g.position.x,pz=model.g.position.z;
+     const distL=Math.hypot(px-landing.x,pz-landing.z);
+     if(distL>2.6||distL<.01)continue;
+     // Se desplazan lateralmente respecto a la caída para cubrir espacio,
+     // no hacia el mismo punto (evita acumulaciones y solapamientos).
+     const dirx=(px-landing.x)/distL,dirz=(pz-landing.z)/distL;
+     const open=.25*k;
+     model.g.position.x+=dirx*open;model.g.position.z+=dirz*open;
+    }
+   }
+  }
   const byId=new Map(objects.map(o=>[o.id,o]));
   for(const ball of objects)if(ball.shotLink)shotPose(ball,models.get(ball.id),byId);
   // Update all players first, then attach held material to the articulated hand.

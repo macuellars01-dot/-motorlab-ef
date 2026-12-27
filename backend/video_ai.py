@@ -899,61 +899,65 @@ def hoop_cave_relay_scene(plan, students):
     return objects
 
 def giant_ball_net_scene(plan, students):
-    """Red baja de balón gigante (p. ej. Gigantevóley): dos campos
-    enfrentados separados por una barrera transversal de bancos suecos reales
-    alineados longitudinalmente; el balón gigante cruza por encima con
-    golpeo y recepción alternos. Genérica para cualquier juego de red baja."""
+    """Red baja de balón gigante (p. ej. Gigantevóley): dos campos enfrentados
+    con seis alumnos por lado en formación de voleibol (tres cerca de la red y
+    tres atrás, con separación), una barrera transversal de bancos suecos
+    reales alineados y un balón gigante que cruza por encima. El golpeo culmina
+    justo en el contacto (el gesto termina donde empieza el vuelo) y la
+    recepción acompaña la llegada. Genérica para cualquier juego de red baja."""
     n = plan["lanes"] or 1
     materials = plan["materials"]
     objects = []
-    palette = ("#38bdf8", "#fb7185", "#a3e635", "#c084fc")
-    def add(kind, color, x, y, path=(), angle=None, scale=None):
-        p = lambda a,b: {"x": round(a,2), "y": round(b,2)}
-        o = dict(id=len(objects)+1, kind=kind, color=color, **p(x,y),
-                 path=[p(*q) for q in path])
-        if path: o.update(start=0, end=100)
+    palette = ("#38bdf8", "#fb7185")
+    def add(kind, color, x, y, angle=None, scale=None):
+        o = dict(id=len(objects)+1, kind=kind, color=color, x=round(x,2), y=round(y,2), path=[])
         if angle is not None: o["angle"] = angle
         if scale is not None: o["scale"] = scale
         objects.append(o); return o
-    lane_height = 400/max(1,n)
-    benches = max(1, materials["bench"])
-    for i in range(n):
-        y = 40+(i+.5)*lane_height
-        left, right = 130.0, 470.0
-        count = split_(students, i) if (split_ := None) else None
-    # Distribución simple: mitad a cada campo repartida por calles.
     def split(count, i):
         return count//n + int(i < count % n)
+    lane_height = 400/max(1,n)
+    benches = max(1, materials["bench"])
+    lefts, rights = [], []
     for i in range(n):
-        y = 40+(i+.5)*lane_height
-        left, right = 130.0, 470.0
+        y0 = 40+(i+.5)*lane_height
         count = split(students, i)
-        half = max(2, (count+1)//2)
-        # Campo izquierdo (equipo 0) y derecho (equipo 1) frente a la red.
-        for j in range(half):
-            add("alumno", palette[0], left-25*(j%2), y-30+(j//2)*28, angle=270)
-        for j in range(max(2, count-half)):
-            add("alumno", palette[1], right+25*(j%2), y-30+(j//2)*28, angle=90)
-        # Barrera transversal: bancos suecos reales alineados (una red baja).
-        barrier(objects, "banco", "#fed7aa", benches, 300, y, "y")
-    # Balón gigante: cruza por encima de la red, golpeo y recepción alternos.
+        per_side = max(3, (count+1)//2)
+        # Formación de voleibol: tres delanteros junto a la red y tres
+        # traseros, repartidos a lo ancho de la calle con separación.
+        rows = [(130.0, [y0-100, y0, y0+100]), (75.0, [y0-80, y0, y0+80])]
+        placed = 0
+        for x, ys in rows:
+            for yy in ys:
+                if placed >= per_side: break
+                if yy < 40 or yy > 440: continue
+                lefts.append(add("alumno", palette[0], x, yy, angle=270))
+                placed += 1
+        placed = 0
+        for x, ys in [(470.0, [y0-100, y0, y0+100]), (525.0, [y0-80, y0, y0+80])]:
+            for yy in ys:
+                if placed >= per_side: break
+                if yy < 40 or yy > 440: continue
+                rights.append(add("alumno", palette[1], x, yy, angle=90))
+                placed += 1
+        # Barrera transversal: bancos suecos reales alineados (red baja).
+        barrier(objects, "banco", "#fed7aa", benches, 300, y0, "y")
+    # Balón gigante: cruza por encima de la red; el golpeo culmina en el
+    # contacto (el gesto termina donde empieza el vuelo) y la recepción
+    # acompaña la llegada.
     ball = add("balon", "#e11d48", 300, 240, scale=4.0)
-    # Los índices dependen del número de alumnos; se calculan tras crearlos.
-    lefts = [o for o in objects if o["kind"]=="alumno" and o["x"]<300]
-    rights = [o for o in objects if o["kind"]=="alumno" and o["x"]>300]
-    seq=[]
-    actions=[]
+    seq, actions = [], []
     if lefts and rights:
-        # Cuatro intercambios alternos por encima de la red.
-        order=[(lefts[0],rights[0],10),(rights[0],lefts[-1],34),
-               (lefts[-1],rights[-1],58),(rights[-1],lefts[0],82)]
-        for k,(src,dst,at) in enumerate(order):
+        order=[(lefts[0],rights[0],12),(rights[0],lefts[-1],38),
+               (lefts[-1],rights[-1],64),(rights[-1],lefts[0],88)]
+        for src,dst,at in order:
             seq.append({"from":objects.index(src),"to":objects.index(dst),
                         "start":at,"end":at+16})
-            actions.append({"player":objects.index(src),"action":"throw","from":at,"to":at+8})
-            actions.append({"player":objects.index(dst),"action":"catch","from":at+10,"to":at+16})
+            # Golpeo: preparación y golpe que culmina en el contacto.
+            actions.append({"player":objects.index(src),"action":"throw","from":max(0,at-7),"to":at})
+            # Recepción: acompaña la llegada del balón.
+            actions.append({"player":objects.index(dst),"action":"catch","from":at+13,"to":min(100,at+19)})
     ball["passSequence"]=seq
-    # El resto de materiales (aros, conos…) no se inventa en esta dinámica.
     return objects
 
 def fidelity_warnings(game, plan):
