@@ -2383,11 +2383,11 @@ function poseRealistic(m,o,moving,seconds){
   const bScale=ball.scale||1;
   if(seg.state==='before'||(seg.state==='single'&&progress<=start)){
    const anchor=passAnchor(source,target,progress,seconds,bScale);
-   m.g.position.set(anchor.x,Math.max(0,anchor.y-height),anchor.z);return;
+   m.g.position.set(anchor.x,Math.max(height*.4,anchor.y+height*.12),anchor.z);return;
   }
   if(seg.state==='after'||(seg.state==='single'&&progress>=end)){
    const anchor=passAnchor(target,source,progress,seconds,bScale);
-   m.g.position.set(anchor.x,Math.max(0,anchor.y-height),anchor.z);return;
+   m.g.position.set(anchor.x,Math.max(height*.4,anchor.y+height*.12),anchor.z);return;
   }
   const a=passAnchor(source,target,start,seconds,bScale),b=passAnchor(target,source,end,seconds,bScale);
   const arc=Math.min(1.6,Math.max(.35+height*1.1,Math.hypot(b.x-a.x,b.z-a.z)*.11));
