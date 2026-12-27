@@ -112,3 +112,13 @@ class TokenAccounting(unittest.TestCase):
                 with self.assertRaises(p.ProviderNotice):
                     p.log_free("fixture",dict(usageMetadata=meta))
             db.assert_not_called()
+
+class SafeDetail(unittest.TestCase):
+    def test_non_string_details_never_crash(self):
+        # La razón de un TimeoutError u otros objetos no deben enmascarar el
+        # aviso real del proveedor con un AttributeError genérico.
+        for detail in (TimeoutError("read timed out"), None, 42, {"k": "v"}, Exception("x")):
+            rendered=p.safe_detail(detail,"secret-key")
+            self.assertIsInstance(rendered,str)
+            self.assertNotIn("secret-key",rendered)
+        self.assertIn("[redactado]",p.safe_detail("token secret-key dentro","secret-key"))

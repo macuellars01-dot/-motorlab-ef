@@ -25,9 +25,12 @@ def log_event(message):
 
 
 def safe_detail(text, key, limit=400):
+    # Los detalles de error pueden llegar como objetos (p. ej. la razón de un
+    # TimeoutError); se tratan como texto para nunca enmascarar el aviso real.
+    text = str(text)
     if key:
         text = text.replace(key, "[redactado]")
-    return " ".join(str(text).split())[:limit]
+    return " ".join(text.split())[:limit]
 
 
 def attributed(result, provider, reason=None):
