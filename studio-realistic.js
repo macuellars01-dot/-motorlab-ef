@@ -66,16 +66,18 @@ function create(asset,o){
  // holgado, anclado a la caja torácica para seguir las flexiones.
  const chest=findBone(g,"Spine01")||findBone(g,"Spine02")||findBone(g,"Spine");
  if(chest){
-  const bibColor=new T.Color(o.color||"#38bdf8");
-  bibColor.convertSRGBToLinear?.();
-  const bib=new T.Mesh(new T.CylinderGeometry(.26,.31,.36,18,1,true),
-   new T.MeshStandardMaterial({color:bibColor,roughness:.7,metalness:0,side:T.DoubleSide}));
-  bib.position.y=.04;bib.scale.set(1.15,1,.95);
+  // Peto de equipo con color saturado (los tonos pastel de las fichas no se
+  // distinguen a distancia): azul intenso o rojo intenso según el equipo.
+  const light=new T.Color(o.color||"#38bdf8");
+  const bibColor=light.b>.5&&light.r<.6?new T.Color("#0284c7"):new T.Color("#dc2626");
+  const bib=new T.Mesh(new T.CylinderGeometry(.27,.32,.42,18,1,true),
+   new T.MeshStandardMaterial({color:bibColor,roughness:.6,metalness:0,side:T.DoubleSide}));
+  bib.position.y=.06;bib.scale.set(1.18,1,.95);
   bib.castShadow=true;bib.renderOrder=1;chest.add(bib);g.userData.bib=bib;
-  // Franja superior del peto para reforzar el color del equipo.
-  const band=new T.Mesh(new T.CylinderGeometry(.262,.262,.07,18,1,true),
-   new T.MeshStandardMaterial({color:new T.Color(o.color||"#38bdf8"),roughness:.5,side:T.DoubleSide}));
-  band.position.y=.145;band.scale.set(1.15,1,.95);band.renderOrder=1;chest.add(band);
+  // Franja blanca central para reforzar el contraste visual.
+  const band=new T.Mesh(new T.CylinderGeometry(.272,.272,.09,18,1,true),
+   new T.MeshStandardMaterial({color:new T.Color("#f8fafc"),roughness:.4,side:T.DoubleSide}));
+  band.position.y=.05;band.scale.set(1.18,1,.95);band.renderOrder=1;chest.add(band);
  }
  const mixer=new T.AnimationMixer(g);
  const actions={run:mixer.clipAction(asset.run),walk:mixer.clipAction(asset.walk)};

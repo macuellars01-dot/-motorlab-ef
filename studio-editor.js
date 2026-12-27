@@ -1600,7 +1600,8 @@ function setupStudio3D(){
    case 'panuelo':{const a=box(g,.30,.022,.20,m,0,.04,0);a.rotation.set(.18,.35,.06);const b=box(g,.24,.02,.20,m,.04,.025,.05);b.rotation.set(-.14,-.40,-.08);ball(g,.045,m,-.06,.055,-.04);break}
    case 'peto':{box(g,.34,.04,.30,m,0,.025,0);box(g,.08,.042,.12,dark,-.10,.028,-.12);box(g,.08,.042,.12,dark,.10,.028,-.12);box(g,.11,.045,.11,white,0,.028,-.12);break}
    case 'cuerda':{const pts=[];for(let i=0;i<=24;i++)pts.push(new T.Vector3((i-12)*.047,.042,Math.sin(i/24*Math.PI*2)*.13));mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(pts),24,.025,6,false),m);break}
-   case 'banco':box(g,1.15,.10,.34,m,0,.38,0);for(const x of [-.41,.41])box(g,.11,.34,.29,dark,x,.17,0);break;
+   // Banco sueco real: ~3 m de largo, 35 cm de ancho, tablero a 35 cm del suelo.
+   case 'banco':{box(g,2.95,.09,.35,m,0,.305,0);for(const x of [-1.2,1.2])box(g,.09,.26,.30,dark,x,.13,0);for(const x of [-.9,0,.9])box(g,.07,.05,.32,dark,x,.02,0);break}
    case 'colchoneta':box(g,1,.08,.65,m,0,.05,0);break;
    case 'raqueta':{const n=ring(g,.22,.028,m,0,.045,-.18);n.scale.x=.8;box(g,.06,.05,.38,m,0,.045,.18);for(let j=-2;j<=2;j++){box(g,.008,.01,.32,white,j*.06,.046,-.18);box(g,.29,.01,.008,white,0,.046,-.18+j*.06)}break}
    case 'porteria':{const width=1.5,h=.85;for(const x of [-width/2,width/2])box(g,.055,h,.055,m,x,h/2,0);box(g,width,.055,.055,m,0,h,0);for(let i=0;i<=10;i++)box(g,.012,h,.012,white,-width/2+i*width/10,h/2,-.33);for(let i=0;i<=6;i++)box(g,width,.012,.012,white,0,i*h/6,-.33);for(const x of [-width/2,width/2])box(g,.045,.045,.36,m,x,.025,-.18);break}
@@ -2305,11 +2306,14 @@ function poseRealistic(m,o,moving,seconds){
 // Passes reuse the saved path and timing. Their airborne endpoints are in
  // front of the participants at chest height, instead of at floor level.
  // The trajectory is an illustrative arc rather than a physics simulation.
- function passAnchor(player,other,t,seconds){
+ function passAnchor(player,other,t,seconds,ballScale=1){
   const pos=toWorld(basePositionAt(player,t)),target=toWorld(basePositionAt(other,t)),s=player.scale||1;
   const dx=target.x-pos.x,dz=target.z-pos.z,dist=Math.hypot(dx,dz);
   const yaw=dist>.001?Math.atan2(dx,dz):pathFacing(player,t,seconds);
-  return {x:pos.x+Math.sin(yaw)*.27*s,z:pos.z+Math.cos(yaw)*.27*s,y:.84*s};
+  // El balón sale y llega por delante del cuerpo: la separación crece con el
+  // tamaño del balón para que un balón gigante no atraviese al alumno.
+  const reach=.27*s+.30*(ballScale-1)+.18;
+  return {x:pos.x+Math.sin(yaw)*reach,z:pos.z+Math.cos(yaw)*reach,y:.84*s};
  }
  function activePassSegment(ball){
   if(ball.passSequence?.length){
@@ -2374,16 +2378,19 @@ function poseRealistic(m,o,moving,seconds){
   if(!(end>start))return;
   const k=Math.max(0,Math.min(1,(progress-start)/(end-start)));
   const height=.115*(ball.scale||1);
+  // Arco proporcional al tamaño del balón y a la distancia: un balón gigante
+  // necesita volar alto para no atravesar cuerpos ni obstáculos bajos.
+  const bScale=ball.scale||1;
   if(seg.state==='before'||(seg.state==='single'&&progress<=start)){
-   const anchor=passAnchor(source,target,progress,seconds);
+   const anchor=passAnchor(source,target,progress,seconds,bScale);
    m.g.position.set(anchor.x,Math.max(0,anchor.y-height),anchor.z);return;
   }
   if(seg.state==='after'||(seg.state==='single'&&progress>=end)){
-   const anchor=passAnchor(target,source,progress,seconds);
+   const anchor=passAnchor(target,source,progress,seconds,bScale);
    m.g.position.set(anchor.x,Math.max(0,anchor.y-height),anchor.z);return;
   }
-  const a=passAnchor(source,target,start,seconds),b=passAnchor(target,source,end,seconds);
-  const arc=Math.min(.45,Math.max(.14,Math.hypot(b.x-a.x,b.z-a.z)*.09));
+  const a=passAnchor(source,target,start,seconds,bScale),b=passAnchor(target,source,end,seconds,bScale);
+  const arc=Math.min(1.6,Math.max(.35+height*1.1,Math.hypot(b.x-a.x,b.z-a.z)*.11));
   if(seg.state==='flight'){
    m.g.position.set(a.x*(1-k)+b.x*k,Math.max(0,a.y*(1-k)+b.y*k+4*arc*k*(1-k)-height),a.z*(1-k)+b.z*k);
   }else{
@@ -2537,9 +2544,9 @@ function poseRealistic(m,o,moving,seconds){
       for(let ai=0;ai<2;ai++){
        const pArm=pModel.pose.arms[ai],pJoint=pArm.userData.joint;
        const target=-.55-ai*.12;
-       pArm.rotation.x+=(target-pArm.rotation.x)*Math.max(.55,w);
-       pArm.rotation.z+=((ai===0?-.30:.30)-pArm.rotation.z)*Math.max(.55,w);
-       pJoint.rotation.x+=(-.6-pJoint.rotation.x)*Math.max(.55,w);
+       pArm.rotation.x+=(target-pArm.rotation.x)*Math.max(.88,w);
+       pArm.rotation.z+=((ai===0?-.30:.30)-pArm.rotation.z)*Math.max(.88,w);
+       pJoint.rotation.x+=(-.6-pJoint.rotation.x)*Math.max(.88,w);
       }
       pModel.g.updateMatrixWorld(true);
      }
@@ -2565,9 +2572,7 @@ function poseRealistic(m,o,moving,seconds){
      const handB=partner.pose.arms[1].userData.tip.getWorldPosition(new T.Vector3());
      const mid=handA.clone().add(handB).multiplyScalar(.5);
      m.g.position.copy(mid);
-     m.g.rotation.set(0,Math.atan2(handA.x-handB.x,handA.z-handB.z),Math.PI/2);
-     m.g.rotation.order="YXZ";
-     m.g.rotateX(0);
+     m.g.quaternion.setFromEuler(new T.Euler(0,Math.atan2(handA.x-handB.x,handA.z-handB.z),Math.PI/2,"YXZ"));
      continue;
     }
    }
@@ -2595,7 +2600,7 @@ function poseRealistic(m,o,moving,seconds){
   if(panel.dataset.inspectBallSkill==="1")panel.dataset.ballSkillPositions=JSON.stringify(objects.filter(o=>o.kind==="balon"&&o.carryCues?.length).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));
   if(panel.dataset.inspectShot==="1")panel.dataset.shotPositions=JSON.stringify(objects.filter(o=>o.shotLink).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));
   if(panel.dataset.inspectPass==="1")panel.dataset.passPositions=JSON.stringify(objects.filter(o=>o.passLink).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));
-  if(panel.dataset.inspectCarry==='1')panel.dataset.carryPose=JSON.stringify(objects.filter(o=>o.carryCues?.length).map(o=>{const m=models.get(o.id),c=carryState(o,progress).held;return {id:o.id,kind:o.kind,carrier:c?c.player.id:null,ring:m.ring?[m.ring.rotation.x,m.ring.rotation.y,m.ring.rotation.z]:null,position:m.g.position.toArray(),yaw:m.g.rotation.y}}));
+  if(panel.dataset.inspectCarry==='1')panel.dataset.carryPose=JSON.stringify(objects.filter(o=>o.carryCues?.length).map(o=>{const m=models.get(o.id),c=carryState(o,progress).held;return {id:o.id,kind:o.kind,carrier:c?c.player.id:null,ring:m.ring?[m.ring.rotation.x,m.ring.rotation.y,m.ring.rotation.z]:null,position:m.g.position.toArray(),yaw:m.g.rotation.y,axis:m.g.getWorldDirection?m.g.getWorldDirection(new T.Vector3()).toArray():null}}));
   if(panel.dataset.inspectFeet==="1"){
    const actual=[];
    for(const m of models.values())if(m.pose){
