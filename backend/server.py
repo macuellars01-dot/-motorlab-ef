@@ -399,6 +399,9 @@ class Handler(BaseHTTPRequestHandler):
         body = (ROOT/path).read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", (mimetypes.guess_type(path)[0] or "application/octet-stream"))
+        # Los archivos estáticos deben revalidarse siempre: sin esta cabecera
+        # el navegador puede servir copias caducadas del motor 3D.
+        self.send_header("Cache-Control", "no-cache")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Length", str(len(body)))
