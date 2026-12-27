@@ -66,9 +66,9 @@ function create(asset,o){
  // holgado, anclado a la caja torácica para seguir las flexiones.
  const chest=findBone(g,"Spine01")||findBone(g,"Spine02")||findBone(g,"Spine");
  if(chest){
-  const bib=new T.Mesh(new T.CylinderGeometry(.155,.185,.24,14,1,true),
-   new T.MeshStandardMaterial({color:new T.Color(o.color||"#38bdf8"),roughness:.8,side:T.DoubleSide}));
-  bib.position.y=.06;bib.castShadow=true;chest.add(bib);g.userData.bib=bib;
+  const bib=new T.Mesh(new T.CylinderGeometry(.24,.27,.30,16,1,true),
+   new T.MeshStandardMaterial({color:new T.Color(o.color||"#38bdf8"),roughness:.85,side:T.DoubleSide}));
+  bib.position.y=.05;bib.castShadow=true;bib.renderOrder=1;chest.add(bib);g.userData.bib=bib;
  }
  const mixer=new T.AnimationMixer(g);
  const actions={run:mixer.clipAction(asset.run),walk:mixer.clipAction(asset.walk)};

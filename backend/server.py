@@ -69,7 +69,7 @@ def validate_scene(data):
             raise ValueError
         if not re.fullmatch("#[0-9a-fA-F]{6}",obj["color"]):
             raise ValueError
-        if not bounded(obj.get("angle",0),0,360) or not bounded(obj.get("scale",1),.4,3):
+        if not bounded(obj.get("angle",0),0,360) or not bounded(obj.get("scale",1),.4,5):
             raise ValueError
         a,b = obj.get("start",0),obj.get("end",100)
         if not bounded(a,0,100) or not bounded(b,0,100) or a>=b:

@@ -83,7 +83,7 @@ function editGroup(fn){
  reset();snapshot();selection().forEach(fn);render();
 }
 option('turn').onclick=()=>editGroup(o=>o.angle=((o.angle||0)+15)%360);
-option('grow').onclick=()=>editGroup(o=>o.scale=Math.min(3,(o.scale||1)*1.2));
+option('grow').onclick=()=>editGroup(o=>o.scale=Math.min(5,(o.scale||1)*1.2));
 option('shrink').onclick=()=>editGroup(o=>o.scale=Math.max(.4,(o.scale||1)/1.2));
 option('close').onclick=()=>editGroup(o=>{if(o.path.length)o.closed=!o.closed});
 option('interval').onclick=()=>{
@@ -521,7 +521,22 @@ function listRecords(){const list=q("[data-list]");list.replaceChildren();const 
    listRecords();msg("Cambio local pendiente de confirmación.");
  }
 }],["Eliminar",()=>{if(confirm("¿Eliminar "+r.name+"?")&&writeTombs({...tombs,[r.id]:new Date().toISOString()})&&persist(records.filter(x=>x.id!==r.id))){if(opened===r.id){opened=null;q("[data-update]").disabled=true}listRecords();msg("Eliminada en este dispositivo. Sincroniza para confirmar la baja en el NAS.")}}]]){const button=document.createElement("button");button.type="button";button.className="ghost";button.textContent=title;button.onclick=action;row.append(button)}list.append(row)}}
-function save(update){if(!validPresentation(presentation)){msg("Revisa los textos y marcadores antes de guardar.");return}if(!validCarryBoard(objects)){msg("Revisa los transportes del material antes de guardar.");return}const g=catalog().find(g=>String(g.id)===q("[data-game]").value),name=q("[data-name]").value.trim();if(!g||!name||!objects.length){msg("Selecciona un juego, escribe un nombre y añade objetos.");return}if(boardGameId&&boardGameId!==String(g.id)){msg("La pizarra pertenece a otro juego. Abre una pizarra nueva antes de guardar.");return}if(update&&(records.find(r=>r.id===opened)?.gameId!==String(g.id)||records.find(r=>r.id===opened)?.updated!==openedStamp)){msg("El original cambió. Guarda una representación nueva o vuelve a abrirlo.");return}const record={id:update?opened:(globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random()),gameId:String(g.id),title:g.title,name,loop:controls.querySelector("[data-loop]").checked,speed:Number(controls.querySelector("[data-speed]").value),duration:Math.min(180,Math.max(1,Number(controls.querySelector("[data-duration]").value)||6)),objects:JSON.parse(JSON.stringify(objects)),...(presentation.title||presentation.cues.length?{presentation:structuredClone(presentation)}:{}),updated:new Date().toISOString()};if(!validRecord(record)){msg("Revisa los objetos, acciones y referencias antes de guardar.");return}if(persist([...records.filter(r=>r.id!==record.id),record])){opened=record.id;openedStamp=record.updated;boardGameId=record.gameId;q("[data-update]").disabled=false;listRecords();msg("Guardada en este navegador.")}}
+// Fidelidad de la representación respecto a la ficha del juego: los
+// materiales que la ficha menciona deberían estar en la escena (aviso).
+function fidelityHints(game){
+ if(!game)return "";
+ const text=norm((game.description||"")+" "+(game.material||""));
+ const missing=[];
+ for(const m of (window.LudoCatalog?LudoCatalog.materials():[])){
+  const words=[m.label,...(m.synonyms||[])].map(norm);
+  if(words.some(w=>w.length>3&&text.includes(w))){
+   const kind=m.id==="balon"?"balon":m.id;
+   if(!objects.some(o=>o.kind===kind))missing.push(m.label.toLowerCase());
+  }
+ }
+ return missing.length?" · Ficha menciona material sin representar: "+missing.join(", "):"";
+}
+function save(update){if(!validPresentation(presentation)){msg("Revisa los textos y marcadores antes de guardar.");return}if(!validCarryBoard(objects)){msg("Revisa los transportes del material antes de guardar.");return}const g=catalog().find(g=>String(g.id)===q("[data-game]").value),name=q("[data-name]").value.trim();if(!g||!name||!objects.length){msg("Selecciona un juego, escribe un nombre y añade objetos.");return}if(boardGameId&&boardGameId!==String(g.id)){msg("La pizarra pertenece a otro juego. Abre una pizarra nueva antes de guardar.");return}if(update&&(records.find(r=>r.id===opened)?.gameId!==String(g.id)||records.find(r=>r.id===opened)?.updated!==openedStamp)){msg("El original cambió. Guarda una representación nueva o vuelve a abrirlo.");return}const record={id:update?opened:(globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random()),gameId:String(g.id),title:g.title,name,loop:controls.querySelector("[data-loop]").checked,speed:Number(controls.querySelector("[data-speed]").value),duration:Math.min(180,Math.max(1,Number(controls.querySelector("[data-duration]").value)||6)),objects:JSON.parse(JSON.stringify(objects)),...(presentation.title||presentation.cues.length?{presentation:structuredClone(presentation)}:{}),updated:new Date().toISOString()};if(!validRecord(record)){msg("Revisa los objetos, acciones y referencias antes de guardar.");return}if(persist([...records.filter(r=>r.id!==record.id),record])){opened=record.id;openedStamp=record.updated;boardGameId=record.gameId;q("[data-update]").disabled=false;listRecords();msg("Guardada en este navegador."+fidelityHints(g))}}
 q("[data-save]").onclick=()=>save(false);q("[data-update]").onclick=()=>save(true);q("[data-new]").onclick=()=>{if(!confirm("¿Vaciar la pizarra? Los cambios sin guardar se perderán."))return;reset();objects=[];presentation={title:"",cues:[]};studio3D?.refreshPresentation();selected=null;group.clear();history=[];redo=[];opened=null;boardGameId=q("[data-game]").value;changedDiagramRequest();q("[data-name]").value="";q("[data-update]").disabled=true;render()};q("[data-game-search]").oninput=()=>gameOptions("");q("[data-game]").onfocus=()=>gameOptions();q("[data-find]").oninput=listRecords;
 new MutationObserver(()=>{if(!root.classList.contains("hidden")){gameOptions();listRecords()}}).observe(root,{attributes:true,attributeFilter:["class"]});listRecords();
 
@@ -993,7 +1008,7 @@ function distribute(id,n,grouping,plan){
 }
 tool('set-appearance').onclick=()=>{
  const angle=tool('angle-exact').valueAsNumber,scale=tool('scale-exact').valueAsNumber;
- if(!(angle>=-180&&angle<=180&&scale>=0.4&&scale<=3))return notice('Revisa el giro y la escala.');
+ if(!(angle>=-180&&angle<=180&&scale>=0.4&&scale<=5))return notice('Revisa el giro y la escala.');
  if(!selection().length)return notice('Selecciona uno o varios objetos.');
  editGroup(o=>{o.angle=(angle+360)%360;o.scale=scale});
  notice('Aspecto actualizado · '+selection().length);
@@ -1082,7 +1097,7 @@ function validShotBoard(board){
    byId.get(l.from)?.kind==="alumno"&&byId.get(l.goal)?.kind==="porteria"&&!byId.get(l.goal).path.length&&["kick","throw"].includes(l.style));
  });
 }
-function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&LudoCatalog.kindSet().has(o.kind)&&validProps(o.props)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&(o.scale??1)>=0.4&&(o.scale??1)<=3&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint)&&validCues(o))&&validCarryBoard(r.objects)&&validHoopCaveBoard(r.objects)&&validPassSequenceBoard(r.objects)&&validShotBoard(r.objects)&&validPresentation(r.presentation)}
+function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&LudoCatalog.kindSet().has(o.kind)&&validProps(o.props)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&(o.scale??1)>=0.4&&(o.scale??1)<=5&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint)&&validCues(o))&&validCarryBoard(r.objects)&&validHoopCaveBoard(r.objects)&&validPassSequenceBoard(r.objects)&&validShotBoard(r.objects)&&validPresentation(r.presentation)}
 function validPoint(p){return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=20&&p.x<=780&&p.y>=20&&p.y<=460&&(!("at"in p)||Number.isInteger(p.at)&&p.at>=0&&p.at<=100)}
 function validProps(p){if(p===undefined)return true;if(!p||typeof p!=="object"||Array.isArray(p)||!Object.keys(p).length)return false;const limits={width:[.05,5],height:[.05,5],depth:[.05,5],weightKg:[0,100],friction:[0,1],restitution:[0,1]};for(const [k,v] of Object.entries(p)){if(k==="soft"){if(typeof v!=="boolean")return false;continue}if(!Object.hasOwn(limits,k)||typeof v!=="number"||!Number.isFinite(v)||v<limits[k][0]||v>limits[k][1])return false}return true}
 function writeTombs(next){try{localStorage.setItem(tombKey,JSON.stringify(next));tombs=next;return true}catch(e){msg("No se pudo registrar la eliminación.");return false}}
@@ -2314,6 +2329,11 @@ function poseRealistic(m,o,moving,seconds){
   const source=players.get(seg.from),target=players.get(seg.to);
   if(!source||!target)return;
   const start=seg.start/100,end=seg.end/100,fade=.36/seconds;
+  // Lanzador: gesto de lanzamiento al inicio del vuelo; receptor: recepción al
+  // final; ambos se miran. El resto de participantes sigue el balón con la
+  // mirada (orientación corporal hacia el material en juego).
+  const ballModel=models.get(ball.id);
+  const ballPos=ballModel?ballModel.g.position:null;
   const roles=[[source,target,1-smooth01((progress-start)/fade)],[target,source,smooth01((progress-end+fade)/fade)]];
   for(const [player,other,weight] of roles){
    const model=models.get(player.id),active=activeCues(player,progress*100);
@@ -2330,6 +2350,19 @@ function poseRealistic(m,o,moving,seconds){
     arm.rotation.x+=(-1.32-arm.rotation.x)*weight;
     arm.rotation.z+=((i===0?.34:-.34)-arm.rotation.z)*weight;
     arm.userData.joint.rotation.x+=(-.48-arm.userData.joint.rotation.x)*weight;
+   }
+  }
+  // Seguimiento visual: los participantes no involucrados miran al balón.
+  if(ballPos){
+   for(const [pid,player] of players){
+    if(pid===seg.from||pid===seg.to)continue;
+    const model=models.get(pid);
+    const active=activeCues(player,progress*100);
+    const moving=player.path.length&&progress>(player.start??0)/100&&progress<(player.end??0)/100;
+    if(!model?.pose||moving||active.some(c=>c.action!=="idle"))continue;
+    const a=toWorld(basePositionAt(player,progress));
+    const yaw=Math.atan2(ballPos.x-a.x,ballPos.z-a.z),delta=((yaw-model.g.rotation.y+3*Math.PI)%(2*Math.PI))-Math.PI;
+    model.g.rotation.y+=delta*.55;
    }
   }
  }
@@ -2510,6 +2543,23 @@ function poseRealistic(m,o,moving,seconds){
      const ground=toWorld(k<.5?state.rest:basePositionAt(held.player,held.cue.to/100));
      m.g.position.set(ground.x+(mid.x-ground.x)*blend,Math.max(0,mid.y-.10*(o.scale||1))*blend,ground.z+(mid.z-ground.z)*blend);
      m.g.rotation.y=Math.atan2(partner.g.position.x-carrier.g.position.x,partner.g.position.z-carrier.g.position.z);
+     continue;
+    }
+   }
+   // Material transportado en pareja (p. ej. la pica de La Mudanza): se
+   // alinea horizontalmente con el compañero, a la altura de las manos de
+   // ambos, formando la superficie sobre la que viaja la carga compartida.
+   const partnerCue=objects.flatMap(o=>(o.carryCues||[])).find(c=>c.coPlayer===held.player.id&&progress*100>=c.from&&progress*100<c.to);
+   if(partnerCue&&o.kind==='pica'){
+    const partner=models.get(partnerCue.player);
+    if(partner?.pose){
+     const handA=arm.userData.tip.getWorldPosition(new T.Vector3());
+     const handB=partner.pose.arms[1].userData.tip.getWorldPosition(new T.Vector3());
+     const mid=handA.clone().add(handB).multiplyScalar(.5);
+     m.g.position.copy(mid);
+     m.g.rotation.set(0,Math.atan2(handA.x-handB.x,handA.z-handB.z),Math.PI/2);
+     m.g.rotation.order="YXZ";
+     m.g.rotateX(0);
      continue;
     }
    }
