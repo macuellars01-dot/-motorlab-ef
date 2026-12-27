@@ -60,6 +60,7 @@ def validate_scene(data):
     ids = set()
     players = {o["id"] for o in objects if o["kind"] == "alumno"}
     carry_busy = {}
+    carry_by_player = {}
     for obj in objects:
         if type(obj["id"]) != int or obj["id"] in ids:
             raise ValueError
@@ -107,9 +108,16 @@ def validate_scene(data):
                     raise ValueError
                 for pid in ((cue["player"], cue["coPlayer"]) if has_co else (cue["player"],)):
                     used = carry_busy.setdefault(pid, [])
-                    if any(a < cue["to"] and cue["from"] < b for a,b in used):
+                    own = carry_by_player.setdefault(pid, [])
+                    # Un material personal puede coexistir con un transporte
+                    # cooperativo: la carga compartida va sobre el material
+                    # propio (p. ej. el balón entre las dos picas de la pareja).
+                    # Dos materiales personales simultáneos no son válidos.
+                    if not has_co and any("coPlayer" not in prev and a < cue["to"] and cue["from"] < b
+                                          for prev,(a,b) in zip(own,used)):
                         raise ValueError
                     used.append((cue["from"],cue["to"]))
+                    own.append(cue)
                 previous = cue["to"]
         if "passLink" in obj:
             link = obj["passLink"]
