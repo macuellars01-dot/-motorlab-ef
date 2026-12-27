@@ -948,16 +948,23 @@ def giant_ball_net_scene(plan, students):
     ball = add("balon", "#e11d48", 300, 240, scale=4.0)
     seq, actions = [], []
     if lefts and rights:
-        order=[(lefts[0],rights[0],12),(rights[0],lefts[-1],38),
-               (lefts[-1],rights[-1],64),(rights[-1],lefts[0],88)]
+        order=[(lefts[0],rights[0],12),(rights[0],lefts[1],38),
+               (lefts[1],rights[1],64),(rights[1],lefts[0],88)]
         for src,dst,at in order:
             seq.append({"from":objects.index(src),"to":objects.index(dst),
                         "start":at,"end":at+16})
             # Golpeo: preparación y golpe que culmina en el contacto.
             actions.append({"player":objects.index(src),"action":"throw","from":max(0,at-7),"to":at})
-            # Recepción: acompaña la llegada del balón.
-            actions.append({"player":objects.index(dst),"action":"catch","from":at+13,"to":min(100,at+19)})
+            # Recepción: acompaña la llegada del balón (siempre dentro de 0-100).
+            actions.append({"player":objects.index(dst),"action":"catch","from":min(99,at+11),"to":min(100,at+14)})
     ball["passSequence"]=seq
+    # Adjuntar los gestos (golpeo/recepción) a cada alumno implicado.
+    by_player = {}
+    for cue in actions:
+        by_player.setdefault(cue["player"], []).append(
+            {"action": cue["action"], "from": cue["from"], "to": cue["to"]})
+    for idx, cues in by_player.items():
+        objects[idx]["motionCues"] = sorted(cues, key=lambda c: c["from"])
     return objects
 
 def fidelity_warnings(game, plan):
