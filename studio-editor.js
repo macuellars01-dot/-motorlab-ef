@@ -2392,12 +2392,12 @@ function poseRealistic(m,o,moving,seconds){
   const a=passAnchor(source,target,start,seconds,bScale),b=passAnchor(target,source,end,seconds,bScale);
   const arc=Math.min(1.6,Math.max(.35+height*1.1,Math.hypot(b.x-a.x,b.z-a.z)*.11));
   if(seg.state==='flight'){
-   m.g.position.set(a.x*(1-k)+b.x*k,Math.max(0,a.y*(1-k)+b.y*k+4*arc*k*(1-k)-height),a.z*(1-k)+b.z*k);
+   m.g.position.set(a.x*(1-k)+b.x*k,Math.max(height*.4,a.y*(1-k)+b.y*k+4*arc*k*(1-k)),a.z*(1-k)+b.z*k);
   }else{
    const sourceGround=toWorld(basePositionAt(source,start)),targetGround=toWorld(basePositionAt(target,end));
    const q=toWorld(basePositionAt(ball,progress));
    m.g.position.set(q.x+(a.x-sourceGround.x)*(1-k)+(b.x-targetGround.x)*k,
-    Math.max(0,a.y*(1-k)+b.y*k+4*arc*k*(1-k)-height),
+    Math.max(height*.4,a.y*(1-k)+b.y*k+4*arc*k*(1-k)),
     q.z+(a.z-sourceGround.z)*(1-k)+(b.z-targetGround.z)*k);
   }
   if(m.spin)m.spin.rotation.set(k*Math.PI*4,0,k*Math.PI*.7);
