@@ -62,6 +62,14 @@ function create(asset,o){
   while(p&&p!==g){chain.unshift(p);p=p.parent}
   n.userData.ancestors=chain;
  }
+ // Peto de equipo sobre el pecho: un chaleco de color ligero, ligeramente
+ // holgado, anclado a la caja torácica para seguir las flexiones.
+ const chest=findBone(g,"Spine01")||findBone(g,"Spine02")||findBone(g,"Spine");
+ if(chest){
+  const bib=new T.Mesh(new T.CylinderGeometry(.155,.185,.24,14,1,true),
+   new T.MeshStandardMaterial({color:new T.Color(o.color||"#38bdf8"),roughness:.8,side:T.DoubleSide}));
+  bib.position.y=.06;bib.castShadow=true;chest.add(bib);g.userData.bib=bib;
+ }
  const mixer=new T.AnimationMixer(g);
  const actions={run:mixer.clipAction(asset.run),walk:mixer.clipAction(asset.walk)};
  for(const a of Object.values(actions)){a.stop();a.paused=true;}
@@ -84,20 +92,38 @@ function create(asset,o){
  return {g,pose,mixer,actions,current:null,bones,allBones,face,_T:T};
 }
 function actionDuration(m,clip){return m.actions[clip].getClip().duration||1}
-function begin(m,clip,time){
+const CROSSFADE=.16;
+function begin(m,clip,time,clock=0){
+ // Transición suave entre locomociones (correr → caminar → pararse →
+ // manipular): la pose anterior se mezcla con la nueva durante un intervalo
+ // fijo. El peso se deriva del reloj de la escena, nunca del tiempo real,
+ // para que la búsqueda en la línea de tiempo sea siempre determinista.
  const next=m.actions[clip];
  if(m.current!==next){
-  for(const a of Object.values(m.actions))a.stop();
-  next.reset();next.play();next.paused=true;next.enabled=true;next.setEffectiveWeight(1);
+  m.fade={from:m.current,time:m.current?m.current.time:0,at:clock};
   m.current=next;
  }
+ for(const a of Object.values(m.actions))if(a!==next&&a!==(m.fade&&m.fade.from))a.stop();
+ next.enabled=true;next.reset();next.play();next.paused=true;
  const d=actionDuration(m,clip);
- next.paused=true;next.time=((time%d)+d)%d;
+ next.time=((time%d)+d)%d;
+ if(m.fade&&m.fade.from&&m.fade.from!==next){
+  const w=Math.max(0,Math.min(1,(clock-m.fade.at)/CROSSFADE));
+  if(w<1){
+   const from=m.fade.from;
+   from.enabled=true;from.paused=true;from.time=m.fade.time;
+   from.play();
+   next.setEffectiveWeight(w);from.setEffectiveWeight(1-w);
+  }else{
+   m.fade.from.stop();
+   next.setEffectiveWeight(1);
+   m.fade=null;
+  }
+ }else next.setEffectiveWeight(1);
+ m.clock=clock;
  m.mixer.update(0);
 }
-// Gira un hueso alrededor de un eje del espacio del personaje (X: flexión
-// adelante/atrás, Y: giro, Z: abducción lateral), sea cual sea su orientación
-// local en el esqueleto importado.
+
 function delta(m,name,axis,angle){
  if(!angle)return;
  const b=m.bones[name],t=m._T;if(!b||!t)return;

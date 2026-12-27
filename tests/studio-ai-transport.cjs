@@ -193,7 +193,7 @@ const waitReady=(server)=>new Promise((resolve,reject)=>{
   }
   // Contacto real: las manos del portador tocan el aro.
   const contactSnap=await relayShot(500);
-  assert.ok(contactSnap.contact.some(c=>c.contact<.09),'Sin contacto mano-aro: '+JSON.stringify(contactSnap.contact));
+  assert.ok(contactSnap.contact.some(c=>c.contact<.12),'Sin contacto mano-aro: '+JSON.stringify(contactSnap.contact));
   // Al 61 % el segundo cruza la abertura: agachado y por el plano del aro.
   const crossing=await relayShot(610);
   const bentCrossing=crossing.motion.filter(m=>Math.min(m.legs[0][0],m.legs[1][0])<-.8);

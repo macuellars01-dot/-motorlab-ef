@@ -405,8 +405,10 @@ class VideoAI(unittest.TestCase):
         self.assertEqual(len(hoops),2)
         by_id={o["id"]:o for o in objects}
         for lane_hoop in hoops:
-            # El aro queda en la línea del corredor, con abertura real.
-            self.assertGreater(lane_hoop.get("scale",1),1.0)
+            # El aro queda en la línea del corredor con tamaño real: la
+            # geometría base (radio 45 cm, tubo fino) ya es la de un aro de
+            # gimnasio de ~90 cm; la plantilla no la exagera.
+            self.assertEqual(lane_hoop.get("scale",1),1.0)
             cues=lane_hoop["carryCues"]
             self.assertEqual(len(cues),3)
             # Las entregas se producen en el mismo sitio: cada recogida sigue

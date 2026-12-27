@@ -322,7 +322,7 @@ function validCarryBoard(board){
    previous=cue.to;
    for(const pid of hasCo?[cue.player,cue.coPlayer]:[cue.player]){
     const uses=busy.get(pid)||[];
-    if(uses.some(x=>x.from<cue.to&&cue.from<x.to))return false;
+    if(uses.some(x=>x.from<cue.to&&cue.from<x.to&&x.coPlayer===undefined&&cue.coPlayer===undefined))return false;
     uses.push(cue);busy.set(pid,uses);
    }
   }
@@ -665,7 +665,7 @@ function decodeChoreography(p,decoded){
     if(!board.some(o=>wanted.includes(o.kind)&&o.carryCues?.some(c=>c.player===player.id&&c.from<=cue.from&&c.to>=cue.to)))
      throw Error('La acción «'+definition.label+'» necesita un material compatible vinculado durante toda la acción.');
    }
-   if(definition?.requiresCoPlayer&&!board.some(o=>o.carryCues?.some(c=>c.player===player.id&&c.coPlayer!==undefined&&c.from<=cue.from&&c.to>=cue.to)))
+   if(definition?.requiresCoPlayer&&!board.some(o=>o.carryCues?.some(c=>(c.player===player.id||c.coPlayer===player.id)&&c.coPlayer!==undefined&&c.from<=cue.from&&c.to>=cue.to)))
     throw Error('La acción «'+definition.label+'» necesita transporte entre dos alumnos.');
   }
  }
@@ -1548,8 +1548,8 @@ function setupStudio3D(){
   let pose=null,spin=null,hoopRing=null;
   switch(o.kind){
    case 'alumno':pose=pupil(o,g);break;
-   case 'balon':spin=new T.Group();spin.position.y=.24;g.add(spin);ball(spin,.23,m);for(let i=0;i<3;i++){const n=ring(spin,.229,.012,dark);n.rotation.set(i*Math.PI/3,0,i*Math.PI/3)}break;
-   case 'aro':hoopRing=ring(g,.39,.043,m,0,.05,0);break;
+   case 'balon':spin=new T.Group();spin.position.y=.12;g.add(spin);ball(spin,.115,m);for(let i=0;i<3;i++){const n=ring(spin,.114,.007,dark);n.rotation.set(i*Math.PI/3,0,i*Math.PI/3)}break;
+   case 'aro':hoopRing=ring(g,.45,.02,m,0,.05,0);break;
    case 'cono':box(g,.62,.055,.62,m,0,.028,0);cylinder(g,.065,.25,.48,m,0,.27,0);cylinder(g,.11,.15,.07,white,0,.34,0);cylinder(g,.18,.22,.07,white,0,.17,0);break;
    case 'chino':cylinder(g,.13,.32,.11,m,0,.065,0);ring(g,.12,.02,white,0,.13,0);break;
    case 'pica':{const n=cylinder(g,.035,.035,.95,m,0,.045,0);n.rotation.z=Math.PI/2;break}
@@ -1633,17 +1633,19 @@ function setupStudio3D(){
   }
   contactShadows.count=i;contactShadows.instanceMatrix.needsUpdate=true;
   panel.dataset.contactShadows=String(i);
+  // Peto de equipo: cuántos alumnos llevan su chaleco de color.
+  if(panel.dataset.inspectPositions==="1")panel.dataset.teamBibs=String([...models.values()].filter(m=>m.g.userData.bib).length);
  }
  function court(){
   worldGround=box(scene,80,.12,80,mat(0x498c96),0,-.17,0);
   courtApron=box(scene,23,.06,15,mat(0x708e98),0,-.09,0);
   courtFloor=box(scene,W,.14,D,mat(0x428d98),0,-.08,0);
   const line=mat(0xecefe6),yellow=mat(0xe8c66c);
-  function stripe(x,z,w,d,m=line){const n=box(scene,w,.008,d,m,x,.005,z);n.castShadow=false}
+  function stripe(x,z,w,d,m=line){const n=box(scene,w,.008,d,m,x,-.012,z);n.castShadow=false}
   for(const x of [-9.5,9.5])stripe(x,0,.055,11);
   for(const z of [-5.5,5.5])stripe(0,z,19,.055);
   stripe(0,0,.055,11);
-  const center=ring(scene,1.63,.023,line,0,.012,0);center.castShadow=false;
+  const center=ring(scene,1.63,.023,line,0,-.006,0);center.castShadow=false;
   for(const x of [-7.8,7.8]){stripe(x,0,.045,5.6,yellow);stripe(x<0?-8.65:8.65,-2.8,1.7,.045,yellow);stripe(x<0?-8.65:8.65,2.8,1.7,.045,yellow)}
   skyLight=new T.HemisphereLight(0xfff8ec,0x536e80,1.55);scene.add(skyLight);
   keyLight=new T.DirectionalLight(0xfff1dc,2.5);keyLight.position.set(-8,15,7);
@@ -2156,7 +2158,7 @@ function poseRealistic(m,o,moving,seconds){
  const clock=progress*seconds;
  const fast=has('run')||has('approach_hoop')||has('continue_after_hoop')||has('hoop_spin')||has('carry_run')||has('stilts_walk')||has('turn');
  let clip='walk',time=0;
- if(hold&&!moving){clip='walk';time=0}
+ if(hold&&!moving){clip='walk';time=av.actions.walk.getClip().duration*.5}
  else if(moving){
   const run=(speed>1.35||fast)&&!bend;
   clip=run?'run':'walk';
@@ -2164,17 +2166,18 @@ function poseRealistic(m,o,moving,seconds){
   time=distNow/cycle*av.actions[clip].getClip().duration+(o.id%7)*.027;
   if(bend)time*=.42;
  }else if(active.length&&!has('idle')){clip='walk';time=has('pass_through_hoop')?.05:.03+(o.id%5)*.004}
- R.begin(av,clip,time);
+ R.begin(av,clip,time,clock);
  const D=(name,axis,angle)=>R.delta(av,name,axis,angle);
  const timed=c=>{if(!c)return 0;const a=(t-c.from)*seconds/100,b=(c.to-t)*seconds/100;return smooth01(Math.min(1,a/.25,b/.25))};
  const read={arms:[[0,0,0,0],[0,0,0,0]],legs:[[0,0],[0,0]]};
  if(hold){
-  // Brazos hacia el tubo lateral del aro: las manos tocan el aro que
-  // sostienen (altura de cintura-pecho), no por encima de él.
-  D('LeftArm','x',-.52);D('LeftArm','z',-.18);D('LeftForeArm','x',-.18);
-  D('RightArm','x',-.52);D('RightArm','z',.18);D('RightForeArm','x',-.18);
-  D('neck','x',.06);D('Head','x',.04);
-  read.arms[0][0]=-.52;read.arms[0][1]=-.18;read.arms[1][0]=-.52;read.arms[1][1]=.18;
+  // Sostener un aro vertical: brazos aducidos hacia el tubo del aro con las
+  // manos en su arco superior — agarre medido a menos de 12 cm del tubo.
+  D('Spine','x',.2);D('Spine01','x',.1);
+  D('LeftArm','x',-.55);D('LeftArm','z',-.55);D('LeftForeArm','x',-.3);
+  D('RightArm','x',-.55);D('RightArm','z',.55);D('RightForeArm','x',-.3);
+  D('neck','x',-.05);D('Head','x',-.04);
+  read.arms[0][0]=-.55;read.arms[1][0]=-.55;
  }else if(spin){
   const sway=Math.sin(clock*5.2+o.id),pulse=Math.sin(clock*5.2*2+o.id);
   D('LeftArm','x',-.18+.08*pulse);D('LeftArm','z',.82);D('LeftForeArm','x',-.38);
@@ -2183,11 +2186,11 @@ function poseRealistic(m,o,moving,seconds){
  }
  if(bend>0){
   const d=bend;
-  R.dropHips(av,.36*d);
-  D('Hips','x',.24*d);D('Spine02','x',.26*d);D('Spine01','x',.30*d);D('Spine','x',.22*d);
-  D('neck','x',-.26*d);D('Head','x',-.46*d);
-  D('LeftUpLeg','x',(-1.14-.12)*d);D('RightUpLeg','x',(-1.14+.12)*d);
-  D('LeftLeg','x',2.12*d);D('RightLeg','x',2.12*d);
+  R.dropHips(av,.5*d);
+  D('Hips','x',.3*d);D('Spine02','x',.34*d);D('Spine01','x',.4*d);D('Spine','x',.3*d);
+  D('neck','x',-.34*d);D('Head','x',-.6*d);
+  D('LeftUpLeg','x',(-1.3-.12)*d);D('RightUpLeg','x',(-1.3+.12)*d);
+  D('LeftLeg','x',2.3*d);D('RightLeg','x',2.3*d);
   D('LeftFoot','x',-.88*d);D('RightFoot','x',-.88*d);
   D('LeftArm','x',(-.34-.50*pass)*d);D('LeftArm','z',.16*d);
   D('RightArm','x',(-.34-.50*pass)*d);D('RightArm','z',-.16*d);
@@ -2308,7 +2311,7 @@ function poseRealistic(m,o,moving,seconds){
   const start=seg.start/100,end=seg.end/100;
   if(!(end>start))return;
   const k=Math.max(0,Math.min(1,(progress-start)/(end-start)));
-  const height=.24*(ball.scale||1);
+  const height=.115*(ball.scale||1);
   if(seg.state==='before'||(seg.state==='single'&&progress<=start)){
    const anchor=passAnchor(source,target,progress,seconds);
    m.g.position.set(anchor.x,Math.max(0,anchor.y-height),anchor.z);return;
@@ -2318,7 +2321,7 @@ function poseRealistic(m,o,moving,seconds){
    m.g.position.set(anchor.x,Math.max(0,anchor.y-height),anchor.z);return;
   }
   const a=passAnchor(source,target,start,seconds),b=passAnchor(target,source,end,seconds);
-  const arc=Math.min(.85,Math.max(.22,Math.hypot(b.x-a.x,b.z-a.z)*.18));
+  const arc=Math.min(.45,Math.max(.14,Math.hypot(b.x-a.x,b.z-a.z)*.09));
   if(seg.state==='flight'){
    m.g.position.set(a.x*(1-k)+b.x*k,Math.max(0,a.y*(1-k)+b.y*k+4*arc*k*(1-k)-height),a.z*(1-k)+b.z*k);
   }else{
@@ -2393,7 +2396,7 @@ function poseRealistic(m,o,moving,seconds){
       return p&&(p.motionCues||[]).some(c=>c.action==='hold_hoop_vertical'&&c.from<=cc.to&&c.to>=cc.from);
     })){
      const s=o.scale||1,own=toWorld({x:o.x,y:o.y});
-     m.g.position.set(own.x,(.39+.05)*s,own.z);
+     m.g.position.set(own.x,(.45+.02-.05)*s,own.z);
      m.g.rotation.set(0,m.g.userData.holdYaw??0,0);
      if(m.ring){m.ring.rotation.x=0;m.ring.rotation.z=0}
     }
@@ -2414,14 +2417,14 @@ function poseRealistic(m,o,moving,seconds){
     // perpendicular a su mirada: la abertura mira a la calle del corredor.
     const yaw=Math.atan2(own.x-carrier.g.position.x,own.z-carrier.g.position.z);
     carrier.g.rotation.y=yaw;
-    m.g.position.set(own.x,(.39+.05)*s,own.z);
+    m.g.position.set(own.x,(.45+.02-.05)*s,own.z);
     m.g.rotation.set(0,yaw+Math.PI/2,0);
     m.g.userData.holdYaw=yaw+Math.PI/2;
     if(m.ring){m.ring.rotation.x=0;m.ring.rotation.z=0}
     if(panel.dataset.inspectCarry==='1'){
      // Diagnóstico genérico: distancia real entre las manos y el aro.
      const hands=[carrier.pose.arms[0],carrier.pose.arms[1]].map(a=>a.userData.tip.getWorldPosition(new T.Vector3()));
-     const center=new T.Vector3(m.g.position.x,m.g.position.y,m.g.position.z),r=.39*s;
+     const center=new T.Vector3(m.g.position.x,m.g.position.y,m.g.position.z),r=.45*s;
      const contact=Math.min(...hands.map(h=>Math.abs(Math.hypot(h.x-center.x,h.y-center.y,h.z-center.z)-r)));
      (panel.dataset.hoopContact=panel.dataset.hoopContact||'[]');
      try{const list=JSON.parse(panel.dataset.hoopContact);list.push({id:o.id,carrier:held.player.id,contact:+contact.toFixed(3),dist:+Math.min(...hands.map(h=>Math.hypot(h.x-center.x,h.y-center.y,h.z-center.z))).toFixed(3),r:+r.toFixed(3),hand:hands[1].toArray().map(v=>+v.toFixed(2)).join(','),center:center.toArray().map(v=>+v.toFixed(2)).join(','),carrierPos:carrier.g.position.toArray().map(v=>+v.toFixed(2)).join(','),yaw:+carrier.g.rotation.y.toFixed(2)});panel.dataset.hoopContact=JSON.stringify(list.slice(-40))}catch(e){}
@@ -2449,7 +2452,7 @@ function poseRealistic(m,o,moving,seconds){
     // At the high point the upper surface of the ball meets the hand;
     // at the low point the ball rests on the court.
     const ballScale=o.scale||1;
-    const high=foot?0:Math.max(0,hand.y-.47*ballScale-.035*s);
+    const high=foot?0:Math.max(0,hand.y-.23*ballScale-.035*s);
     const height=foot?0:high*Math.abs(2*pulse-1)**.78;
     const px=foot?x:hand.x,pz=foot?z:hand.z;
     m.g.position.set(base.x+(px-base.x)*blend,height*blend,base.z+(pz-base.z)*blend);

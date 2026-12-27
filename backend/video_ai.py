@@ -719,8 +719,8 @@ def hoop_cave_scene(plan,students):
         offset=min(34,lane_height*.32)
         # El portador se sitúa al lado del aro con espacio para el brazo y el
         # aro se dibuja con abertura real para pasar agachado.
-        hold_offset=max(30,min(lane_height*.34,40))
-        hoop_scale=round(min(1.7,max(1.05,hold_offset*.025*.75/.39)),2)
+        hold_offset=22
+        hoop_scale=1.0
         count=split(students,i)
         hx=[350.0,555.0]
         far=710.0
@@ -808,11 +808,11 @@ def hoop_cave_relay_scene(plan, students):
     for i in range(n):
         y = 40+(i+.5)*lane_height
         front, far, spacing = 290.0, 640.0, 24
-        # El aro queda en la línea del corredor, con abertura suficiente para
-        # pasar agachado; el portador, a unos 40 cm (1 m de tablero), llega a
-        # él con las manos sin entrar en el plano del corredor.
-        off = max(30, min(lane_height*.34, 40))
-        hoop_scale = round(min(1.7, max(1.05, off*.025*.75/.39)), 2)
+        # Aro real (≈90 cm de diámetro, tubo fino) en la línea del corredor;
+        # el portador, a su lado (22 ud ≈ 0,55 m), apoya las manos en el arco
+        # superior del aro sin entrar en el plano del corredor.
+        off = 22
+        hoop_scale = 1.0
         count = split(students, i)
         # Fila individual: corredor en cabeza y resto detrás, uno a uno.
         slots = [front-spacing*j for j in range(max(1, count))]

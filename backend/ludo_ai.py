@@ -795,8 +795,8 @@ def validate_choreography(proposal, required=False):
                 hypot(p["x"]-player["x"],p["y"]-player["y"])>.1 for p in (player.get("path") or ([{"x":player["tx"],"y":player["ty"]}] if "tx" in player else []))):
                 raise AIValidationError("La conducción necesita un recorrido del alumno.")
         if action["action"] in REQUIRE_COPLAYER:
-            if not any(c["player"]==action["player"] and "coPlayer" in c and
-                       c["from"]<=action["from"] and c["to"]>=action["to"] for c in transports):
+            if not any(("coPlayer" in c) and action["player"] in (c["player"], c["coPlayer"])
+                       and c["from"]<=action["from"] and c["to"]>=action["to"] for c in transports):
                 raise AIValidationError("El transporte en grupo necesita dos alumnos vinculados al mismo material.")
     for action in actions:
         if action["action"]!="hurdle":
