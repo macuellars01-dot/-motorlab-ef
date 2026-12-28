@@ -57,6 +57,13 @@ FLYABLE_KINDS = tuple(
         + [material_id for material_id, m in STUDIO_MATERIALS.items()
            if {"throw","catch"} <= set(m.get("compatibleActions") or [])]))
 FLYABLE_ALIASES = set(FLYABLE_KINDS)
+# Objetivos de lanzamiento: porterías canónicas y materiales que reciben
+# (throw sin recepción en el catálogo: red, canasta, diana).
+TARGET_ALIASES = {"goal"} | {
+    mid for mid, m in STUDIO_MATERIALS.items()
+    if "throw" in (m.get("compatibleActions") or [])
+    and "catch" not in (m.get("compatibleActions") or [])
+}
 
 
 def diagram_limits(payload):
@@ -152,9 +159,9 @@ def validate_diagram_items(items):
                 or type(link["from"]) is not int or not 0<=link["from"]<len(items)
                 or items[link["from"]]["kind"] not in ("blue","red")
                 or type(link["goal"]) is not int or not 0<=link["goal"]<len(items)
-                or items[link["goal"]]["kind"]!="goal" or items[link["goal"]].get("path") or "tx" in items[link["goal"]]
+                or items[link["goal"]]["kind"] not in TARGET_ALIASES or items[link["goal"]].get("path") or "tx" in items[link["goal"]]
                 or link["style"] not in ("kick","throw") or "start" not in item):
-            raise AIValidationError("Tiro a portería no válido.")
+            raise AIValidationError("Tiro a objetivo no válido.")
 
 # Explicit channels; gait's arm swing is a default that explicit arm gestures
 # may override. Full-body skills reserve the joints they actually control.
@@ -1083,7 +1090,7 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
     if choreography:
         prompt += "\nIncluye angle en todos los alumnos inmóviles: 0 mira hacia y creciente, 90 hacia x decreciente, 180 hacia y decreciente, 270 hacia x creciente. Si la ficha pide parejas enfrentadas, sitúalas próximas y con orientaciones opuestas. Si pide imitación, coordina los intervalos de ambos compañeros; alterna gestos justificados, no un único gesto lento durante toda la escena. Usa reach_left y reach_right o balance_left y balance_right de forma simétrica en compañeros enfrentados. Para una escena breve de 12–20 segundos, distribuye los gestos en intervalos de aproximadamente 10–20 puntos porcentuales. No añadas gestos que contradigan las reglas."
     if presentation:
-        prompt += "\\nIncluye presentation: {duration,captions}. duration: segundos enteros 20–60. captions: 1–6 objetos {at,text}; at es porcentaje entero creciente 0–99, empieza en 0. Cada item también incluye start y end, porcentajes enteros 0–100 con start menor que end. Define cuándo se desplaza cada participante o material: deja a los alumnos inmóviles mientras esperan turno, coordina relevos y recogidas con esos intervalos. Para objetos inmóviles usa start=0,end=100. Incluye angle (grados numéricos 0–360) en los alumnos que no se desplazan para que miren a sus compañeros o al material según la ficha: 0 mira hacia y creciente, 90 hacia x decreciente, 180 hacia y decreciente y 270 hacia x creciente. En parejas enfrentadas usa orientaciones opuestas. Si la ficha describe un pase aéreo entre dos alumnos, puedes incluir en un item ball un passLink:{from,to} con índices de ambos alumnos distintos, start y end del vuelo y path con el destino. Un solo vuelo por balón. No uses passLink para conducción, bote, rodadura ni lanzamientos a portería. No dupliques el material ni inventes pases. Para un tiro a portería justificado puedes usar en un ball shotLink:{from,goal,style}, índices de alumno y goal inmóvil, style kick o throw, path al destino, start y end del vuelo. Incluye una acción del mismo style en el alumno y sitúa start del balón a mitad del gesto. Orienta la portería hacia el alumno. No combines shotLink con passLink ni transportes; muestra un solo tiro por balón sin marcador ni resultado inventado. Cada texto explica solo una acción visible o una instrucción fiel a la ficha, en español sencillo, máximo 110 caracteres y 16 palabras. Deja al menos tres segundos y como máximo dos palabras por segundo hasta el siguiente texto o fin. No inventes resultados, reglas, puntuaciones ni ganadores. Si solo puedes representar una parte del juego, dilo en el texto. No añadas ninguna puntuación."
+        prompt += "\\nIncluye presentation: {duration,captions}. duration: segundos enteros 20–60. captions: 1–6 objetos {at,text}; at es porcentaje entero creciente 0–99, empieza en 0. Cada item también incluye start y end, porcentajes enteros 0–100 con start menor que end. Define cuándo se desplaza cada participante o material: deja a los alumnos inmóviles mientras esperan turno, coordina relevos y recogidas con esos intervalos. Para objetos inmóviles usa start=0,end=100. Incluye angle (grados numéricos 0–360) en los alumnos que no se desplazan para que miren a sus compañeros o al material según la ficha: 0 mira hacia y creciente, 90 hacia x decreciente, 180 hacia y decreciente y 270 hacia x creciente. En parejas enfrentadas usa orientaciones opuestas. Si la ficha describe un pase aéreo entre dos alumnos, puedes incluir en un item ball un passLink:{from,to} con índices de ambos alumnos distintos, start y end del vuelo y path con el destino. Un solo vuelo por balón. No uses passLink para conducción, bote, rodadura ni lanzamientos a portería. No dupliques el material ni inventes pases. Para un tiro justificado a portería, canasta, diana o red puedes usar en un material lanzable shotLink:{from,goal,style}, índices de alumno y objetivo inmóvil (goal/canasta/diana/red), style kick o throw, path al destino, start y end del vuelo. Incluye una acción del mismo style en el alumno y sitúa start del balón a mitad del gesto. Orienta la portería hacia el alumno. No combines shotLink con passLink ni transportes; muestra un solo tiro por balón sin marcador ni resultado inventado. Cada texto explica solo una acción visible o una instrucción fiel a la ficha, en español sencillo, máximo 110 caracteres y 16 palabras. Deja al menos tres segundos y como máximo dos palabras por segundo hasta el siguiente texto o fin. No inventes resultados, reglas, puntuaciones ni ganadores. Si solo puedes representar una parte del juego, dilo en el texto. No añadas ninguna puntuación."
     structured = payload.get("operation") == "generate_session"
     if structured:
         resources=session_candidates(payload,catalog)
