@@ -1284,7 +1284,7 @@ const SHOT_HIT_RADIUS=.35;
 // Generación del motor de representaciones: una representación sellada con
 // una generación anterior se regenera al abrirse, porque las capacidades
 // universales (composiciones, secuencia, impactos, persistencia) cambiaron.
-const MOTOR_GENERATION="7-bucles-coherentes";
+const MOTOR_GENERATION="8-bucles-render";
 function validCues(o){
  if(o.motionCues===undefined)return true;
  const cues=o.motionCues;
@@ -2629,7 +2629,7 @@ function poseRealistic(m,o,moving,seconds){
  // Lanzamientos encadenados: estados deterministas por segmento —
  // reposo → agarre (manos del lanzador) → vuelo → impacto (derribe por
  // proximidad) → rebote y rodadura → reposo hasta el siguiente segmento.
- function shotSequencePose(ball,m,byId){
+ function shotSequencePose(ball,m,byId,seconds){
   const seq=ball.shotSequence;
   if(!Array.isArray(seq)||!seq.length||!m)return;
   const t=progress*100,r=flyableRadius(ball);
@@ -2815,7 +2815,7 @@ function poseRealistic(m,o,moving,seconds){
   }
   const byId=new Map(objects.map(o=>[o.id,o]));
   for(const ball of objects)if(ball.shotLink)shotPose(ball,models.get(ball.id),byId);
-  for(const ball of objects)if(ball.shotSequence)shotSequencePose(ball,models.get(ball.id),byId);
+  for(const ball of objects)if(ball.shotSequence)shotSequencePose(ball,models.get(ball.id),byId,seconds);
   // Update all players first, then attach held material to the articulated hand.
   scene.updateMatrixWorld(true);
   for(const o of objects){
