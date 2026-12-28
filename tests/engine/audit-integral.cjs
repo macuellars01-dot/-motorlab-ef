@@ -36,18 +36,17 @@ const closeDialogs=async page=>{await page.evaluate(()=>document.querySelectorAl
   const hits=await page.evaluate(()=>document.querySelectorAll("[data-game-card], .game-card, article").length);
   check("biblioteca","Búsqueda sin tildes («circulo»)",hits>0&&hits<before,hits+" resultados");
   await page.fill("#search","");
-  // Filtro de favoritos: marcar uno (asegurando que queda activo) y filtrar.
-  const favBtn=page.locator("button.favorite, [data-favorite]").first();
-  if(await favBtn.count()){
-   const wasOn=await page.evaluate(()=>{const b=document.querySelector("button.favorite, [data-favorite]");return !!(b&&(b.classList.contains("on")||b.classList.contains("active")||b.getAttribute("aria-pressed")==="true"))});
-   if(!wasOn)await favBtn.click();
-   await page.waitForTimeout(400);
+  // Filtro de favoritos: comprobar con los favoritos existentes SIN alterar
+  // juegos reales (el toggle persiste el juego completo en el NAS; la
+  // persistencia del favorito se verifica con juego sintético en el flujo 2).
+  const existingFavs=await page.evaluate(()=>{try{return (typeof games!=="undefined"?games:[]).filter(g=>g.favorite).length}catch(e){return 0}});
+  if(existingFavs>0){
    await page.check("#favoritesOnly").catch(()=>{});
    await page.waitForTimeout(600);
    const favs=await page.evaluate(()=>document.querySelectorAll("[data-game-card], .game-card, article").length);
-   check("biblioteca","Filtro de favoritos",favs>=1&&favs<before,favs+" favoritos visibles");
+   check("biblioteca","Filtro de favoritos",favs>=1&&favs<before,existingFavs+" favoritos guardados, "+favs+" visibles");
    await page.uncheck("#favoritesOnly").catch(()=>{});
-  }else check("biblioteca","Filtro de favoritos",false,"botón de favorito no encontrado");
+  }else check("biblioteca","Filtro de favoritos","pendiente","sin favoritos previos; se verifica con juego sintético en el flujo de juegos");
   // Filtros combinables (intensidad).
   const intensity=await page.evaluate(()=>{
    const sel=document.querySelector("[data-field=intensity]");
