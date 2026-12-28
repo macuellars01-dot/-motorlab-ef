@@ -70,12 +70,14 @@ const GAME="video-1cf33ee9ab8010704d1715325d0ebfbaea735173594e20cfd1276b2a1e421d
  const uniq=[...new Set(actions)];
  console.log("X3 acciones:",uniq.join(","));
  for(const a of ["run","pick","throw"])assert.ok(uniq.includes(a),"X3: falta la acción "+a);
- const shots=rec.objects.filter(o=>o.shotLink);
- assert.equal(shots.length,10,"X3: se esperaban 10 lanzamientos, hay "+shots.length);
- assert.ok(shots.every(s=>s.shotLink.goal===rec.objects.findIndex(o=>o.kind==="cono")),"X3: algún lanzamiento no va al cono");
+ // Lanzamientos encadenados (2 rondas): el mismo balón vuela dos veces.
+ const seqs=rec.objects.filter(o=>o.shotSequence);
+ assert.equal(seqs.length,10,"X3: se esperaban 10 balones con lanzamientos, hay "+seqs.length);
+ assert.ok(seqs.every(b=>b.shotSequence.length===2),"X3: balones sin segunda ronda");
+ assert.ok(seqs.every(b=>b.shotSequence.every(s=>s.goal===rec.objects.findIndex(o=>o.kind==="cono"))),"X3: algún lanzamiento no va al cono");
  const runners=rec.objects.filter(o=>(o.path||[]).some(p=>p.at!==undefined));
  assert.ok(runners.length>=8,"X3: faltan trayectorias temporizadas (carrera alrededor)");
- console.log("X3 secuencia: "+runners.length+" carreras temporizadas, 10 recogidas y 10 lanzamientos al cono");
+ console.log("X3 secuencia: "+runners.length+" carreras temporizadas, 10 balones con 2 rondas de lanzamiento al cono");
  // Reproducción real: balones volando hacia el cono a mitad del lanzamiento.
  await page.locator("[data-view=studio]").click();
  const studio=page.locator("#studioView");

@@ -363,7 +363,7 @@ def _ring_target_scene(game, students, counts):
             "from": pupil_index,
             "goal": target_index, "style": "throw",
             "heldFrom": int(86 + stg[i]), "heldTo": int(91 + stg[i]),
-            "start": int(92 + stg[i]), "end": int(96 + stg[i]),
+            "start": int(93 + stg[i]), "end": int(97 + stg[i]),
             "landing": [round(d2 * math.cos(ang2), 3), round(d2 * math.sin(ang2), 3)],
         }
     # Ronda 2: adjuntar cada segmento a su pelota reclamada (orden por
