@@ -806,7 +806,7 @@ window.studioAutoGenerate=(gameId,options={})=>{
    // interpretación inicial sin revisar) se regenera con la versión
    // corregida actual. El historial del NAS conserva las versiones.
    const g0=catalog().find(game=>String(game.id)===id);
-   const stale=!!g0&&(!old.gameStamp||Date.parse(g0.updatedAt||"")>Date.parse(old.gameStamp));
+   const stale=(!!g0&&(!old.gameStamp||Date.parse(g0.updatedAt||"")>Date.parse(old.gameStamp)))||old.motorStamp!==MOTOR_GENERATION;
    if(!stale)return {record:old,message:"Ya existe una representación automática. Se conserva sin modificar."};
    regenerating=true;
   }
@@ -820,7 +820,7 @@ window.studioAutoGenerate=(gameId,options={})=>{
    // Mismo criterio de sello: solo se conserva si no está desfasada
    // respecto a la versión de la ficha.
    const rg=catalog().find(game=>String(game.id)===id);
-   const remoteStale=!!rg&&(!remote.gameStamp||Date.parse(rg.updatedAt||"")>Date.parse(remote.gameStamp));
+   const remoteStale=(!!rg&&(!remote.gameStamp||Date.parse(rg.updatedAt||"")>Date.parse(remote.gameStamp)))||remote.motorStamp!==MOTOR_GENERATION;
    if(!remoteStale)return {record:remote,message:"Representación automática existente en el NAS."};
    regenerating=true;
   }
@@ -856,7 +856,7 @@ window.studioAutoGenerate=(gameId,options={})=>{
   const concurrent=records.find(r=>r.id===existingId);
   if(concurrent)return {record:concurrent,message:"Se conserva la representación automática existente."};
   if(tombs[existingId])throw Error("La representación fue eliminada durante la generación.");
-  const record={id:existingId,gameId:id,title:g.title,name:("3D automática · revisar · "+g.title).slice(0,120),loop:false,speed:1,objects:decoded,...explanation,updated:new Date().toISOString(),gameStamp:g.updatedAt};
+  const record={id:existingId,gameId:id,title:g.title,name:("3D automática · revisar · "+g.title).slice(0,120),loop:false,speed:1,objects:decoded,...explanation,updated:new Date().toISOString(),gameStamp:g.updatedAt,motorStamp:MOTOR_GENERATION};
   if(!validRecord(record))throw Error("No se pudo guardar la representación.");
   // Regeneración de la convención histórica (<id>-studio): el registro
   // antiguo se da de baja (tombstone; el historial del NAS conserva su
@@ -883,8 +883,9 @@ window.studioAutoNeedsUpdate=gameId=>{
  const rec=readyAutoRecord(id);
  if(!rec)return false;
  const g=catalog().find(game=>String(game.id)===id);
- // Sin sello (histórica) o con ficha corregida después del sello.
- return !!g&&(!rec.gameStamp||Date.parse(g.updatedAt||"")>Date.parse(rec.gameStamp));
+ // Sin sello (histórica), con ficha corregida después del sello o con una
+ // generación anterior del motor.
+ return (!!g&&(!rec.gameStamp||Date.parse(g.updatedAt||"")>Date.parse(rec.gameStamp)))||rec.motorStamp!==MOTOR_GENERATION;
 };
 window.studioAutoAfterSave=async(games,output,options={})=>{
  if(!window.studioAutoEnabled())return;
@@ -1214,6 +1215,10 @@ const TARGET_KINDS=()=>{try{
    if(a.includes('throw')&&!a.includes('catch'))set.add(m.id)}
   return set}catch(e){return new Set(['porteria'])}};
 const TARGET_ARRIVAL={porteria:0,canasta:1.30,diana:.32,red:.85,cono:.30};
+// Generación del motor de representaciones: una representación sellada con
+// una generación anterior se regenera al abrirse, porque las capacidades
+// universales (composiciones, secuencia, impactos, persistencia) cambiaron.
+const MOTOR_GENERATION="2-secuencia-impacto";
 function validCues(o){
  if(o.motionCues===undefined)return true;
  const cues=o.motionCues;
