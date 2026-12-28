@@ -1233,7 +1233,9 @@ function validShotSequenceBoard(board){
    if(!(byId.get(seg.from)?.kind==="alumno"&&TARGET_KINDS().has(byId.get(seg.goal)?.kind)&&!byId.get(seg.goal).path.length&&["kick","throw"].includes(seg.style)))return false;
    if(!(prev<=seg.heldFrom&&seg.heldFrom<=seg.heldTo&&seg.heldTo<=seg.start&&seg.start<seg.end&&seg.end<=100))return false;
    if(!Array.isArray(seg.landing)||seg.landing.length!==2||!seg.landing.every(v=>Number.isFinite(v)&&Math.abs(v)<=3))return false;
-   if(!byId.get(seg.from).motionCues?.some(c=>c.action===seg.style&&c.from<seg.start&&seg.start<c.to))return false;
+   // El gesto sincronizado está en el ALUMNO que lanza (from).
+   const thrower=byId.get(seg.from);
+   if(!thrower||!thrower.motionCues?.some(c=>c.action===seg.style&&c.from<seg.start&&seg.start<c.to))return false;
    prev=seg.end;
    return true;
   });
@@ -1283,7 +1285,7 @@ const SHOT_HIT_RADIUS=.35;
 // Generación del motor de representaciones: una representación sellada con
 // una generación anterior se regenera al abrirse, porque las capacidades
 // universales (composiciones, secuencia, impactos, persistencia) cambiaron.
-const MOTOR_GENERATION="5-bucles-derribe";
+const MOTOR_GENERATION="6-bucles-derribe-fix";
 function validCues(o){
  if(o.motionCues===undefined)return true;
  const cues=o.motionCues;

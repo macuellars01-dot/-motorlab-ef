@@ -42,6 +42,13 @@ def bounded(n, lo, hi):
     return type(n) in (float,int) and lo <= n <= hi
 
 
+def by_id(obj_id, objects):
+    for o in objects:
+        if o.get("id")==obj_id:
+            return o
+    return {}
+
+
 def validate_scene(data):
     objects = data["objects"]
     if not isinstance(objects,list) or not 1 <= len(objects) <= 500:
@@ -177,7 +184,7 @@ def validate_scene(data):
                         or not isinstance(seg["landing"],list) or len(seg["landing"])!=2
                         or any(type(v) not in (int,float) or abs(v)>3 for v in seg["landing"])
                         or not any(c["action"]==seg["style"] and c["from"]<seg["start"]<c["to"]
-                                   for c in (obj.get("motionCues") or []))):
+                                   for c in (by_id(seg["from"],objects).get("motionCues") or []))):
                     raise ValueError
                 prev=seg["end"]
         for point in [obj,*obj["path"]]:
