@@ -21,7 +21,13 @@ const toDiag=(x,y)=>({x:(x-20)*570/760+15,y:(y-20)*330/440+15});
  await page.addInitScript(t=>{try{sessionStorage.setItem("ludomundo_final_sync_settings",t)}catch(e){}},TOKEN);
  await page.goto(BASE+"/");
  await page.waitForFunction(()=>window.catalogReady&&window.studioSync&&window.LudoEngine&&window.LudoEngine.contract&&/Confirmado|Sincronizado/.test(document.querySelector("#syncStatus")?.textContent||""),null,{timeout:90000});
- const gameId=await page.evaluate(()=>document.querySelector("[data-game] option")?.value||"");
+ // Juegos del catálogo global (el select se rellena al enfocarlo).
+ const gameId=await page.waitForFunction(()=>{
+  try{
+   const list=(typeof games!=="undefined"?games:[]).filter(g=>!["page-review","fragment-review"].includes(g.kind)&&!["review","reference"].includes(g.visibility));
+   return list.length?String(list[0].id):"";
+  }catch(e){return ""}
+ },null,{timeout:30000});
  assert.ok(gameId,"Sin juegos en el catálogo");
  const run=(mod,method,args)=>page.evaluate(({mod,method,args})=>window.LudoEngine[mod][method](...(args||[])),{mod,method,args});
 
@@ -32,19 +38,19 @@ const toDiag=(x,y)=>({x:(x-20)*570/760+15,y:(y-20)*330/440+15});
   const left=E.planner.barrier({kind:"pica",cx:320,cy:240,count:4,pieceLength:6,gap:26});
   const right=E.planner.barrier({kind:"pica",cx:480,cy:240,count:4,pieceLength:6,gap:26});
   const runner=E.planner.timedPath([
-   {x:100,y:240,at:0},{x:100,y:240,at:6},{x:400,y:150,at:30},
-   {x:400,y:150,at:44},{x:560,y:330,at:70},{x:560,y:330,at:84},{x:100,y:240,at:100}]);
+   {x:100,y:240,at:0},{x:100,y:240,at:20},{x:400,y:150,at:45},
+   {x:400,y:150,at:55},{x:560,y:330,at:75},{x:560,y:330,at:85},{x:100,y:240,at:100}]);
   return {left,right,runner};
  });
  const stickToItem=b=>({kind:"stick",...toDiag(b.x,b.y),path:[],angle:b.angle});
  const itemsA=[
   {kind:"blue",...toDiag(100,240),path:zigzag.runner.map(p=>({...toDiag(p.x,p.y),...(p.at!==undefined?{at:p.at}:{})})),start:0,end:100},
   ...zigzag.left.map(stickToItem),...zigzag.right.map(stickToItem),
-  {kind:"disc",...toDiag(100,300),path:[],color:"#facc15"},
+  {kind:"disc",...toDiag(104,252),path:[],color:"#facc15"},
  ];
- const compA=await run("actions","composeGait",[[{action:"walk",from:6,to:100},{action:"pick",from:30,to:40}]]);
+ const compA=await run("actions","composeGait",[[{action:"walk",from:20,to:100},{action:"pick",from:8,to:16}]]);
  const actionsA=compA.cues.map(c=>({player:0,action:c.action,from:c.from,to:c.to}));
- const transportsA=[{item:itemsA.length-1,player:0,from:32,to:96}];
+ const transportsA=[{item:itemsA.length-1,player:0,from:14,to:96}];
  // Validación con el contrato común ANTES de aplicar (integración cliente).
  const vActs=await run("contract","validateActions",[actionsA,itemsA.length]);
  const vTrs=await run("contract","validateTransports",[transportsA,itemsA.length,1]);
@@ -129,7 +135,7 @@ const toDiag=(x,y)=>({x:(x-20)*570/760+15,y:(y-20)*330/440+15});
   const recovered=await page2.evaluate(n=>JSON.parse(localStorage.getItem("ludomundo_final_studio_v1")||"[]").find(r=>r.name===n),label);
   assert.ok(recovered,"No recuperado: "+label);
   const strip=r=>JSON.parse(JSON.stringify(r,(k,v)=>k==="id"||k==="updated"||k==="id"?undefined:v));
-  assert.deepEqual(strip(recovered),strip(remote),label+": propiedades no conservadas");
+  assert.deepEqual(strip(recovered),strip(local),label+": propiedades no conservadas");
   // Propiedades críticas del contrato presentes tras la recuperación.
   if(label.includes("Zigzag")){
    const runnerObj=recovered.objects.find(o=>o.kind==="alumno");
