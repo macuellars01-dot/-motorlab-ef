@@ -816,7 +816,14 @@ window.studioAutoGenerate=(gameId,options={})=>{
   if(activeSync)await activeSync;
   if(!await syncNow())throw Error("La ficha debe estar sincronizada antes de generar la representación.");
   const remote=readyAutoRecord(id);
-  if(remote)return {record:remote,message:"Representación automática existente en el NAS."};
+  if(remote){
+   // Mismo criterio de sello: solo se conserva si no está desfasada
+   // respecto a la versión de la ficha.
+   const rg=catalog().find(game=>String(game.id)===id);
+   const remoteStale=!!rg&&(!remote.gameStamp||Date.parse(rg.updatedAt||"")>Date.parse(remote.gameStamp));
+   if(!remoteStale)return {record:remote,message:"Representación automática existente en el NAS."};
+   regenerating=true;
+  }
   if(tombs[existingId])throw Error("La representación automática fue eliminada.");
   const g=catalog().find(game=>String(game.id)===id);
   if(!g)throw Error("La ficha no está disponible.");
