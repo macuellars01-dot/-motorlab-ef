@@ -306,3 +306,31 @@ Rama activa: `ludomundo-antigravity-desarrollo` (creada desde `origin/fix/studio
   - **Con limitaciones**: IK de dos huesos sobre rig GLB (sin digitación ni muñeca; clips run/walk con deltas procedurales); físicas declarativas (sin simulación dinámica); interpretación léxica de fichas (regex, no semántica); `shotLink` sigue limitado a balón→portería; muestreo de píxeles fino solo en Chromium; cámara cercana sigue a un alumno.
   - **Imprescindible para dar por terminada la v1**: (1) hornear clips de agarre/golpeo en el GLB v0.9 (elimina la dependencia de deltas procedurales); (2) ampliar shotLink a la familia lanzable→destino (canasta/diana); (3) validación de fidelidad en el guardado (avisos visibles al docente antes de guardar, no solo en pruebas). Nada más bloqueante: el resto son mejoras de calidad, no de corrección.
 - Despliegues `6e70bca`→actual con respaldo previo; producción intacta (health 200 continuo).
+
+### FASE 29 (2026-12-28) Fase 7 · LUDO Studio v1 estable: motor realista v0.9, shotLink universal y avisos de fidelidad
+- **Motor realista v0.9 (gestos reales horneados)**: las curvas procedurales de las cinco familias esenciales — **agarre (grab), transporte (carry), golpeo (strike/kick), lanzamiento (throw) y recepción (catch)**, más `hold_hoop` — se hornean UNA VEZ por activo como **AnimationClips reales** (13 fotogramas clave por gesto, cuaterniones por hueso sobre el mismo esqueleto GLB) y se reproducen como acciones del mixer **mezcladas con run/walk** — compatibles con los desplazamientos, sin deltas por fotograma. **Respaldo v0.8 conservado**: si el horneado no está disponible, `R.play` devuelve false y el avatar sigue el camino de deltas v0.8 sin interrumpir la escena (verificado). La base esquelética sigue siendo `v08-rigged` (mismo GLB LOD); `StudioRealistic.version` pasa a `0.9`.
+- **shotLink generalizado a objetivos**: cualquier material lanzable (familia throw+catch del catálogo: frisbee, saquito, balones específicos…) puede lanzarse a **portería, canasta, diana o red** (objetivo = throw sin recepción en el catálogo), con **alturas de llegada reales** (aro de canasta a 1,30 m, diana a 0,32, portería a 0, red a 0,85) y radio de vuelo según las dimensiones del material. Corregido también en `refreshPassLinks` (solo buscaba porterías), en la validación del backend (`TARGET_ALIASES`) y en el prompt del sistema.
+- **Avisos visibles de fidelidad y capacidades antes de guardar**: nuevo panel «Fidelidad pedagógica» en LUDO Studio que muestra, al aplicar una propuesta o abrir una representación, el informe del motor (`LudoEngine.fidelity`: materiales de la ficha ausentes, dinámica sin acciones esperadas, gestos descritos sin representar) y las **capacidades no soportadas** (`capabilityGaps`) recibidas del servidor; al guardar, un diálogo no bloqueante resume los avisos para que el docente decida («¿Guardar de todos modos?»). Con escenas coherentes el aviso de material desaparece; los avisos de gestos descritos por la ficha permanecen (legítimos).
+- **Verificación fase 7** (`tests/engine/f7-scenes.cjs`, 8448, sin Gemini): V1 versión 0.9, 7 gestos horneados, lanzamiento/recepción/golpeo renderizados en desplazamiento con brazos instrumentados, respaldo v0.8 comprobado; V2 frisbee→canasta llega a 1,30 m, saquito→diana a 0,32 m, balón→portería a 0 m; V3 aviso de material ausente visible antes de guardar, guardado no bloqueado, aviso que desaparece con el material presente; V4 **13 representaciones existentes del motor re-abiertas y reproducidas sin errores**.
+- **Regresión completa en verde**: backend 165/165 · catálogo 7/7 · contrato 10/10 · primitivas 9/9 · generador 7/7 · motor 30/30 · batería por familias 23/24 (+1 rechazo legítimo) · escenas de referencia R1–R6 · ida y vuelta F2 · E2E F3 · f5 · f6 — todas re-ejecutadas sobre 8448 con el motor v0.9 activo. Cuota Gemini intacta (2/10). Producción intacta (health 200 continuo). Despliegues `0c0f74b`→actual con respaldo previo.
+
+## PUNTO DE RECUPERACIÓN · LUDO Studio v1 (estable)
+**Commit `883d70c` (etiqueta `ludostudio-v1`) · desplegado en la instancia experimental 8448 · producción intacta.**
+
+### Realmente operativo
+- Contrato de datos común Python⇄JS sobre `catalog-studio.json` (límites, canales, validación, `capabilityGap`, reparación de intervalos).
+- 52 materiales con dimensiones/físicas/agarres/geometrías 3D diferenciadas; 44 acciones con canales y gestos v0.9 horneados (respaldo v0.8).
+- Formaciones y trayectorias temporizadas; passSequence y shotLink universales (familia lanzable → objetivos con alturas reales).
+- Bote con familia de balones; persecución/evasión; expresión corporal; manipulación individual y cooperativa; anticipación y recolocación colectiva.
+- Colisiones por envolventes; informe de fidelidad pedagógica con avisos visibles antes de guardar.
+- Generador local (proveedor simulado) + Gemini verificado (2 solicitudes reales, 1 exitosa validada y conservada) sin gastar cuota adicional.
+- Guardar, sincronizar y recuperar representaciones íntegras (local ≡ NAS ≡ navegador nuevo); plantillas de Vídeo IA para 8 dinámicas; LUDO IA con selector de motor local.
+
+### Con limitaciones (documentadas para futuras versiones)
+1. **GLB autoría**: los gestos v0.9 se hornean en tiempo de carga desde curvas procedurales; un GLB con clips capturados por animación real (mocap) requeriría autoría externa.
+2. **Digitación y muñeca**: el esqueleto histórico no tiene huesos de dedos; los agarres se verifican por métricas de distancia, no contacto píxel a píxel de los dedos.
+3. **Físicas declarativas**: fricción/restitución del catálogo son aproximaciones; no hay simulación dinámica (rebotes reales, rodadura con fricción variable).
+4. **Interpretación de fichas léxica**: regex multilingüe-es; sin comprensión semántica profunda de reglas novedosas.
+5. **shotLink de estilo kick** asume pie dominante derecho y lanzamiento a mano derecha (ilustrativo y editable).
+6. **Muestreo fino de píxeles solo en Chromium** (WebKit verificado en carga/motor/reproducción).
+7. **Interacción con objetivos** (canasta/diana) es de llegada al punto: no hay detección de encestado ni puntuación (nunca se inventan marcadores).
