@@ -993,6 +993,16 @@ def fidelity_warnings(game, plan):
         warnings.append("La ficha habla de atravesar el aro sin describirlo alrededor del cuerpo. Aclara si el aro se sostiene o se pasa por el cuerpo, no tumbado en el suelo.")
     if plan.get("skill") in ("bounce", "dribble") and not plan.get("materials", {}).get("ball"):
         warnings.append("La habilidad de balón no tiene balones en la organización.")
+    # Puntos no determinables del vídeo: revisión docente imprescindible
+    # (nunca se inventan reglas; se marcan para revisar).
+    markers = sum(
+        ("no determinable" in str(game.get(k, "")).lower())
+        for k in ("description", "rules", "development"))
+    if markers:
+        warnings.append(
+            "La ficha contiene %d campo(s) con aspectos no determinables a partir del "
+            "vídeo. El vídeo no permite confirmarlos: complétalos o corrígelos con tu "
+            "conocimiento del juego antes de guardar." % markers)
     return warnings
 
 
