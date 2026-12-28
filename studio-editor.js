@@ -770,6 +770,13 @@ function decodeChoreography(p,decoded){
   }
  }
  for(const o of board)for(const cue of o.carryCues||[]){
+  // Posesión aérea: si el último pase de este material aterrizó en este
+  // alumno antes de su recogida, el balón llega a sus manos por el aire
+  // (no es una recogida del suelo y no exige proximidad).
+  const arrivals=(o.passSequence||[]).map(x=>({end:x.end,to:x.to})).filter(x=>x.end<=cue.from);
+  const lastArrival=arrivals.length?Math.max(...arrivals.map(x=>x.end)):null;
+  const airPossession=lastArrival!==null&&arrivals.some(x=>x.end===lastArrival&&x.to===cue.player);
+  if(airPossession)continue;
   const before=carryState(o,cue.from/100,board).rest,at=basePositionAt(board[cue.player],cue.from/100);
   if(Math.hypot(before.x-at.x,before.y-at.y)>45)throw Error('El alumno está demasiado lejos del material al recogerlo.');
  }
