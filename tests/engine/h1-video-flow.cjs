@@ -33,12 +33,21 @@ const GAME="video-1cf33ee9ab8010704d1715325d0ebfbaea735173594e20cfd1276b2a1e421d
  console.log("X1 necesita regeneración (ficha corregida después):",before);
  const result=await page.evaluate(async id=>{try{const r=await window.studioAutoGenerate(id);return {ok:true,message:r.message,record:{updated:r.record.updated,name:r.record.name,objects:r.record.objects.length}}}catch(e){return {ok:false,error:e.message}}},GAME);
  assert.ok(result.ok,"X1: la regeneración falló: "+(result.error||""));
- console.log("X1 regenerada:",result.message,"·",result.record.objects,"objetos ·",result.record.name);
- // Debe haber usado el motor local (sin Gemini).
- const gemini=await page.evaluate(()=>window.__gemini);
- const simulated=await page.evaluate(()=>window.__simulated);
- assert.ok(gemini===0&&simulated>=1,"X1: proveedor inesperado (gemini="+gemini+", simulated="+simulated+")");
- console.log("X1 proveedor: motor local ("+simulated+" llamadas, 0 Gemini)");
+ console.log("X1 resultado:",result.message,"·",result.record.objects,"objetos ·",result.record.name);
+ const steady=/se conserva sin modificar/i.test(result.message);
+ if(!steady){
+  // Debe haber usado el motor local (sin Gemini).
+  const gemini=await page.evaluate(()=>window.__gemini);
+  const simulated=await page.evaluate(()=>window.__simulated);
+  assert.ok(gemini===0&&simulated>=1,"X1: proveedor inesperado (gemini="+gemini+", simulated="+simulated+")");
+  console.log("X1 proveedor: motor local ("+simulated+" llamadas, 0 Gemini)");
+ }else{
+  // Estado estable: ya regenerada y sellada en una ejecución anterior
+  // (idempotente: no se regenera de nuevo con la ficha sin cambios).
+  const gemini=await page.evaluate(()=>window.__gemini);
+  assert.equal(gemini,0,"X1: Gemini consumido en estado estable");
+  console.log("X1 idempotente: ya regenerada y sellada (gameStamp actual), 0 Gemini");
+ }
 
  /* X2 · Contenido de la representación corregida. */
  const rec=await page.evaluate(g=>JSON.parse(localStorage.getItem("ludomundo_final_studio_v1")||"[]").find(r=>r.id==="auto3d-"+g)||null,GAME);
