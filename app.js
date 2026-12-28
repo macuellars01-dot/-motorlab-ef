@@ -166,11 +166,33 @@ async function init(){
     setSyncState('error');
   }
 }
+// Tombstones de juegos eliminados: formato objeto {id:updatedAt}; se
+// tolera el histórico array de ids sin marca de tiempo.
+function deletedGames(){const raw=read(KEYS.deleted,{});const out={};
+ if(Array.isArray(raw)){for(const id of raw)out[id]={id,updatedAt:'1970-01-01T00:00:00.000Z'}}
+ else if(raw&&typeof raw==='object')for(const [id,v] of Object.entries(raw))out[id]=typeof v==='string'?{id:v,updatedAt:'1970-01-01T00:00:00.000Z'}:v;
+ return out}
+function deleteGame(id){
+ const g=games.find(x=>x.id===id);
+ if(!g)return;
+ if(!confirm(`¿Eliminar el juego "${g.title}"? Quedará en la papelera del NAS y podrá recuperarse desde la sincronización.`))return;
+ const tombs=deletedGames();
+ tombs[id]={id,updatedAt:now()};
+ write(KEYS.deleted,tombs);
+ const overrides=read(KEYS.overrides,{});
+ delete overrides[id];
+ write(KEYS.overrides,overrides);
+ games=games.filter(x=>x.id!==id);
+ gameDialog.close();
+ renderGames();
+ markPending();
+}
 function applyGameLocalState(){
-  const overrides=read(KEYS.overrides,{}), deleted=new Set(read(KEYS.deleted,[]));
+  const overrides=read(KEYS.overrides,{}), deleted=new Set(Object.keys(deletedGames()));
   games=games.filter(g=>!deleted.has(g.id)).map(g=>({...g,...(overrides[g.id]||{}),updatedAt:(overrides[g.id]?.updatedAt||g.updatedAt||CATALOG_VERSION)}));
   Object.values(overrides).forEach(g=>{if(g?.id&&g.title&&!games.some(x=>x.id===g.id)&&!deleted.has(g.id))games.push(g)});
 }
+window.deleteGame=deleteGame;
 function persistGame(g){const o=read(KEYS.overrides,{});o[g.id]={...g,updatedAt:g.updatedAt||now()};write(KEYS.overrides,o);markPending()}
 function normalize(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
 function materialTag(m){
@@ -655,7 +677,8 @@ function fichaExtras(g,edit){
  g[field]?'<h3>'+label+'</h3><p class="detail-desc">'+esc(g[field])+'</p>':'').join('');
 }
 function openGame(id){const g=games.find(x=>x.id===id);if(!g)return;const videoUrl=displayMedia(g.videoUrl);const imageUrls=normalizeImageUrls(g.imageUrls);const imageBlock=imageUrls.length?imageThumbMarkup(imageUrls,'detail-images'):'';const yt=youtubeVideoId(videoUrl);
-const videoBlock=yt?'<iframe width="100%" height="260" loading="lazy" title="Vídeo asociado" referrerpolicy="strict-origin-when-cross-origin" src="https://www.youtube-nocookie.com/embed/'+yt+'" allowfullscreen></iframe><a target="_blank" rel="noopener noreferrer" href="'+esc(videoUrl)+'">Abrir en YouTube</a>':videoUrl?'<div class="game-video-detail"><video class="detail-video-player" controls playsinline webkit-playsinline preload="metadata" poster="'+esc(videoPosterUrl(videoUrl))+'" src="'+esc(videoUrl)+'"></video><a class="video-link" href="'+esc(videoUrl)+'" target="_blank" rel="noopener">Abrir vídeo en una pestaña nueva ↗</a><div class="video-detail-help">Si el reproductor no carga, abre el vídeo en una pestaña nueva para comprobar el acceso al archivo.</div></div>':'';$('#dialogContent').innerHTML='<div class="eyebrow">FICHA DE JUEGO</div><div class="source-box" style="margin:0 0 12px"><strong>FUENTE DE PROCEDENCIA</strong><br>'+esc(g.source||'MotorLab')+' · página '+esc(g.page||'—')+'</div><h2>'+esc(g.title)+'</h2>'+videoBlock+imageBlock+'<div class="detail-meta"><span class="tag">'+esc(g.age||'Edad variable')+'</span><span class="chip">'+esc(materialTag(g.material))+'</span><span class="chip">'+esc(g.space||'')+'</span><span class="chip">'+esc(inferIntensity(g))+'</span>'+groupingValues(g).map(v=>'<span class="chip">👥 '+esc(v)+'</span>').join('')+objectiveValues(g).map(v=>'<span class="chip">🎯 '+esc(v)+'</span>').join('')+'</div><p class="detail-desc">'+esc(g.description||'')+'</p>'+fichaExtras(g,false)+'<div class="source-box"><strong>Fuente</strong><br>'+esc(g.source||'MotorLab')+' · página '+esc(g.page||'—')+'<br><small>Material original: '+esc(g.material||'')+'</small></div><div class="dialog-actions"><button class="primary" id="editGameBtn">✏️ Editar ficha</button><button class="primary secondary" id="addGameSessionBtn">＋ Añadir a sesión</button><button class="ghost" onclick="gameDialog.close()">Cerrar</button></div>';const detailPlayer=$('#dialogContent .detail-video-player');if(detailPlayer){detailPlayer.addEventListener('error',()=>{const fallback=nasH264FallbackUrl(videoUrl);if(fallback&&!detailPlayer.dataset.h264FallbackTried){detailPlayer.dataset.h264FallbackTried='1';detailPlayer.src=fallback;detailPlayer.load();}}, {once:true})}$('#editGameBtn').onclick=()=>{gameDialog.close();openGameEditor(g.id)};$('#addGameSessionBtn').onclick=()=>{addToSession(g.id);gameDialog.close()};const consult=document.createElement('button');
+const videoBlock=yt?'<iframe width="100%" height="260" loading="lazy" title="Vídeo asociado" referrerpolicy="strict-origin-when-cross-origin" src="https://www.youtube-nocookie.com/embed/'+yt+'" allowfullscreen></iframe><a target="_blank" rel="noopener noreferrer" href="'+esc(videoUrl)+'">Abrir en YouTube</a>':videoUrl?'<div class="game-video-detail"><video class="detail-video-player" controls playsinline webkit-playsinline preload="metadata" poster="'+esc(videoPosterUrl(videoUrl))+'" src="'+esc(videoUrl)+'"></video><a class="video-link" href="'+esc(videoUrl)+'" target="_blank" rel="noopener">Abrir vídeo en una pestaña nueva ↗</a><div class="video-detail-help">Si el reproductor no carga, abre el vídeo en una pestaña nueva para comprobar el acceso al archivo.</div></div>':'';$('#dialogContent').innerHTML='<div class="eyebrow">FICHA DE JUEGO</div><div class="source-box" style="margin:0 0 12px"><strong>FUENTE DE PROCEDENCIA</strong><br>'+esc(g.source||'MotorLab')+' · página '+esc(g.page||'—')+'</div><h2>'+esc(g.title)+'</h2>'+videoBlock+imageBlock+'<div class="detail-meta"><span class="tag">'+esc(g.age||'Edad variable')+'</span><span class="chip">'+esc(materialTag(g.material))+'</span><span class="chip">'+esc(g.space||'')+'</span><span class="chip">'+esc(inferIntensity(g))+'</span>'+groupingValues(g).map(v=>'<span class="chip">👥 '+esc(v)+'</span>').join('')+objectiveValues(g).map(v=>'<span class="chip">🎯 '+esc(v)+'</span>').join('')+'</div><p class="detail-desc">'+esc(g.description||'')+'</p>'+fichaExtras(g,false)+'<div class="source-box"><strong>Fuente</strong><br>'+esc(g.source||'MotorLab')+' · página '+esc(g.page||'—')+'<br><small>Material original: '+esc(g.material||'')+'</small></div><div class="dialog-actions"><button class="primary" id="editGameBtn">✏️ Editar ficha</button><button class="primary secondary" id="addGameSessionBtn">＋ Añadir a sesión</button><button class="ghost" id="deleteGameBtn">🗑️ Eliminar</button><button class="ghost" onclick="gameDialog.close()">Cerrar</button></div>';const detailPlayer=$('#dialogContent .detail-video-player');if(detailPlayer){detailPlayer.addEventListener('error',()=>{const fallback=nasH264FallbackUrl(videoUrl);if(fallback&&!detailPlayer.dataset.h264FallbackTried){detailPlayer.dataset.h264FallbackTried='1';detailPlayer.src=fallback;detailPlayer.load();}}, {once:true})}$('#editGameBtn').onclick=()=>{gameDialog.close();openGameEditor(g.id)};
+      $('#deleteGameBtn').onclick=()=>deleteGame(g.id);$('#addGameSessionBtn').onclick=()=>{addToSession(g.id);gameDialog.close()};const consult=document.createElement('button');
 consult.textContent='Consultar en LUDO IA';consult.onclick=()=>{gameDialog.close();window.askAbout({gameId:g.id,title:g.title})};
 if(videoUrl&&/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/.test(g.videoSource||'')){
  const a=document.createElement('a');a.textContent='Autor y licencia del vídeo · Wikimedia Commons';
@@ -1109,9 +1132,10 @@ function buildLocalRecords(){
   const sessionRecords=savedSessions.map(s=>({id:s.id,type:'session',data:s,updatedAt:s.updatedAt??unknownDate,deleted:false}));
   const unitRecords=units.map(u=>({id:u.id,type:'unit',data:u,updatedAt:u.updatedAt??unknownDate,deleted:false}));
   const deletedSessions=Object.values(read(KEYS.deletedSessions,{})).map(x=>({id:x.id,type:'session',data:null,updatedAt:x.updatedAt,deleted:true}));
+  const deletedGameRecords=Object.values(deletedGames()).map(x=>({id:x.id,type:'game',data:null,updatedAt:x.updatedAt,deleted:true}));
   const deletedUnits=Object.values(read(KEYS.deletedUnits,{})).map(x=>({id:x.id,type:'unit',data:null,updatedAt:x.updatedAt,deleted:true}));
   const diagramRecords=Object.values(read('ludomundo_final_diagrams',{})).filter(d=>d&&games.some(g=>String(g.id)===d.gameId)).map(d=>({id:'diagram:'+d.gameId,type:'diagram',data:d,updatedAt:d.updatedAt,deleted:false}));
-  return [...gameRecords,...sessionRecords,...unitRecords,...deletedSessions,...deletedUnits,...diagramRecords,...window.studioSync.collect()];
+  return [...gameRecords,...deletedGameRecords,...sessionRecords,...unitRecords,...deletedSessions,...deletedUnits,...diagramRecords,...window.studioSync.collect()];
 }
 function mergeRemote(remote){
   let changed=false;
@@ -1126,13 +1150,30 @@ function mergeRemote(remote){
       return;
     }
     if(r.type==='game'){
-      if(r.deleted)return;
+      if(r.deleted){
+        const had=games.some(x=>x.id===r.id);
+        games=games.filter(x=>x.id!==r.id);
+        const tombs=deletedGames();
+        if(!tombs[r.id]||Date.parse(tombs[r.id].updatedAt)<Date.parse(r.updatedAt)){
+          tombs[r.id]={id:r.id,updatedAt:r.updatedAt};
+          write(KEYS.deleted,tombs);
+        }
+        if(had)changed=true;
+        return;
+      }
       const idx=games.findIndex(x=>x.id===r.id);
       // Historical catalog imports need not be marked as manual.
       if(!r.data||r.data.id!==r.id||typeof r.data.title!=='string'||!r.data.title.trim())return;
       const g={...r.data,updatedAt:r.data?.updatedAt||r.updatedAt};
       if(idx>=0)games[idx]=g;else games.push(g);
       override[g.id]=g;
+      // Recuperación: el NAS devolvió el juego; quitar el tombstone local
+      // para que no se filtre de nuevo (gana la última marca de tiempo).
+      const tombs=deletedGames();
+      if(tombs[r.id]&&Date.parse(tombs[r.id].updatedAt)<Date.parse(r.updatedAt)){
+        delete tombs[r.id];
+        write(KEYS.deleted,tombs);
+      }
       changed=true;
     }else if(r.type==='session')remoteSessions.push(r);
     else if(r.type==='unit')remoteUnits.push(r);

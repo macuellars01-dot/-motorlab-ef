@@ -196,7 +196,7 @@ def validate(item):
     if datetime.fromisoformat(stamp).tzinfo is None:
         raise ValueError
     if deleted:
-        if data is not None or kind not in ("unit", "session", "studio-representation"):
+        if data is not None or kind not in ("unit", "session", "game", "studio-representation"):
             raise ValueError
     else:
         if not isinstance(data, dict):
@@ -282,14 +282,14 @@ def trash():
         rows = db.execute("""SELECT r.kind,r.id,r.rev,r.body->>'updatedAt',h.body->'data'->>'name'
             FROM records r JOIN record_history h
             ON (h.kind,h.id,h.rev)=(r.kind,r.id,r.rev-1)
-            WHERE r.kind IN ('session','unit','studio-representation') AND r.body->>'deleted'='true'
+            WHERE r.kind IN ('session','unit','game','studio-representation') AND r.body->>'deleted'='true'
             AND h.body->>'deleted'='false' ORDER BY r.body->>'updatedAt' DESC,r.id""")
         return {"items":[dict(type=k,id=i,version=v,deletedAt=t,name=n) for k,i,v,t,n in rows]}
 
 
 def undelete(payload):
     kind, key, revision = (payload[k] for k in ("type","id","version"))
-    if kind not in ("session","unit","studio-representation") or not isinstance(key,str) or type(revision) != int or revision < 2:
+    if kind not in ("session","unit","game","studio-representation") or not isinstance(key,str) or type(revision) != int or revision < 2:
         raise ValueError
     with psycopg.connect() as db:
         db.execute("LOCK TABLE records IN SHARE ROW EXCLUSIVE MODE")

@@ -224,7 +224,7 @@ container.addEventListener('close',()=>{pass.value='';file.value='';q('[data-stu
  const dialog=document.getElementById('syncDialog');
  const panel=document.createElement('section');
  panel.className='nas-trash';
- panel.innerHTML='<h3>Papelera del NAS</h3><p>Solo sesiones, unidades y representaciones de Studio que el NAS guardó antes de su eliminación. Al recuperar una unidad, sus sesiones permanecen independientes.</p><button class="ghost" type="button">Consultar papelera</button><p role="status"></p><div></div>';
+ panel.innerHTML='<h3>Papelera del NAS</h3><p>Sesiones, unidades, juegos y representaciones de Studio que el NAS guardó antes de su eliminación. Al recuperar una unidad, sus sesiones permanecen independientes.</p><button class="ghost" type="button">Consultar papelera</button><p role="status"></p><div></div>';
  dialog.append(panel);
  const refresh=panel.querySelector('button'),status=panel.querySelector('[role=status]'),list=panel.querySelector('div');
  let busy=false;
@@ -257,7 +257,7 @@ container.addEventListener('close',()=>{pass.value='';file.value='';q('[data-stu
        if(activeSync)await activeSync;
        const synced=await syncNow({silent:true});
        const rows=item.type==='studio-representation'?window.studioSync.collect().filter(r=>!r.deleted):
-         item.type==='unit'?units:savedSessions;
+         item.type==='unit'?units:item.type==='game'?games:savedSessions;
        status.textContent=synced&&rows.some(r=>r.id===item.id)?'Recuperación confirmada por el NAS.':'El NAS confirmó la recuperación. Sincroniza este dispositivo.';
        return;
      }
