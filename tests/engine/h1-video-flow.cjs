@@ -41,7 +41,7 @@ const GAME="video-1cf33ee9ab8010704d1715325d0ebfbaea735173594e20cfd1276b2a1e421d
  console.log("X1 proveedor: motor local ("+simulated+" llamadas, 0 Gemini)");
 
  /* X2 · Contenido de la representación corregida. */
- const rec=await page.evaluate(()=>JSON.parse(localStorage.getItem("ludomundo_final_studio_v1")||"[]").find(r=>r.id==="auto3d-"+GAME)||null);
+ const rec=await page.evaluate(g=>JSON.parse(localStorage.getItem("ludomundo_final_studio_v1")||"[]").find(r=>r.id==="auto3d-"+g)||null,GAME);
  assert.ok(rec,"X2: registro automático ausente");
  const kinds=rec.objects.reduce((m,o)=>(m[o.kind]=(m[o.kind]||0)+1,m),{});
  console.log("X2 materiales:",JSON.stringify(kinds));
@@ -72,7 +72,7 @@ const GAME="video-1cf33ee9ab8010704d1715325d0ebfbaea735173594e20cfd1276b2a1e421d
  const studio=page.locator("#studioView");
  await studio.waitFor({state:"visible"});
  // Abrir la representación regenerada.
- await page.evaluate(()=>{const records=JSON.parse(localStorage.getItem("ludomundo_final_studio_v1")||"[]");const r=records.find(x=>x.id==="auto3d-"+GAME);if(r)window.openRecord(r,true)});
+ await page.evaluate(g=>{const records=JSON.parse(localStorage.getItem("ludomundo_final_studio_v1")||"[]");const r=records.find(x=>x.id==="auto3d-"+g);if(r)window.openRecord(r,true)},GAME);
  await page.waitForTimeout(600);
  await studio.locator("[data-play]").click();
  const panel=studio.locator(".studio-3d-panel");

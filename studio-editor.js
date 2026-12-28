@@ -830,7 +830,11 @@ window.studioAutoGenerate=(gameId,options={})=>{
   const reviewedVideo=options.reviewedVideo===true&&id.startsWith("video-");
   if(g.needsReview&&!reviewedVideo&&!regenerating)throw Error("Revisa las reglas y la seguridad de la ficha antes de generar el 3D.");
   const before=JSON.stringify([g.title,g.description,g.rules,g.organization,g.development,g.material,g.updatedAt]),defaults=cardDiagramDefaults(g);
-  const students=options.students??defaults.students??autoPreference().students;
+  // Al regenerar se conserva el alumnado de la representación anterior (el
+  // docente lo fijó al importar o generar): la corrección de reglas no debe
+  // cambiar la clase.
+  const previousStudents=old?old.objects.filter(o=>o.kind==="alumno").length:null;
+  const students=options.students??(regenerating&&previousStudents>=1&&previousStudents<=60?previousStudents:null)??defaults.students??autoPreference().students;
   const counts=options.counts??defaults.counts;
   if(!Number.isInteger(students)||students<1||students>60)throw Error("Número de alumnos no válido.");
   if(students+Object.values(counts).reduce((a,b)=>a+b,0)>100)throw Error("Demasiados elementos para una representación automática. Usa el editor.");
