@@ -456,8 +456,11 @@ function openCircuitDialog(id){
  dialog.showModal();
 }
 function readyAutoRecord(id){
+ // Convención unificada auto3d- y convención histórica <id>-studio del
+ // commit de Vídeo IA (con o sin textos explicativos): ambas son la
+ // representación automática del juego a efectos de regeneración.
  return records.find(r=>r.id==="auto3d-"+id)||
-        records.find(r=>r.id===id+"-studio"&&r.gameId===String(id)&&String(id).startsWith("video-")&&r.presentation?.cues?.length);
+        records.find(r=>r.id===id+"-studio"&&r.gameId===String(id)&&String(id).startsWith("video-"));
 }
 window.studioForGame=(id,container)=>{
  const matches=records.filter(r=>r.gameId===String(id));
@@ -842,7 +845,15 @@ window.studioAutoGenerate=(gameId,options={})=>{
   if(concurrent)return {record:concurrent,message:"Se conserva la representación automática existente."};
   if(tombs[existingId])throw Error("La representación fue eliminada durante la generación.");
   const record={id:existingId,gameId:id,title:g.title,name:("3D automática · revisar · "+g.title).slice(0,120),loop:false,speed:1,objects:decoded,...explanation,updated:new Date().toISOString()};
-  if(!validRecord(record)||!persist([...records,record]))throw Error("No se pudo guardar la representación.");
+  if(!validRecord(record))throw Error("No se pudo guardar la representación.");
+  // Regeneración de la convención histórica (<id>-studio): el registro
+  // antiguo se da de baja (tombstone; el historial del NAS conserva su
+  // versión) y el nuevo se guarda como auto3d-. Nunca se duplica.
+  if(old&&old.id!==existingId){
+   if(!writeTombs({...tombs,[old.id]:new Date().toISOString()}))throw Error("No se pudo sustituir la representación anterior.");
+  }
+  const replacing=old&&old.id!==existingId?records.filter(r=>r!==old):records;
+  if(!persist([...replacing,record]))throw Error("No se pudo guardar la representación.");
   listRecords();
   for(const button of document.querySelectorAll("[data-auto3d-game]"))if(button.dataset.auto3dGame===id)button.textContent="Ver 3D automático";
   if(activeSync)await activeSync;

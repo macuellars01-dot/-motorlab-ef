@@ -1285,7 +1285,10 @@ def commit(payload,secret,existing,sync):
         video,poster=archive(data,descriptor)
         game.update(videoUrl=video,videoSource=descriptor.get("sourcePage",""),
                     source=(SOCIAL_NAMES[descriptor["platform"]]+" · " if descriptor["kind"]=="social" else "")+"Vídeo autorizado · "+descriptor["attribution"],imageUrls=[poster])
-    scene_id=key+"-studio"
+    # Convención unificada con el 3D automático de Studio: la representación
+    # del vídeo ES la representación automática del juego (id auto3d-), de
+    # modo que la lógica de regeneración con reglas corregidas la cubre.
+    scene_id="auto3d-"+key
     record=dict(id=scene_id,gameId=key,title=game["title"],name="Representación ilustrativa · "+game["title"][:90],
                 duration=12 if plan["movement"] in ("slalom","relay") or plan["skill"]=="air_pass" else 6,speed=1,loop=False,objects=objects,updated=stamp)
     explained=video_presentation(plan,game["title"],objects)
