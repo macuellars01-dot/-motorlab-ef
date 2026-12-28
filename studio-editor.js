@@ -1229,7 +1229,7 @@ const TARGET_ARRIVAL={porteria:0,canasta:1.30,diana:.32,red:.85,cono:.30};
 // Generación del motor de representaciones: una representación sellada con
 // una generación anterior se regenera al abrirse, porque las capacidades
 // universales (composiciones, secuencia, impactos, persistencia) cambiaron.
-const MOTOR_GENERATION="3-secuencia-impacto-reposo";
+const MOTOR_GENERATION="4-reposo-material";
 function validCues(o){
  if(o.motionCues===undefined)return true;
  const cues=o.motionCues;
