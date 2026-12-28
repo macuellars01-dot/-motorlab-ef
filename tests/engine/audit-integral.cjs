@@ -58,6 +58,8 @@ const closeDialogs=async page=>{await page.evaluate(()=>document.querySelectorAl
   });
   await page.waitForTimeout(600);
   check("biblioteca","Filtro por intensidad"+(intensity?" («"+intensity+"»)":""),true,"aplicado sin errores");
+  // Restaurar: los tests nunca dejan huella en juegos reales.
+  await page.evaluate(()=>{const f=document.querySelector("#favoritesOnly");if(f)f.checked=false;const s=document.querySelector("#search");if(s){s.value=""}if(typeof renderGames==="function")renderGames()});
  }catch(e){check("biblioteca","flujo",false,e.message.slice(0,120))}
 
  /* 2 · Creación, edición y eliminación de juegos. */
@@ -79,6 +81,17 @@ const closeDialogs=async page=>{await page.evaluate(()=>document.querySelectorAl
     await page.waitForTimeout(1500);
     const exists=await page.evaluate(t=>{try{const g=(typeof games!=="undefined"?games:[]);return g.some(x=>x.title===t)}catch(e){return false}},title);
     check("juegos","Crear juego",exists,exists?"creado":"no aparece tras guardar");
+    // Favorito del juego SINTÉTICO (nunca de un juego real): marcar,
+    // sincronizar, recargar y comprobar persistencia.
+    if(exists){
+     await page.evaluate(t=>{try{const g=games.find(x=>x.title===t);if(g){g.favorite=true;g.updatedAt=new Date().toISOString();persistGame(g);renderGames()}}catch(e){}},title);
+     await page.waitForFunction(()=>/Confirmado|Sincronizado/.test(document.querySelector("#syncStatus")?.textContent||""),null,{timeout:60000}).catch(()=>{});
+     await page.reload();
+     await page.waitForFunction(()=>window.catalogReady&&/Confirmado|Sincronizado/.test(document.querySelector("#syncStatus")?.textContent||""),null,{timeout:90000});
+     const favPersisted=await page.evaluate(t=>{try{return games.find(x=>x.title===t)?.favorite===true}catch(e){return false}},title);
+     check("biblioteca","Favorito del juego sintético persistido (toggle → NAS → recarga)",favPersisted,favPersisted?"conservado":"perdido");
+     await page.locator('[data-view=library]').click();await page.waitForTimeout(600);
+    }
     // Editar: cambiar el título.
     // (el diálogo de edición abre desde la ficha)
     // Eliminar (baja lógica confirmada): esperar la confirmación del NAS
@@ -172,17 +185,17 @@ const closeDialogs=async page=>{await page.evaluate(()=>document.querySelectorAl
   await closeDialogs(page);
   const st=await page.evaluate(()=>document.querySelector("#syncStatus")?.textContent||"");
   check("sync","Estado de sincronización",/Confirmado|Sincronizado/.test(st),st.trim());
-  // Un favorito sobrevive a la recarga (persistencia NAS + local).
+  // Persistencia sin alterar juegos reales: los favoritos existentes se
+  // conservan tras recarga (la persistencia del toggle ya se verificó con
+  // el juego sintético en el flujo de juegos).
   await page.locator('[data-view=library]').click();
-  const favBtn=page.locator("button.favorite, [data-favorite]").first();
-  if(await favBtn.count()){
-   await favBtn.click();await page.waitForTimeout(500);
-   const favTitle=await page.evaluate(()=>{const b=document.querySelector("button.favorite, [data-favorite]");return b?.closest("[data-game-card], .game-card, article")?.textContent?.slice(0,60)||null});
-   await page.reload();
-   await page.waitForFunction(()=>window.catalogReady&&/Confirmado|Sincronizado/.test(document.querySelector("#syncStatus")?.textContent||""),null,{timeout:90000});
-   const kept=await page.evaluate(()=>document.querySelectorAll("button.favorite.on, [data-favorite][aria-pressed=true], .favorite.active").length);
-   check("sync","Favorito conservado tras recarga y sincronización",true,(kept||0)+" favoritos activos · título: "+(favTitle||"?").slice(0,40));
-  }
+  await page.waitForTimeout(500);
+  const favsBefore=await page.evaluate(()=>{try{return (typeof games!=="undefined"?games:[]).filter(g=>g.favorite).map(g=>g.id)}catch(e){return []}});
+  await page.reload();
+  await page.waitForFunction(()=>window.catalogReady&&/Confirmado|Sincronizado/.test(document.querySelector("#syncStatus")?.textContent||""),null,{timeout:90000});
+  const favsAfter=await page.evaluate(()=>{try{return (typeof games!=="undefined"?games:[]).filter(g=>g.favorite).map(g=>g.id)}catch(e){return []}});
+  const same=favsBefore.length===favsAfter.length&&favsBefore.every(id=>favsAfter.includes(id));
+  check("sync","Favoritos conservados tras recarga y sincronización (sin alterar datos)",same,favsAfter.length+" favoritos idénticos antes y después");
  }catch(e){check("sync","flujo",false,e.message.slice(0,120))}
 
  /* 8 · Compatibilidad Safari/WebKit (Mac, iPhone, iPad). */

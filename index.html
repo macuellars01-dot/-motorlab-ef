@@ -20,6 +20,7 @@
 <dialog id="sourcesDialog"><div class="dialog-head"><h2>Fuentes incorporadas</h2><button class="icon" onclick="sourcesDialog.close()">×</button></div><p class="muted">La aplicación mantiene la referencia al documento y página de origen de cada ficha.</p><div id="sourcesList"></div></dialog>
 <dialog id="recordConflict">
 <h2>Hay dos versiones</h2><p>Compara los cambios antes de decidir. Si cierras esta ventana, se conservarán las dos copias.</p>
+<p class="conflict-diff" data-diff hidden></p>
 <details open><summary>Este dispositivo</summary><pre data-local></pre></details>
 <details open><summary>NAS</summary><pre data-server></pre></details>
 <button data-accept>Usar versión del NAS</button>

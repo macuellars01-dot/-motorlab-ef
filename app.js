@@ -1038,6 +1038,21 @@ function showConflict(remote,local){
  const describe=r=>r.deleted?'Eliminado':JSON.stringify(r.data,null,2);
  dialog.querySelector('[data-local]').textContent=describe(local);
  dialog.querySelector('[data-server]').textContent=describe(remote);
+ // Resumen legible de las diferencias: un cambio invisible (p. ej. el
+ // favorito o la marca de tiempo) no debe parecer "dos versiones iguales".
+ const diffBox=dialog.querySelector('[data-diff]');
+ if(diffBox){
+   if(remote.deleted||local.deleted){
+     diffBox.hidden=false;
+     diffBox.textContent=(remote.deleted?'El NAS tiene el registro eliminado':'Este dispositivo tiene el registro eliminado')+'.';
+   }else{
+     const keys=[...new Set([...Object.keys(local.data||{}),...Object.keys(remote.data||{})])];
+     const rows=keys.filter(k=>JSON.stringify((local.data||{})[k])!==JSON.stringify((remote.data||{})[k]))
+       .map(k=>`${k}: ${JSON.stringify((local.data||{})[k])} → ${JSON.stringify((remote.data||{})[k])}`);
+     if(rows.length){diffBox.hidden=false;diffBox.textContent='Diferencias: '+rows.slice(0,6).join(' · ')+(rows.length>6?` … (+${rows.length-6})`:'');}
+     else{diffBox.hidden=false;diffBox.textContent='Las dos versiones tienen los mismos datos; solo cambia la marca de tiempo.';}
+   }
+ }
  const keep=dialog.querySelector('[data-keep]');
  keep.disabled=remote.deleted;
  async function resolve(useLocal){
