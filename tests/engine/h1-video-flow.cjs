@@ -72,8 +72,15 @@ const GAME="video-1cf33ee9ab8010704d1715325d0ebfbaea735173594e20cfd1276b2a1e421d
  const studio=page.locator("#studioView");
  await studio.waitFor({state:"visible"});
  // Abrir la representación regenerada.
- await page.evaluate(g=>{const records=JSON.parse(localStorage.getItem("ludomundo_final_studio_v1")||"[]");const r=records.find(x=>x.id==="auto3d-"+g);if(r)window.openRecord(r,true)},GAME);
- await page.waitForTimeout(600);
+ // Abrir la representación regenerada desde la biblioteca del editor.
+ await page.locator('[data-view=studio]').click();
+ const studio0=page.locator("#studioView");
+ await studio0.waitFor({state:"visible"});
+ await studio0.locator("[data-find]").fill("3D automática");
+ await page.waitForTimeout(500);
+ const row=studio0.locator("[data-list] .studio-recent-item",{hasText:"Circuito de relevos"}).first();
+ await row.locator("button",{hasText:"Abrir"}).click();
+ await page.waitForTimeout(800);
  await studio.locator("[data-play]").click();
  const panel=studio.locator(".studio-3d-panel");
  await panel.locator("canvas").waitFor({state:"visible",timeout:60000});

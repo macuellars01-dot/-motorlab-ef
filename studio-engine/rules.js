@@ -21,6 +21,7 @@ const SKILLS=[
  {id:"giant_ball_net",signals:[/balon gigante|pelota gigante/,/banco.{0,40}(red|separacion|transversal)/,/(red|por encima).{0,20}banco/]},
  {id:"bounce",signals:[/\bbota(?:ndo|r|n)?\b/,/bote con la mano/]},
  {id:"dribble",signals:[/(conduc|dribl|regate).{0,20}(balon|pelota|conduccion)/]},
+ {id:"ring_target",signals:[/derrib\w*/,/(cono|diana|canasta|balon|bolo)\w*\s+(situad\w*|colocad\w*|en)\w*\s*(en\s+)?el\s+centro/,/centro\s+del\s+circulo\s+.{0,40}(cono|diana|canasta|balon|bolo)/,/circulo\s+.{0,80}(cono|diana|canasta)/]},
  {id:"air_pass",signals:[/pase.{0,10}(aereo|por el aire)/,/pasarse.{0,20}(balon|pelota)/]},
 ];
 

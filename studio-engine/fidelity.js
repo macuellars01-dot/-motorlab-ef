@@ -16,6 +16,7 @@ const SKILL_ACTIONS={
  hoop_cave:["hold_hoop_vertical","pass_through_hoop"],
  hoop_spin:["hoop_spin"],
  giant_ball_net:["throw","catch"],
+ ring_target:["run","pick","throw"],
  bounce:["bounce"],dribble:["dribble"],air_pass:["throw","catch"],
 };
 /** Palabras de la ficha que exigen gestos concretos. */
