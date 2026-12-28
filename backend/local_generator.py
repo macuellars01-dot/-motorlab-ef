@@ -195,6 +195,75 @@ _COMPOSERS = {
     "sides": _sides_scene,
 }
 
+# ── recuperación de capacidades ya desarrolladas (plantillas de vídeo) ──
+# Las dinámicas específicas (bote, aros verticales, red de balón gigante,
+# pases) ya existen como plantillas deterministas de LUDO Vídeo IA
+# (video_ai). El generador local las REUTILIZA (sin duplicar lógica):
+# compone la escena y la convierte al formato del contrato común; la
+# coordinación la completa el reparador universal de ludo_ai.
+
+_WIRE_KINDS = {"alumno": "blue", "balon": "ball", "aro": "hoop", "cono": "cone",
+               "chino": "disc", "pica": "stick", "cuerda": "rope", "banco": "bench",
+               "colchoneta": "mat", "raqueta": "racket", "porteria": "goal",
+               "panuelo": "scarf", "peto": "peto"}
+
+def _video_scene_proposal(game, students, info):
+    import video_ai
+    lanes = max(1, min(3, students // 4 or 1))
+    skill = info["skill"]
+    if skill in ("bounce", "dribble"):
+        plan = {"layout": "rows", "movement": "relay", "lanes": lanes,
+                "skill": skill, "materials": {"ball": lanes}}
+    elif skill == "hoop_cave":
+        lanes = max(1, min(2, students // 3 or 1))
+        while students < 3 * lanes and lanes > 1:
+            lanes -= 1
+        plan = {"layout": "rows", "movement": "relay", "lanes": lanes,
+                "skill": "hoop_cave", "materials": {"hoop": 2 * lanes}}
+    elif skill == "hoop_spin":
+        plan = {"layout": "rows", "movement": "slalom", "lanes": lanes,
+                "skill": "hoop_spin", "materials": {"hoop": lanes}}
+    elif skill == "giant_ball_net":
+        plan = {"layout": "rows", "movement": "relay", "lanes": 1,
+                "skill": "giant_ball_net", "materials": {"bench": 3, "ball": 1}}
+    elif skill == "air_pass":
+        plan = {"layout": "rows", "movement": "pass", "lanes": 1,
+                "skill": "air_pass", "materials": {"ball": 1}}
+    else:
+        return None
+    clean = video_ai.clean_plan(plan, students)
+    scene_fn = {
+        "hoop_cave": video_ai.hoop_cave_scene,
+        "hoop_cave_relay": video_ai.hoop_cave_relay_scene,
+        "giant_ball_net": video_ai.giant_ball_net_scene,
+    }.get(clean["skill"], video_ai.circuit_scene)
+    objects = scene_fn(clean, students)
+    items, index_by_id = [], {}
+    for o in objects:
+        kind = _WIRE_KINDS.get(o["kind"], o["kind"])
+        item = {"kind": kind, **_wire(o["x"], o["y"])}
+        path = [_wire(p["x"], p["y"]) for p in (o.get("path") or [])]
+        item["path"] = path
+        if "start" in o:
+            item["start"], item["end"] = o["start"], o["end"]
+        for key in ("angle", "scale", "color"):
+            if key in o:
+                item[key] = o[key]
+        if o.get("passSequence"):
+            item["passSequence"] = o["passSequence"]
+        index_by_id[o["id"]] = len(items)
+        items.append(item)
+    actions, transports = [], []
+    for o in objects:
+        index = index_by_id[o["id"]]
+        for cue in o.get("motionCues") or []:
+            actions.append({"player": index, "action": cue["action"],
+                            "from": cue["from"], "to": cue["to"]})
+        for cue in o.get("carryCues") or []:
+            transports.append({"item": index, "player": index_by_id[cue["player"]],
+                               "from": cue["from"], "to": cue["to"]})
+    return items, actions, transports
+
 # Acciones necesarias por dinámica (gemela de SKILL_ACTIONS de fidelity.js).
 _SKILL_ACTIONS = {
     "hoop_cave": ("hold_hoop_vertical", "pass_through_hoop"),
@@ -217,15 +286,16 @@ def generate_diagram(game, students, counts=None):
         return {"proposal": None, "gaps": [{"kind": "game", "message": "Falta la ficha del juego."}]}
     info = interpret(game)
     gaps = []
-    needed = _SKILL_ACTIONS.get(info["skill"])
-    if info["skill"] in ("hoop_cave", "bounce"):
-        # El compositor universal aún no encadena estas acciones: informar.
-        gaps.append({"kind": "skill", "skill": info["skill"],
-                     "message": "La dinámica «%s» necesita capacidades universales no "
-                                "integradas todavía en el generador local (%s). No se "
-                                "genera una representación incorrecta." %
-                                (info["skill"], ", ".join(needed or (info["skill"],)))})
-        return {"proposal": None, "gaps": gaps}
+    # Dinámicas con plantilla determinista ya desarrollada (video_ai):
+    # se reutilizan sin duplicar y pasan por el contrato común.
+    recovered = _video_scene_proposal(game, students, info)
+    if recovered is not None:
+        items, actions, transports = recovered
+        if items:
+            actions = _validate_actions(actions, items)
+            proposal = {"format": "ludomundo-diagram-v1", "gameId": str(game["id"]),
+                        "items": items, "actions": actions, "transports": transports}
+            return {"proposal": proposal, "gaps": gaps}
     # El relevo implica carreras por turnos: filas por equipo, aunque la
     # ficha mencione equipos o campos (regla universal de composicion).
     if info["skill"] == "relay":

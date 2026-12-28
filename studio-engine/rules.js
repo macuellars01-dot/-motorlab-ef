@@ -19,7 +19,7 @@ const SKILLS=[
  {id:"hoop_cave",signals:[/cueva/,/sostiene[nr]?.{0,30}vertical/,/aro.{0,20}vertical/]},
  {id:"hoop_spin",signals:[/gir(?:ar|ando|a).{0,30}aro/,/aro.{0,30}(cintura|cuerpo)/]},
  {id:"giant_ball_net",signals:[/balon gigante|pelota gigante/,/banco.{0,40}(red|separacion|transversal)/,/(red|por encima).{0,20}banco/]},
- {id:"bounce",signals:[/\bbota(?:r|n)?\b/,/bote con la mano/]},
+ {id:"bounce",signals:[/\bbota(?:ndo|r|n)?\b/,/bote con la mano/]},
  {id:"dribble",signals:[/(conduc|dribl|regate).{0,20}(balon|pelota|conduccion)/]},
  {id:"air_pass",signals:[/pase.{0,10}(aereo|por el aire)/,/pasarse.{0,20}(balon|pelota)/]},
 ];

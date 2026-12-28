@@ -14,8 +14,8 @@ import local_generator as lg
 import diagram_contract
 
 GAME = {"id": "test-1", "title": "Juego de prueba",
-        "description": "En círculo se pasan un balón por el aire.",
-        "material": "1 balón", "organization": "Todo el grupo en círculo"}
+        "description": "En círculo se pasan la pelota entre ellos.",
+        "material": "1 pelota", "organization": "Todo el grupo en círculo"}
 
 
 class GeneratorTests(unittest.TestCase):
@@ -23,7 +23,7 @@ class GeneratorTests(unittest.TestCase):
         self.assertEqual(proposal["format"], "ludomundo-diagram-v1")
         self.assertLessEqual(len(proposal["items"]), 100)
         for item in proposal["items"]:
-            self.assertIn(item["kind"], ("blue", "red", "ball", "cone", "bench"))
+            self.assertIn(item["kind"], ("blue", "red", "ball", "cone", "bench", "hoop"))
             for key in ("x", "y"):
                 self.assertTrue(15 <= item[key] <= 585, f"{key} fuera de rango")
         for cue in proposal["actions"]:
@@ -84,14 +84,32 @@ class GeneratorTests(unittest.TestCase):
         ball = [o for o in proposal["items"] if o["kind"] == "ball"]
         self.assertEqual(len(ball), 1)
 
-    def test_dinamica_no_soportada_informa_capacidad(self):
+    def test_aro_vertical_recuperado_de_las_plantillas(self):
         game = {**GAME, "description": "Un compañero sostiene el aro vertical y los demás lo atraviesan agachados.",
-                "material": "aros", "organization": "En círculo"}
+                "material": "aros", "organization": "Dos filas"}
         result = lg.generate_diagram(game, 8)
-        self.assertIsNone(result["proposal"])
-        self.assertEqual(result["gaps"][0]["kind"], "skill")
-        self.assertIn("capacidades universales", result["gaps"][0]["message"])
-        self.assertEqual(result["gaps"][0]["skill"], "hoop_cave")
+        self.assertFalse(result["gaps"], result["gaps"])
+        proposal = result["proposal"]
+        self._valid_proposal(proposal)
+        actions = [c["action"] for c in proposal["actions"]]
+        self.assertIn("hold_hoop_vertical", actions)
+        self.assertIn("pass_through_hoop", actions)
+        # Los aros se sostienen: un transporte por aro hacia su sostenedor.
+        hoops = [i for i, o in enumerate(proposal["items"]) if o["kind"] == "hoop"]
+        carried = {t["item"] for t in proposal["transports"]}
+        self.assertTrue(set(hoops) <= carried, "aros sin sostenedor")
+
+    def test_bote_recuperado_de_las_plantillas(self):
+        game = {**GAME, "description": "Botando un balón recorren la calle y vuelven.",
+                "material": "balones", "organization": "Filas"}
+        result = lg.generate_diagram(game, 8)
+        self.assertFalse(result["gaps"], result["gaps"])
+        proposal = result["proposal"]
+        self._valid_proposal(proposal)
+        self.assertTrue(any(c["action"] == "bounce" for c in proposal["actions"]))
+        balls = [i for i, o in enumerate(proposal["items"]) if o["kind"] == "ball"]
+        carried = {t["item"] for t in proposal["transports"]}
+        self.assertTrue(set(balls) <= carried, "balones sin transporte (bote)")
 
     def test_sin_ficha(self):
         result = lg.generate_diagram({}, 8)
