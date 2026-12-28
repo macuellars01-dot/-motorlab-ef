@@ -226,7 +226,7 @@ def generate_diagram(game, students, counts=None):
                                 "genera una representación incorrecta." %
                                 (info["skill"], ", ".join(needed or (info["skill"],)))})
         return {"proposal": None, "gaps": gaps}
-    formation = info["formation"] or "circle"
+    formation = info["formation"] or ("rows" if info["skill"] == "relay" else None)
     composer = _COMPOSERS.get(formation, _circle_scene)
     items, actions, transports = composer(game, max(1, min(60, students)), counts)
     if not items:
