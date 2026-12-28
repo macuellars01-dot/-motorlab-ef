@@ -1178,11 +1178,29 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
         cached = _cache_get(cache_key)
         if cached is not None:
             return cached
-    from providers import generate
     provider = payload.get("provider","auto")
     if diagram and provider=="auto":
         provider="gemini"  # GPT requires an explicit selection.
-    output = generate(provider,body,model,key)
+    if provider == "simulated":
+        # Proveedor simulado: generador local determinista del motor, sin
+        # coste ni llamadas externas. Compone con las primitivas universales
+        # y el contrato común; si la dinámica no está soportada informa de
+        # la capacidad faltante en lugar de inventar la representación.
+        if not diagram or len(catalog) != 1:
+            raise AIValidationError("El motor local necesita un único juego para generar la representación.")
+        from local_generator import generate_diagram as engine_generate
+        local = engine_generate(catalog[0], limits["students"], limits)
+        if local["gaps"]:
+            return {"reply": " ".join(gap["message"] for gap in local["gaps"]),
+                    "proposal": None, "capabilityGaps": local["gaps"],
+                    "providerUsed": "simulated"}
+        output = {"reply": "Propuesta determinista del motor LUDO Engine (proveedor "
+                           "simulado, sin coste): formaciones y trayectorias de las "
+                           "primitivas universales, acciones validadas por el contrato.",
+                  "proposal": local["proposal"], "providerUsed": "simulated"}
+    else:
+        from providers import generate
+        output = generate(provider,body,model,key)
     if not isinstance(output,dict) or not isinstance(output.get("reply"),str):
         raise AIValidationError("Respuesta IA no válida.")
     proposal=output.get("proposal")

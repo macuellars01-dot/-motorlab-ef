@@ -23,6 +23,7 @@ function write(k,v){
 function now(){return new Date().toISOString()}
 function uid(prefix){return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2,8)}`}
 function aiProviderLabel(data){
+  if(data.providerUsed==='simulated')return 'LUDO IA · Motor local (simulado)';
   if(data.providerUsed==='gemini')return 'LUDO IA · Gemini';
   if(data.providerUsed==='gpt')return data.fallbackReason?'LUDO IA · GPT tras cambio automático':'LUDO IA · GPT';
   return 'LUDO IA';

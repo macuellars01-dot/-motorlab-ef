@@ -1,0 +1,237 @@
+"""Generador local determinista de representaciones (proveedor simulado).
+
+Compone propuestas ludomundo-diagram-v1 con las primitivas universales del
+motor (engine_primitives, gemelas de studio-engine/planner.js) interpretando
+la ficha del juego (materiales, formación, dinámica) y validando acciones y
+transportes con el contrato común (diagram_contract). No gasta cuota: es el
+proveedor simulado del motor.
+
+Si la dinámica descrita no está soportada, NO inventa la representación:
+devuelve la propuesta nula y la capacidad universal que falta.
+"""
+import re
+import sys
+import unicodedata
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import engine_primitives as ep
+import diagram_contract
+
+# ── interpretación de la ficha (gemela de studio-engine/rules.js) ──
+
+def _norm(text):
+    text = unicodedata.normalize("NFD", str(text or ""))
+    text = "".join(c for c in text if unicodedata.category(c) != "Mn")
+    return text.lower()
+
+_SKILLS = [
+    ("hoop_cave", (r"sostien\w*\s+\w*\s*aro\s+vertical", r"cueva", r"atraves\w*\s+el\s+aro", r"agach\w*\s+y\s+atraves")),
+    ("giant_ball_net", (r"balon\s+gigante", r"pelota\s+gigante", r"banco\w*\s+como\s+red", r"por\s+encima\s+del\s+banco")),
+    ("bounce", (r"\bbota\w*\b",)),
+    ("air_pass", (r"pase\w*\s+(aereo|por\s+el\s+aire)", r"se\s+pasan\s+(el|un)\s+balon", r"pases?\s+de\s+balon")),
+    ("relay", (r"relevo", r"por\s+turnos\s+cada\s+grupo", r"salida\s+y\s+vuelta")),
+]
+_FORMATIONS = [
+    ("circle", (r"en\s+circulo", r"formando\s+un\s+circulo", r"circulo")),
+    ("pairs", (r"por\s+parejas", r"en\s+parejas")),
+    ("sides", (r"dos\s+equipos", r"dos\s+campos", r"a\s+ambos\s+lados", r"campo\s+contrario")),
+    ("rows", (r"en\s+fila", r"filas", r"grupos\s+en\s+filas")),
+]
+
+def interpret(game):
+    text = _norm(" ".join(str(game.get(k, "")) for k in
+                          ("description", "material", "organization", "development")))
+    skill = "none"
+    for sid, patterns in _SKILLS:
+        if any(re.search(p, text) for p in patterns):
+            skill = sid
+            break
+    formation = None
+    for fid, patterns in _FORMATIONS:
+        if any(re.search(p, text) for p in patterns):
+            formation = fid
+            break
+    return {"skill": skill, "formation": formation}
+
+# ── composición con las primitivas universales ──
+
+def _wire(x, y):
+    return {"x": round((x - 20) * 570 / 760 + 15, 2), "y": round((y - 20) * 330 / 440 + 15, 2)}
+
+def _validate_actions(actions, items):
+    """Acepta las acciones sin conflicto de canales (contrato común).
+
+    Si dos acciones del mismo alumno comparten canal y se solapan, gana la
+    primera en tiempo (orden estable) y la conflictiva se descarta: nunca
+    se emite una secuencia que el contrato rechazaría.
+    """
+    per_player = {}
+    for cue in actions:
+        per_player.setdefault(cue["player"], []).append(cue)
+    accepted = []
+    for player in sorted(per_player):
+        cues = sorted(per_player[player], key=lambda c: (c["from"], c["to"]))
+        kept = []
+        for cue in cues:
+            if not any(diagram_contract.action_conflict(prev, cue) for prev in kept):
+                kept.append(cue)
+        accepted.extend(kept)
+    return accepted
+
+def _circle_scene(game, students, counts):
+    count = max(3, min(12, students))
+    points = ep.circle(cx=400, cy=240, radius=120 + 10 * (count // 6), count=count)
+    items, actions = [], []
+    for p in points:
+        item = {"kind": "blue", **_wire(p["x"], p["y"]), "path": [], "angle": p["angle"]}
+        items.append(item)
+    # Resto de alumnos si hay más que posiciones del círculo: segundo anillo.
+    extra = students - count
+    if extra > 0:
+        inner = ep.circle(cx=400, cy=240, radius=60, count=min(extra, 12))
+        for p in inner[:extra]:
+            items.append({"kind": "red", **_wire(p["x"], p["y"]), "path": [], "angle": p["angle"]})
+    # Balón con secuencia de pases si la dinámica o el material lo justifican.
+    info = interpret(game)
+    text = _norm(str(game.get("material", "")) + " " + str(game.get("description", "")))
+    has_ball = "balon" in text or "pelota" in text or info["skill"] in ("air_pass", "bounce", "giant_ball_net")
+    if has_ball and len(items) >= 3:
+        pupils = [i for i, o in enumerate(items) if o["kind"] in ("blue", "red")]
+        seq, at = [], 20
+        for k in range(min(3, len(pupils) - 1)):
+            src, dst = pupils[k], pupils[k + 1]
+            seq.append({"from": src, "to": dst, "start": at, "end": min(100, at + 16)})
+            actions.append({"player": src, "action": "throw", "from": max(0, at - 5), "to": at})
+            actions.append({"player": dst, "action": "catch", "from": min(99, at + 11), "to": min(100, at + 14)})
+            at += 22
+        if seq:
+            ball = {"kind": "ball", **_wire(points[0]["x"], points[0]["y"]), "path": [], "passSequence": seq}
+            items.append(ball)
+    return items, actions, []
+
+def _rows_scene(game, students, counts):
+    lanes = max(1, min(4, students // 6 or 1))
+    per_lane = max(1, (students + lanes - 1) // lanes)
+    points = ep.rows(lanes=lanes, per_lane=per_lane, front=280, spacing=26)
+    items, actions, transports = [], [], []
+    for lane in range(lanes):
+        for j in range(per_lane):
+            idx = lane * per_lane + j
+            if idx >= students:
+                break
+            p = points[idx]
+            if j == 0:
+                # Corredor: espera, ida, vuelta (trayectoria temporizada).
+                top = 40 + (lane + .5) * 200
+                path = ep.timed_path([
+                    {"x": 280, "y": top, "at": 0}, {"x": 280, "y": top, "at": 10},
+                    {"x": 680, "y": top, "at": 45}, {"x": 680, "y": top, "at": 60},
+                    {"x": 280, "y": top, "at": 100}])
+                items.append({"kind": "blue", **_wire(p["x"], p["y"]),
+                              "path": [_wire(pt["x"], pt["y"]) | ({"at": pt["at"]} if "at" in pt else {}) for pt in path],
+                              "start": 0, "end": 100})
+                actions.append({"player": idx, "action": "run", "from": 10, "to": 45})
+                actions.append({"player": idx, "action": "run", "from": 60, "to": 100})
+            else:
+                items.append({"kind": "blue", **_wire(p["x"], p["y"]), "path": [], "angle": 270})
+    # Cono de referencia al final de cada calle (recogida/vuelta).
+    for lane in range(lanes):
+        top = 40 + (lane + .5) * 200
+        items.append({"kind": "cone", **_wire(600, top), "path": [], "angle": 0})
+    return items, actions, transports
+
+def _pairs_scene(game, students, counts):
+    count = max(1, students // 2)
+    points = ep.pairs(count=min(count, 6))
+    items, actions = [], []
+    for k, p in enumerate(points[:students]):
+        items.append({"kind": "blue" if k % 2 == 0 else "red", **_wire(p["x"], p["y"]),
+                      "path": [], "angle": p["angle"]})
+    # Gestos simétricos alternos en parejas enfrentadas.
+    for pair in range(min(count, 6)):
+        a, b = 2 * pair, 2 * pair + 1
+        if b >= len(items):
+            break
+        actions.append({"player": a, "action": "reach_right", "from": 20, "to": 40})
+        actions.append({"player": b, "action": "reach_left", "from": 20, "to": 40})
+        actions.append({"player": a, "action": "reach_left", "from": 55, "to": 75})
+        actions.append({"player": b, "action": "reach_right", "from": 55, "to": 75})
+    return items, actions, []
+
+def _sides_scene(game, students, counts):
+    count = max(4, min(12, students))
+    points = ep.sides(count=count)
+    items, actions = [], []
+    lefts, rights = [], []
+    for k, p in enumerate(points[:count]):
+        kind = "blue" if p["side"] < 0 else "red"
+        item = {"kind": kind, **_wire(p["x"], p["y"]), "path": [], "angle": 90 if p["side"] < 0 else 270}
+        items.append(item)
+        (lefts if p["side"] < 0 else rights).append(item)
+    # Red de bancos alineados (barrera del planner).
+    for b in ep.barrier(kind="bench", cx=400, cy=240, count=3):
+        items.append({"kind": "bench", **_wire(b["x"], b["y"]), "path": [], "angle": b["angle"]})
+    # Balón con pases cruzados si el material lo justifica.
+    text = _norm(str(game.get("material", "")) + " " + str(game.get("description", "")))
+    if ("balon" in text or "pelota" in text) and lefts and rights:
+        seq, actions2, at = [], [], 20
+        pairs = list(zip(lefts, rights))[:3]
+        for src, dst in pairs:
+            si, di = items.index(src), items.index(dst)
+            seq.append({"from": si, "to": di, "start": at, "end": min(100, at + 16)})
+            actions2.append({"player": si, "action": "throw", "from": max(0, at - 5), "to": at})
+            actions2.append({"player": di, "action": "catch", "from": min(99, at + 11), "to": min(100, at + 14)})
+            at += 22
+        if seq:
+            items.append({"kind": "ball", **_wire(250, 240), "path": [], "passSequence": seq})
+            actions.extend(actions2)
+    return items, actions, []
+
+_COMPOSERS = {
+    "circle": _circle_scene,
+    "rows": _rows_scene,
+    "pairs": _pairs_scene,
+    "sides": _sides_scene,
+}
+
+# Acciones necesarias por dinámica (gemela de SKILL_ACTIONS de fidelity.js).
+_SKILL_ACTIONS = {
+    "hoop_cave": ("hold_hoop_vertical", "pass_through_hoop"),
+    "giant_ball_net": ("throw", "catch"),
+    "bounce": ("bounce",),
+    "air_pass": ("throw", "catch"),
+}
+
+def generate_diagram(game, students, counts=None):
+    """Propuesta determinista desde la ficha. Devuelve {proposal, gaps}.
+
+    gaps: capacidades universales no soportadas (nunca representaciones
+    inventadas). El compositor actual cubre formaciones, trayectorias
+    temporizadas, pases y gestos simétricos; dinámicas específicas como
+    aros verticales o balón gigante requieren capacidades adicionales que
+    se informan aquí.
+    """
+    counts = counts or {}
+    if not isinstance(game, dict) or not str(game.get("id", "")).strip():
+        return {"proposal": None, "gaps": [{"kind": "game", "message": "Falta la ficha del juego."}]}
+    info = interpret(game)
+    gaps = []
+    needed = _SKILL_ACTIONS.get(info["skill"])
+    if info["skill"] in ("hoop_cave", "bounce"):
+        # El compositor universal aún no encadena estas acciones: informar.
+        gaps.append({"kind": "skill", "skill": info["skill"],
+                     "message": "La dinámica «%s» necesita capacidades universales no "
+                                "integradas todavía en el generador local (%s). No se "
+                                "genera una representación incorrecta." %
+                                (info["skill"], ", ".join(needed or (info["skill"],)))})
+        return {"proposal": None, "gaps": gaps}
+    formation = info["formation"] or "circle"
+    composer = _COMPOSERS.get(formation, _circle_scene)
+    items, actions, transports = composer(game, max(1, min(60, students)), counts)
+    if not items:
+        return {"proposal": None, "gaps": [{"kind": "composition", "message": "No se pudo componer la escena."}]}
+    actions = _validate_actions(actions, items)
+    proposal = {"format": "ludomundo-diagram-v1", "gameId": str(game["id"]),
+                "items": items, "actions": actions, "transports": transports}
+    return {"proposal": proposal, "gaps": gaps}
