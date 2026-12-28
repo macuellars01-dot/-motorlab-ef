@@ -315,7 +315,7 @@ Rama activa: `ludomundo-antigravity-desarrollo` (creada desde `origin/fix/studio
 - **Regresión completa en verde**: backend 165/165 · catálogo 7/7 · contrato 10/10 · primitivas 9/9 · generador 7/7 · motor 30/30 · batería por familias 23/24 (+1 rechazo legítimo) · escenas de referencia R1–R6 · ida y vuelta F2 · E2E F3 · f5 · f6 — todas re-ejecutadas sobre 8448 con el motor v0.9 activo. Cuota Gemini intacta (2/10). Producción intacta (health 200 continuo). Despliegues `0c0f74b`→actual con respaldo previo.
 
 ## PUNTO DE RECUPERACIÓN · LUDO Studio v1 (estable)
-**Commit `883d70c` (etiqueta `ludostudio-v1`) · desplegado en la instancia experimental 8448 · producción intacta.**
+**Etiqueta `ludostudio-v1` (raíz de la rama `ludomundo-antigravity-desarrollo`) · desplegado en la instancia experimental 8448 · producción intacta.**
 
 ### Realmente operativo
 - Contrato de datos común Python⇄JS sobre `catalog-studio.json` (límites, canales, validación, `capabilityGap`, reparación de intervalos).
