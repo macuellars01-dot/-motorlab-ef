@@ -182,7 +182,7 @@ option('animated-svg').onclick=()=>exportSvg(true);
 function points(o){return o.closed?[o,...o.path,o]:[o,...o.path]}
 function refreshPassLinks(){
  const playerIds=new Set(objects.filter(o=>o.kind==="alumno").map(o=>o.id));
- for(const o of objects)if(o.carryCues){if(!carryKinds.has(o.kind)||o.path.length||o.passLink||o.passSequence||o.shotLink){delete o.carryCues;continue}o.carryCues=o.carryCues.filter(c=>playerIds.has(c.player)).map(c=>c.coPlayer!==undefined&&!playerIds.has(c.coPlayer)?{player:c.player,from:c.from,to:c.to}:c);if(!o.carryCues.length)delete o.carryCues;}
+ for(const o of objects)if(o.carryCues){if(!carryKinds.has(o.kind)||o.path.length||o.passLink||o.shotLink||(o.passSequence&&!validPossessionChain(o))){delete o.carryCues;continue}o.carryCues=o.carryCues.filter(c=>playerIds.has(c.player)).map(c=>c.coPlayer!==undefined&&!playerIds.has(c.coPlayer)?{player:c.player,from:c.from,to:c.to}:c);if(!o.carryCues.length)delete o.carryCues;}
  for(const ball of objects)if(ball.passSequence){if(!flyableKind(ball.kind)||ball.passLink||ball.shotLink){delete ball.passSequence;continue}ball.passSequence=ball.passSequence.filter(s=>playerIds.has(s.from)&&playerIds.has(s.to)&&s.from!==s.to);if(!ball.passSequence.length)delete ball.passSequence;}
  const players=new Map(objects.filter(o=>o.kind==='alumno').map(o=>[o.id,o]));
  for(const ball of objects){
@@ -314,11 +314,29 @@ function positionAt(o,t){
  if(!held)return rest;
  return basePositionAt(held.player,t);
 }
+// Cadena de posesión: un balón puede combinar passSequence (pases aéreos
+// entre jugadores) y carryCues (posesión en las manos) SI se intercalan sin
+// solapes y cada pase sale del portador anterior y llega al receptor que
+// toma la posesión. Distingue pase entre jugadores de recogida del suelo.
+function validPossessionChain(o){
+ if(!o.carryCues?.length||!o.passSequence?.length)return true;
+ const carries=[...o.carryCues].sort((a,b)=>a.from-b.from);
+ const passes=[...o.passSequence].sort((a,b)=>a.start-b.start);
+ for(const c of carries)for(const s of passes)
+  if(c.from<s.end&&s.start<c.to)return false; // solape temporal
+ for(const s of passes){
+  const prev=carries.filter(c=>c.to<=s.start).pop();
+  if(prev&&prev.player!==s.from)return false;   // el pase sale del portador
+  const next=carries.find(c=>c.from>=s.end);
+  if(next&&next.player!==s.to)return false;     // y lo recibe el siguiente
+ }
+ return true;
+}
 function validCarryBoard(board){
  const players=new Set(board.filter(o=>o?.kind==='alumno').map(o=>o.id)),busy=new Map();
  for(const o of board){
   if(o?.carryCues===undefined)continue;
-  if(!carryKinds.has(o.kind)||!Array.isArray(o.path)||o.path.length||o.passLink||o.passSequence||o.shotLink||!Array.isArray(o.carryCues)||o.carryCues.length>20)return false;
+  if(!carryKinds.has(o.kind)||!Array.isArray(o.path)||o.path.length||o.passLink||o.shotLink||(o.passSequence&&!validPossessionChain(o))||!Array.isArray(o.carryCues)||o.carryCues.length>20)return false;
   let previous=0;
   for(const cue of o.carryCues){
    if(!cue||typeof cue!=='object')return false;
@@ -2600,12 +2618,27 @@ function poseRealistic(m,o,moving,seconds){
   if(!source||!target)return;
   const start=seg.start/100,end=seg.end/100;
   if(!(end>start))return;
+  // Posesión: mientras un alumno transporta el balón (carryCues activo), lo
+  // gobierna el agarre de manos; el vuelo solo aplica entre posesiones.
+  if(ball.carryCues?.length){
+   const st=carryState(ball,progress);
+   if(st.held)return;
+  }
   const k=Math.max(0,Math.min(1,(progress-start)/(end-start)));
   const height=flyableRadius(ball);
   // Arco proporcional al tamaño del balón y a la distancia: un balón gigante
   // necesita volar alto para no atravesar cuerpos ni obstáculos bajos.
   const bScale=ball.scale||1;
   if(seg.state==='before'||(seg.state==='single'&&progress<=start)){
+   // Antes de la primera recogida el balón descansa en el suelo en su
+   // posición (no flota junto al pasador).
+   if(ball.carryCues?.length){
+    const firstPickup=Math.min(...ball.carryCues.map(c=>c.from));
+    if(progress*100<firstPickup){
+     const rest=toWorld(basePositionAt(ball,progress));
+     m.g.position.set(rest.x,0,rest.z);return;
+    }
+   }
    const anchor=passAnchor(source,target,progress,seconds,bScale);
    m.g.position.set(anchor.x,Math.max(height*.4,anchor.y+height*.12),anchor.z);return;
   }

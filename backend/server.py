@@ -108,8 +108,25 @@ def validate_scene(data):
             validate_action_timeline(cues,obj["id"])
         if "carryCues" in obj:
             cues = obj["carryCues"]
+            # Cadena de posesión: un balón puede combinar pases aéreos
+            # (passSequence) y posesión en las manos (carryCues) si se
+            # intercalan sin solapes y cada pase sale del portador anterior
+            # y llega al receptor que toma la posesión.
+            possession_ok = False
+            if isinstance(obj.get("passSequence"), list) and isinstance(cues, list):
+                carries = sorted(cues, key=lambda c: c.get("from", 0))
+                passes = sorted(obj["passSequence"], key=lambda x: x.get("start", 0))
+                possession_ok = all(
+                    not (c["from"] < p2["end"] and p2["start"] < c["to"])
+                    for c in carries for p2 in passes) and all(
+                    (not [c for c in carries if c["to"] <= p2["start"]] or
+                     [c for c in carries if c["to"] <= p2["start"]][-1]["player"] == p2["from"]) and
+                    (not [c for c in carries if c["from"] >= p2["end"]] or
+                     [c for c in carries if c["from"] >= p2["end"]][0]["player"] == p2["to"])
+                    for p2 in passes)
             if (obj["kind"] not in set(CARRYABLE_KINDS)
-                    or obj["path"] or "passLink" in obj or "passSequence" in obj or "shotLink" in obj
+                    or obj["path"] or "passLink" in obj or "shotLink" in obj
+                    or ("passSequence" in obj and not possession_ok)
                     or not isinstance(cues, list) or len(cues) > 20):
                 raise ValueError
             previous = 0

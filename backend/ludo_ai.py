@@ -471,6 +471,32 @@ def plan_transport_geometry(proposal):
         for order, cue in enumerate(chain):
             carrier = items[cue["player"]]
             pickup = board_position(carrier, cue["from"])
+            # ══ Distinción universal: pase entre jugadores ≠ recogida del suelo ══
+            # Una entrega de material LANZABLE (balón) entre dos jugadores
+            # distintos es un pase: se promociona a vuelo (passSequence) del
+            # que suelta al que recibe, que toma la posesión en las manos.
+            # La recogida del suelo (misma posición de reposo o primer
+            # transporte de la cadena) sigue exigiendo proximidad.
+            if (order > 0 and chain[order-1]["player"] != cue["player"]
+                    and material["kind"] in FLYABLE_ALIASES):
+                prev = chain[order-1]
+                start = max(prev["to"], 1)
+                end = max(cue["from"], start + 3)
+                if end >= 100:
+                    end = 99
+                    start = min(start, end - 3)
+                seg = {"from": prev["player"], "to": cue["player"],
+                       "start": start, "end": end}
+                material.setdefault("passSequence", []).append(seg)
+                prev["to"] = start
+                cue["from"] = end
+                if cue["to"] <= cue["from"]:
+                    cue["to"] = min(100, cue["from"] + 10)
+                notices.append(
+                    f"Entrega del balón {index+1} del alumno {prev['player']+1} al alumno {cue['player']+1} "
+                    "convertida en pase (el balón vuela y el receptor lo toma en las manos).")
+                rest = board_position(carrier, cue["to"])
+                continue
             if hypot(rest[0]-pickup[0], rest[1]-pickup[1]) > PICKUP_REACH:
                 if retime(cue, carrier, rest):
                     notices.append(f"Recogida del material {index+1} retrasada hasta el paso del alumno {cue['player']+1} junto al material.")
@@ -485,6 +511,18 @@ def plan_transport_geometry(proposal):
                     material["y"] = min(BOARD_MAX_Y, max(BOARD_MIN_Y, round(pickup[1]+dy*12, 2)))
                     notices.append(f"Material {index+1} situado junto al alumno {cue['player']+1} en el momento de la recogida.")
             rest = board_position(carrier, cue["to"])
+    # Las cadenas de posesión generadas deben quedar ordenadas y coherentes.
+    for index, chain in chains.items():
+        material = items[index]
+        seq = material.get("passSequence")
+        if seq:
+            seq.sort(key=lambda s: s["start"])
+            prev_end = 0
+            for seg in seq:
+                if not prev_end <= seg["start"] < seg["end"] <= 100:
+                    material.pop("passSequence")
+                    break
+                prev_end = seg["end"]
     return notices
 
 HOLD_ACTION = "hold_hoop_vertical"
@@ -792,6 +830,21 @@ def validate_choreography(proposal, required=False):
         used.append((cue["from"],cue["to"]))
     position = board_position
     busy_actions, busy_players, busy_materials = {}, {}, {}
+    # Pases del mismo material: ocupan el intervalo del material (no pueden
+    # solaparse con sus transportes) y registran quién recibe para eximir la
+    # proximidad de la recogida inmediatamente posterior (posesión aérea).
+    pass_arrivals = {}
+    for index, item in enumerate(items):
+        seq = item.get("passSequence")
+        if not isinstance(seq, list):
+            continue
+        arrivals = pass_arrivals.setdefault(index, [])
+        for seg in seq:
+            if (not isinstance(seg, dict) or set(seg) != {"from", "to", "start", "end"}):
+                continue
+            add_interval(busy_materials, index,
+                         {"from": seg["start"], "to": seg["end"]}, "Material")
+            arrivals.append((seg["end"], seg["to"]))
     for cue in actions:
         if (not isinstance(cue,dict) or set(cue)!={"player","action","from","to"} or type(cue["player"]) is not int
                 or cue["player"] not in pupils or not isinstance(cue["action"],str) or cue["action"] not in allowed or not interval(cue)):
@@ -865,6 +918,15 @@ def validate_choreography(proposal, required=False):
         index=cue["item"]
         rest=resting.get(index,(items[index]["x"],items[index]["y"]))
         at=position(items[cue["player"]],cue["from"])
+        # Posesión aérea: si el último pase de este material aterrizó en este
+        # alumno antes de su recogida, el balón llega a sus manos por el aire:
+        # no es una recogida del suelo y no exige proximidad.
+        arrivals=pass_arrivals.get(index,[])
+        if arrivals:
+            last=max((a for a,_ in arrivals if a<=cue["from"]),default=None)
+            if last is not None and any(a==last and to==cue["player"] for a,to in arrivals):
+                resting[index]=position(items[cue["player"]],cue["to"])
+                continue
         gap=hypot(rest[0]-at[0],rest[1]-at[1])
         if gap>33:
             label=STUDIO_MATERIALS.get(_material_id(items[index]["kind"]),{}).get("label",items[index]["kind"])
