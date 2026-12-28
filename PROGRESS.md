@@ -351,3 +351,17 @@ Rama activa: `ludomundo-antigravity-desarrollo` (creada desde `origin/fix/studio
   2. **La auditoría no altera juegos reales**: el flujo de favoritos comprueba el filtro con los favoritos existentes (solo lectura) y la persistencia del favorito se verifica sobre el juego sintético del propio test (crear → favorito → NAS → recarga → conservado → eliminar). Verificado ejecutando la auditoría con una instantánea de revisiones de los 213 juegos reales con registro **antes y después: sin ningún cambio**.
 - «La Ducha» restaurada a su estado natural (`favorite=false`) mediante el propio mecanismo de la app, con revisión limpia y sincronización confirmada. Al recargar, el navegador del docente mostrará el diálogo de conflicto **una sola vez** (ahora con el resumen claro de que solo difiere la marca de tiempo/favorito), y al resolverlo se estabiliza definitivamente.
 - Despliegue experimental `a059359` con respaldo previo; producción intacta (health 200). Auditoría integral re-ejecutada: **27/27 OK**. Sin Gemini.
+
+### FASE 32 (2026-12-28) Sincronización por contenido: fin de los conflictos fantasma por updatedAt
+- **Problema**: el sistema de sincronización comparaba registros por fingerprint completo — incluida `updatedAt` — de modo que dos versiones con **contenido idéntico** y distinta marca de tiempo (relojes de dispositivos, la restauración de La Ducha) se trataban como "dos versiones" y el docente veía un conflicto con datos visiblemente iguales, que podía repetirse en cada recarga.
+- **Corrección generalizada (cliente + servidor)**:
+  - Nuevo comparador de **contenido real** (`contentBody`/`sameContent` en `app.js`): ignora únicamente las marcas de tiempo (`updatedAt`/`updated`) comparando tipo, id, estado de eliminación y todos los datos.
+  - **Detección preventiva en el cliente**: antes de enviar, cualquier registro local cuyo contenido coincida con el último sync confirmado no se envía (no gasta petición ni crea revisiones); además adopta la fecha del servidor (`adoptRemoteDate`) para que el fantasma temporal no reaparezca en el siguiente ciclo.
+  - **409 reconciliado automáticamente**: si el NAS responde conflicto pero el contenido es idéntico, se acepta la versión del servidor sin diálogo, sin nueva revisión, y se reprograma una sincronización limpia.
+  - **Servidor**: en `sync_records`, dos registros que solo difieran en marcas temporales no crean revisión (`content_of`: mismo contenido y estado de eliminación → se conserva la versión del servidor).
+  - **Resolución manual conservada**: solo las diferencias reales de contenido (p. ej. `material: "balones" → "cuerdas"`) abren el diálogo, ahora con el resumen de diferencias de la FASE 31.
+- **Verificación** (8448, sin Gemini, producción intacta):
+  - Escenario del docente reproducido (baseline atrasado + edición local con fecha distinta y mismo contenido): **recargas 1, 2 y 3 sin ningún conflicto**, sin diálogos nativos, «Confirmado por el NAS» estable, **ninguna revisión nueva** en el registro (rev 12 constante).
+  - Conflicto REAL de contenido (dos ediciones divergentes de `material`): el diálogo se abre con las diferencias explícitas y se resuelve manualmente ✓.
+  - **Integridad: 2477/2477 juegos del catálogo base presentes** en la aplicación; los registros de juegos reales permanecen **sin cambios** tras la auditoría integral completa (27/27 OK, instantáneas antes/después idénticas).
+- Despliegue experimental `6c8336b` con respaldo previo (`respaldos/codigo-*`). Producción intacta (health 200).
