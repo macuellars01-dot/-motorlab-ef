@@ -16,7 +16,16 @@ import private_media
 from migrate import MissingReferences, prepare
 from ludo_ai import AIValidationError, chat, validate_diagram_items, validate_action_timeline
 from catalog_bridge import CatalogMismatch, ai_catalog, current_catalog
-from studio_catalog import STUDIO_KINDS, CARRYABLE_KINDS, public_catalog
+from studio_catalog import STUDIO_KINDS, CARRYABLE_KINDS, MATERIALS, public_catalog
+
+# Objetivos de lanzamiento en escenas guardadas: porterías y materiales
+# que reciben lanzamientos (throw sin recepción en el catálogo: cono,
+# diana, canasta, red). Misma familia que el editor y ludo_ai.
+SHOT_TARGET_KINDS = {"porteria"} | {
+    mid for mid, m in MATERIALS.items()
+    if "throw" in (m.get("compatibleActions") or [])
+    and "catch" not in (m.get("compatibleActions") or [])
+}
 
 ROOT = Path(__file__).parent / "public"
 TOKEN = os.environ["MOTORLAB_TOKEN"].encode()
@@ -142,7 +151,7 @@ def validate_scene(data):
                 prev_end = seg["end"]
         if "shotLink" in obj:
             link=obj["shotLink"]
-            goals={o["id"] for o in objects if o["kind"]=="porteria" and not o["path"]}
+            goals={o["id"] for o in objects if o["kind"] in SHOT_TARGET_KINDS and not o["path"]}
             if (obj["kind"]!="balon" or not obj["path"] or obj.get("closed") or "passLink" in obj
                     or not isinstance(link,dict) or set(link)!={"from","goal","style"}
                     or type(link["from"]) is not int or link["from"] not in players
