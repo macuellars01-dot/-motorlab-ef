@@ -1010,6 +1010,17 @@ function withSyncDate(row){
   return {...row,data:{...row.data,[field]:row.updatedAt}};
 }
 const fingerprint=({version,...record})=>JSON.stringify(stable(withSyncDate(record)));
+// Contenido real de un registro, sin marcas de tiempo ni metadatos de
+// sincronización: dos versiones con el mismo contenido y estado de
+// eliminación SON la misma versión aunque difiera updatedAt (relojes de
+// dispositivos distintos no deben generar conflictos ni revisiones).
+const contentBody=record=>{
+  if(record.deleted)return JSON.stringify({type:record.type,id:record.id,deleted:true});
+  if(!record.data)return JSON.stringify({type:record.type,id:record.id});
+  const {updatedAt,updated,...data}=record.data;
+  return JSON.stringify(stable({type:record.type,id:record.id,deleted:false,data}));
+};
+const sameContent=(a,b)=>!!a&&!!b&&contentBody(a)===contentBody(b);
 let baseline=read(KEYS.sync+'.versions',{});
 // Keep canonical bodies in memory. Persist only digests when Web Crypto is available.
 async function digestBody(body){
@@ -1032,6 +1043,35 @@ function persistVersions(versions){
     [key,row.sha256?{version:row.version,sha256:row.sha256}:row])));
   baseline=versions;
 }
+// Repositorio en memoria de los cuerpos brutos del último sync confirmado,
+// para la reconciliación por contenido entre sincronizaciones (el baseline
+// persistido solo guarda versiones/digestos).
+let lastSyncedRaw=new Map();
+const rememberRaw=records=>{for(const r of records)lastSyncedRaw.set(recordKey(r),r)};
+// Adopta la marca de tiempo del servidor en el dato local cuando el
+// contenido es idéntico: así el fingerprint local coincide con el del NAS y
+// la siguiente sincronización no detecta un cambio fantasma.
+function adoptRemoteDate(remote){
+  if(remote.deleted||!remote.data)return;
+  const type=remote.type;
+  if(type==='game'){
+    const o=read(KEYS.overrides,{});
+    const g=o[remote.id];
+    if(g){
+      g.updatedAt=remote.updatedAt;
+      o[remote.id]=g;write(KEYS.overrides,o);
+      const live=games.find(x=>x.id===remote.id);
+      if(live)live.updatedAt=remote.updatedAt;
+    }
+  }else if(type==='session'){
+    const idx=savedSessions.findIndex(x=>x.id===remote.id);
+    if(idx>=0){savedSessions[idx].updatedAt=remote.updatedAt;write(KEYS.sessions,savedSessions)}
+  }else if(type==='unit'){
+    const idx=units.findIndex(x=>x.id===remote.id);
+    if(idx>=0){units[idx].updatedAt=remote.updatedAt;write(KEYS.units,units)}
+  }
+}
+const rawOf=record=>lastSyncedRaw.get(recordKey(record))?.data!==undefined?lastSyncedRaw.get(recordKey(record)):null;
 function showConflict(remote,local){
  const dialog=document.querySelector('#recordConflict');
  if(!remote||!local||dialog.open)return;
@@ -1087,7 +1127,31 @@ async function performSync(opts){
     if(unreadable.size)throw Error('Datos locales ilegibles. Sincronización detenida.');
     const local=buildLocalRecords();
     await hydrateVersions(local,baseline);
-    const changes=local.filter(r=>baseline[recordKey(r)]?.body!==fingerprint(r))
+    // Reconciliación automática por contenido: si el registro local solo
+    // difiere del baseline en metadatos temporales (updatedAt del reloj del
+    // dispositivo), no es un cambio real y no se envía. Evita conflictos
+    // repetitivos y revisiones innecesarias sin tocar los datos locales.
+    const localWithBase=local.map(r=>{
+      const key=recordKey(r);
+      const remote=rawOf(r);
+      if(remote&&sameContent(remote,r)){
+        // Contenido idéntico: adoptar la fecha del servidor en el dato
+        // local para que el fantasma temporal no reaparezca cada recarga.
+        adoptRemoteDate(remote);
+        return {...r,__reconciled:baseline[key]?.version||0};
+      }
+      // Sin cuerpo bruto (baseline histórico de disco): comparar por
+      // digesto/fingerprint del contenido entre el body guardado y el local.
+      const base=baseline[key];
+      if(base?.body){
+        try{
+          const baseRecord=JSON.parse(base.body);
+          if(sameContent(baseRecord,r))return {...r,__reconciled:base.version};
+        }catch(e){}
+      }
+      return r;
+    });
+    const changes=localWithBase.filter(r=>!r.__reconciled&&baseline[recordKey(r)]?.body!==fingerprint(r))
       .map(r=>({...r,version:baseline[recordKey(r)]?.version||0}));
     const known=changes.length?Object.entries(baseline).map(([key,row])=>[...JSON.parse(key),row.version]):[];
     const outdated='NAS incompleto o anterior. Revisa la base de destino antes de sincronizar.';
@@ -1098,14 +1162,31 @@ async function performSync(opts){
     if(response.status===412)throw Error(outdated);
     if(response.status===409){
       const {remote}=await response.json();
-      if(remote)showConflict(withSyncDate(remote),changes.find(r=>recordKey(r)===recordKey(remote)));
+      if(remote){
+        const mine=changes.find(r=>recordKey(r)===recordKey(remote));
+        if(mine&&sameContent(remote,mine)){
+          // Falso conflicto: contenido idéntico (solo difieren metadatos
+          // temporales). Aceptar la versión del NAS sin diálogo y sin
+          // generar nuevas revisiones: el estado del servidor es canónico.
+          mergeRemote([withSyncDate(remote)]);
+          window.studioSync.apply([withSyncDate(remote)]);
+          adoptRemoteDate(remote);
+          renderGames();renderSaved();renderUnits();renderHome();
+          persistVersions({...baseline,[recordKey(remote)]:{version:remote.version,body:fingerprint(remote),raw:remote}});
+          rememberRaw([remote]);
+          setSyncState('pending','Reconciliado con el NAS');
+          scheduleSync();
+          return false;
+        }
+        showConflict(withSyncDate(remote),mine);
+      }
     }
     if(!response.ok)throw Error(response.status===409?'Conflicto · se conserva tu copia local':
       response.status===401?'Revisa el token del NAS':'NAS sin confirmar');
     const {protocol,items,legacyMedia:bases=[]}=await response.json();
     if(protocol!==2||!Array.isArray(items))throw Error('Respuesta del NAS no válida');
     window.dispatchEvent(new Event('ludomundo:media-ready'));
-    const next=Object.fromEntries(items.map(r=>[recordKey(r),{version:r.version,body:fingerprint(r)}]));
+    const next=Object.fromEntries(items.map(r=>[recordKey(r),{version:r.version,body:fingerprint(r),raw:r}]));
     if(Object.keys(next).length!==items.length||items.some(r=>!Number.isSafeInteger(r.version)||r.version<1))
       throw Error('Revisiones del NAS no válidas');
     if(globalThis.crypto?.subtle)await batches(Object.entries(next),async ([key,row])=>{
@@ -1131,6 +1212,7 @@ async function performSync(opts){
     if(confirmed.some(r=>next[recordKey(r)]?.body!==fingerprint(r))||confirmed.length!==items.length)
       throw Error('Revisa los registros incompatibles');
     persistVersions(next);
+    rememberRaw(items);
     try{localStorage.setItem(KEYS.sync+'.confirmed',String(Date.now()))}catch{}
     if($('#syncDialog')?.open)renderPendingChanges();
     const mediaChanged=JSON.stringify(legacyMedia)!==JSON.stringify(bases);

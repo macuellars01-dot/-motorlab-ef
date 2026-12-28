@@ -263,6 +263,19 @@ def sync(batch, *, insert_only=False, known=()):
                     return dict(body, data={field: body["updatedAt"], **body["data"]})
                 if equivalent(normalized(old), normalized(record)):
                     continue
+                # Reconciliación por contenido: si solo difieren las marcas
+                # temporales (relojes de dispositivos), el registro no es un
+                # cambio real; se conserva la versión del servidor sin crear
+                # una revisión nueva.
+                def content_of(body):
+                    if body["deleted"]:
+                        return {"deleted": True}
+                    field = "updated" if body["type"] == "studio-representation" else "updatedAt"
+                    data = dict(body["data"])
+                    data.pop(field, None)
+                    return {"deleted": False, "data": data}
+                if equivalent(content_of(old), content_of(record)):
+                    continue
             if rev != item["version"] or (old and old["deleted"] and not record["deleted"]):
                 raise Conflict(dict(old,version=rev) if old else None)
             if old:
