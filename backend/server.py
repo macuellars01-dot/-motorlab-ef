@@ -461,8 +461,8 @@ class Handler(BaseHTTPRequestHandler):
                     # se unifican en el código que espera el planificador.
                     to_code={v:k for k,v in BOARD_ALIASES.items() if k not in ("blue","red")}
                     plan["materials"]={to_code.get(k,k):n for k,n in plan["materials"].items()}
-                if not isinstance(plan,dict) or plan.get("movement") not in ("slalom","relay"):
-                    raise AIValidationError("Selecciona slalom o relevos.")
+                if not isinstance(plan,dict) or plan.get("movement") not in ("slalom","relay","pass"):
+                    raise AIValidationError("Selecciona slalom, relevos o pases.")
                 SCENE_DURATION=video_ai.SCENE_DURATIONS.get(plan.get("skill"),12) if isinstance(plan,dict) else 12
                 result={"objects":video_ai.scene(plan,payload.get("students")),"duration":SCENE_DURATION}
             elif path == "/api/video-ai/metadata" and self.command == "POST":
