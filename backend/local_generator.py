@@ -287,10 +287,13 @@ def _ring_target_scene(game, students, counts):
         # El balón de SU estación sale hacia el objetivo central.
         ball = station_pairs[i][2]
         ball["shotLink"]["from"] = pupil_index
-    # Alumnos adicionales esperando su turno (estáticos, mirando al centro).
+    # Alumnos adicionales esperando su turno (estáticos, mirando al centro),
+    # en un radio acotado dentro de la pista (la pizarra llega hasta y=460).
+    def _clamp(x, y):
+        return min(760, max(20, x)), min(440, max(30, y))
     for j in range(n_pupils, students):
         ang = 2 * math.pi * (j % count) / count - math.pi / 2 + .35
-        px, py = 400 + 235 * math.cos(ang), 240 + 235 * math.sin(ang)
+        px, py = _clamp(400 + 210 * math.cos(ang), 240 + 200 * math.sin(ang))
         items.append({"kind": "blue" if j % 2 == 0 else "red", **_wire(px, py),
                       "path": [], "angle": int((math.degrees(math.atan2(240 - py, 400 - px)) % 360))})
     return items, actions, transports
