@@ -183,7 +183,7 @@ function points(o){return o.closed?[o,...o.path,o]:[o,...o.path]}
 function refreshPassLinks(){
  const playerIds=new Set(objects.filter(o=>o.kind==="alumno").map(o=>o.id));
  for(const o of objects)if(o.carryCues){if(!carryKinds.has(o.kind)||o.path.length||o.passLink||o.passSequence||o.shotLink){delete o.carryCues;continue}o.carryCues=o.carryCues.filter(c=>playerIds.has(c.player)).map(c=>c.coPlayer!==undefined&&!playerIds.has(c.coPlayer)?{player:c.player,from:c.from,to:c.to}:c);if(!o.carryCues.length)delete o.carryCues;}
- for(const ball of objects)if(ball.passSequence){if(ball.kind!=="balon"||ball.passLink||ball.shotLink){delete ball.passSequence;continue}ball.passSequence=ball.passSequence.filter(s=>playerIds.has(s.from)&&playerIds.has(s.to)&&s.from!==s.to);if(!ball.passSequence.length)delete ball.passSequence;}
+ for(const ball of objects)if(ball.passSequence){if(!flyableKind(ball.kind)||ball.passLink||ball.shotLink){delete ball.passSequence;continue}ball.passSequence=ball.passSequence.filter(s=>playerIds.has(s.from)&&playerIds.has(s.to)&&s.from!==s.to);if(!ball.passSequence.length)delete ball.passSequence;}
  const players=new Map(objects.filter(o=>o.kind==='alumno').map(o=>[o.id,o]));
  for(const ball of objects){
    if(ball.shotLink){
