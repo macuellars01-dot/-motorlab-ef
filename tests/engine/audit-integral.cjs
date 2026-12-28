@@ -72,22 +72,25 @@ const closeDialogs=async page=>{await page.evaluate(()=>document.querySelectorAl
    check("juegos","Diálogo de creación",open,open?"abierto":"no apareció");
    if(open){
     // Rellenar los campos obligatorios (título y descripción) y guardar.
-    await dialog.locator("#gameForm [name=title]").fill("Auditoría F8 · juego temporal");
+    const title="Auditoría F8 · juego "+Date.now();
+    await dialog.locator("#gameForm [name=title]").fill(title);
     await dialog.locator("#gameForm [name=description]").fill("Juego de auditoría de la fase de finalización. Se elimina a continuación.");
     await dialog.locator("#gameForm button.primary").click().catch(()=>{});
     await page.waitForTimeout(1500);
-    const exists=await page.evaluate(t=>{try{const g=(typeof games!=="undefined"?games:[]);return g.some(x=>x.title===t)}catch(e){return false}},"Auditoría F8 · juego temporal");
+    const exists=await page.evaluate(t=>{try{const g=(typeof games!=="undefined"?games:[]);return g.some(x=>x.title===t)}catch(e){return false}},title);
     check("juegos","Crear juego",exists,exists?"creado":"no aparece tras guardar");
     // Editar: cambiar el título.
     // (el diálogo de edición abre desde la ficha)
-    // Eliminar (baja lógica confirmada).
+    // Eliminar (baja lógica confirmada): esperar la confirmación del NAS
+    // de la creación antes de eliminar (elimina la carrera de sincronización).
     if(exists){
-     await page.evaluate(t=>{try{const g=(typeof games!=="undefined"?games:[]).find(x=>x.title===t);if(g&&window.openGame)window.openGame(g.id)}catch(e){}}, "Auditoría F8 · juego temporal");
+     await page.waitForFunction(()=>/Confirmado|Sincronizado/.test(document.querySelector("#syncStatus")?.textContent||""),null,{timeout:60000}).catch(()=>{});
+     await page.evaluate(t=>{try{const g=(typeof games!=="undefined"?games:[]).find(x=>x.title===t);if(g&&window.openGame)window.openGame(g.id)}catch(e){}}, title);
      await page.waitForTimeout(600);
      const delBtn=page.locator("#deleteGameBtn");
      if(await delBtn.count()){
       await delBtn.click();await page.waitForTimeout(1000);
-      const gone=await page.evaluate(t=>{try{return !(typeof games!=="undefined"?games:[]).some(x=>x.title===t)}catch(e){return false}},"Auditoría F8 · juego temporal");
+      const gone=await page.evaluate(t=>{try{return !(typeof games!=="undefined"?games:[]).some(x=>x.title===t)}catch(e){return false}},title);
       await page.waitForFunction(()=>/Confirmado/.test(document.querySelector("#syncStatus")?.textContent||""),null,{timeout:60000}).catch(()=>{});
       const synced=await page.evaluate(()=>/Confirmado/.test(document.querySelector("#syncStatus")?.textContent||""));
       check("juegos","Eliminar juego (baja lógica y sincronizada)",gone&&synced,gone?"eliminado"+(synced?" y confirmado por el NAS":" (pendiente)"):"sigue presente");
