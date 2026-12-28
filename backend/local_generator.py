@@ -350,8 +350,8 @@ def _ring_target_scene(game, students, counts):
         ball.pop("path", None)
         ball["shotSequence"] = [{
             "from": pupil_index, "goal": target_index, "style": "throw",
-            "heldFrom": int(45 + stg[i]), "heldTo": int(56 + stg[i]),
-            "start": int(56 + stg[i]), "end": int(68 + stg[i]),
+            "heldFrom": int(45 + stg[i]), "heldTo": int(55 + stg[i]),
+            "start": int(58 + stg[i]), "end": int(68 + stg[i]),
             "landing": [round(l1[0], 3), round(l1[1], 3)],
         }]
         # Segmento 2 (ronda 2): la pelota que reclamó la lanza ESTE alumno
@@ -362,8 +362,8 @@ def _ring_target_scene(game, students, counts):
         round2_by_ball[ball_claim] = {
             "from": pupil_index,
             "goal": target_index, "style": "throw",
-            "heldFrom": int(87 + stg[i]), "heldTo": int(93 + stg[i]),
-            "start": int(93 + stg[i]), "end": int(97 + stg[i]),
+            "heldFrom": int(86 + stg[i]), "heldTo": int(91 + stg[i]),
+            "start": int(92 + stg[i]), "end": int(96 + stg[i]),
             "landing": [round(d2 * math.cos(ang2), 3), round(d2 * math.sin(ang2), 3)],
         }
     # Ronda 2: adjuntar cada segmento a su pelota reclamada (orden por
