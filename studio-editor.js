@@ -801,11 +801,12 @@ window.studioAutoGenerate=(gameId,options={})=>{
   let regenerating=false;
   if(old){
    // La representación automática debe reflejar la ÚLTIMA versión de la
-   // ficha: si el docente la corrigió después de crearla, se regenera (la
-   // anterior se conserva en el historial del NAS) aunque siga pendiente de
-   // aprobación: el docente ya revisó este juego al crear su representación.
+   // ficha. Cada generación sella la versión de ficha usada (gameStamp);
+   // una representación sin sello (histórica, generada desde la
+   // interpretación inicial sin revisar) se regenera con la versión
+   // corregida actual. El historial del NAS conserva las versiones.
    const g0=catalog().find(game=>String(game.id)===id);
-   const stale=g0&&old.updated&&Date.parse(g0.updatedAt||"")>Date.parse(old.updated);
+   const stale=!!g0&&(!old.gameStamp||Date.parse(g0.updatedAt||"")>Date.parse(old.gameStamp));
    if(!stale)return {record:old,message:"Ya existe una representación automática. Se conserva sin modificar."};
    regenerating=true;
   }
@@ -844,7 +845,7 @@ window.studioAutoGenerate=(gameId,options={})=>{
   const concurrent=records.find(r=>r.id===existingId);
   if(concurrent)return {record:concurrent,message:"Se conserva la representación automática existente."};
   if(tombs[existingId])throw Error("La representación fue eliminada durante la generación.");
-  const record={id:existingId,gameId:id,title:g.title,name:("3D automática · revisar · "+g.title).slice(0,120),loop:false,speed:1,objects:decoded,...explanation,updated:new Date().toISOString()};
+  const record={id:existingId,gameId:id,title:g.title,name:("3D automática · revisar · "+g.title).slice(0,120),loop:false,speed:1,objects:decoded,...explanation,updated:new Date().toISOString(),gameStamp:g.updatedAt};
   if(!validRecord(record))throw Error("No se pudo guardar la representación.");
   // Regeneración de la convención histórica (<id>-studio): el registro
   // antiguo se da de baja (tombstone; el historial del NAS conserva su
@@ -871,7 +872,8 @@ window.studioAutoNeedsUpdate=gameId=>{
  const rec=readyAutoRecord(id);
  if(!rec)return false;
  const g=catalog().find(game=>String(game.id)===id);
- return !!g&&!!rec.updated&&Date.parse(g.updatedAt||"")>Date.parse(rec.updated);
+ // Sin sello (histórica) o con ficha corregida después del sello.
+ return !!g&&(!rec.gameStamp||Date.parse(g.updatedAt||"")>Date.parse(rec.gameStamp));
 };
 window.studioAutoAfterSave=async(games,output,options={})=>{
  if(!window.studioAutoEnabled())return;
