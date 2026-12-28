@@ -19,7 +19,12 @@ api.pupilBody=function({position,crouched=false,scale=1}={}){
 
 /** Envoltura de un material: esfera con radio exterior por tipo y escala. */
 const RADII={balon:.115,aro:.47,pica:.475,cono:.28,chino:.12,cuerda:.15,
- banco:1.5,colchoneta:.55,raqueta:.28,porteria:.8,panuelo:.15,peto:.17};
+ banco:1.5,colchoneta:.55,raqueta:.28,porteria:.8,panuelo:.15,peto:.17,
+ frisbee:.14,pelota_gigante:.38,balon_baloncesto:.12,balon_futbol:.11,
+ balon_voleibol:.105,balon_balonmano:.095,pelota_foam:.05,pelota_tenis:.034,
+ colchoneta_grande:1.0,colchoneta_pequena:.5,cuerda_grande:.2,cuerda_pequena:.1,
+ raqueta_tenis:.2,raqueta_badminton:.17,pala:.14,aro_grande:.5,aro_pequeno:.26,
+ indiaca:.12,zueco:.18};
 api.materialSphere=function({position,kind,scale=1}={}){
  const r=(RADII[kind]||.2)*scale;
  return{x:position.x,y:position.y,z:position.z,radius:r,top:position.y+r};

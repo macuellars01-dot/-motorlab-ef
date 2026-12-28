@@ -73,7 +73,12 @@ api.grip=function(mode,parts){
 
 /** Altura de reposo de materiales apoyados en el suelo (radio exterior). */
 api.restHeight={balon:.115,aro:.47,pica:.045,cono:.25,chino:.065,cuerda:.042,
- banco:.35,colchoneta:.05,raqueta:.045,porteria:.85,panuelo:.04,peto:.025};
+ banco:.35,colchoneta:.05,raqueta:.045,porteria:.85,panuelo:.04,peto:.025,
+ frisbee:.015,pelota_gigante:.375,balon_baloncesto:.12,balon_futbol:.11,
+ balon_voleibol:.105,balon_balonmano:.095,pelota_foam:.05,pelota_tenis:.034,
+ colchoneta_grande:.06,colchoneta_pequena:.025,cuerda_grande:.04,cuerda_pequena:.04,
+ raqueta_tenis:.035,raqueta_badminton:.02,pala:.02,aro_grande:.5,aro_pequeno:.26,
+ indiaca:.15,zueco:.05};
 api.restingY=function(kind,scale=1){
  const r=api.restHeight[kind]||.1;
  return r*scale;

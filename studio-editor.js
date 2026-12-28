@@ -1626,6 +1626,25 @@ function setupStudio3D(){
    case 'saquito':{const n=ball(g,.12,m,0,.08,0);n.scale.set(1.1,.65,1);break}
    case 'plataforma':{box(g,.66,.09,.42,m,0,.17,0);for(const x of [-.22,.22])for(const z of [-.15,.15]){const w=cylinder(g,.08,.08,.06,dark,x,.08,z);w.rotation.x=Math.PI/2}box(g,.06,.28,.06,dark,0,.34,-.12);box(g,.30,.04,.04,dark,0,.48,-.12);break}
    case 'disco_equilibrio':{cylinder(g,.19,.22,.09,m,0,.08,0);const n=ball(g,.20,dark,0,.03,0);n.scale.y=.28;break}
+   case 'frisbee':{const f=cylinder(g,.135,.125,.030,m,0,.018,0);f.scale.z=.92;ring(g,.128,.008,white,0,.033,0);break}
+   case 'pelota_gigante':{ball(g,.375,m,0,.375,0);ring(g,.374,.010,dark,0,.375,0);break}
+   case 'balon_baloncesto':{const b=new T.Group();b.position.y=.12;g.add(b);ball(b,.12,m);for(let i=0;i<3;i++){const n=ring(b,.119,.006,dark);n.rotation.set(i*Math.PI/3,0,i*Math.PI/3)}break}
+   case 'balon_futbol':{const b=new T.Group();b.position.y=.11;g.add(b);ball(b,.11,m);for(let i=0;i<5;i++){const n=ring(b,.109,.006,dark);n.rotation.set(0,i*2*Math.PI/5,Math.PI/3)}break}
+   case 'balon_voleibol':{const b=new T.Group();b.position.y=.105;g.add(b);ball(b,.105,m);for(let i=0;i<3;i++){const n=ring(b,.104,.006,dark);n.rotation.set(i*Math.PI/3+.3,0,i*Math.PI/3)}break}
+   case 'balon_balonmano':{const b=new T.Group();b.position.y=.095;g.add(b);ball(b,.095,m);for(let i=0;i<2;i++){const n=ring(b,.094,.005,dark);n.rotation.set(i*Math.PI/2,0,i*Math.PI/2)}break}
+   case 'pelota_foam':{const n=ball(g,.05,m,0,.05,0);n.material.roughness=.97;break}
+   case 'pelota_tenis':{const n=ball(g,.0335,m,0,.0335,0);ring(g,.033,.003,white,0,.034,0);break}
+   case 'colchoneta_grande':{box(g,1.9,.11,.95,m,0,.06,0);box(g,1.86,.012,.90,white,0,.12,0);for(const x of [-.9,.9])box(g,.14,.10,.92,dark,x,.05,0);break}
+   case 'colchoneta_pequena':{box(g,.95,.05,.48,m,0,.025,0);box(g,.9,.010,.44,white,0,.05,0);break}
+   case 'cuerda_grande':{const pts=[];for(let i=0;i<=36;i++)pts.push(new T.Vector3((i-18)*.13,.04,Math.sin(i/36*Math.PI*2)*.16));mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(pts),36,.018,6,false),m);break}
+   case 'cuerda_pequena':{const pts=[];for(let i=0;i<=16;i++)pts.push(new T.Vector3((i-8)*.09,.04,Math.sin(i/16*Math.PI*2)*.10));mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(pts),16,.015,6,false),m);break}
+   case 'raqueta_tenis':{const n=ring(g,.13,.02,m,0,.05,-.10);n.scale.x=.85;box(g,.05,.05,.34,m,0,.05,.20);for(let j=-2;j<=2;j++){box(g,.007,.01,.24,white,j*.05,.052,-.10);box(g,.24,.01,.007,white,0,.052,-.10+j*.05)}break}
+   case 'raqueta_badminton':{const n=ring(g,.10,.014,m,0,.04,-.06);n.scale.x=.78;box(g,.035,.035,.26,m,0,.04,.16);for(let j=-2;j<=2;j++){box(g,.005,.01,.19,white,j*.04,.042,-.06);box(g,.19,.008,.005,white,0,.042,-.06+j*.045)}break}
+   case 'pala':{const n=cylinder(g,.115,.115,.030,m,0,.075,0);n.rotation.x=Math.PI/2;box(g,.05,.05,.16,m,0,.012,.15);ring(g,.114,.006,white,0,.075,0);break}
+   case 'aro_grande':hoopRing=ring(g,.475,.025,m,0,.05,0);break;
+   case 'aro_pequeno':hoopRing=ring(g,.25,.015,m,0,.04,0);break;
+   case 'indiaca':{cylinder(g,.07,.10,.045,dark,0,.025,0);cylinder(g,.045,.005,.16,m,0,.11,0);for(let i=0;i<4;i++){const a=i*Math.PI/2;const f=box(g,.09,.16,.004,white,Math.cos(a)*.05,.22,Math.sin(a)*.05);f.rotation.y=a}break}
+   case 'zueco':{box(g,.34,.07,.11,m,0,.045,0);box(g,.30,.02,.08,white,0,.085,0);for(const x of [-.13,.13])box(g,.04,.02,.09,dark,x,.012,0);break}
    default:box(g,.40,.40,.40,m,0,.20,0);
   }
   const dims=catalogMaterial?.dimensions||{width:1,height:1,depth:1};
@@ -2121,6 +2140,20 @@ function setupStudio3D(){
    body.rotation.z=-sign*.13*gesture;head.rotation.z=-body.rotation.z*.75;
    arms[0].rotation.z=-.12-1.00*gesture;arms[1].rotation.z=.12+1.00*gesture;
    for(const a of arms){a.userData.joint.rotation.x=-.18*gesture;a.userData.tip.rotation.x=.09*gesture}
+  }else if(action==='chase'){
+   // Persecución: carrera con orientación al objetivo (la trayectoria la
+   // define la representación; el gesto enfatiza la persecución).
+   body.rotation.x=.16*gesture;head.rotation.x=-.10*gesture;
+   for(let i=0;i<2;i++){const sign=i===0?-1:1;
+    arms[i].rotation.x=-.55*gesture;arms[i].rotation.z=sign*.16;arms[i].userData.joint.rotation.x=-.85*gesture;}
+  }else if(action==='evade'){
+   // Evasión: inclinación lateral rápida con brazos en equilibrio.
+   const sway=Math.sin(k*Math.PI*2)*.5+.5;
+   body.rotation.z=(k<.5?-.22:.22)*gesture;body.rotation.x=.10*gesture;
+   arms[0].rotation.z=-.14-1.05*gesture;arms[1].rotation.z=.14+1.05*gesture;
+   for(const a of arms){a.rotation.x=-.35*gesture;a.userData.joint.rotation.x=-.25*gesture}
+   head.rotation.z=-body.rotation.z*.6;
+   legs[0].rotation.x=-.35*gesture;legs[1].userData.joint.rotation.x=.55*gesture;
   }else if(action==='grab'||action==='grab_both'){
    for(let i=0;i<2;i++){const a=arms[i],sign=i===0?-1:1;const use=action==='grab_both'||i===1;a.rotation.x=(use?-1.15*gesture:-.05);a.rotation.z=sign*.14;a.userData.joint.rotation.x=(use?-.55*gesture:-.12);a.userData.tip.rotation.x=.12*gesture}
    if(action==='grab_both'){body.rotation.x=.16*gesture;head.rotation.x=.10*gesture}
