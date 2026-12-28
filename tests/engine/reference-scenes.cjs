@@ -11,8 +11,16 @@ const toDiag=(x,y)=>({x:(x-20)*570/760+15,y:(y-20)*330/440+15});
  const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  const page=await browser.newPage({viewport:{width:1280,height:900}});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
- await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
- await page.goto('http://127.0.0.1:8765/');
+ const BASE=process.env.LUDO_BASE||'http://127.0.0.1:8765/';
+ const TOKEN=process.env.TOKEN||'';
+ await page.route('**/*',r=>{const u=new URL(r.request().url());
+  if(u.hostname==='127.0.0.1'||u.hostname==='ugreen-tailscale.tailfc6c36.ts.net'){
+   const h={...r.request().headers()};
+   if(TOKEN)h['X-MotorLab-Token']=TOKEN;
+   return r.continue({headers:h});
+  }
+  return r.abort();});
+ await page.goto(BASE);
  await page.waitForFunction(()=>window.catalogReady&&window.LudoEngine&&window.LudoEngine.planner&&window.reviewStudioDiagram);
  const mods=await page.evaluate(()=>({modules:Object.keys(window.LudoEngine),
   circle:typeof window.LudoEngine.planner.circle,aim:typeof window.LudoEngine.kinematics.twoBoneAim,
