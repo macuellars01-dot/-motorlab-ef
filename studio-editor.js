@@ -187,7 +187,7 @@ function refreshPassLinks(){
  const players=new Map(objects.filter(o=>o.kind==='alumno').map(o=>[o.id,o]));
  for(const ball of objects){
    if(ball.shotLink){
-     const link=ball.shotLink,source=players.get(link.from),goal=objects.find(o=>o.id===link.goal&&o.kind==="porteria"&&!o.path.length);
+     const link=ball.shotLink,source=players.get(link.from),goal=objects.find(o=>o.id===link.goal&&TARGET_KINDS().has(o.kind)&&!o.path.length);
      if(!source||!goal||!flyableKind(ball.kind)||!ball.path.length||ball.closed||ball.passLink){delete ball.shotLink;continue}
      const a=basePositionAt(source,(ball.start??0)/100),b=basePositionAt(goal,(ball.end??100)/100);
      ball.x=a.x;ball.y=a.y;Object.assign(ball.path.at(-1),{x:b.x,y:b.y});
