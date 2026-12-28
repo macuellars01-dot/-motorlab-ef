@@ -109,13 +109,17 @@ const TOKEN=process.env.TOKEN||"";
   }else console.log("relevos: dinámica no soportada, informada correctamente");
  }
 
- /* 3 · Aro vertical (hoop_cave): capacidad faltante, SIN representación. */
- const statusH=await generate(candidates.hoop,8,"");
- assert.match(statusH,/Capacidades del motor no soportadas/,"Debería informar capacidad faltante: "+statusH);
- assert.match(statusH,/hoop_cave|capacidades universales/,"Mensaje sin capacidad: "+statusH);
- const applyEnabled=await page.evaluate(()=>!document.querySelector("[data-ai-apply]").disabled);
- assert.equal(applyEnabled,false,"No debe haber propuesta aplicable para la dinámica no soportada");
- console.log("aro vertical: capacidad faltante informada, sin representación incorrecta");
+ /* 3 · Aro vertical (hoop_cave): capacidad RECUPERADA de las plantillas de
+  * vídeo, reutilizada sin duplicar y pasada por el contrato. */
+ const nameH="Motor F4 · Aros IA local";
+ const statusH=await generate(candidates.hoop,8,nameH);
+ assert.doesNotMatch(statusH,/Capacidades del motor no soportadas/,"No debería haber huecos: "+statusH);
+ const H=await applyPlaySave(candidates.hoop,nameH);
+ const hoopActions=[...new Set(H.local.objects.flatMap(o=>(o.motionCues||[]).map(c=>c.action)))];
+ assert.ok(hoopActions.includes("hold_hoop_vertical"),"Sin sostenedor de aro: "+hoopActions.join(","));
+ assert.ok(hoopActions.includes("pass_through_hoop"),"Sin atravesar el aro: "+hoopActions.join(","));
+ assert.ok(H.local.objects.some(o=>o.kind==="aro"&&(o.carryCues||[]).length),"Aros sin transporte (sostenedor)");
+ console.log("aro vertical: recuperado de las plantillas, generado, reproducido y guardado ("+hoopActions.join(",")+")");
 
  /* 4 · Proveedor: solo llamadas simuladas (cero Gemini). */
  const calls=await page.evaluate(()=>window.__providerCalls);
