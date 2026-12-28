@@ -691,7 +691,7 @@ function decodeChoreography(p,decoded){
  }
  for(const player of board)for(const cue of player.motionCues||[]){
   if(['bounce','dribble'].includes(cue.action)){
-   if(!board.some(o=>o.kind==='balon'&&o.carryCues?.some(c=>c.player===player.id&&c.from<=cue.from&&c.to>=cue.to)))
+   if(!board.some(o=>bounceableKind(o.kind)&&o.carryCues?.some(c=>c.player===player.id&&c.from<=cue.from&&c.to>=cue.to)))
     throw Error('El bote o la conducción necesita un balón vinculado durante toda la acción.');
    if(cue.action==='dribble'&&(cue.from<(player.start??0)||cue.to>(player.end??100)||
        !player.path.some(p=>Math.hypot(p.x-player.x,p.y-player.y)>.1)))throw Error('La conducción necesita un recorrido del alumno.');
@@ -1111,6 +1111,7 @@ window.studioSync={
 };
 syncButton.onclick=async()=>{syncStatus.textContent=await syncNow()?'Confirmado por el NAS':'Consulta el estado de sincronización'};
 
+const bounceableKind=kind=>{try{const m=LudoCatalog.material(kind);return !!m&&m.compatibleActions?.includes('bounce')}catch(e){return kind==='balon'}};
 function validCues(o){
  if(o.motionCues===undefined)return true;
  const cues=o.motionCues;
@@ -2582,7 +2583,7 @@ function poseRealistic(m,o,moving,seconds){
     m.g.rotation.set(tilt,carrier.g.rotation.y,rock);
     continue;
    }
-   if(o.kind==='balon'&&['bounce','dribble'].includes(carryAction)){
+   if(bounceableKind(o.kind)&&['bounce','dribble'].includes(carryAction)){
     const p=carrier.g.position,yaw=carrier.g.rotation.y,s=held.player.scale||1;
     const cue=carryCue;
     const elapsed=(progress-cue.from/100)*seconds,pulse=((elapsed*1.75)%1+1)%1;

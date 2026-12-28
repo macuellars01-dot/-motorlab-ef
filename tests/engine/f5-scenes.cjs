@@ -133,8 +133,11 @@ const NEW_KINDS=["frisbee","pelota_gigante","balon_baloncesto","balon_futbol","b
    "P4: colchonetas sin diferenciar: "+JSON.stringify([byKind.colchoneta_grande.size,byKind.colchoneta_pequena.size]));
   assert.ok(dims("cuerda_grande",0)>3.5&&dims("cuerda_pequena",0)<1.6,
    "P4: cuerdas sin diferenciar: "+JSON.stringify([byKind.cuerda_grande.size,byKind.cuerda_pequena.size]));
-  assert.ok(dims("aro_grande",1)>.85&&dims("aro_pequeno",1)<.6,
+  assert.ok(dims("aro_grande",0)>.85&&dims("aro_pequeno",0)<.6,
    "P4: aros sin diferenciar: "+JSON.stringify([byKind.aro_grande.size,byKind.aro_pequeno.size]));
+  assert.ok(dims("frisbee",1)<.06&&dims("frisbee",0)>.24,"P4: frisbee debe ser un disco plano: "+JSON.stringify(byKind.frisbee.size));
+  assert.ok(dims("indiaca",1)>.25,"P4: indiaca con plumas (altura): "+JSON.stringify(byKind.indiaca.size));
+  assert.ok(dims("zueco",0)>.3,"P4: zueco alargado: "+JSON.stringify(byKind.zueco.size));
   await panel.screenshot({path:"/private/tmp/f5-materiales.png"});
   console.log("P4 materiales: 19 nuevos renderizados con dimensiones diferenciadas (gigante vs tenis, baloncesto vs balonmano)");
  }
@@ -189,10 +192,12 @@ const NEW_KINDS=["frisbee","pelota_gigante","balon_baloncesto","balon_futbol","b
   * cerrando el hueco de «canasta» detectado en la fase 4. */
  {
   const proposal=JSON.parse(JSON.stringify(GEMINI.proposal));
-  const n=proposal.items.length;
+  // Cerrar los huecos de fidelidad: añadir la canasta y concretar los
+  // balones de la ficha (los jugadores ya tienen acciones 0-100; no se
+  // inventan gestos).
   proposal.items.push({kind:"canasta",...toDiag(560,120),path:[],angle:270});
-  const player=proposal.items.findIndex(i=>i.kind==="blue"||i.kind==="red");
-  proposal.actions.push({player,action:"interact_net_goal",from:70,to:80});
+  const genericBall=proposal.items.findIndex(i=>i.kind==="ball");
+  if(genericBall>=0)proposal.items[genericBall].kind="balon_baloncesto";
   const gap=await page.evaluate(p=>window.LudoEngine.contract.capabilityGap(p),proposal);
   assert.equal(gap.ok,true,"P6: huecos inesperados: "+JSON.stringify(gap.gaps));
   const err=await page.evaluate(p=>{try{window.reviewStudioDiagram(p);return null}catch(e){return e.message}},proposal);
@@ -200,6 +205,7 @@ const NEW_KINDS=["frisbee","pelota_gigante","balon_baloncesto","balon_futbol","b
   const panel=await play({...proposal,format:"ludomundo-diagram-v1",gameId:proposal.gameId});
   const s=await seek(panel,750);
   assert.ok(s.pos.some(o=>o.kind==="canasta"),"P6: canasta renderizada");
+  assert.ok(s.pos.some(o=>o.kind==="balon_baloncesto"),"P6: balón de baloncesto renderizado");
   const report=await page.evaluate(p=>{
    const kinds={blue:"alumno",red:"alumno",ball:"balon",hoop:"aro",canasta:"canasta"};
    const objects=p.items.map((it,i)=>({kind:kinds[it.kind]||it.kind,x:it.x,y:it.y,
@@ -207,6 +213,7 @@ const NEW_KINDS=["frisbee","pelota_gigante","balon_baloncesto","balon_futbol","b
    const game=(typeof games!=="undefined"?games:[]).find(g=>String(g.id)===String(p.gameId));
    return window.LudoEngine.fidelity.report({game,scene:{objects},rules:window.LudoEngine.rules});
   },proposal);
+  console.log("P6 materiales:",JSON.stringify(report.details.materials));
   assert.equal(report.details.materials.missing.length,0,
    "P6: sigue faltando material: "+report.details.materials.missing.join(","));
   const studio=page.locator("#studioView");
