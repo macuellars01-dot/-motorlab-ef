@@ -2670,7 +2670,10 @@ function poseRealistic(m,o,moving,seconds){
   panel.dataset.maxFootHeight=String(heights.length?Math.max(...heights):0);
   // Optional test instrumentation checks actual transformed shoe vertices,
   // not just the analytic support value. No extra vertex work in normal playback.
-  if(panel.dataset.inspectPositions==="1")panel.dataset.positions=JSON.stringify(objects.map(o=>({kind:o.kind,id:o.id,position:models.get(o.id).g.position.toArray()})));
+  if(panel.dataset.inspectPositions==="1")panel.dataset.positions=JSON.stringify(objects.map(o=>{
+   const m=models.get(o.id);let size=null;
+   try{const b=new T.Box3().setFromObject(m.g);size=[+(b.max.x-b.min.x).toFixed(3),+(b.max.y-b.min.y).toFixed(3),+(b.max.z-b.min.z).toFixed(3)]}catch(e){}
+   return {kind:o.kind,id:o.id,position:m.g.position.toArray(),...(size?{size}:{})};}));
   if(panel.dataset.inspectBallSkill==="1")panel.dataset.ballSkillPositions=JSON.stringify(objects.filter(o=>o.kind==="balon"&&o.carryCues?.length).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));
   if(panel.dataset.inspectShot==="1")panel.dataset.shotPositions=JSON.stringify(objects.filter(o=>o.shotLink).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));
   if(panel.dataset.inspectPass==="1")panel.dataset.passPositions=JSON.stringify(objects.filter(o=>o.passLink).map(o=>{const p=models.get(o.id).g.position;return {id:o.id,x:p.x,y:p.y,z:p.z}}));
