@@ -1,0 +1,94 @@
+/* LUDO Engine · kinematics — cinemática inversa de brazos y agarre.
+ *
+ *  twoBoneAim: IK analítica de dos huesos (brazo + antebrazo) que orienta
+ *  la mano hacia un objetivo mundo con codo preferente.
+ *  grip: restricciones de agarre — material personal (una mano), cooperativo
+ *  (pica horizontal entre las manos de la pareja con la carga encima),
+ *  balón sujetado por los lados a la altura de las manos.
+ * Vectores {x,y,z} en metros; ángulos en radianes (rotación local del hueso). */
+(function(global){
+"use strict";
+const api={};
+const v=(x=0,y=0,z=0)=>({x,y,z});
+const sub=(a,b)=>v(a.x-b.x,a.y-b.y,a.z-b.z);
+const add=(a,b)=>v(a.x+b.x,a.y+b.y,a.z+b.z);
+const len=a=>Math.hypot(a.x,a.y,a.z);
+const scale=(a,k)=>v(a.x*k,a.y*k,a.z*k);
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+
+/** IK de dos huesos: ángulos locales {upper,fore} para llevar la mano del
+ * hombro al objetivo. Parámetros en el plano de flexión del brazo
+ * (extensión hacia delante del personaje). bendDir: +1 codo abajo/adelante.
+ * Devuelve null si el objetivo es inalcanzable (se acota al alcance). */
+api.twoBoneAim=function({shoulder,target,upper=.26,fore=.24,bendDir=1}={}){
+ if(!shoulder||!target)return null;
+ const to=sub(target,shoulder);
+ const dist=clamp(len(to),Math.abs(upper-fore)+.01,upper+fore-.01);
+ // Ley de cosenos: ángulo interior del codo.
+ const cosE=(upper*upper+fore*fore-dist*dist)/(2*upper*fore);
+ const elbow=Math.acos(clamp(cosE,-1,1));
+ // Ángulo del brazo respecto a la dirección hombro-objetivo.
+ const cosS=(upper*upper+dist*dist-fore*fore)/(2*upper*dist);
+ const shift=Math.acos(clamp(cosS,-1,1));
+ const reachable=len(to)<=upper+fore-.005;
+ // Convención del motor: rotación negativa extiende el brazo hacia delante;
+ // el objetivo se proyecta en el plano sagital (delante/arriba) del personaje.
+ const dirY=clamp(to.y/ (len(to)||1),-1,1);
+ const base=Math.atan2(Math.hypot(to.x,to.z),to.y); // 0 = abajo; π/2 = delante horizontal
+ const upperAngle=-(base+shift*bendDir);
+ return{upper:upperAngle,fore:-(Math.PI-elbow)*bendDir,reachable,
+  elbowBend:Math.PI-elbow};
+};
+
+/** Restricciones de agarre (metros, en mundo):
+ *  - 'solo': el material cuelga de la mano del portador (balón: top en la
+ *    mano; pica: horizontal en la mano con orientación dada).
+ *  - 'coop': la pica se tiende horizontal entre las manos de ambos
+ *    compañeros (centro en el punto medio) y la carga descansa ENCIMA.
+ *  - 'ball_hands': el balón se sujetan por los lados: centro a la altura
+ *    de las manos (no restándole el radio). */
+api.grip=function(mode,parts){
+ if(mode==="coop_pica"){
+  const{handA,handB}=parts;
+  if(!handA||!handB)return null;
+  const mid=scale(add(handA,handB),.5);
+  const yaw=Math.atan2(handA.x-handB.x,handA.z-handB.z);
+  return{position:mid,yaw,roll:Math.PI/2,kind:"pica"};
+ }
+ if(mode==="ball_on_picas"){
+  const{mid,ballRadius}=parts;
+  if(!mid)return null;
+  return{position:v(mid.x,mid.y+ballRadius,mid.z),kind:"ball"};
+ }
+ if(mode==="ball_hands"){
+  const{anchor,ballRadius}=parts;
+  return{position:v(anchor.x,Math.max(ballRadius*.4,anchor.y+ballRadius*.12),anchor.z)};
+ }
+ if(mode==="solo_pica"){
+  const{hand,yaw=0}=parts;
+  return{position:hand,yaw,roll:Math.PI/2,kind:"pica"};
+ }
+ return null;
+};
+
+/** Altura de reposo de materiales apoyados en el suelo (radio exterior). */
+api.restHeight={balon:.115,aro:.47,pica:.045,cono:.25,chino:.065,cuerda:.042,
+ banco:.35,colchoneta:.05,raqueta:.045,porteria:.85,panuelo:.04,peto:.025};
+api.restingY=function(kind,scale=1){
+ const r=api.restHeight[kind]||.1;
+ return r*scale;
+};
+
+/** Objetivo de manos para sostener un aro vertical: el punto del aro más
+ * cercano a la mano en el cuadrante superior (agarre natural). */
+api.hoopHandTarget=function({hoopCenter,radius=.45,hand,maxReach=.5}={}){
+ if(!hoopCenter||!hand)return null;
+ const d=sub(hand,hoopCenter);
+ const dist=len(d)||.001;
+ const on=scale(d,radius/dist);
+ return add(hoopCenter,on);
+};
+
+if(typeof module!=="undefined")module.exports=api;
+global.LudoEngine=global.LudoEngine||{};Object.assign(global.LudoEngine,{kinematics:api});
+})(typeof window!=="undefined"?window:globalThis);
