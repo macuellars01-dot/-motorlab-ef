@@ -187,8 +187,7 @@ function refreshPassLinks(){
  const players=new Map(objects.filter(o=>o.kind==='alumno').map(o=>[o.id,o]));
  for(const ball of objects){
    if(ball.shotSequence){
-    const byId=new Map(objects.map(o=>[o.id,o]));
-    if(!validShotSequenceBoard(objects.filter(o=>o===ball)))delete ball.shotSequence;
+    if(!validShotSequenceBoard(objects))delete ball.shotSequence;
     continue;
    }
    if(ball.shotLink){
