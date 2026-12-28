@@ -1284,7 +1284,7 @@ const SHOT_HIT_RADIUS=.35;
 // Generación del motor de representaciones: una representación sellada con
 // una generación anterior se regenera al abrirse, porque las capacidades
 // universales (composiciones, secuencia, impactos, persistencia) cambiaron.
-const MOTOR_GENERATION="9-derribe-render";
+const MOTOR_GENERATION="10-derribe-rapido";
 function validCues(o){
  if(o.motionCues===undefined)return true;
  const cues=o.motionCues;
@@ -2678,9 +2678,11 @@ function poseRealistic(m,o,moving,seconds){
   if(!model?.g)return;
   if(model.g.userData.knocked)return;
   model.g.userData.knocked=true;
-  const k=Math.max(0,Math.min(1,(t-end)/Math.max(.001,5)));
+  // Caída rápida (el derribe es un suceso puntual, no un gesto lento): se
+  // completa en ~1,5 puntos de la escena con un pequeño rebote.
+  const k=Math.max(0,Math.min(1,(t-end)/1.5));
   const yaw=Math.atan2(land.x-dest.x,land.z-dest.z)+Math.PI;
-  const fall=1.42,bounce=k<1?Math.sin(k*Math.PI)*.08:0;
+  const fall=1.42,bounce=Math.sin(Math.min(1,k)*Math.PI)*.08;
   model.g.rotation.set(Math.min(1,k*1.06)*(fall+bounce),yaw,0);
  }
  function shotPose(ball,m,byId){
