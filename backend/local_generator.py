@@ -42,7 +42,7 @@ _FORMATIONS = [
 # Expresion corporal: imitacion, ritmo, estatuas... compor en parejas con
 # gestos simetricos (sin desplazamientos inventados).
 _EXPRESSION = (r"imita\w*", r"espejo", r"estatua\w*", r"ritmo", r"mimo", r"dramatiz\w*",
-               r"coreograf\w*", r"expresi\w*\s+corporal", r"gesto\w*", r"representaci\w*",
+               r"coreograf\w*", r"expresi\w*\s+corporal", r"representaci\w*",
                r"teatro", r"canci\w*", r"bail\w*", r"hacerle\s+re\w*")
 
 def interpret(game):
