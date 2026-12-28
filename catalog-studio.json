@@ -212,7 +212,8 @@
     "walk",
     "pick",
     "carry_walk",
-    "jump"
+    "jump",
+    "throw"
    ],
    "compatibility": {
     "board2d": true,

@@ -30,6 +30,10 @@ _SKILLS = [
     ("giant_ball_net", (r"balon\s+gigante", r"pelota\s+gigante", r"banco\w*\s+como\s+red", r"por\s+encima\s+del\s+banco")),
     ("bounce", (r"\bbota\w*\b",)),
     ("chase", (r"persecu\w*", r"\bpillar\b", r"\bpilla\w*\b", r"atrap\w*", r"cazar", r"caza\w*mariposas", r"robar\w*\s+(el|la|los|las)", r"huye\w*")),
+    # Circuito circular con objetivo central de lanzamiento: estaciones
+    # (aros/conos) alrededor de un círculo, corrección alrededor y
+    # lanzamiento al objeto central (cono, diana, canasta, balón sobre cono).
+    ("ring_target", (r"derrib\w*", r"(cono|diana|canasta|balon|bolo)\w*\s+(situad\w*|colocad\w*|en)\w*\s*(en\s+)?el\s+centro", r"centro\s+del\s+circulo\s+.{0,40}(cono|diana|canasta|balon|bolo)", r"circulo\s+.{0,80}(cono|diana|canasta)")),
     ("air_pass", (r"pase\w*\s+(aereo|por\s+el\s+aire)", r"se\s+pasan\s+(el|un)\s+balon", r"pases?\s+de\s+balon")),
     ("relay", (r"relevo", r"por\s+turnos\s+cada\s+grupo", r"salida\s+y\s+vuelta", r"carrera\w*", r"corren\w*\s+(hasta|hacia)", r"salir\s+corriendo", r"correr\w*\s+(a|hasta|hacia)")),
 ]
@@ -225,12 +229,80 @@ def _chase_scene(game, students, counts):
     return items, actions, []
 
 
+def _ring_target_scene(game, students, counts):
+    """Circuito circular con objetivo central: estaciones alrededor de un
+    círculo (p. ej. aros con un balón dentro), alumnos que corren alrededor,
+    se detienen, recogen el balón de la estación más cercana y lo lanzan al
+    objetivo del centro (cono, diana, canasta...). Composición universal de
+    los juegos de precisión con objetivo central (derribar el cono, la
+    diana central, el bolo...)."""
+    import math
+    text = _norm(" ".join(str(game.get(k, "")) for k in ("description", "material")))
+    count = max(4, min(12, students))
+    stations = ep.circle(cx=400, cy=240, radius=170, count=count)
+    items, actions, transports = [], [], []
+    # Objetivo central: el material mencionado (cono por defecto).
+    target_kind = "cono"
+    for kind in ("diana", "canasta", "bolo"):
+        if kind in text:
+            target_kind = "diana" if kind == "diana" else ("canasta" if kind == "canasta" else "cono")
+            break
+    items.append({"kind": target_kind, **_wire(400, 240), "path": [], "angle": 0})
+    target_index = 0
+    # Estaciones: aro + balón dentro de cada una.
+    station_pairs = []
+    for p in stations:
+        aro = {"kind": "aro", **_wire(p["x"], p["y"]), "path": []}
+        ball = {"kind": "ball", **_wire(p["x"], p["y"]), "path": [_wire(400, 240)],
+                "start": 66, "end": 84,
+                "shotLink": {"from": None, "goal": target_index, "style": "throw"}}
+        items.append(aro)
+        items.append(ball)
+        station_pairs.append((p, aro, ball))
+    # Alumnos: en el círculo, ligeramente por fuera de las estaciones;
+    # corren un arco del círculo (trayectoria temporizada), se detienen en
+    # su estación, recogen el balón y lo lanzan al centro.
+    n_pupils = min(students, count)
+    for i in range(n_pupils):
+        station = stations[i]
+        # Posición inicial: el alumno parte junto a su estación.
+        ang = 2 * math.pi * i / count - math.pi / 2
+        px, py = 400 + 205 * math.cos(ang), 240 + 205 * math.sin(ang)
+        # Corre un arco (media vuelta) hasta su estación.
+        next_ang = ang + math.pi
+        nx, ny = 400 + 205 * math.cos(next_ang), 240 + 205 * math.sin(next_ang)
+        path = ep.timed_path([
+            {"x": px, "y": py, "at": 0},
+            {"x": (px + 400 + 205 * math.cos(ang + math.pi / 2)) / 2,
+             "y": (py + 240 + 205 * math.sin(ang + math.pi / 2)) / 2, "at": 28},
+            {"x": nx, "y": ny, "at": 52}])
+        items.append({"kind": "blue" if i % 2 == 0 else "red",
+                      **_wire(px, py),
+                      "path": [_wire(pt["x"], pt["y"]) | ({"at": pt["at"]} if "at" in pt else {}) for pt in path],
+                      "start": 0, "end": 52})
+        pupil_index = len(items) - 1
+        actions.append({"player": pupil_index, "action": "run", "from": 4, "to": 52})
+        actions.append({"player": pupil_index, "action": "pick", "from": 54, "to": 62})
+        actions.append({"player": pupil_index, "action": "throw", "from": 64, "to": 70})
+        # El balón de SU estación sale hacia el objetivo central.
+        ball = station_pairs[i][2]
+        ball["shotLink"]["from"] = pupil_index
+    # Alumnos adicionales esperando su turno (estáticos, mirando al centro).
+    for j in range(n_pupils, students):
+        ang = 2 * math.pi * (j % count) / count - math.pi / 2 + .35
+        px, py = 400 + 235 * math.cos(ang), 240 + 235 * math.sin(ang)
+        items.append({"kind": "blue" if j % 2 == 0 else "red", **_wire(px, py),
+                      "path": [], "angle": int((math.degrees(math.atan2(240 - py, 400 - px)) % 360))})
+    return items, actions, transports
+
+
 _COMPOSERS = {
     "circle": _circle_scene,
     "rows": _rows_scene,
     "pairs": _pairs_scene,
     "sides": _sides_scene,
     "chase": _chase_scene,
+    "ring_target": _ring_target_scene,
 }
 
 # ── recuperación de capacidades ya desarrolladas (plantillas de vídeo) ──
@@ -340,6 +412,8 @@ def generate_diagram(game, students, counts=None):
         formation = "rows"
     elif info["skill"] == "chase":
         formation = "chase"
+    elif info["skill"] == "ring_target":
+        formation = "ring_target"
     else:
         formation = info["formation"]
     # El contenido motriz de expresion corporal (imitacion, ritmo, gestos)

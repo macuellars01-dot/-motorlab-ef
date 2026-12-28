@@ -795,7 +795,17 @@ window.studioAutoGenerate=(gameId,options={})=>{
   const existingId="auto3d-"+id;
   if(existingId.length>150)throw Error("Identificador de juego demasiado largo.");
   const old=readyAutoRecord(id);
-  if(old)return {record:old,message:"Ya existe una representación automática. Se conserva sin modificar."};
+  let regenerating=false;
+  if(old){
+   // La representación automática debe reflejar la ÚLTIMA versión de la
+   // ficha: si el docente la corrigió después de crearla, se regenera (la
+   // anterior se conserva en el historial del NAS) aunque siga pendiente de
+   // aprobación: el docente ya revisó este juego al crear su representación.
+   const g0=catalog().find(game=>String(game.id)===id);
+   const stale=g0&&old.updated&&Date.parse(g0.updatedAt||"")>Date.parse(old.updated);
+   if(!stale)return {record:old,message:"Ya existe una representación automática. Se conserva sin modificar."};
+   regenerating=true;
+  }
   if(tombs[existingId])throw Error("La representación automática fue eliminada. Usa Crear animación para generar otra.");
   const cfg=getSettings();
   if(!cfg.token||new URL(cfg.url).origin!==location.origin)throw Error("Configura la sincronización con el NAS.");
@@ -807,14 +817,20 @@ window.studioAutoGenerate=(gameId,options={})=>{
   const g=catalog().find(game=>String(game.id)===id);
   if(!g)throw Error("La ficha no está disponible.");
   const reviewedVideo=options.reviewedVideo===true&&id.startsWith("video-");
-  if(g.needsReview&&!reviewedVideo)throw Error("Revisa las reglas y la seguridad de la ficha antes de generar el 3D.");
+  if(g.needsReview&&!reviewedVideo&&!regenerating)throw Error("Revisa las reglas y la seguridad de la ficha antes de generar el 3D.");
   const before=JSON.stringify([g.title,g.description,g.rules,g.organization,g.development,g.material,g.updatedAt]),defaults=cardDiagramDefaults(g);
   const students=options.students??defaults.students??autoPreference().students;
   const counts=options.counts??defaults.counts;
   if(!Number.isInteger(students)||students<1||students>60)throw Error("Número de alumnos no válido.");
   if(students+Object.values(counts).reduce((a,b)=>a+b,0)>100)throw Error("Demasiados elementos para una representación automática. Usa el editor.");
-  const response=await fetch(cfg.url.replace(/\/$/,"")+"/ai/chat",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({operation:"generate_diagram",students,counts,animated:true,choreography:true,presentation:true,provider:"gemini",prompt:"Crea una representación 3D ilustrativa y editable de una ronda del juego. Respeta las reglas de la ficha sincronizada y las cantidades indicadas. No inventes reglas, ganadores, puntuaciones ni transportes; si una acción no puede justificarse, omítela. "+(defaults.students===null&&!options.students?"El número de alumnos es una hipótesis de demostración. ":"")+"Distribuye los participantes según las agrupaciones de la ficha.",catalog:[{id:g.id}] }),signal:AbortSignal.timeout(90000)});
-  const data=await response.json();if(!response.ok)throw Error(data.error||"Gemini no disponible.");
+  // El 3D automático usa el MOTOR LOCAL (determinista y sin coste) con la
+  // última versión de la ficha; las capacidades no soportadas se informan
+  // en lugar de inventar una representación incorrecta. Gemini sigue
+  // disponible con «Generar propuesta» desde el editor.
+  const response=await fetch(cfg.url.replace(/\/$/,"")+"/ai/chat",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({operation:"generate_diagram",students,counts,animated:true,choreography:true,presentation:true,provider:"simulated",prompt:"Crea una representación 3D ilustrativa y editable de una ronda del juego con la última versión de las reglas de la ficha.",catalog:[{id:g.id}] }),signal:AbortSignal.timeout(90000)});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error||"El motor local no disponible.");
+  if(data.capabilityGaps?.length)throw Error("Capacidad del motor no soportada todavía: "+data.capabilityGaps.map(x=>x.message).join(" ")+" Puedes generarla con Gemini desde «Generar propuesta».");
   if(!Array.isArray(data.proposal?.actions)||!Array.isArray(data.proposal?.transports))throw Error("Falta la secuencia 3D.");
   const decoded=decodeDiagram(data.proposal,id);checkDiagramCounts(data.proposal.items,counts);
   const explanation=decodeAutoPresentation(data.proposal.presentation,g.title);
@@ -836,6 +852,15 @@ window.studioAutoGenerate=(gameId,options={})=>{
  autoPending.set(id,task);autoQueue=task;
  task.then(()=>autoPending.delete(id),()=>autoPending.delete(id));
  return task;
+};
+// ¿La representación automática de este juego está desfasada respecto a la
+// ficha? Lo usa el editor de fichas para regenerarla tras cada corrección.
+window.studioAutoNeedsUpdate=gameId=>{
+ const id=String(gameId);
+ const rec=readyAutoRecord(id);
+ if(!rec)return false;
+ const g=catalog().find(game=>String(game.id)===id);
+ return !!g&&!!rec.updated&&Date.parse(g.updatedAt||"")>Date.parse(rec.updated);
 };
 window.studioAutoAfterSave=async(games,output,options={})=>{
  if(!window.studioAutoEnabled())return;
@@ -1164,7 +1189,7 @@ const TARGET_KINDS=()=>{try{
   for(const m of LudoCatalog.materials()){const a=m.compatibleActions||[];
    if(a.includes('throw')&&!a.includes('catch'))set.add(m.id)}
   return set}catch(e){return new Set(['porteria'])}};
-const TARGET_ARRIVAL={porteria:0,canasta:1.30,diana:.32,red:.85};
+const TARGET_ARRIVAL={porteria:0,canasta:1.30,diana:.32,red:.85,cono:.30};
 function validCues(o){
  if(o.motionCues===undefined)return true;
  const cues=o.motionCues;

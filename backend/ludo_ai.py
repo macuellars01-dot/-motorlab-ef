@@ -1211,6 +1211,36 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
             return {"reply": " ".join(gap["message"] for gap in local["gaps"]),
                     "proposal": None, "capabilityGaps": local["gaps"],
                     "providerUsed": "simulated"}
+        # Presentación universal: textos explicativos derivados de las fases
+        # reales de la composición (solo se anuncian acciones presentes), con
+        # espaciado suficiente para su lectura (validado por el editor).
+        proposal = local["proposal"]
+        phases = []
+        for action, text in (
+                ("run", "Corren siguiendo el recorrido"),
+                ("walk", "Se desplazan caminando"),
+                ("chase", "Persiguen a los fugitivos"),
+                ("pick", "Recogen el material más cercano"),
+                ("throw", "Lanzan hacia el objetivo"),
+                ("catch", "Reciben el material"),
+                ("strike", "Golpean el material"),
+                ("kick", "Golpean con el pie"),
+                ("bounce", "Botan el balón al desplazarse"),
+                ("hold_hoop_vertical", "Sostienen el aro vertical")):
+            cues = [c for c in proposal.get("actions", []) if c["action"] == action]
+            if cues:
+                phases.append((min(c["from"] for c in cues), text))
+        phases.sort()
+        captions = [{"at": 0, "text": "Comienza la actividad"}]
+        last = 0
+        for at, text in phases:
+            if len(captions) >= 5:
+                break
+            slot = max(at, last + 15)
+            if slot <= 95:
+                captions.append({"at": slot, "text": text})
+                last = slot
+        proposal["presentation"] = {"duration": 20, "captions": captions}
         output = {"reply": "Propuesta determinista del motor LUDO Engine (proveedor "
                            "simulado, sin coste): formaciones y trayectorias de las "
                            "primitivas universales, acciones validadas por el contrato.",
