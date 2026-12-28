@@ -190,7 +190,8 @@ function refreshPassLinks(){
      const link=ball.shotLink,source=players.get(link.from),goal=objects.find(o=>o.id===link.goal&&TARGET_KINDS().has(o.kind)&&!o.path.length);
      if(!source||!goal||!flyableKind(ball.kind)||!ball.path.length||ball.closed||ball.passLink){delete ball.shotLink;continue}
      const a=basePositionAt(source,(ball.start??0)/100),b=basePositionAt(goal,(ball.end??100)/100);
-     ball.x=a.x;ball.y=a.y;Object.assign(ball.path.at(-1),{x:b.x,y:b.y});
+     if(Math.hypot(a.x-ball.x,a.y-ball.y)>45){ball.x=a.x;ball.y=a.y;}
+     Object.assign(ball.path.at(-1),{x:b.x,y:b.y});
      continue;
    }
    if(!ball.passLink)continue;
@@ -673,8 +674,13 @@ function decodeChoreography(p,decoded){
     throw Error("Tiro a objetivo no válido.");
   ball.shotLink={from:link.from,goal:link.goal,style:link.style};
   const a=basePositionAt(board[link.from],ball.start/100),b=basePositionAt(board[link.goal],ball.end/100);
-  if(Math.hypot(a.x-b.x,a.y-b.y)<26)throw Error("El origen del tiro está demasiado cerca de la portería.");
-  ball.x=a.x;ball.y=a.y;ball.path[ball.path.length-1]={x:b.x,y:b.y};
+  if(Math.hypot(a.x-b.x,a.y-b.y)<26)throw Error("El origen del tiro está demasiado cerca del objetivo.");
+  // El material permanece en SU posición de reposo (p. ej. dentro de un
+  // aro) mientras el lanzador pueda recogerlo desde ahí a la hora del tiro;
+  // solo se reubica junto al lanzador si su posición original es
+  // inalcanzable (suposición histórica de saque desde el punto).
+  if(Math.hypot(a.x-ball.x,a.y-ball.y)>45){ball.x=a.x;ball.y=a.y;}
+  ball.path[ball.path.length-1]={x:b.x,y:b.y};
  }
  for(const cue of actions){
   if(!cue||Object.keys(cue).length!==4||!integerIndex(cue.player)||board[cue.player].kind!=='alumno')throw Error('Acción 3D sin alumno válido.');

@@ -35,7 +35,7 @@ const GAME="video-1cf33ee9ab8010704d1715325d0ebfbaea735173594e20cfd1276b2a1e421d
  await page.locator("[data-view=studio]").click();
  const studio=page.locator("#studioView");
  await studio.waitFor({state:"visible"});
- await studio.locator("[data-find]").fill("");
+ await studio.locator("[data-find]").fill("3D automática");
  await page.waitForTimeout(400);
  const row=studio.locator("[data-list] .studio-recent-item",{hasText:"Circuito de relevos"}).first();
  await row.locator("button",{hasText:"Abrir"}).click();
