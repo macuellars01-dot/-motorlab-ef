@@ -51,7 +51,7 @@ class AdapterTests(unittest.TestCase):
         bad["items"].pop()
         with patch("providers.generate",return_value=dict(reply="Representación",proposal=bad)), self.assertRaisesRegex(ValueError,"cantidades"):
             chat(request)
-        for key,value,message in (("x",586,"Coordenada"),("kind","unknown","Elemento"),("path",[dict(x=30,y=110)]*13,"Trayectoria")):
+        for key,value,message in (("x",586,"Coordenada"),("kind","unknown","Elemento"),("path",[dict(x=30,y=110)]*25,"Trayectoria")):
             bad=deepcopy(proposal)
             bad["items"][0][key]=value
             with patch("providers.generate",return_value=dict(reply="Representación",proposal=bad)), self.assertRaisesRegex(ValueError,message):

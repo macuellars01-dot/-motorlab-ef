@@ -23,7 +23,7 @@ class StudioPaths(unittest.TestCase):
     def test_path(self):
         self.run_item({"kind":"blue","x":20,"y":20,"path":[{"x":100,"y":100}]*12})
     def test_invalid(self):
-        for extra in ({"path":[{"x":100,"y":100}]*13},{"path":[{"x":600,"y":20}]},{"path":[{"x":20}]},{"path":[{"x":True,"y":20}]},{"path":"bad"},{"path":[],"tx":100,"ty":100},{"tx":100}):
+        for extra in ({"path":[{"x":100,"y":100}]*25},{"path":[{"x":600,"y":20}]},{"path":[{"x":20}]},{"path":[{"x":True,"y":20}]},{"path":"bad"},{"path":[],"tx":100,"ty":100},{"tx":100}):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
                 self.run_item({"kind":"blue","x":20,"y":20,**extra})
 if __name__ == "__main__":

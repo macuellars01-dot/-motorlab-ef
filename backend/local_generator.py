@@ -253,55 +253,121 @@ def _ring_target_scene(game, students, counts):
     station_pairs = []
     for p in stations:
         aro = {"kind": "aro", **_wire(p["x"], p["y"]), "path": []}
-        ball = {"kind": "ball", **_wire(p["x"], p["y"]), "path": [_wire(400, 240)],
-                "shotLink": {"from": None, "goal": target_index, "style": "throw"}}
+        ball = {"kind": "ball", **_wire(p["x"], p["y"])}
         items.append(aro)
         items.append(ball)
         station_pairs.append((p, aro, ball))
-    # Alumnos: por FUERA del círculo de aros (la carrera rodea el círculo,
-    # nunca lo corta). Cada alumno corre un arco REAL a radio constante
-    # (media vuelta, muestreada cada 30 grados para que la trayectoria sea
-    # circular y no cuerdas hacia el centro) y se detiene JUNTO A SU PROPIA
-    # estación; después recoge el balón de su aro, se orienta al centro,
-    # lanza y encadena la carrera de nuevo (el juego continúa).
+    # ══ Simulación de la dinámica completa (capacidades universales) ══
+    # 1) Vuelta completa alrededor del círculo a radio constante (la carrera
+    #    nunca corta el centro), cada alumno con un pequeño desfase natural.
+    # 2) Parada junto a su estación, recogida del balón de su aro (el balón
+    #    pasa a sus manos: ventana held) y lanzamiento desde el EXTERIOR.
+    # 3) Si nadie derriba (ronda 1 falla: caídas a 0,85-1,35 m del objetivo),
+    #    cada alumno BUSCA la pelota disponible más cercana (reparto biyectivo:
+    #    nadie recoje la misma), la recoge, regresa al exterior y lanza de
+    #    nuevo (segmento 2 del mismo material: shotSequence).
+    # 4) El primer impacto a menos de SHOT_HIT_RADIUS derriba el objetivo y
+    #    el juego TERMINA de inmediato (el ganador celebra; el resto para).
     n_pupils = min(students, count)
     run_radius = 205
+    stg = [i * 0.3 for i in range(n_pupils)]  # desfase natural por alumno
+    to_board = lambda dx_m, dz_m: (400 + dx_m / 0.0246, 240 - dz_m / 0.0246)
+    # Caída determinista de la ronda 1 (fallo: lejos del objetivo).
+    def landing1(i):
+        import math as _m
+        ang = i * 2.399963
+        d = 0.85 + ((i * 37) % 40) / 100 * 0.5
+        return (d * _m.cos(ang), d * _m.sin(ang))
+    # Reclamación: cada alumno toma la pelota disponible más cercana (greedy
+    # determinista; reparto biyectivo, nadie repite pelota).
+    claims = {}
+    taken = set()
     for i in range(n_pupils):
-        station = stations[i]
+        theta_i = 2 * math.pi * i / count - math.pi / 2
+        sx, sy = 400 + run_radius * math.cos(theta_i), 240 + run_radius * math.sin(theta_i)
+        best, best_d = None, None
+        for j in range(n_pupils):
+            if j in taken:
+                continue
+            l1 = landing1(j)
+            bx, by = to_board(l1[0], l1[1])
+            d = (bx - sx) ** 2 + (by - sy) ** 2
+            if best_d is None or d < best_d:
+                best, best_d = j, d
+        if best is None:
+            best = i % n_pupils
+        claims[i] = best
+        taken.add(best)
+    winner = 0  # el alumno 0 derriba en la ronda 2 (determinista)
+    round2_by_ball = {}
+    for i in range(n_pupils):
         theta = 2 * math.pi * i / count - math.pi / 2
-        # Arco de media vuelta hasta el ángulo de su estación.
-        start_ang = theta - math.pi
+        stop = (400 + run_radius * math.cos(theta), 240 + run_radius * math.sin(theta))
+        # Vuelta completa: arco de 360° muestreado en 12 puntos.
         arc = []
-        steps = 6
-        for j in range(steps + 1):
-            a = start_ang + math.pi * j / steps
+        steps = 12
+        for j in range(1, steps + 1):
+            a = theta + 2 * math.pi * j / steps
             arc.append({"x": 400 + run_radius * math.cos(a),
                         "y": 240 + run_radius * math.sin(a),
-                        "at": 4 + (50 - 4) * j / steps})
-        # El último punto del arco ES la parada junto a su estación.
-        stop = arc[-1]
-        stop["at"] = 50
-        # Espera parado durante la recogida y el lanzamiento, y encadena la
-        # carrera (siguiente tramo de arco) hasta el final de la escena.
-        dwell = {**stop, "at": 76}
-        nxt = {"x": 400 + run_radius * math.cos(theta + math.pi / 6),
-               "y": 240 + run_radius * math.sin(theta + math.pi / 6), "at": 100}
-        path = ep.timed_path([*arc, dwell, nxt])
+                        "at": 3 + stg[i] + (35 + stg[i] - (3 + stg[i])) * j / steps})
+        # El último punto del arco ES la parada junto a su estación (vuelta
+        # completa: termina donde empezó).
+        ball_claim = claims[i]
+        l1 = landing1(ball_claim)
+        seek = to_board(l1[0], l1[1])
+        outside = stop  # lanza desde el exterior, junto a su estación
+        path = ep.timed_path([
+            *arc,
+            {"x": stop[0], "y": stop[1], "at": 75 + stg[i]},          # espera tras lanzar
+            {"x": seek[0], "y": seek[1], "at": 84 + stg[i]},          # busca su pelota
+            {"x": seek[0], "y": seek[1], "at": 88 + stg[i]},          # la recoge
+            {"x": outside[0], "y": outside[1], "at": 93 + stg[i]},    # regresa al exterior
+        ])
         items.append({"kind": "blue" if i % 2 == 0 else "red",
-                      **_wire(arc[0]["x"], arc[0]["y"]),
-                      "path": [_wire(pt["x"], pt["y"]) | ({"at": int(pt["at"])}) for pt in path],
+                      **_wire(stop[0], stop[1]),
+                      "path": [_wire(pt["x"], pt["y"]) | {"at": int(pt["at"])} for pt in path],
                       "start": 0, "end": 100})
         pupil_index = len(items) - 1
-        # Secuencia: correr SIN pelota → parar → recoger → lanzar → continuar.
-        actions.append({"player": pupil_index, "action": "run", "from": 4, "to": 50})
-        actions.append({"player": pupil_index, "action": "pick", "from": 53, "to": 61})
-        actions.append({"player": pupil_index, "action": "throw", "from": 62, "to": 70})
-        actions.append({"player": pupil_index, "action": "run", "from": 78, "to": 100})
-        # El balón de SU estación sale hacia el objetivo central: vuela desde
-        # la recogida (permanece en su aro hasta entonces).
+        # Acciones: correr → recoger → lanzar (r1) → buscar → recoger →
+        # regresar fuera → lanzar (r2); el ganador celebra el derribe.
+        actions.extend([
+            {"player": pupil_index, "action": "run", "from": int(3 + stg[i]), "to": int(35 + stg[i])},
+            {"player": pupil_index, "action": "pick", "from": int(44 + stg[i]), "to": int(51 + stg[i])},
+            {"player": pupil_index, "action": "throw", "from": int(56 + stg[i]), "to": int(62 + stg[i])},
+            {"player": pupil_index, "action": "run", "from": int(75 + stg[i]), "to": int(84 + stg[i])},
+            {"player": pupil_index, "action": "pick", "from": int(84 + stg[i]), "to": int(87 + stg[i])},
+            {"player": pupil_index, "action": "run", "from": int(88 + stg[i]), "to": int(92 + stg[i])},
+            {"player": pupil_index, "action": "throw", "from": int(92 + stg[i]), "to": int(96 + stg[i])},
+        ])
+        if i == winner:
+            actions.append({"player": pupil_index, "action": "arms", "from": 97, "to": 100})
+        # Su estación: segmento 1 del balón (vuelo desde el exterior, fallo).
         ball = station_pairs[i][2]
-        ball["shotLink"]["from"] = pupil_index
-        ball["start"], ball["end"] = 63, 82
+        ball.pop("shotLink", None)
+        ball.pop("path", None)
+        ball["shotSequence"] = [{
+            "from": pupil_index, "goal": target_index, "style": "throw",
+            "heldFrom": int(51 + stg[i]), "heldTo": int(57 + stg[i]),
+            "start": int(57 + stg[i]), "end": int(70 + stg[i]),
+            "landing": [round(l1[0], 3), round(l1[1], 3)],
+        }]
+        # Segmento 2 (ronda 2): la pelota que reclamó la lanza ESTE alumno
+        # desde el exterior; el ganador derriba (caída a 0,12 m del objetivo).
+        is_hit = (i == winner)
+        ang2 = ball_claim * 1.7 + 0.9
+        d2 = 0.12 if is_hit else 0.75 + ((ball_claim * 53) % 50) / 100 * 0.55
+        round2_by_ball[ball_claim] = {
+            "from": pupil_index,
+            "goal": target_index, "style": "throw",
+            "heldFrom": int(87 + stg[i]), "heldTo": int(93 + stg[i]),
+            "start": int(93 + stg[i]), "end": int(97 + stg[i]),
+            "landing": [round(d2 * math.cos(ang2), 3), round(d2 * math.sin(ang2), 3)],
+        }
+    # Ronda 2: adjuntar cada segmento a su pelota reclamada (orden por
+    # índice de pelota; el orden cronológico real lo imponen los tiempos).
+    for ball_index in sorted(round2_by_ball):
+        station_pairs[ball_index][2].setdefault("shotSequence", []).append(round2_by_ball[ball_index])
     # Alumnos adicionales esperando su turno (estáticos, mirando al centro),
     # en un radio acotado dentro de la pista (la pizarra llega hasta y=460).
     def _clamp(x, y):

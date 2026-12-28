@@ -119,7 +119,9 @@ def validate_diagram_items(items):
             raise AIValidationError("Destino incompleto.")
         if "path" in item:
             path = item["path"]
-            if "tx" in item or "ty" in item or not isinstance(path, list) or len(path) > 12:
+            # Vueltas completas al círculo y búsquedas encadenadas necesitan
+            # más puntos para que la trayectoria no corte el centro.
+            if "tx" in item or "ty" in item or not isinstance(path, list) or len(path) > 24:
                 raise AIValidationError("Trayectoria no válida.")
             for point_index,point in enumerate(path):
                 if not isinstance(point, dict) or any(type(point.get(k)) not in (int,float) or not 15 <= point[k] <= upper for k,upper in (("x",585),("y",345))):
@@ -151,6 +153,25 @@ def validate_diagram_items(items):
                         or not prev_end <= seg["start"] < seg["end"] <= 100):
                     raise AIValidationError("Paso de la secuencia de pases no válido.")
                 prev_end = seg["end"]
+        if "shotSequence" in item:
+            seq = item["shotSequence"]
+            if (item["kind"] not in FLYABLE_ALIASES or "passLink" in item or "shotLink" in item
+                    or "passSequence" in item or not isinstance(seq, list) or not 1 <= len(seq) <= 6):
+                raise AIValidationError("Secuencia de lanzamientos no válida.")
+            prev = 0
+            for seg in seq:
+                if (not isinstance(seg, dict)
+                        or set(seg) != {"from", "goal", "style", "start", "end", "heldFrom", "heldTo", "landing"}
+                        or any(type(seg[k]) is not int for k in ("from", "goal", "start", "end", "heldFrom", "heldTo"))
+                        or not (0 <= seg["from"] < len(items) and 0 <= seg["goal"] < len(items))
+                        or items[seg["from"]]["kind"] not in ("blue", "red")
+                        or items[seg["goal"]]["kind"] not in TARGET_ALIASES or items[seg["goal"]].get("path") or "tx" in items[seg["goal"]]
+                        or seg["style"] not in ("kick", "throw")
+                        or not (prev <= seg["heldFrom"] <= seg["heldTo"] <= seg["start"] < seg["end"] <= 100)
+                        or not isinstance(seg["landing"], list) or len(seg["landing"]) != 2
+                        or any(not isinstance(v, (int, float)) or abs(v) > 3 for v in seg["landing"])):
+                    raise AIValidationError("Segmento de lanzamiento encadenado no válido.")
+                prev = seg["end"]
         if "shotLink" not in item:
             continue
         link=item["shotLink"]
@@ -1090,7 +1111,7 @@ Para diagramas solicitados usa format ludomundo-diagram-v1, gameId real y items 
     if choreography:
         prompt += "\nIncluye angle en todos los alumnos inmóviles: 0 mira hacia y creciente, 90 hacia x decreciente, 180 hacia y decreciente, 270 hacia x creciente. Si la ficha pide parejas enfrentadas, sitúalas próximas y con orientaciones opuestas. Si pide imitación, coordina los intervalos de ambos compañeros; alterna gestos justificados, no un único gesto lento durante toda la escena. Usa reach_left y reach_right o balance_left y balance_right de forma simétrica en compañeros enfrentados. Para una escena breve de 12–20 segundos, distribuye los gestos en intervalos de aproximadamente 10–20 puntos porcentuales. No añadas gestos que contradigan las reglas."
     if presentation:
-        prompt += "\\nIncluye presentation: {duration,captions}. duration: segundos enteros 20–60. captions: 1–6 objetos {at,text}; at es porcentaje entero creciente 0–99, empieza en 0. Cada item también incluye start y end, porcentajes enteros 0–100 con start menor que end. Define cuándo se desplaza cada participante o material: deja a los alumnos inmóviles mientras esperan turno, coordina relevos y recogidas con esos intervalos. Para objetos inmóviles usa start=0,end=100. Incluye angle (grados numéricos 0–360) en los alumnos que no se desplazan para que miren a sus compañeros o al material según la ficha: 0 mira hacia y creciente, 90 hacia x decreciente, 180 hacia y decreciente y 270 hacia x creciente. En parejas enfrentadas usa orientaciones opuestas. Si la ficha describe un pase aéreo entre dos alumnos, puedes incluir en un item ball un passLink:{from,to} con índices de ambos alumnos distintos, start y end del vuelo y path con el destino. Un solo vuelo por balón. No uses passLink para conducción, bote, rodadura ni lanzamientos a portería. No dupliques el material ni inventes pases. Para un tiro justificado a portería, canasta, diana o red puedes usar en un material lanzable shotLink:{from,goal,style}, índices de alumno y objetivo inmóvil (goal/canasta/diana/red), style kick o throw, path al destino, start y end del vuelo. Incluye una acción del mismo style en el alumno y sitúa start del balón a mitad del gesto. Orienta la portería hacia el alumno. No combines shotLink con passLink ni transportes; muestra un solo tiro por balón sin marcador ni resultado inventado. Cada texto explica solo una acción visible o una instrucción fiel a la ficha, en español sencillo, máximo 110 caracteres y 16 palabras. Deja al menos tres segundos y como máximo dos palabras por segundo hasta el siguiente texto o fin. No inventes resultados, reglas, puntuaciones ni ganadores. Si solo puedes representar una parte del juego, dilo en el texto. No añadas ninguna puntuación."
+        prompt += "\\nIncluye presentation: {duration,captions}. duration: segundos enteros 20–60. captions: 1–6 objetos {at,text}; at es porcentaje entero creciente 0–99, empieza en 0. Cada item también incluye start y end, porcentajes enteros 0–100 con start menor que end. Define cuándo se desplaza cada participante o material: deja a los alumnos inmóviles mientras esperan turno, coordina relevos y recogidas con esos intervalos. Para objetos inmóviles usa start=0,end=100. Incluye angle (grados numéricos 0–360) en los alumnos que no se desplazan para que miren a sus compañeros o al material según la ficha: 0 mira hacia y creciente, 90 hacia x decreciente, 180 hacia y decreciente y 270 hacia x creciente. En parejas enfrentadas usa orientaciones opuestas. Si la ficha describe un pase aéreo entre dos alumnos, puedes incluir en un item ball un passLink:{from,to} con índices de ambos alumnos distintos, start y end del vuelo y path con el destino. Un solo vuelo por balón. No uses passLink para conducción, bote, rodadura ni lanzamientos a portería. No dupliques el material ni inventes pases. Para rondas repetidas de lanzamiento (recoger, lanzar, volver a recoger) puedes usar en un material lanzable shotSequence (1-6 segmentos {from,goal,style,heldFrom,heldTo,start,end,landing:[dx,dz]}) encadenados en el tiempo. Para un tiro único a portería, canasta, diana, cono o red puedes usar en un material lanzable shotLink:{from,goal,style}, índices de alumno y objetivo inmóvil (goal/canasta/diana/red), style kick o throw, path al destino, start y end del vuelo. Incluye una acción del mismo style en el alumno y sitúa start del balón a mitad del gesto. Orienta la portería hacia el alumno. No combines shotLink con passLink ni transportes; muestra un solo tiro por balón sin marcador ni resultado inventado. Cada texto explica solo una acción visible o una instrucción fiel a la ficha, en español sencillo, máximo 110 caracteres y 16 palabras. Deja al menos tres segundos y como máximo dos palabras por segundo hasta el siguiente texto o fin. No inventes resultados, reglas, puntuaciones ni ganadores. Si solo puedes representar una parte del juego, dilo en el texto. No añadas ninguna puntuación."
     structured = payload.get("operation") == "generate_session"
     if structured:
         resources=session_candidates(payload,catalog)

@@ -186,6 +186,11 @@ function refreshPassLinks(){
  for(const ball of objects)if(ball.passSequence){if(!flyableKind(ball.kind)||ball.passLink||ball.shotLink){delete ball.passSequence;continue}ball.passSequence=ball.passSequence.filter(s=>playerIds.has(s.from)&&playerIds.has(s.to)&&s.from!==s.to);if(!ball.passSequence.length)delete ball.passSequence;}
  const players=new Map(objects.filter(o=>o.kind==='alumno').map(o=>[o.id,o]));
  for(const ball of objects){
+   if(ball.shotSequence){
+    const byId=new Map(objects.map(o=>[o.id,o]));
+    if(!validShotSequenceBoard(objects.filter(o=>o===ball)))delete ball.shotSequence;
+    continue;
+   }
    if(ball.shotLink){
      const link=ball.shotLink,source=players.get(link.from),goal=objects.find(o=>o.id===link.goal&&TARGET_KINDS().has(o.kind)&&!o.path.length);
      if(!source||!goal||!flyableKind(ball.kind)||!ball.path.length||ball.closed||ball.passLink){delete ball.shotLink;continue}
@@ -639,7 +644,7 @@ function checkDiagramCounts(items,counts){
    if(actual!==expected)throw Error(diagramLabels[kind]+' · se pidieron '+expected+' y se recibieron '+actual+'.');
  }
 }
-function decodeDiagram(p,id){if(!p||p.format!=="ludomundo-diagram-v1"||String(p.gameId)!==id||!Array.isArray(p.items)||p.items.length<1||p.items.length>100)throw Error("Propuesta gráfica no válida.");const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=15&&x<=585&&y>=15&&y<=345;const map=(x,y)=>({x:20+(x-15)*760/570,y:20+(y-15)*440/330});const kinds={blue:["alumno","#38bdf8"],red:["alumno","#fb7185"],cone:["cono","#fb923c"],disc:["chino","#facc15"],hoop:["aro","#fbbf24"],ball:["balon","#ffffff"],stick:["pica","#fef08a"],rope:["cuerda","#fda4af"],bench:["banco","#fed7aa"],mat:["colchoneta","#93c5fd"],racket:["raqueta","#86efac"],goal:["porteria","#ffffff"],scarf:["panuelo","#f43f5e"],peto:["peto","#22c55e"]};for(const id of LudoCatalog.kinds())if(!Object.hasOwn(kinds,id))kinds[id]=[id,LudoCatalog.defaultColor(id)];const decoded=p.items.map(item=>{if(!item||!Object.hasOwn(kinds,item.kind)||!valid(item.x,item.y))throw Error("Objeto o posición no válida.");const has=item.tx!==undefined||item.ty!==undefined;if(item.path!==undefined&&(has||!Array.isArray(item.path)||item.path.length>12||item.path.some(p=>!p||!valid(p.x,p.y))))throw Error("Trayectoria inválida");if(has&&!valid(item.tx,item.ty))throw Error("Destino no válido.");if((item.start===undefined)!==(item.end===undefined)||(item.start!==undefined&&(!Number.isInteger(item.start)||!Number.isInteger(item.end)||item.start<0||item.end>100||item.start>=item.end)))throw Error("Intervalo de desplazamiento no válido.");if(item.angle!==undefined&&(!Number.isFinite(item.angle)||item.angle<0||item.angle>360))throw Error("Orientación no válida.");const [kind,color]=kinds[item.kind];return {kind,color:(/^#[0-9a-fA-F]{6}$/.test(String(item.color||""))?item.color:color),...(item.scale!==undefined&&Number.isFinite(item.scale)&&item.scale>=.4&&item.scale<=5?{scale:item.scale}:{}),...map(item.x,item.y),...(item.angle!==undefined?{angle:item.angle}:{}),...(item.start!==undefined?{start:item.start,end:item.end}:{}),path:has?[map(item.tx,item.ty)]:(item.path||[]).map(p=>({...map(p.x,p.y),...(p.at!==undefined&&Number.isInteger(p.at)&&p.at>=0&&p.at<=100?{at:p.at}:{})}))}});return decodeChoreography(p,decoded)}
+function decodeDiagram(p,id){if(!p||p.format!=="ludomundo-diagram-v1"||String(p.gameId)!==id||!Array.isArray(p.items)||p.items.length<1||p.items.length>100)throw Error("Propuesta gráfica no válida.");const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=15&&x<=585&&y>=15&&y<=345;const map=(x,y)=>({x:20+(x-15)*760/570,y:20+(y-15)*440/330});const kinds={blue:["alumno","#38bdf8"],red:["alumno","#fb7185"],cone:["cono","#fb923c"],disc:["chino","#facc15"],hoop:["aro","#fbbf24"],ball:["balon","#ffffff"],stick:["pica","#fef08a"],rope:["cuerda","#fda4af"],bench:["banco","#fed7aa"],mat:["colchoneta","#93c5fd"],racket:["raqueta","#86efac"],goal:["porteria","#ffffff"],scarf:["panuelo","#f43f5e"],peto:["peto","#22c55e"]};for(const id of LudoCatalog.kinds())if(!Object.hasOwn(kinds,id))kinds[id]=[id,LudoCatalog.defaultColor(id)];const decoded=p.items.map(item=>{if(!item||!Object.hasOwn(kinds,item.kind)||!valid(item.x,item.y))throw Error("Objeto o posición no válida.");const has=item.tx!==undefined||item.ty!==undefined;if(item.path!==undefined&&(has||!Array.isArray(item.path)||item.path.length>24||item.path.some(p=>!p||!valid(p.x,p.y))))throw Error("Trayectoria inválida");if(has&&!valid(item.tx,item.ty))throw Error("Destino no válido.");if((item.start===undefined)!==(item.end===undefined)||(item.start!==undefined&&(!Number.isInteger(item.start)||!Number.isInteger(item.end)||item.start<0||item.end>100||item.start>=item.end)))throw Error("Intervalo de desplazamiento no válido.");if(item.angle!==undefined&&(!Number.isFinite(item.angle)||item.angle<0||item.angle>360))throw Error("Orientación no válida.");const [kind,color]=kinds[item.kind];return {kind,color:(/^#[0-9a-fA-F]{6}$/.test(String(item.color||""))?item.color:color),...(item.scale!==undefined&&Number.isFinite(item.scale)&&item.scale>=.4&&item.scale<=5?{scale:item.scale}:{}),...map(item.x,item.y),...(item.angle!==undefined?{angle:item.angle}:{}),...(item.start!==undefined?{start:item.start,end:item.end}:{}),path:has?[map(item.tx,item.ty)]:(item.path||[]).map(p=>({...map(p.x,p.y),...(p.at!==undefined&&Number.isInteger(p.at)&&p.at>=0&&p.at<=100?{at:p.at}:{})}))}});return decodeChoreography(p,decoded)}
 function decodeChoreography(p,decoded){
  const actions=p.actions===undefined?[]:p.actions,transports=p.transports===undefined?[]:p.transports;
  if(!Array.isArray(actions)||!Array.isArray(transports)||actions.length>MAX_SCENE_ACTIONS||transports.length>200)throw Error('Secuencia 3D no válida.');
@@ -681,6 +686,34 @@ function decodeChoreography(p,decoded){
   // inalcanzable (suposición histórica de saque desde el punto).
   if(Math.hypot(a.x-ball.x,a.y-ball.y)>45){ball.x=a.x;ball.y=a.y;}
   ball.path[ball.path.length-1]={x:b.x,y:b.y};
+ }
+ // Lanzamientos encadenados (shotSequence): el mismo material vuela varias
+ // veces (rondas), con ventana de agarre (held) entre recogida y vuelo y
+ // punto de caída explícito (landing) por segmento.
+ for(let i=0;i<board.length;i++){
+  const shots=p.items[i].shotSequence;
+  if(shots===undefined)continue;
+  const ball=board[i];
+  if(!flyableKind(ball.kind)||ball.passLink||ball.shotLink||ball.passSequence||ball.carryCues||ball.closed||!Array.isArray(shots)||!shots.length||shots.length>6)
+   throw Error("Secuencia de lanzamientos no válida.");
+  let prev=0;
+  ball.shotSequence=shots.map((seg,si)=>{
+   if(!seg||!["from","goal","style","start","end","heldFrom","heldTo","landing"].every(k=>Object.hasOwn(seg,k)))
+    throw Error("Segmento de lanzamiento no válido.");
+   if(!integerIndex(seg.from)||!integerIndex(seg.goal)||board[seg.from].kind!=="alumno"
+    ||!TARGET_KINDS().has(board[seg.goal].kind)||board[seg.goal].path.length
+    ||!["kick","throw"].includes(seg.style)
+    ||!Number.isInteger(seg.heldFrom)||!Number.isInteger(seg.heldTo)||!Number.isInteger(seg.start)||!Number.isInteger(seg.end)
+    ||!(prev<=seg.heldFrom&&seg.heldFrom<=seg.heldTo&&seg.heldTo<=seg.start&&seg.start<seg.end&&seg.end<=100))
+    throw Error("Segmento de lanzamiento no válido.");
+   if(!board[seg.from].motionCues?.some(c=>c.action===seg.style&&c.from<seg.start&&seg.start<c.to)&&!actions.some(c=>c&&c.player===seg.from&&c.action===seg.style&&c.from<seg.start&&seg.start<c.to))
+    throw Error("Cada lanzamiento necesita un gesto sincronizado del alumno.");
+   const landing=seg.landing;
+   if(!Array.isArray(landing)||landing.length!==2||!landing.every(v=>Number.isFinite(v)&&Math.abs(v)<=3))
+    throw Error("Punto de caída no válido.");
+   prev=seg.end;
+   return {from:seg.from,goal:seg.goal,style:seg.style,heldFrom:seg.heldFrom,heldTo:seg.heldTo,start:seg.start,end:seg.end,landing};
+  });
  }
  for(const cue of actions){
   if(!cue||Object.keys(cue).length!==4||!integerIndex(cue.player)||board[cue.player].kind!=='alumno')throw Error('Acción 3D sin alumno válido.');
@@ -1188,6 +1221,24 @@ q("[data-save]").addEventListener("click",()=>{
 // fidelidad (applyDiagramDraft/openRecord/updateFidelity).
 const syncBox=document.createElement("section");syncBox.innerHTML='<button type="button" class="primary" data-studio-sync>Sincronizar representaciones con el NAS</button><p role="status"></p>';library.append(syncBox);
 const syncButton=syncBox.querySelector("button"),syncStatus=syncBox.querySelector("p"),tombKey=key+"_deleted";let tombs={};try{tombs=JSON.parse(localStorage.getItem(tombKey)||"{}");if(!tombs||Array.isArray(tombs)||typeof tombs!=="object")throw Error()}catch{storageOK=false}
+function validShotSequenceBoard(board){
+ const byId=new Map(board.map(o=>[o.id,o]));
+ return board.every(o=>{
+  if(o.shotSequence===undefined)return true;
+  if(!Array.isArray(o.shotSequence)||!o.shotSequence.length||o.shotSequence.length>6)return false;
+  if(!flyableKind(o.kind)||o.passLink||o.shotLink||o.passSequence||o.carryCues||o.closed)return false;
+  let prev=0;
+  return o.shotSequence.every(seg=>{
+   if(!seg||!["from","goal","style","start","end","heldFrom","heldTo","landing"].every(k=>Object.hasOwn(seg,k)))return false;
+   if(!(byId.get(seg.from)?.kind==="alumno"&&TARGET_KINDS().has(byId.get(seg.goal)?.kind)&&!byId.get(seg.goal).path.length&&["kick","throw"].includes(seg.style)))return false;
+   if(!(prev<=seg.heldFrom&&seg.heldFrom<=seg.heldTo&&seg.heldTo<=seg.start&&seg.start<seg.end&&seg.end<=100))return false;
+   if(!Array.isArray(seg.landing)||seg.landing.length!==2||!seg.landing.every(v=>Number.isFinite(v)&&Math.abs(v)<=3))return false;
+   if(!byId.get(seg.from).motionCues?.some(c=>c.action===seg.style&&c.from<seg.start&&seg.start<c.to))return false;
+   prev=seg.end;
+   return true;
+  });
+ });
+}
 function validShotBoard(board){
  const byId=new Map(board.map(o=>[o.id,o]));
  return board.every(o=>{
@@ -1197,7 +1248,7 @@ function validShotBoard(board){
    byId.get(l.from)?.kind==="alumno"&&TARGET_KINDS().has(byId.get(l.goal)?.kind)&&!byId.get(l.goal).path.length&&["kick","throw"].includes(l.style));
  });
 }
-function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&LudoCatalog.kindSet().has(o.kind)&&validProps(o.props)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&(o.scale??1)>=0.4&&(o.scale??1)<=5&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint)&&validCues(o))&&validCarryBoard(r.objects)&&validHoopCaveBoard(r.objects)&&validPassSequenceBoard(r.objects)&&validShotBoard(r.objects)&&validPresentation(r.presentation)}
+function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&LudoCatalog.kindSet().has(o.kind)&&validProps(o.props)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&(o.scale??1)>=0.4&&(o.scale??1)<=5&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint)&&validCues(o))&&validCarryBoard(r.objects)&&validHoopCaveBoard(r.objects)&&validPassSequenceBoard(r.objects)&&validShotBoard(r.objects)&&validShotSequenceBoard(r.objects)&&validPresentation(r.presentation)}
 function validPoint(p){return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=20&&p.x<=780&&p.y>=20&&p.y<=460&&(!("at"in p)||Number.isInteger(p.at)&&p.at>=0&&p.at<=100)}
 function validProps(p){if(p===undefined)return true;if(!p||typeof p!=="object"||Array.isArray(p)||!Object.keys(p).length)return false;const limits={width:[.05,5],height:[.05,5],depth:[.05,5],weightKg:[0,100],friction:[0,1],restitution:[0,1]};for(const [k,v] of Object.entries(p)){if(k==="soft"){if(typeof v!=="boolean")return false;continue}if(!Object.hasOwn(limits,k)||typeof v!=="number"||!Number.isFinite(v)||v<limits[k][0]||v>limits[k][1])return false}return true}
 function writeTombs(next){try{localStorage.setItem(tombKey,JSON.stringify(next));tombs=next;return true}catch(e){msg("No se pudo registrar la eliminación.");return false}}
@@ -1226,10 +1277,13 @@ const TARGET_KINDS=()=>{try{
    if(a.includes('throw')&&!a.includes('catch'))set.add(m.id)}
   return set}catch(e){return new Set(['porteria'])}};
 const TARGET_ARRIVAL={porteria:0,canasta:1.30,diana:.32,red:.85,cono:.30};
+// Derribe por proximidad real: un impacto a menos de HIT_RADIUS metros del
+// objetivo lo derriba; los impactos lejanos son fallos (rebote y rodadura).
+const SHOT_HIT_RADIUS=.35;
 // Generación del motor de representaciones: una representación sellada con
 // una generación anterior se regenera al abrirse, porque las capacidades
 // universales (composiciones, secuencia, impactos, persistencia) cambiaron.
-const MOTOR_GENERATION="4-reposo-material";
+const MOTOR_GENERATION="5-bucles-derribe";
 function validCues(o){
  if(o.motionCues===undefined)return true;
  const cues=o.motionCues;
@@ -2571,6 +2625,63 @@ function poseRealistic(m,o,moving,seconds){
   }
   if(m.spin)m.spin.rotation.set(k*Math.PI*4,0,k*Math.PI*.7);
  }
+ // Lanzamientos encadenados: estados deterministas por segmento —
+ // reposo → agarre (manos del lanzador) → vuelo → impacto (derribe por
+ // proximidad) → rebote y rodadura → reposo hasta el siguiente segmento.
+ function shotSequencePose(ball,m,byId){
+  const seq=ball.shotSequence;
+  if(!Array.isArray(seq)||!seq.length||!m)return;
+  const t=progress*100,r=flyableRadius(ball);
+  // Segmento en curso: el último cuyo inicio ya pasó.
+  let idx=-1;
+  for(let i=0;i<seq.length;i++)if(t>=seq[i].heldFrom)idx=i;
+  if(idx<0){const rest=toWorld(basePositionAt(ball,0));m.g.position.set(rest.x,0,rest.z);return}
+  const seg=seq[idx];
+  const thrower=byId.get(seg.from),goal=byId.get(seg.goal);
+  if(!thrower||!goal)return;
+  const arrival=TARGET_ARRIVAL[goal.kind]??0;
+  const dest=toWorld(basePositionAt(goal,(seg.end)/100));
+  const land={x:dest.x+seg.landing[0],z:dest.z+seg.landing[1]};
+  const hit=Math.hypot(seg.landing[0],seg.landing[1])<SHOT_HIT_RADIUS;
+  if(t<seg.heldTo){
+   // Agarre: el material en las manos del lanzador (sincronizado con la
+   // recogida y la orientación; sigue al alumno si se desplaza con él).
+   const anchor=passAnchor(thrower,goal,progress,seconds,r*2);
+   m.g.position.set(anchor.x,Math.max(r*.4,.92),anchor.z);
+   return;
+  }
+  if(t<seg.start)return;
+  if(t<seg.end){
+   const k=(t-seg.start)/(seg.end-seg.start);
+   const a=passAnchor(thrower,goal,seg.start/100,seconds,r*2);
+   const arc=Math.min(1.6,Math.max(.35+r*1.1,Math.hypot(land.x-a.x,land.z-a.z)*.11));
+   m.g.position.set(a.x+(dest.x-a.x)*k,Math.max(arrival*.3,.92*(1-k)+4*arc*k*(1-k)+(arrival-.36)*k),a.z+(dest.z-a.z)*k);
+   if(m.spin)m.spin.rotation.x=k*Math.PI*4;
+   return;
+  }
+  // Impacto y física de caída: rebote y rodadura deterministas hasta el
+  // reposo definitivo en el punto de caída del segmento.
+  shotSequenceImpact(goal,byId,t,seg.end,hit,dest,land);
+  const k=t-seg.end;
+  if(k<1.2){const d=k/1.2;m.g.position.set(dest.x+(land.x-dest.x)*d,arrival*(1-d),dest.z+(land.z-dest.z)*d);return}
+  const bounce=(height,duration)=>Math.abs(Math.sin(Math.min(1,(k-1.2)/duration)*Math.PI))*height;
+  if(k<3)m.g.position.set(land.x,bounce(.16*r*8,1.8),land.z);
+  else if(k<4.4)m.g.position.set(land.x,bounce(.05*r*8,1.4),land.z);
+  else m.g.position.set(land.x,0,land.z);
+ }
+ // Derribe por proximidad real: el primer impacto a menos de HIT_RADIUS
+ // derriba el objetivo en la dirección del vuelo; los fallos no lo mueven.
+ function shotSequenceImpact(goal,byId,t,end,hit,dest,land){
+  if(t<end||!hit)return;
+  const model=models.get(goal.id);
+  if(!model)return;
+  if(model.userData.knocked)return;
+  model.userData.knocked=true;
+  const k=Math.max(0,Math.min(1,(t-end)/Math.max(.001,5)));
+  const yaw=Math.atan2(land.x-dest.x,land.z-dest.z)+Math.PI;
+  const fall=1.42,bounce=k<1?Math.sin(k*Math.PI)*.08:0;
+  model.g.rotation.set(Math.min(1,k*1.06)*(fall+bounce),yaw,0);
+ }
  function shotPose(ball,m,byId){
   const source=byId.get(ball.shotLink.from),goal=byId.get(ball.shotLink.goal);
   if(!source||!goal||!m)return;
@@ -2703,6 +2814,7 @@ function poseRealistic(m,o,moving,seconds){
   }
   const byId=new Map(objects.map(o=>[o.id,o]));
   for(const ball of objects)if(ball.shotLink)shotPose(ball,models.get(ball.id),byId);
+  for(const ball of objects)if(ball.shotSequence)shotSequencePose(ball,models.get(ball.id),byId);
   // Update all players first, then attach held material to the articulated hand.
   scene.updateMatrixWorld(true);
   for(const o of objects){

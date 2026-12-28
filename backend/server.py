@@ -158,6 +158,28 @@ def validate_scene(data):
                     or type(link["goal"]) is not int or link["goal"] not in goals
                     or link["style"] not in ("kick","throw")):
                 raise ValueError
+        if "shotSequence" in obj:
+            seq=obj["shotSequence"]
+            goals={o["id"] for o in objects if o["kind"] in SHOT_TARGET_KINDS and not o["path"]}
+            if (obj["kind"]!="balon" or obj.get("closed") or "passLink" in obj or "shotLink" in obj
+                    or "passSequence" in obj or "carryCues" in obj
+                    or not isinstance(seq,list) or not 1<=len(seq)<=6):
+                raise ValueError
+            prev=0
+            for seg in seq:
+                if (not isinstance(seg,dict)
+                        or set(seg)!={"from","goal","style","start","end","heldFrom","heldTo","landing"}
+                        or type(seg["from"]) is not int or seg["from"] not in players
+                        or type(seg["goal"]) is not int or seg["goal"] not in goals
+                        or seg["style"] not in ("kick","throw")
+                        or any(type(seg[k]) is not int for k in ("start","end","heldFrom","heldTo"))
+                        or not prev<=seg["heldFrom"]<=seg["heldTo"]<=seg["start"]<seg["end"]<=100
+                        or not isinstance(seg["landing"],list) or len(seg["landing"])!=2
+                        or any(type(v) not in (int,float) or abs(v)>3 for v in seg["landing"])
+                        or not any(c["action"]==seg["style"] and c["from"]<seg["start"]<c["to"]
+                                   for c in (obj.get("motionCues") or []))):
+                    raise ValueError
+                prev=seg["end"]
         for point in [obj,*obj["path"]]:
             if not bounded(point["x"],20,780) or not bounded(point["y"],20,460):
                 raise ValueError
