@@ -853,7 +853,10 @@ window.studioAutoGenerate=(gameId,options={})=>{
   if(activeSync)await activeSync;
   const fresh=catalog().find(game=>String(game.id)===id);
   if(!fresh||JSON.stringify([fresh.title,fresh.description,fresh.rules,fresh.organization,fresh.development,fresh.material,fresh.updatedAt])!==before)throw Error("La ficha cambió durante la generación. No se guardó la escena.");
-  const concurrent=records.find(r=>r.id===existingId);
+  // Carrera real: otra pestaña pudo completar la misma regeneración; se
+  // conserva la suya. El registro OBSOLETO que estamos sustituyendo no
+  // cuenta como concurrente (se reemplaza a continuación).
+  const concurrent=records.find(r=>r.id===existingId&&r!==(regenerating?old:null));
   if(concurrent)return {record:concurrent,message:"Se conserva la representación automática existente."};
   if(tombs[existingId])throw Error("La representación fue eliminada durante la generación.");
   const record={id:existingId,gameId:id,title:g.title,name:("3D automática · revisar · "+g.title).slice(0,120),loop:false,speed:1,objects:decoded,...explanation,updated:new Date().toISOString(),gameStamp:g.updatedAt,motorStamp:MOTOR_GENERATION};
@@ -864,7 +867,9 @@ window.studioAutoGenerate=(gameId,options={})=>{
   if(old&&old.id!==existingId){
    if(!writeTombs({...tombs,[old.id]:new Date().toISOString()}))throw Error("No se pudo sustituir la representación anterior.");
   }
-  const replacing=old&&old.id!==existingId?records.filter(r=>r!==old):records;
+  // El registro anterior (cualquiera que sea su convención) se sustituye:
+  // nunca quedan dos registros del mismo juego.
+  const replacing=old?records.filter(r=>r!==old):records;
   if(!persist([...replacing,record]))throw Error("No se pudo guardar la representación.");
   listRecords();
   for(const button of document.querySelectorAll("[data-auto3d-game]"))if(button.dataset.auto3dGame===id)button.textContent="Ver 3D automático";
