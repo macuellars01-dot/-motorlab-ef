@@ -2568,11 +2568,51 @@ function poseRealistic(m,o,moving,seconds){
   const actor=models.get(source.id),cue=(source.motionCues||[]).find(c=>progress*100>=c.from&&progress*100<c.to&&c.action===ball.shotLink.style);
   if(actor?.pose&&cue)actor.g.rotation.y=yaw;
   const h=foot?0:Math.max(0,.84*s-r);
-  if(progress<=start){m.g.position.set(p.x+dx,h,p.z+dz);return}
-  if(progress>=end){m.g.position.set(dest.x,arrival,dest.z);return}
+  // El material PERMANECE en su posición de reposo hasta el instante del
+  // lanzamiento (nunca sigue al lanzador antes de tiempo: la fase «antes»
+  // de un saque de portería también tiene el balón apoyado en su sitio).
+  const rest=toWorld(basePositionAt(ball,Math.min(progress,start)));
+  if(progress<=start){m.g.position.set(rest.x,0,rest.z);return}
+  // Impacto y persistencia: al terminar el vuelo, el material cae al suelo
+  // en un punto determinista próximo al objetivo (dispersión por índice,
+  // sin desapariciones ni apilamiento) y permanece ahí hasta el final.
+  if(progress>=end){
+   const sc=shotLanding(ball,goal,r);
+   const drop=Math.min(1,(progress-end)/Math.max(.001,.04));
+   const lx=dest.x+sc.x,lz=dest.z+sc.z;
+   m.g.position.set(dest.x+(lx-dest.x)*drop,arrival*(1-drop),dest.z+(lz-dest.z)*drop);
+   m.g.rotation.y=yaw;
+   goal.shotYaw=yaw;
+   shotImpact(goal,byId,progress,end);
+   return;
+  }
   const k=(progress-start)/(end-start),q=toWorld(basePositionAt(ball,progress));
   m.g.position.set(q.x+dx*(1-k),Math.max(arrival*.3,h*(1-k)+(foot?.08:.36)*4*k*(1-k)+(arrival-.36)*k),q.z+dz*(1-k));
   m.g.rotation.y=yaw;if(m.spin)m.spin.rotation.x=k*Math.PI*5;
+ }
+ // Punto de caída determinista alrededor del objetivo: los materiales se
+ // dispersan (por índice) en lugar de apilarse en el punto de impacto.
+ function shotLanding(ball,goal,radius){
+  const n=(ball.id||0),ang=n*2.399963;
+  const d=(.25+(n%3)*.14)+radius*.6;
+  return {x:Math.cos(ang)*d,z:Math.sin(ang)*d};
+ }
+ // Reacción del objetivo al impacto: los objetivos derribables (cono, chino,
+ // diana) caen en la dirección del vuelo; los fijos (portería, canasta, red)
+ // vibran brevemente. Capacidad universal de cualquier shotLink.
+ function shotImpact(goal,byId,progress,end){
+  const model=models.get(goal.id);
+  if(!model)return;
+  const k=Math.max(0,Math.min(1,(progress-end)/Math.max(.001,.06)));
+  const dir=goal.shotYaw;
+  if(dir===undefined)return;
+  if(['cono','chino','diana','saquito'].includes(goal.kind)){
+   // Caída con un pequeño rebote, en la dirección del impacto.
+   const fall=1.42,bounce=k<1?Math.sin(k*Math.PI)*.08:0;
+   model.g.rotation.set(Math.min(1,k*1.06)*(fall+bounce),dir,0);
+  }else if(k<1){
+   model.g.rotation.x=Math.sin(k*Math.PI)*.10;
+  }
  }
  function draw(){
   if(!active||!renderer)return;

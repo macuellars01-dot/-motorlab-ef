@@ -254,39 +254,54 @@ def _ring_target_scene(game, students, counts):
     for p in stations:
         aro = {"kind": "aro", **_wire(p["x"], p["y"]), "path": []}
         ball = {"kind": "ball", **_wire(p["x"], p["y"]), "path": [_wire(400, 240)],
-                "start": 66, "end": 84,
                 "shotLink": {"from": None, "goal": target_index, "style": "throw"}}
         items.append(aro)
         items.append(ball)
         station_pairs.append((p, aro, ball))
-    # Alumnos: en el círculo, ligeramente por fuera de las estaciones;
-    # corren un arco del círculo (trayectoria temporizada), se detienen en
-    # su estación, recogen el balón y lo lanzan al centro.
+    # Alumnos: por FUERA del círculo de aros (la carrera rodea el círculo,
+    # nunca lo corta). Cada alumno corre un arco REAL a radio constante
+    # (media vuelta, muestreada cada 30 grados para que la trayectoria sea
+    # circular y no cuerdas hacia el centro) y se detiene JUNTO A SU PROPIA
+    # estación; después recoge el balón de su aro, se orienta al centro,
+    # lanza y encadena la carrera de nuevo (el juego continúa).
     n_pupils = min(students, count)
+    run_radius = 205
     for i in range(n_pupils):
         station = stations[i]
-        # Posición inicial: el alumno parte junto a su estación.
-        ang = 2 * math.pi * i / count - math.pi / 2
-        px, py = 400 + 205 * math.cos(ang), 240 + 205 * math.sin(ang)
-        # Corre un arco (media vuelta) hasta su estación.
-        next_ang = ang + math.pi
-        nx, ny = 400 + 205 * math.cos(next_ang), 240 + 205 * math.sin(next_ang)
-        path = ep.timed_path([
-            {"x": px, "y": py, "at": 0},
-            {"x": (px + 400 + 205 * math.cos(ang + math.pi / 2)) / 2,
-             "y": (py + 240 + 205 * math.sin(ang + math.pi / 2)) / 2, "at": 28},
-            {"x": nx, "y": ny, "at": 52}])
+        theta = 2 * math.pi * i / count - math.pi / 2
+        # Arco de media vuelta hasta el ángulo de su estación.
+        start_ang = theta - math.pi
+        arc = []
+        steps = 6
+        for j in range(steps + 1):
+            a = start_ang + math.pi * j / steps
+            arc.append({"x": 400 + run_radius * math.cos(a),
+                        "y": 240 + run_radius * math.sin(a),
+                        "at": 4 + (50 - 4) * j / steps})
+        # El último punto del arco ES la parada junto a su estación.
+        stop = arc[-1]
+        stop["at"] = 50
+        # Espera parado durante la recogida y el lanzamiento, y encadena la
+        # carrera (siguiente tramo de arco) hasta el final de la escena.
+        dwell = {**stop, "at": 76}
+        nxt = {"x": 400 + run_radius * math.cos(theta + math.pi / 6),
+               "y": 240 + run_radius * math.sin(theta + math.pi / 6), "at": 100}
+        path = ep.timed_path([*arc, dwell, nxt])
         items.append({"kind": "blue" if i % 2 == 0 else "red",
-                      **_wire(px, py),
-                      "path": [_wire(pt["x"], pt["y"]) | ({"at": pt["at"]} if "at" in pt else {}) for pt in path],
-                      "start": 0, "end": 52})
+                      **_wire(arc[0]["x"], arc[0]["y"]),
+                      "path": [_wire(pt["x"], pt["y"]) | ({"at": int(pt["at"])}) for pt in path],
+                      "start": 0, "end": 100})
         pupil_index = len(items) - 1
-        actions.append({"player": pupil_index, "action": "run", "from": 4, "to": 52})
-        actions.append({"player": pupil_index, "action": "pick", "from": 54, "to": 62})
-        actions.append({"player": pupil_index, "action": "throw", "from": 64, "to": 70})
-        # El balón de SU estación sale hacia el objetivo central.
+        # Secuencia: correr SIN pelota → parar → recoger → lanzar → continuar.
+        actions.append({"player": pupil_index, "action": "run", "from": 4, "to": 50})
+        actions.append({"player": pupil_index, "action": "pick", "from": 53, "to": 61})
+        actions.append({"player": pupil_index, "action": "throw", "from": 62, "to": 70})
+        actions.append({"player": pupil_index, "action": "run", "from": 78, "to": 100})
+        # El balón de SU estación sale hacia el objetivo central: vuela desde
+        # la recogida (permanece en su aro hasta entonces).
         ball = station_pairs[i][2]
         ball["shotLink"]["from"] = pupil_index
+        ball["start"], ball["end"] = 63, 82
     # Alumnos adicionales esperando su turno (estáticos, mirando al centro),
     # en un radio acotado dentro de la pista (la pizarra llega hasta y=460).
     def _clamp(x, y):
