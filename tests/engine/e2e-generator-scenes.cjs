@@ -31,10 +31,12 @@ const TOKEN=process.env.TOKEN||"";
   const text=g=>norm([g.description,g.material,g.organization,g.development].join(" "));
   const used=new Set(["manual-1795643793063-ehf87d","manual-1795643793063-uvedap","video-fd8ea5113b5f080a4d237d59b814d27dac8936db125b5a3f79ff9efca47b71e5"]);
   const pick=re=>list.find(g=>!used.has(String(g.id))&&re.test(text(g)));
+  const first=(...res)=>list.find(g=>!used.has(String(g.id))&&res.every(re=>re.test(text(g))));
   return {
-   circle:pick(/circulo/)&&pick(/circulo/).id&&/pase|balon|pelota/.test(text(pick(/circulo/)))?pick(/circulo/):null,
-   relay:pick(/relevo/)||null,
-   hoop:pick(/aro/)&&/atraves|agach|sostien|cueva/.test(text(pick(/aro/)))?pick(/aro/):null,
+   circle:first(/circulo/,/balon|pelota|pase/),
+   relay:first(/relevo/),
+   // Dinámica no soportada: aro vertical (hoop_cave) o bote (bounce).
+   hoop:first(/(aro.{0,80}(atraves|agach|sostien|cueva))|((atraves|agach|sostien|cueva).{0,80}aro)/)||first(/\bbota\w*\b/),
   };
  });
  assert.ok(candidates.circle,"No hay juego de círculo con pases sin usar en el catálogo");
@@ -52,12 +54,17 @@ const TOKEN=process.env.TOKEN||"";
    for(const input of document.querySelectorAll("#quantities input, [data-quantities] input"))input.value="";});
   await studio.locator("[data-ai-students]").fill(String(students));
   await studio.locator("[data-ai-generate]").click();
-  const status=await page.waitForFunction(()=>document.querySelector("[data-ai-status]")?.textContent||"",null,{timeout:60000});
+  const status=await page.waitForFunction(()=>{
+   const t=document.querySelector("[data-ai-status]")?.textContent||"";
+   return t&&!/^Generando/.test(t)?t:"";
+  },null,{timeout:60000});
   return String(status);
  };
  const applyPlaySave=async(game,name)=>{
   const studio=page.locator("#studioView");
-  await studio.locator("[data-ai-apply]").click();
+  // La aplicación automática puede haber aplicado ya la propuesta.
+  if(await studio.locator("[data-ai-apply]").isEnabled())
+   await studio.locator("[data-ai-apply]").click();
   await studio.locator("[data-play]").click();
   const panel=studio.locator(".studio-3d-panel");
   await panel.locator("canvas").waitFor({state:"visible",timeout:60000});
