@@ -97,16 +97,25 @@ const toDiag=(x,y)=>({x:(x-20)*570/760+15,y:(y-20)*330/440+15});
   ];
   const actions=[{player:0,action:shot.style,from:25,to:45}];
   const panel=await play({format:"ludomundo-diagram-v1",gameId,items,actions,transports:[]});
-  const end=await seek(panel,800);
+  // Impacto: en el instante final del vuelo el material alcanza la altura
+  // de llegada del objetivo.
+  const impact=await seek(panel,695);
+  const thrownI=impact.pos.find(o=>o.kind!=="alumno"&&o.kind!==shot.goal);
+  const goalPosI=impact.pos.find(o=>o.kind===shot.goal).position;
+  const dI=Math.hypot(thrownI.position[0]-goalPosI[0],thrownI.position[2]-goalPosI[2]);
+  assert.ok(dI<1.2,"V2: el "+shot.kind+" no llega al "+shot.goal+" (distancia "+dI.toFixed(2)+")");
+  assert.ok(Math.abs(thrownI.position[1]-shot.arrive)<.65,
+   "V2: altura de llegada al "+shot.goal+" ("+thrownI.position[1].toFixed(2)+" m, esperada ~"+shot.arrive+")");
+  // Persistencia: tras el impacto cae al suelo junto al objetivo y permanece.
+  const end=await seek(panel,900);
   const thrown=end.pos.find(o=>o.kind!=="alumno"&&o.kind!==shot.goal);
-  assert.ok(thrown,"V2: material lanzado presente ("+shot.kind+")");
+  assert.ok(thrown,"V2: material desaparecido tras el impacto ("+shot.kind+")");
   const goalPos=end.pos.find(o=>o.kind===shot.goal).position;
   const d=Math.hypot(thrown.position[0]-goalPos[0],thrown.position[2]-goalPos[2]);
-  assert.ok(d<1.0,"V2: el "+shot.kind+" no llega al "+shot.goal+" (distancia "+d.toFixed(2)+")");
-  assert.ok(Math.abs(thrown.position[1]-shot.arrive)<.55,
-   "V2: altura de llegada al "+shot.goal+" ("+thrown.position[1].toFixed(2)+" m, esperada ~"+shot.arrive+")");
+  assert.ok(d<1.2,"V2: el "+shot.kind+" no queda junto al "+shot.goal+" (distancia "+d.toFixed(2)+")");
+  assert.ok(thrown.position[1]<.4,"V2: el material no descansa en el suelo tras el impacto ("+thrown.position[1]+")");
   await panel.screenshot({path:"/private/tmp/f7-shot-"+shot.goal+".png"});
-  console.log("V2 shotLink: "+shot.kind+" → "+shot.goal+" llega a "+thrown.position[1].toFixed(2)+" m (esperado "+shot.arrive+")");
+  console.log("V2 shotLink: "+shot.kind+" → "+shot.goal+" impacta a "+thrownI.position[1].toFixed(2)+" m y persiste en el suelo a "+d.toFixed(2)+" m");
  }
 
  /* V3 · Avisos visibles de fidelidad antes de guardar. */

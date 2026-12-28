@@ -82,10 +82,12 @@ const GAME="video-1cf33ee9ab8010704d1715325d0ebfbaea735173594e20cfd1276b2a1e421d
   assert.ok(rest.every(r=>r>3.5&&r<5.0),"V2: algún balón no está en su aro durante la carrera: "+rest.map(r=>r.toFixed(2)).join(","));
   // Y NO siguen al corredor: comparar con la posición de los aros del registro.
   const rec=await page.evaluate(g=>JSON.parse(localStorage.getItem("ludomundo_final_studio_v1")||"[]").find(r=>r.id==="auto3d-"+g),GAME);
-  const aroPos=rec.objects.filter(o=>o.kind==="aro").map(o=>o);
+  // Conversión pizarra→mundo del motor: x_w=(x-400)*f, z_w=-(y-240)*f, f=0,0246.
+  const toW=board=>({x:(board.x-400)*.0246,z:-(board.y-240)*.0246});
+  const aroPos=rec.objects.filter(o=>o.kind==="aro").map(toW);
   let moved=0;
   for(const b of balls){
-   const near=aroPos.some(a=>Math.hypot(b.position[0]-(a.x-20)*.015-0,b.position[2]-(a.y-240)*.025)<1.2);
+   const near=aroPos.some(a=>Math.hypot(b.position[0]-a.x,b.position[2]-a.z)<1.2);
    if(!near)moved++;
   }
   assert.equal(moved,0,"V2: "+moved+" balones se movieron de su aro antes de la recogida");
@@ -96,10 +98,11 @@ const GAME="video-1cf33ee9ab8010704d1715325d0ebfbaea735173594e20cfd1276b2a1e421d
  {
   const s=await seek(570); // durante la recogida (53–61%)
   const rec=await page.evaluate(g=>JSON.parse(localStorage.getItem("ludomundo_final_studio_v1")||"[]").find(r=>r.id==="auto3d-"+g),GAME);
+  const toW=board=>({x:(board.x-400)*.0246,z:-(board.y-240)*.0246});
   // Cada alumno debe estar junto a UN aro (el suyo) en la recogida.
   let near=0;
   for(const p of pupilsAt(s)){
-   const d=rec.objects.filter(o=>o.kind==="aro").map(a=>Math.hypot(p.position[0]-(a.x-20)*.015,p.position[2]-(a.y-240)*.025));
+   const d=rec.objects.filter(o=>o.kind==="aro").map(a=>{const w=toW(a);return Math.hypot(p.position[0]-w.x,p.position[2]-w.z);});
    if(Math.min(...d)<1.6)near++;
   }
   assert.ok(near>=8,"V3: solo "+near+"/10 alumnos junto a un aro en la recogida");
