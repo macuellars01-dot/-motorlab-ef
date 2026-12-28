@@ -794,7 +794,8 @@
     "carry_run",
     "wear_bib",
     "throw",
-    "pick"
+    "pick",
+    "catch"
    ],
    "compatibility": {
     "board2d": true,

@@ -29,8 +29,9 @@ _SKILLS = [
     ("hoop_cave", (r"sostien\w*\s+\w*\s*aro\s+vertical", r"cueva", r"atraves\w*\s+el\s+aro", r"agach\w*\s+y\s+atraves", r"aro\s+en\s+forma\s+vertical", r"aro[s]?\s+verticales")),
     ("giant_ball_net", (r"balon\s+gigante", r"pelota\s+gigante", r"banco\w*\s+como\s+red", r"por\s+encima\s+del\s+banco")),
     ("bounce", (r"\bbota\w*\b",)),
+    ("chase", (r"persecu\w*", r"\bpillar\b", r"\bpilla\w*\b", r"atrap\w*", r"cazar", r"caza\w*mariposas", r"robar\w*\s+(el|la|los|las)", r"huye\w*")),
     ("air_pass", (r"pase\w*\s+(aereo|por\s+el\s+aire)", r"se\s+pasan\s+(el|un)\s+balon", r"pases?\s+de\s+balon")),
-    ("relay", (r"relevo", r"por\s+turnos\s+cada\s+grupo", r"salida\s+y\s+vuelta")),
+    ("relay", (r"relevo", r"por\s+turnos\s+cada\s+grupo", r"salida\s+y\s+vuelta", r"carrera\w*", r"corren\w*\s+(hasta|hacia)", r"salir\s+corriendo", r"correr\w*\s+(a|hasta|hacia)")),
 ]
 _FORMATIONS = [
     ("circle", (r"en\s+circulo", r"formando\s+un\s+circulo", r"circulo")),
@@ -38,6 +39,11 @@ _FORMATIONS = [
     ("sides", (r"dos\s+equipos", r"dos\s+campos", r"a\s+ambos\s+lados", r"campo\s+contrario")),
     ("rows", (r"en\s+fila", r"filas", r"grupos\s+en\s+filas")),
 ]
+# Expresion corporal: imitacion, ritmo, estatuas... compor en parejas con
+# gestos simetricos (sin desplazamientos inventados).
+_EXPRESSION = (r"imita\w*", r"espejo", r"estatua\w*", r"ritmo", r"mimo", r"dramatiz\w*",
+               r"coreograf\w*", r"expresi\w*\s+corporal", r"gesto\w*", r"representaci\w*",
+               r"teatro", r"canci\w*", r"bail\w*", r"hacerle\s+re\w*")
 
 def interpret(game):
     text = _norm(" ".join(str(game.get(k, "")) for k in
@@ -188,11 +194,43 @@ def _sides_scene(game, students, counts):
             actions.extend(actions2)
     return items, actions, []
 
+def _chase_scene(game, students, counts):
+    """Persecución: cazadores con recorridos de persecución (chase) y
+    fugitivos con evasión (evade), sobre un círculo del planner. La
+    trayectoria la define la representación; los roles son rotativos."""
+    count = max(6, min(12, students))
+    points = ep.circle(cx=400, cy=240, radius=140, count=count)
+    items, actions = [], []
+    for p in points[:students]:
+        items.append({"kind": "blue", **_wire(p["x"], p["y"]), "path": [], "angle": p["angle"]})
+    # Cazadores: el 30% persigue con recorrido cruzado; fugitivos evaden.
+    chasers = max(2, students // 4)
+    evaders = max(2, students // 4)
+    for k in range(chasers):
+        i = k * max(1, students // chasers)
+        if i >= students:
+            break
+        opposite = points[(i + count // 2) % count]
+        items[i]["path"] = [_wire(opposite["x"], opposite["y"])]
+        items[i]["start"], items[i]["end"] = 5, 90
+        actions.append({"player": i, "action": "chase", "from": 5, "to": 90})
+    for k in range(evaders):
+        i = (k + 1) * max(2, students // max(1, evaders + 1))
+        if i >= students or "path" in items[i] and items[i]["path"]:
+            continue
+        near = points[(i + count // 3) % count]
+        items[i]["path"] = [_wire(near["x"], near["y"])]
+        items[i]["start"], items[i]["end"] = 10, 80
+        actions.append({"player": i, "action": "evade", "from": 10, "to": 80})
+    return items, actions, []
+
+
 _COMPOSERS = {
     "circle": _circle_scene,
     "rows": _rows_scene,
     "pairs": _pairs_scene,
     "sides": _sides_scene,
+    "chase": _chase_scene,
 }
 
 # ── recuperación de capacidades ya desarrolladas (plantillas de vídeo) ──
@@ -300,8 +338,20 @@ def generate_diagram(game, students, counts=None):
     # ficha mencione equipos o campos (regla universal de composicion).
     if info["skill"] == "relay":
         formation = "rows"
+    elif info["skill"] == "chase":
+        formation = "chase"
     else:
-        formation = info["formation"] or "circle"
+        formation = info["formation"]
+    # El contenido motriz de expresion corporal (imitacion, ritmo, gestos)
+    # manda sobre la formacion detectada: se compone en parejas con gestos
+    # simetricos, sin desplazamientos inventados (representacion ilustrativa
+    # y editable, como todas).
+    text = " ".join(str(game.get(k, "")) for k in
+                    ("description", "organization", "development"))
+    if info["skill"] == "none" and any(re.search(p, _norm(text)) for p in _EXPRESSION):
+        formation = "pairs"
+    elif formation is None:
+        formation = "circle"
     composer = _COMPOSERS.get(formation, _circle_scene)
     items, actions, transports = composer(game, max(1, min(60, students)), counts)
     if not items:

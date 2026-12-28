@@ -195,7 +195,7 @@ function refreshPassLinks(){
    }
    if(!ball.passLink)continue;
    const source=players.get(ball.passLink.from),target=players.get(ball.passLink.to);
-   if(!source||!target||source===target||ball.kind!=='balon'||ball.closed||!ball.path.length){
+   if(!source||!target||source===target||!flyableKind(ball.kind)||ball.closed||!ball.path.length){
      delete ball.passLink;
      continue;
    }
@@ -357,7 +357,7 @@ function validPassSequenceBoard(board){
  const players=new Set(board.filter(o=>o?.kind==='alumno').map(o=>o.id));
  for(const o of board){
   if(o?.passSequence===undefined)continue;
-  if(o.kind!=='balon'||o.passLink||o.shotLink||o.closed||!Array.isArray(o.passSequence)||!o.passSequence.length||o.passSequence.length>20)return false;
+  if(!flyableKind(o.kind)||o.passLink||o.shotLink||o.closed||!Array.isArray(o.passSequence)||!o.passSequence.length||o.passSequence.length>20)return false;
   let prev=0;
   for(const s of o.passSequence){
    if(!s||Object.keys(s).length!==4||!players.has(s.from)||!players.has(s.to)||s.from===s.to||!Number.isInteger(s.start)||!Number.isInteger(s.end)||s.start<prev||s.start>=s.end||s.end>100)return false;
@@ -644,7 +644,7 @@ function decodeChoreography(p,decoded){
   const link=p.items[i].passLink;
   if(link===undefined)continue;
   const ball=board[i];
-  if(ball.kind!=="balon"||!ball.path.length||ball.start===undefined||!link||Object.keys(link).length!==2||
+  if(!flyableKind(ball.kind)||!ball.path.length||ball.start===undefined||!link||Object.keys(link).length!==2||
      !integerIndex(link.from)||!integerIndex(link.to)||link.from===link.to||
      board[link.from].kind!=="alumno"||board[link.to].kind!=="alumno")throw Error("Pase de balón no válido.");
   ball.passLink={from:link.from,to:link.to};
@@ -656,7 +656,7 @@ function decodeChoreography(p,decoded){
   const seq=p.items[i].passSequence;
   if(seq===undefined)continue;
   const ball=board[i];
-  if(ball.kind!=="balon"||ball.passLink||ball.shotLink||!Array.isArray(seq)||!seq.length||seq.length>20)throw Error("Secuencia de pases no válida.");
+  if(!flyableKind(ball.kind)||ball.passLink||ball.shotLink||!Array.isArray(seq)||!seq.length||seq.length>20)throw Error("Secuencia de pases no válida.");
   ball.passSequence=seq.map(s=>{if(!s||Object.keys(s).length!==4||!integerIndex(s.from)||!integerIndex(s.to))throw Error("Paso de pase no válido.");return {from:s.from,to:s.to,start:s.start,end:s.end}});
  }
  for(let i=0;i<board.length;i++){
@@ -1033,8 +1033,8 @@ tool('template').onclick=()=>{
  if(!list.length||list.some(o=>o.passLink||o.shotLink))return notice('Selecciona objetos sin pases vinculados.');
  let plan;
  if(motion==='pass'){
-   const balls=list.filter(o=>o.kind==='balon');
-   if(balls.length!==1)return notice('Incluye un solo balón.');
+   const balls=list.filter(o=>flyableKind(o.kind));
+   if(balls.length!==1)return notice('Incluye un solo material lanzable.');
    const path=passPath(balls[0],list.filter(o=>o!==balls[0]));
    if(path)plan=[{path}];
    list=balls;
@@ -1112,6 +1112,11 @@ window.studioSync={
 syncButton.onclick=async()=>{syncStatus.textContent=await syncNow()?'Confirmado por el NAS':'Consulta el estado de sincronización'};
 
 const bounceableKind=kind=>{try{const m=LudoCatalog.material(kind);return !!m&&m.compatibleActions?.includes('bounce')}catch(e){return kind==='balon'}};
+// Materiales lanzables y recepcionables (pases y vuelos con passSequence /
+// passLink): la familia se deriva del catalogo comun (throw+catch), no del
+// balon generico. El radio de vuelo sale de las dimensiones del material.
+const flyableKind=kind=>{try{const a=LudoCatalog.material(kind)?.compatibleActions||[];return a.includes('throw')&&a.includes('catch')}catch(e){return kind==='balon'}};
+const flyableRadius=ball=>{try{const w=LudoCatalog.material(ball.kind)?.dimensions?.width;return (typeof w==='number'?w/2:.115)*(ball.scale||1)}catch(e){return .115*(ball.scale||1)}};
 function validCues(o){
  if(o.motionCues===undefined)return true;
  const cues=o.motionCues;
@@ -2411,7 +2416,7 @@ function poseRealistic(m,o,moving,seconds){
   const start=seg.start/100,end=seg.end/100;
   if(!(end>start))return;
   const k=Math.max(0,Math.min(1,(progress-start)/(end-start)));
-  const height=.115*(ball.scale||1);
+  const height=flyableRadius(ball);
   // Arco proporcional al tamaño del balón y a la distancia: un balón gigante
   // necesita volar alto para no atravesar cuerpos ni obstáculos bajos.
   const bScale=ball.scale||1;
@@ -2483,10 +2488,10 @@ function poseRealistic(m,o,moving,seconds){
    if(Math.abs(delta)<.65){a.pose.head.rotation.y=delta*.52-a.pose.head.rotation.y*.15;
     for(const eye of a.pose.gazeGroups)eye.position.x=.018*Math.sin(delta)}
   }
-  for(const ball of objects)if(ball.kind==='balon'&&(ball.passLink||ball.passSequence?.length)){posePassParticipants(ball,seconds,players);passPose(ball,models.get(ball.id),seconds,players)}
+  for(const ball of objects)if(flyableKind(ball.kind)&&(ball.passLink||ball.passSequence?.length)){posePassParticipants(ball,seconds,players);passPose(ball,models.get(ball.id),seconds,players)}
   // Anticipación de trayectorias: el receptor se acerca al punto de caída y
   // los compañeros próximos se recolocan (capacidad general del motor).
-  for(const ball of objects)if(ball.kind==='balon'&&(ball.passLink||ball.passSequence?.length)){
+  for(const ball of objects)if(flyableKind(ball.kind)&&(ball.passLink||ball.passSequence?.length)){
    const seg=activePassSegment(ball);if(!seg||seg.state==='after')continue;
    const source=players.get(seg.from),target=players.get(seg.to);
    if(!source||!target)continue;

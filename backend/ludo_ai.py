@@ -47,6 +47,16 @@ class AIValidationError(ValueError):
     """Fixed, user-facing validation messages; never include raw provider output."""
 
 DIAGRAM_KINDS = tuple(dict.fromkeys([*BOARD_ALIASES, *STUDIO_MATERIALS]))
+# Materiales lanzables (pases y vuelos): compatibles con throw en el catalogo
+# comun. Generaliza passSequence/passLink mas alla del balon generico.
+FLYABLE_KINDS = tuple(
+    dict.fromkeys(
+        [alias for alias, material_id in BOARD_ALIASES.items()
+         if material_id in STUDIO_MATERIALS
+         and {"throw","catch"} <= set(STUDIO_MATERIALS[material_id].get("compatibleActions") or [])]
+        + [material_id for material_id, m in STUDIO_MATERIALS.items()
+           if {"throw","catch"} <= set(m.get("compatibleActions") or [])]))
+FLYABLE_ALIASES = set(FLYABLE_KINDS)
 
 
 def diagram_limits(payload):
@@ -112,7 +122,7 @@ def validate_diagram_items(items):
         if "passLink" not in item:
             continue
         link=item["passLink"]
-        if (item["kind"]!="ball" or not item.get("path") or "tx" in item
+        if (item["kind"] not in FLYABLE_ALIASES or not item.get("path") or "tx" in item
                 or not isinstance(link,dict) or set(link)!={"from","to"}
                 or any(type(i) is not int or not 0<=i<len(items) or items[i]["kind"] not in ("blue","red") for i in link.values())
                 or link["from"]==link["to"] or "start" not in item):
@@ -120,7 +130,7 @@ def validate_diagram_items(items):
     for item in items:
         if "passSequence" in item:
             seq = item["passSequence"]
-            if (item["kind"] != "ball" or "passLink" in item or "shotLink" in item
+            if (item["kind"] not in FLYABLE_ALIASES or "passLink" in item or "shotLink" in item
                     or not isinstance(seq, list) or not 1 <= len(seq) <= 20):
                 raise AIValidationError("Secuencia de pases no válida.")
             prev_end = 0
@@ -137,7 +147,7 @@ def validate_diagram_items(items):
         if "shotLink" not in item:
             continue
         link=item["shotLink"]
-        if (item["kind"]!="ball" or not item.get("path") or "tx" in item or "passLink" in item
+        if (item["kind"] not in FLYABLE_ALIASES or not item.get("path") or "tx" in item or "passLink" in item
                 or not isinstance(link,dict) or set(link)!={"from","goal","style"}
                 or type(link["from"]) is not int or not 0<=link["from"]<len(items)
                 or items[link["from"]]["kind"] not in ("blue","red")
