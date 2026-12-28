@@ -1284,7 +1284,7 @@ const SHOT_HIT_RADIUS=.35;
 // Generación del motor de representaciones: una representación sellada con
 // una generación anterior se regenera al abrirse, porque las capacidades
 // universales (composiciones, secuencia, impactos, persistencia) cambiaron.
-const MOTOR_GENERATION="6-bucles-derribe-fix";
+const MOTOR_GENERATION="7-bucles-coherentes";
 function validCues(o){
  if(o.motionCues===undefined)return true;
  const cues=o.motionCues;

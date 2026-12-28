@@ -270,7 +270,9 @@ def _ring_target_scene(game, students, counts):
     #    el juego TERMINA de inmediato (el ganador celebra; el resto para).
     n_pupils = min(students, count)
     run_radius = 205
-    stg = [i * 0.3 for i in range(n_pupils)]  # desfase natural por alumno
+    # Desfase natural por alumno (pequeño): personaliza elTiming sin romper
+    # la coherencia entre camino, acciones y segmentos del balón.
+    stg = [round(i * 0.2, 1) for i in range(n_pupils)]
     to_board = lambda dx_m, dz_m: (400 + dx_m / 0.0246, 240 - dz_m / 0.0246)
     # Caída determinista de la ronda 1 (fallo: lejos del objetivo).
     def landing1(i):
@@ -348,8 +350,8 @@ def _ring_target_scene(game, students, counts):
         ball.pop("path", None)
         ball["shotSequence"] = [{
             "from": pupil_index, "goal": target_index, "style": "throw",
-            "heldFrom": int(51 + stg[i]), "heldTo": int(57 + stg[i]),
-            "start": int(57 + stg[i]), "end": int(70 + stg[i]),
+            "heldFrom": int(45 + stg[i]), "heldTo": int(56 + stg[i]),
+            "start": int(56 + stg[i]), "end": int(68 + stg[i]),
             "landing": [round(l1[0], 3), round(l1[1], 3)],
         }]
         # Segmento 2 (ronda 2): la pelota que reclamó la lanza ESTE alumno
