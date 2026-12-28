@@ -67,6 +67,8 @@ const api={
  read(){return data},
  material(id){return data.materials.find(m=>m.id===id)||null},
  materials(){return data.materials.slice()},
+ actions(){return data.actions.slice()},
+ actionIds(){return data.actions.map(a=>a.id)},
  kinds(){return data.materials.map(m=>m.id)},
  studioKinds(){return ["alumno",...data.materials.map(m=>m.id)]},
  kindSet(){return new Set(api.studioKinds())},

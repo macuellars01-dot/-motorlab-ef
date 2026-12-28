@@ -7,8 +7,21 @@
 (function(global){
 "use strict";
 const api={};
-/* Canales por acción (espejo de catalog-studio.json). */
-api.CHANNELS={
+/* Canales por acción: fuente única catalog-studio.json vía LudoEngine.contract
+ * (carga los del catálogo; el literal siguiente queda como respaldo para
+ * entornos sin catálogo). */
+(function(){
+ const contract=(global.LudoEngine&&global.LudoEngine.contract)||null;
+ if(contract&&typeof contract.reloadCatalog==="function"){
+  try{contract.reloadCatalog()}catch(e){}
+ }
+})();
+/* Canales por acción (respaldo si el catálogo no está disponible). */
+const contract=(global.LudoEngine&&global.LudoEngine.contract)||null;
+const CAT_CHANNELS=contract&&typeof contract.channels==="function"
+ ?(()=>{const out={};for(const a of(contract.reloadCatalog?contract.reloadCatalog():[])){const ch=contract.channels(a.id);if(ch)out[a.id]=ch}return out})()
+ :null;
+api.CHANNELS=CAT_CHANNELS||{
  idle:["displacement","orientation","legs","arms","trunk","interaction"],
  walk:["displacement","legs"],run:["displacement","legs"],
  jump:["displacement","legs","arms","trunk"],crouch:["legs","trunk","arms"],

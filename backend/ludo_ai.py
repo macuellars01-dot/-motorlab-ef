@@ -10,6 +10,7 @@ import urllib.error
 from urllib.parse import urlsplit
 from studio_catalog import (BOARD_ALIASES, CARRYABLE_KINDS, ACTION_CHANNELS as CATALOG_ACTIONS,
     REQUIRE_CARRY, REQUIRE_COPLAYER, MATERIALS as STUDIO_MATERIALS, ACTIONS as STUDIO_ACTIONS)
+import diagram_contract
 
 _RESPONSE_CACHE = {}
 _CACHE_TTL = 900
@@ -148,15 +149,16 @@ def validate_diagram_items(items):
 # Explicit channels; gait's arm swing is a default that explicit arm gestures
 # may override. Full-body skills reserve the joints they actually control.
 # Canales únicos definidos en catalog-studio.json (compartido con Studio y vídeo).
+# Contrato de datos común (backend/diagram_contract.py ⇄ studio-engine/contract.js):
+# límites y canales provienen del mismo catalog-studio.json.
 ACTION_CHANNELS = {k: tuple(v) for k, v in CATALOG_ACTIONS.items()}
-MAX_PLAYER_ACTIONS = 60
-MAX_SCENE_ACTIONS = 1800
-MAX_TRANSPORTS = 200
-MAX_MATERIAL_TRANSPORTS = 20
+MAX_PLAYER_ACTIONS = diagram_contract.MAX_PLAYER_ACTIONS
+MAX_SCENE_ACTIONS = diagram_contract.MAX_SCENE_ACTIONS
+MAX_TRANSPORTS = diagram_contract.MAX_TRANSPORTS
+MAX_MATERIAL_TRANSPORTS = diagram_contract.MAX_MATERIAL_TRANSPORTS
 
 def action_conflict(a, b):
-    return (a["from"] < b["to"] and b["from"] < a["to"]
-            and bool(set(ACTION_CHANNELS[a["action"]]) & set(ACTION_CHANNELS[b["action"]])))
+    return diagram_contract.action_conflict(a, b)
 
 def validate_action_timeline(cues, player):
     if not isinstance(cues, list) or len(cues) > MAX_PLAYER_ACTIONS:

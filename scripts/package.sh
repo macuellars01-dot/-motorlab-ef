@@ -11,7 +11,7 @@ git archive --format=zip --prefix=ludomundo/ -o "$out" HEAD -- \
  backend/compare_sources.py backend/server.py backend/healthcheck.py backend/providers.py backend/studio_voice.py backend/ludo_ai.py backend/video_ai.py backend/media_engine.py backend/game_search.py \
  backend/proposal_validation.py backend/catalog_bridge.py backend/http_guard.py backend/mcp_catalog.py backend/requirements-mcp.txt backend/migrate.py backend/media_audit.py \
  Revisar-medios.html index.html manifest.webmanifest icon-192.png icon-512.png apple-touch-icon.png \
- ludomundo-icon.jpg catalog-studio.json catalog-client.js studio-engine-adapter.js studio-engine/engine.js studio-engine/rules.js studio-engine/planner.js studio-engine/actions.js studio-engine/collective.js studio-engine/kinematics.js studio-engine/collision.js studio-engine/fidelity.js studio-realistic.js gltf-loader-r160.js gltf-buffer-utils-r160.js styles.css studio-theme.css app.js studio-editor.js three-r160.module.js \
+ ludomundo-icon.jpg catalog-studio.json catalog-client.js studio-engine-adapter.js 'studio-engine/*.js' studio-realistic.js gltf-loader-r160.js gltf-buffer-utils-r160.js styles.css studio-theme.css app.js studio-editor.js three-r160.module.js \
  realistic-engine-v08/assets/teen-rigged-lod.glb \
  recovery.js participation.js studio-local-planner.js video-card.js video-poster.js ludo-ai.js video-ai.js sw.js 'data/*.json' \
  scripts/actualizar-studio3d-prueba.py scripts/instalar.sh scripts/prepare.sh scripts/preflight.sh scripts/inventory.sql scripts/export-motorlab.sql scripts/original-db.sh scripts/verify-original.sh scripts/original-media.py scripts/media-backup.py scripts/media-backup.sh scripts/combine-media.sh scripts/backup.sh scripts/verify-restore.sh scripts/check-restored.sh \
