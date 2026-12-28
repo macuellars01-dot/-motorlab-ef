@@ -26,7 +26,7 @@ def _norm(text):
     return text.lower()
 
 _SKILLS = [
-    ("hoop_cave", (r"sostien\w*\s+\w*\s*aro\s+vertical", r"cueva", r"atraves\w*\s+el\s+aro", r"agach\w*\s+y\s+atraves")),
+    ("hoop_cave", (r"sostien\w*\s+\w*\s*aro\s+vertical", r"cueva", r"atraves\w*\s+el\s+aro", r"agach\w*\s+y\s+atraves", r"aro\s+en\s+forma\s+vertical", r"aro[s]?\s+verticales")),
     ("giant_ball_net", (r"balon\s+gigante", r"pelota\s+gigante", r"banco\w*\s+como\s+red", r"por\s+encima\s+del\s+banco")),
     ("bounce", (r"\bbota\w*\b",)),
     ("air_pass", (r"pase\w*\s+(aereo|por\s+el\s+aire)", r"se\s+pasan\s+(el|un)\s+balon", r"pases?\s+de\s+balon")),
