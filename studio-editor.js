@@ -745,6 +745,14 @@ function decodeChoreography(p,decoded){
  if(board.some(o=>!validCues(o))||!validCarryBoard(board)||!validPassSequenceBoard(board)||!validShotBoard(board))throw Error('Acciones o transportes 3D no válidos.');
  if(!validHoopCaveBoard(board))throw Error('El paso por el aro necesita un compañero que lo sostenga vertical durante toda la acción y cerca del recorrido.');
  for(const ball of board)if(ball.shotLink&&!board[ball.shotLink.from].motionCues?.some(c=>c.action===ball.shotLink.style&&c.from<ball.start&&ball.start<c.to))throw Error("El tiro necesita un gesto sincronizado.");
+ // Fase P1: solo si la escena declara un programa de estados
+ // (ludomundo.state.v1) se filtra/recorta la línea temporal según el estado
+ // real de cada participante. Las escenas sin «state» no cambian.
+ if(p.state!==undefined&&window.LudoEngine?.state?.applyToScene){
+  const applied=LudoEngine.state.applyToScene(board,p.state,{events:p.stateEvents,until:p.stateUntil});
+  board.forEach((o,i)=>{if(o.kind==="alumno")o.motionCues=applied.objects[i].motionCues});
+  Object.defineProperty(board,"stateSnapshot",{value:applied.state,enumerable:false});
+ }
  for(const player of board)for(const cue of player.motionCues||[])if(cue.action==="hurdle"){
   const a=basePositionAt(player,cue.from/100),b=basePositionAt(player,cue.to/100),mid=basePositionAt(player,(cue.from+cue.to)/200);
   if(Math.hypot(a.x-b.x,a.y-b.y)<10||!board.some(o=>["cono","chino","banco","pica","valla","ladrillo","churro","base","escalera"].includes(o.kind)&&!o.path.length&&Math.hypot(o.x-mid.x,o.y-mid.y)<=16))throw Error("El salto de obstáculo necesita un recorrido sobre un obstáculo bajo.");
