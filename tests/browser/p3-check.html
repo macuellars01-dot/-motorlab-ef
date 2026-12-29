@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P3 · Relaciones e interacciones universales entre materiales y participantes</title>
+<style>
+ :root{--bg:#0b1220;--panel:#111a2e;--line:#243453;--ink:#e6eefc;--muted:#91a4c4;--ok:#34d399;--bad:#fb7185;--wait:#fbbf24;--accent:#38bdf8;--role:#a78bfa}
+ *{box-sizing:border-box}
+ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+ header{padding:18px 24px 10px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+ h1{font-size:20px;margin:0}
+ header span{color:var(--muted);font-size:13px}
+ main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:16px;padding:0 24px 24px}
+ main>section{min-width:0}
+ @media(max-width:1040px){main{grid-template-columns:1fr}}
+ .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+ canvas{width:100%;height:auto;display:block;border-radius:10px;background:#0e1729}
+ .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0 0}
+ button{background:#1c2a46;color:var(--ink);border:1px solid #33476e;border-radius:9px;padding:8px 12px;font:inherit;cursor:pointer}
+ button.on{background:var(--accent);color:#04121f;border-color:var(--accent);font-weight:700}
+ input[type=range]{flex:1;min-width:140px;accent-color:var(--accent)}
+ .time{font-variant-numeric:tabular-nums;color:var(--muted);min-width:82px;text-align:right}
+ table{width:100%;border-collapse:collapse;font-size:12.5px}
+ th,td{text-align:left;padding:5px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+ th{color:var(--muted);font-weight:600}
+ .ok{color:var(--ok);font-weight:700}.bad{color:var(--bad);font-weight:700}.muted{color:var(--muted)}
+ h2{font-size:13px;margin:14px 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+ h2:first-child{margin-top:0}
+ .log{max-height:170px;overflow:auto;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#bdd0ee}
+ .log div{padding:2px 0;border-bottom:1px dashed #1e2d4a}
+ .banner{margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.4);color:#a7f3d0;font-weight:600}
+ .banner.off{display:none}
+ .banner.warn{background:rgba(251,113,133,.12);border-color:rgba(251,113,133,.4);color:#fecdd3}
+ .legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:8px}
+ .sw{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:5px;vertical-align:middle}
+</style>
+</head>
+<body>
+<header>
+ <h1>P3 · Materiales, posesión, transporte, conducción, entregas e impactos</h1>
+ <span>Programas generados por <code>backend/pedagogical_materials.py</code> desde <code>ludomundo.pedagogical.v1</code> · motor <code>studio-engine/materials.js</code> + P1 <code>state.js</code> + P2 <code>navigation.js</code> · navegador real sin Gemini</span>
+</header>
+<main>
+ <section class="card">
+  <canvas id="stage" width="960" height="540"></canvas>
+  <div class="controls">
+   <button id="btnSintetico" class="on" data-scenario="sintetico">Sintético universal</button>
+   <button id="btnRelevos" data-scenario="relevos">Referencia: relevos</button>
+   <button id="btnPacman" data-scenario="pacman">Referencia: persecución</button>
+   <button id="btnIntegracion" data-scenario="integracion">P1+P2+P3: gol, fin y red</button>
+   <button id="btnPlay">▶ Reproducir</button>
+   <input id="time" type="range" min="0" max="100" step="0.5" value="0">
+   <span class="time" id="timeLabel">t = 0</span>
+  </div>
+  <div class="legend">
+   <span><i class="sw" style="background:#38bdf8"></i>participante</span>
+   <span><i class="sw" style="background:#fbbf24"></i>estación / soporte</span>
+   <span><i class="sw" style="background:#ffffff"></i>móvil</span>
+   <span><i class="sw" style="background:#86efac"></i>herramienta</span>
+   <span><i class="sw" style="background:#fb7185"></i>meta / diana / obstáculo</span>
+   <span><i class="sw" style="background:#c4b5fd"></i>objeto</span>
+  </div>
+  <div id="banner" class="banner off"></div>
+ </section>
+ <aside class="card">
+  <h2>Estado de materiales</h2>
+  <div id="summary" class="muted" style="font-size:12.5px;margin-bottom:6px"></div>
+  <table>
+   <thead><tr><th>Material</th><th>Papel</th><th>Estado</th><th>Posesión / soporte</th></tr></thead>
+   <tbody id="materials"></tbody>
+  </table>
+  <h2>Transportes 3D derivados</h2>
+  <div id="cues" class="log"></div>
+  <h2>Eventos simulados</h2>
+  <div id="events" class="log"></div>
+  <h2>Avisos, enlaces y estado P1</h2>
+  <div id="log" class="log"></div>
+ </aside>
+</main>
+<script src="../../studio-engine/state.js"></script>
+<script src="../../studio-engine/navigation.js"></script>
+<script src="../../studio-engine/materials.js"></script>
+<script>
+(async function(){
+ "use strict";
+ const data=await (await fetch("p3-programs.json")).json();
+ // El catálogo central se sirve en la raíz de la app; aquí se inyecta el
+ // mismo catalog-studio.json para validar compatibilidad material↔acción.
+ const catalogRaw=await (await fetch("../../catalog-studio.json")).json();
+ const matById=new Map(catalogRaw.materials.map(m=>[m.id,m]));
+ window.LudoCatalog={material:id=>matById.get(id)||null};
+ const M=LudoEngine.materials,S=LudoEngine.state,NAV=LudoEngine.navigation;
+ M.reloadCatalog();
+ const canvas=document.getElementById("stage"),ctx=canvas.getContext("2d");
+ const $=id=>document.getElementById(id);
+ const OX=45,OY=35,SC=1.65;
+ const toScreen=p=>({x:OX+p.x*SC,y:OY+p.y*SC});
+ const clone=o=>JSON.parse(JSON.stringify(o));
+ const COLORS={station:"#fbbf24",ball:"#ffffff",tool:"#86efac",goal:"#fb7185",target:"#fb7185",
+  delimiter:"#fb923c",obstacle:"#f87171",object:"#c4b5fd",marker:"#a78bfa"};
+
+ function buildGridSpace(){
+  const grid=NAV.build.grid({id:"g",x0:100,y0:100,cols:3,rows:2,cellW:150,cellH:100,width:28});
+  return {schema:NAV.SCHEMA,bounds:{x:0,y:0,width:520,height:340},...grid,zones:[]};
+ }
+
+ /* ── escenarios: modelos sintéticos neutros y referencias confirmadas ── */
+ function buildScenario(name){
+  const entry=data[name];
+  const program=clone(entry.programa),stateProgram=clone(entry.statePrograma);
+  let scene=[],space=null,opts={};
+  if(name==="sintetico"){
+   scene=[0,1,2].map(i=>({kind:"alumno",id:i,role:["jugador","companero","rival"][i],
+    x:100,y:100+100*i,path:[{x:300,y:100+100*i},{x:500,y:100+100*i}],
+    motionCues:[{action:"correr",from:0,to:100}]}));
+   const mats=[["chino",130,100],["balon",130,72],["pica",190,100],["raqueta",300,100],
+    ["porteria",500,100],["diana",400,100],["cono",30,30],["valla",30,55],
+    ["colchoneta",30,80],["aro",30,105]];
+   for(const [kind,x,y] of mats)scene.push({kind,x,y});
+   opts={stateProgram};
+  }else if(name==="relevos"){
+   scene=[
+    {kind:"alumno",id:0,role:"jugador_corriente",x:100,y:100,
+     path:[{x:300,y:100},{x:500,y:100}],motionCues:[{action:"correr",from:0,to:100}]},
+    {kind:"alumno",id:1,role:"ultimo_jugador",x:100,y:200,
+     path:[{x:300,y:200},{x:500,y:200}],motionCues:[{action:"correr",from:0,to:100}]},
+    {kind:"chino",x:130,y:100},{kind:"pelota_tenis",x:130,y:72},
+    {kind:"balon_baloncesto",x:130,y:64},{kind:"pica",x:230,y:100},
+    {kind:"porteria",x:500,y:100}];
+   opts={}; // P3 aislado: muestra posesión, entrega y depósito sin P1
+  }else if(name==="pacman"){
+   scene=[
+    {kind:"alumno",id:0,role:"perseguidor",x:100,y:100,
+     path:[{x:250,y:100},{x:400,y:100}],motionCues:[{action:"perseguir",from:0,to:33}]},
+    {kind:"alumno",id:1,role:"perseguido",x:100,y:200,
+     path:[{x:250,y:200},{x:400,y:200}],motionCues:[{action:"esquivar",from:33,to:67}]},
+    {kind:"alumno",id:2,role:"perseguido",x:100,y:300,
+     path:[{x:250,y:300},{x:400,y:300}],motionCues:[{action:"correr",from:0,to:100}]},
+    {kind:"cono",x:55,y:55},{kind:"cono",x:55,y:250},
+    {kind:"cono",x:460,y:55},{kind:"cono",x:460,y:250}];
+   opts={stateProgram};
+  }else if(name==="integracion"){
+   space=buildGridSpace();
+   scene=[
+    {kind:"alumno",id:0,role:"lanzador",x:100,y:100,
+     path:[{x:250,y:100},{x:400,y:100}],motionCues:[{action:"correr",from:0,to:100}]},
+    {kind:"alumno",id:1,role:"corredor",x:100,y:200,
+     path:[{x:250,y:200}],motionCues:[{action:"correr",from:50,to:75}]},
+    {kind:"balon",x:100,y:100},{kind:"porteria",x:400,y:100},{kind:"cono",x:250,y:200}];
+   opts={stateProgram,space,radius:4};
+  }
+  const before=JSON.stringify(scene);
+  const valid=M.validate(program),compat=M.compatibility(program);
+  const sim=M.simulate(program);
+  const result=M.applyToScene(scene,program,opts);
+  const clean=before===JSON.stringify(scene);
+  const routeChecks=(result.routes||[]).map(r=>{
+   const st=scene.find(o=>o.kind==="alumno"&&o.id===r.id);
+   return {id:r.id,ok:space?NAV.validatePath(space,[{x:st.x,y:st.y},...r.path],{radius:4,requireCorridor:true}).ok:false,
+    points:r.path.length};
+  });
+  return {name,program,stateProgram:opts.stateProgram||null,space,scene,opts,
+   valid,compat,sim,result,clean,routeChecks,
+   title:{sintetico:"Modelo sintético neutral: todas las interacciones universales",
+    relevos:"Referencia confirmada de relevos: estación, soporte, conducción con pica, entrega y meta",
+    pacman:"Referencia confirmada de persecución: cono delimitador e impacto que elimina (P3→P1)",
+    integracion:"Integración P1+P2+P3: gol por material, fin de partida y red de recorridos"}[name]};
+ }
+ const scenarios={};
+ for(const key of ["sintetico","relevos","pacman","integracion"])scenarios[key]=buildScenario(key);
+
+ let current="sintetico",time=0,playing=false,lastTick=0;
+
+ function pointAt(pts,frac){
+  if(!pts||!pts.length)return null;
+  if(pts.length===1)return {x:pts[0].x,y:pts[0].y};
+  let total=0;const lens=[];
+  for(let i=0;i<pts.length-1;i++){const l=Math.hypot(pts[i+1].x-pts[i].x,pts[i+1].y-pts[i].y);lens.push(l);total+=l;}
+  let target=total*Math.max(0,Math.min(1,frac)),acc=0;
+  for(let i=0;i<lens.length;i++){
+   if(acc+lens[i]>=target||i===lens.length-1){
+    const k=lens[i]>1e-9?(target-acc)/lens[i]:0;
+    return {x:pts[i].x+(pts[i+1].x-pts[i].x)*k,y:pts[i].y+(pts[i+1].y-pts[i].y)*k};
+   }
+   acc+=lens[i];
+  }
+  return {...pts[pts.length-1]};
+ }
+ function studentPos(scn,student,t){
+  const pts=[{x:student.x,y:student.y},...(student.path||[])];
+  const end=student.end!==undefined&&student.end!==null?student.end:100;
+  const start=student.start!==undefined&&student.start!==null?student.start:0;
+  const frac=Math.min(Math.max(t,end),100)/(end||100);
+  void start;
+  return pointAt(pts,frac)||{x:student.x,y:student.y};
+ }
+ function stateOf(scn,obj){
+  const idx=scn.result.objects.indexOf(obj);
+  for(const [id,mi] of Object.entries(scn.result.matched)){
+   if(Number(mi)===idx)return {id,state:scn.result.states[id]||null};
+  }
+  return null;
+ }
+ function materialStateAt(scn,id,t){
+  const st=scn.result.states[id];if(!st)return null;
+  const out={id,role:st.role,status:st.status,holder:st.holder,
+   coHolders:(st.coHolders||[]).slice(),restsOn:st.restsOn,site:st.site};
+  for(const prop of ["status","holder","coHolders","restsOn","site"]){
+   const hist=(st.history||[]).filter(h=>h.change===prop);
+   if(hist.length)out[prop]=Array.isArray(hist[0].from)?hist[0].from.slice():hist[0].from;
+  }
+  for(const h of st.history||[]){
+   if(h.at<=t)out[h.change]=Array.isArray(h.to)?h.to.slice():h.to;
+  }
+  return out;
+ }
+ function stateAt(scn,t){
+  const final=scn.result.state;
+  if(!final||!scn.stateProgram)return null;
+  const parts=scn.result.objects.filter(o=>o.kind==="alumno").map(o=>({id:o.id,role:o.role}));
+  if(!parts.length)return final;
+  const m=S.create(scn.stateProgram,parts);
+  const events=(scn.result.materialStateEvents||[]).filter(e=>e.at<=t);
+  m.filterActions([],{events,until:t});
+  return m.snapshot();
+ }
+ function materialPos(scn,mat,t){
+  const students=scn.result.objects.filter(o=>o.kind==="alumno");
+  const info=stateOf(scn,mat);
+  const state=info?materialStateAt(scn,info.id,t):null;
+  const cues=info?(scn.result.cues[info.id]||[]):[];
+  const active=cues.find(c=>c.from<=t&&t<=c.to);
+  if(active){
+   const p=students.find(o=>o.id===active.player);
+   if(p){
+    const base=studentPos(scn,p,t);
+    if(active.coPlayer!==undefined){
+     const co=students.find(o=>o.id===active.coPlayer);
+     if(co){
+      const q=studentPos(scn,co,t);
+      return {x:(base.x+q.x)/2,y:(base.y+q.y)/2,carried:true,by:active};
+     }
+    }
+    return {x:base.x+14,y:base.y-14,carried:true,by:active};
+   }
+  }
+  // material apoyado o depositado sobre otro material (estación, meta, diana)
+  if(state&&state.restsOn){
+   const target=scn.result.objects.find(o=>{const x=stateOf(scn,o);return x&&x.id===state.restsOn;});
+   if(target){
+    const idx=scn.result.objects.indexOf(mat);
+    return {x:target.x+((idx%3)-1)*20,y:target.y-22-((idx%2)?16:0),carried:false,restsOn:state.restsOn};
+   }
+  }
+  // material en poder de un participante (aunque no tenga transporte 3D derivado)
+  if(state&&state.holder!==null&&state.holder!==undefined){
+   const owner=students.find(o=>o.id===state.holder);
+   if(owner){
+    const base=studentPos(scn,owner,t);
+    const idx=scn.result.objects.indexOf(mat);
+    return {x:base.x-16-((idx%2)*10),y:base.y+16,carried:true,by:{player:state.holder}};
+   }
+  }
+  return {x:mat.x,y:mat.y,carried:false,restsOn:null};
+ }
+
+ function statusOf(scn,id,liveState){
+  if(!liveState)return null;
+  const p=liveState.participants.find(x=>String(x.id)===String(id));
+  return p?p.status:null;
+ }
+ function drawSpace(scn){
+  const sp=scn.space;if(!sp)return;
+  const b=sp.bounds,o=toScreen({x:0,y:0});
+  ctx.strokeStyle="#3b4f77";ctx.lineWidth=2;ctx.setLineDash([10,6]);
+  ctx.strokeRect(o.x,o.y,b.width*SC,b.height*SC);ctx.setLineDash([]);
+  ctx.strokeStyle="rgba(52,211,153,.35)";ctx.lineWidth=Math.max(4,28*SC);
+  for(const e of sp.edges||[]){
+   const a=sp.nodes.find(n=>n.id===e.from)||sp.nodes[e.from],c=sp.nodes.find(n=>n.id===e.to)||sp.nodes[e.to];
+   if(!a||!c)continue;
+   const p=toScreen(a),q=toScreen(c);
+   ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();
+  }
+  for(const n of sp.nodes||[]){
+   const p=toScreen(n);ctx.fillStyle="#64748b";ctx.beginPath();ctx.arc(p.x,p.y,3.5,0,Math.PI*2);ctx.fill();
+  }
+ }
+ function render(t){
+  const scn=scenarios[current],res=scn.result;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const g=ctx.createLinearGradient(0,0,0,canvas.height);g.addColorStop(0,"#0e1729");g.addColorStop(1,"#0a101d");
+  ctx.fillStyle=g;ctx.fillRect(0,0,canvas.width,canvas.height);
+  drawSpace(scn);
+  // estados P1: si el juego terminó, todo se dibuja congelado en el instante de fin.
+  const liveState=stateAt(scn,Math.min(t,100));
+  const frozen=liveState&&liveState.ended&&liveState.endedAt!==null?liveState.endedAt:null;
+  const drawnT=frozen!==null?Math.min(t,frozen):t;
+  const students=res.objects.filter(o=>o.kind==="alumno");
+  // trayectorias
+  for(const s of students){
+   const pts=[{x:s.x,y:s.y},...(s.path||[])].filter(Boolean).map(toScreen);
+   if(pts.length<2)continue;
+   ctx.strokeStyle="rgba(56,189,248,.28)";ctx.lineWidth=2;ctx.setLineDash([5,5]);
+   ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);
+   for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i].x,pts[i].y);
+   ctx.stroke();ctx.setLineDash([]);
+  }
+  // materiales
+  for(const mat of res.objects.filter(o=>o.kind!=="alumno")){
+   const p=materialPos(scn,mat,drawnT);
+   const sc=toScreen(p);
+   const minfo=stateOf(scn,mat);
+   const role=minfo&&minfo.state?minfo.state.role:null;
+   const color=COLORS[role]||COLORS[mat.role||mat.kind]||"#c4b5fd";
+   ctx.fillStyle=color;ctx.strokeStyle="rgba(8,15,28,.85)";ctx.lineWidth=2;
+   ctx.beginPath();ctx.arc(sc.x,sc.y,p.carried?8:11,0,Math.PI*2);ctx.fill();ctx.stroke();
+   ctx.fillStyle="#0b1220";ctx.font="700 9px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
+   ctx.fillText(String(mat.kind||mat.role||"?").slice(0,4),sc.x,sc.y);
+   ctx.textAlign="left";ctx.textBaseline="alphabetic";
+   ctx.fillStyle="#cbd5e1";ctx.font="11px system-ui";
+   ctx.fillText(String(mat.kind||mat.role||""),sc.x+14,sc.y+4);
+   if(p.carried){
+    ctx.strokeStyle="rgba(251,191,36,.75)";ctx.setLineDash([3,3]);
+    const owner=students.find(o=>o.id===p.by.player);
+    if(owner){const q=toScreen(studentPos(scn,owner,drawnT));ctx.beginPath();ctx.moveTo(sc.x,sc.y);ctx.lineTo(q.x,q.y);ctx.stroke();}
+    ctx.setLineDash([]);
+   }
+  }
+  // participantes
+  for(const s of students){
+   const pos=toScreen(studentPos(scn,s,drawnT));
+   const status=statusOf(scn,s.id,liveState);
+   const eliminated=status==="eliminated";
+   ctx.fillStyle=eliminated?"#64748b":"#38bdf8";
+   ctx.strokeStyle=eliminated?"#fb7185":"#e6eefc";ctx.lineWidth=3;
+   ctx.beginPath();ctx.arc(pos.x,pos.y,15,0,Math.PI*2);ctx.fill();ctx.stroke();
+   if(eliminated){
+    ctx.strokeStyle="#fb7185";ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(pos.x-8,pos.y-8);ctx.lineTo(pos.x+8,pos.y+8);
+    ctx.moveTo(pos.x+8,pos.y-8);ctx.lineTo(pos.x-8,pos.y+8);ctx.stroke();
+   }
+   ctx.fillStyle="#e6eefc";ctx.font="600 11px system-ui";
+   ctx.fillText(s.id+" · "+s.role,pos.x+19,pos.y-2);
+   if(eliminated){ctx.fillStyle="#fda4af";ctx.font="10px system-ui";ctx.fillText("eliminado",pos.x+19,pos.y+11);}
+  }
+  // marcador de tiempo
+  ctx.fillStyle="#38bdf8";ctx.font="600 12px system-ui";
+  ctx.fillText("t = "+t.toFixed(1)+(liveState&&liveState.ended?" · FIN en t="+liveState.endedAt:""),canvas.width-170,24);
+
+  // panel
+  $("summary").textContent="Escenario: "+scn.title+" · validación "+(scn.valid.ok?"OK":"FALLO")+
+   " · compatibilidad "+(scn.compat.ok?"OK":"FALLO "+scn.compat.gaps.length)+
+   " · simulación "+(scn.sim.ok?"OK":"FALLO")+
+   (res.state?" · estado P1: "+(res.state.ended?("fin t="+res.state.endedAt+" ("+res.state.endReason+")"):"en curso"):" · sin P1");
+  $("materials").innerHTML=res.objects.filter(o=>o.kind!=="alumno").map(o=>{
+   const info=stateOf(scn,o),state=info?info.state:null;
+   const poss=state?(state.holder?("en poder de "+state.holder+
+     (state.coHolders&&state.coHolders.length?" + "+state.coHolders.join(", "):"")):
+     (state.restsOn?("sobre "+state.restsOn):(state.site?("en "+state.site):"—"))):"—";
+   const role=state?state.role:(o.role||o.kind);
+   return "<tr><td><b>"+(info?info.id:o.kind)+"</b></td><td>"+role+"</td><td>"+
+    (state?"<span class='ok'>"+state.status+"</span>":"<span class='muted'>sin estado</span>")+
+    "</td><td>"+poss+"</td></tr>";
+  }).join("");
+  const cueLines=Object.entries(res.cues).map(([id,list])=>
+   "<div><b>"+id+"</b>: "+list.map(c=>"["+c.from+"–"+c.to+"] p"+c.player+(c.coPlayer!==undefined?" + p"+c.coPlayer:"")).join(" ")+"</div>");
+  $("cues").innerHTML=cueLines.join("")||"<div class='muted'>Sin transportes 3D derivados</div>";
+  $("events").innerHTML=res.events.map(e=>{
+   const ok=e.applied?"<span class='ok'>aplicado</span>":"<span class='bad'>"+e.reason+"</span>";
+   return "<div>"+e.id+" · "+e.type+(e.material?" · "+e.material:"")+" · "+e.from+"–"+e.to+" · "+ok+"</div>";
+  }).join("");
+  const log=[];
+  for(const n of res.notices)log.push("<div class='muted'>aviso: "+n+"</div>");
+  for(const d of res.delegated)log.push("<div class='ok'>delegado a P1: "+d.stateEvent+" (evento "+d.sourceEvent+", t="+d.at+", objetivo "+(d.target||"—")+")</div>");
+  for(const ev of res.materialStateEvents||[])log.push("<div>evento P1 derivado: "+ev.type+" por actor "+ev.actor+(ev.target!==undefined?" → "+ev.target:"")+" en t="+ev.at+"</div>");
+  if(res.state){
+   log.push("<div>P1: "+res.state.participants.map(p=>p.id+":"+p.role+":"+p.status+(p.canAct?"":" (sin acción)")).join(" · ")+"</div>");
+   if(res.state.ended)log.push("<div class='ok'>fin en t="+res.state.endedAt+" · motivo "+res.state.endReason+
+    " · ganador(es) "+(res.state.winners||[]).join(", ")+"</div>");
+  }
+  if(scn.routeChecks.length)log.push("<div>P2: "+scn.routeChecks.map(r=>"alumno "+r.id+": "+(r.ok?"ruta válida por la red ("+r.points+" puntos)":"RUTA INVÁLIDA")).join(" · ")+"</div>");
+  $("log").innerHTML=log.join("")||"<div class='muted'>Sin avisos</div>";
+
+  const rejected=res.events.filter(e=>!e.applied);
+  const failures=(!scn.valid.ok?1:0)+(!scn.compat.ok?1:0)+(!scn.sim.ok?1:0)+(!scn.clean?1:0)+
+   scn.routeChecks.filter(r=>!r.ok).length;
+  const banner=$("banner");
+  banner.classList.remove("off","warn");
+  banner.classList.toggle("warn",failures>0);
+  banner.textContent=failures===0?
+   "Contrato y catálogo compatibles · simulación completa · "+res.events.filter(e=>e.applied).length+" eventos aplicados"+
+    (rejected.length?" · "+rejected.length+" descartado(s) por estado ("+rejected.map(e=>e.reason).filter((v,i,a)=>a.indexOf(v)===i).join("/")+")":"")+
+    (res.state&&res.state.ended?" · P1 cierra en t="+res.state.endedAt:"")+
+    (res.notices.length?" · "+res.notices.length+" avisos de representación 3D (trazados en el panel)":"")
+   :"Atención: "+failures+" comprobación(es) no válidas — revisar el panel";
+  $("time").value=String(t);$("timeLabel").textContent="t = "+t.toFixed(1);
+ }
+
+ function setScenario(name){
+  current=name;time=0;playing=false;$("btnPlay").textContent="▶ Reproducir";
+  for(const [key,btn] of [["sintetico","btnSintetico"],["relevos","btnRelevos"],["pacman","btnPacman"],["integracion","btnIntegracion"]])
+   $(btn).classList.toggle("on",key===name);
+  render(time);
+ }
+ for(const [key,btn] of [["sintetico","btnSintetico"],["relevos","btnRelevos"],["pacman","btnPacman"],["integracion","btnIntegracion"]])
+  $(btn).onclick=()=>setScenario(key);
+ $("time").oninput=e=>{time=Number(e.target.value);playing=false;$("btnPlay").textContent="▶ Reproducir";render(time);};
+ $("btnPlay").onclick=()=>{playing=!playing;$("btnPlay").textContent=playing?"⏸ Pausar":"▶ Reproducir";
+  if(playing){if(time>=100)time=0;lastTick=performance.now();requestAnimationFrame(loop);}};
+ function loop(now){
+  if(!playing)return;
+  const dt=Math.min(0.1,(now-lastTick)/1000);lastTick=now;
+  time=Math.min(100,time+dt*14);render(time);
+  if(time>=100){playing=false;$("btnPlay").textContent="▶ Reproducir";return;}
+  requestAnimationFrame(loop);
+ }
+
+ function inspect(name,t){
+  const scn=scenarios[name||current],res=scn.result;
+  return {
+   scenario:name||current,title:scn.title,t:Number(t===undefined?time:t),
+   valid:scn.valid,compat:scn.compat,
+   sim:{ok:scn.sim.ok,issues:scn.sim.issues,unmatchedCues:scn.sim.issues.length,
+    events:scn.sim.events.map(e=>({id:e.id,type:e.type,applied:e.applied,reason:e.reason})),
+    states:scn.sim.states,segments:scn.sim.segments,delegated:scn.sim.delegated},
+   applied:{clean:scn.clean,issues:res.issues,unmatched:res.unmatched,notices:res.notices,
+    cues:res.cues,matched:res.matched,
+    events:res.events.map(e=>({id:e.id,type:e.type,applied:e.applied,reason:e.reason})),
+    delegated:res.delegated,materialStateEvents:res.materialStateEvents,
+    states:res.states,
+    students:res.objects.filter(o=>o.kind==="alumno").map(o=>({id:o.id,role:o.role,path:o.path,end:o.end,motionCues:o.motionCues})),
+    routes:scn.routeChecks},
+   p1:res.state?{ended:res.state.ended,endedAt:res.state.endedAt,endReason:res.state.endReason,
+    winners:res.state.winners,participants:res.state.participants}:null,
+   space:scn.space?{valid:NAV.validate(scn.space).ok,nodes:scn.space.nodes.length,edges:scn.space.edges.length}:null,
+  };
+ }
+ window.p3={
+  scenarios:Object.keys(scenarios),
+  show(name,t){setScenario(name);time=Number(t||0);render(time);return inspect(name,time);},
+  inspect,
+  render(t){time=Number(t);render(time);return inspect(current,time);},
+  api:{hasState:!!S,hasNavigation:!!NAV,materialsSchema:M.SCHEMA},
+ };
+ setScenario("sintetico");
+ window.p3Ready=true;
+})();
+</script>
+</body>
+</html>

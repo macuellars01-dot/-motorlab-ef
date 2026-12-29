@@ -742,13 +742,31 @@ function decodeChoreography(p,decoded){
   (board[cue.item].carryCues??=[]).push({player:cue.player,from:cue.from,to:cue.to,...(hasCo?{coPlayer:cue.coPlayer}:{})});
  }
  for(const o of board){o.motionCues?.sort((a,b)=>a.from-b.from);o.carryCues?.sort((a,b)=>a.from-b.from)}
+ // Fase P3 (opcional y retrocompatible): solo si la escena declara un
+ // programa de materiales (ludomundo.materials.v1). Deriva transportes y
+ // coordina P1 (estado) y P2 (recorridos) si se aportan. Las escenas sin
+ // «materials» conservan exactamente su comportamiento anterior.
+ let materialsApplied=false;
+ if(p.materials!==undefined&&window.LudoEngine?.materials?.applyToScene){
+  const applied=LudoEngine.materials.applyToScene(board,p.materials,{
+   stateProgram:p.state,stateEvents:p.stateEvents,until:p.stateUntil,space:p.space,
+  });
+  board.forEach((o,i)=>{if(applied.objects[i])board[i]=applied.objects[i]});
+  if(applied.state)Object.defineProperty(board,"stateSnapshot",{value:applied.state,enumerable:false});
+  Object.defineProperty(board,"materialsSnapshot",{value:{
+   states:applied.states,issues:applied.issues,delegated:applied.delegated,
+   cues:applied.cues,derivedCues:applied.derivedCues,unmatched:applied.unmatched,
+   notices:applied.notices,matched:applied.matched,
+  },enumerable:false});
+  materialsApplied=true;
+ }
  if(board.some(o=>!validCues(o))||!validCarryBoard(board)||!validPassSequenceBoard(board)||!validShotBoard(board))throw Error('Acciones o transportes 3D no válidos.');
  if(!validHoopCaveBoard(board))throw Error('El paso por el aro necesita un compañero que lo sostenga vertical durante toda la acción y cerca del recorrido.');
  for(const ball of board)if(ball.shotLink&&!board[ball.shotLink.from].motionCues?.some(c=>c.action===ball.shotLink.style&&c.from<ball.start&&ball.start<c.to))throw Error("El tiro necesita un gesto sincronizado.");
  // Fase P1: solo si la escena declara un programa de estados
  // (ludomundo.state.v1) se filtra/recorta la línea temporal según el estado
  // real de cada participante. Las escenas sin «state» no cambian.
- if(p.state!==undefined&&window.LudoEngine?.state?.applyToScene){
+ if(!materialsApplied&&p.state!==undefined&&window.LudoEngine?.state?.applyToScene){
   const applied=LudoEngine.state.applyToScene(board,p.state,{events:p.stateEvents,until:p.stateUntil});
   board.forEach((o,i)=>{if(o.kind==="alumno")o.motionCues=applied.objects[i].motionCues});
   Object.defineProperty(board,"stateSnapshot",{value:applied.state,enumerable:false});

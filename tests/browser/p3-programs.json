@@ -1,0 +1,1968 @@
+{
+ "generado_por": "backend/pedagogical_materials.py + backend/pedagogical_state.py (modelos sintéticos neutros y referencias confirmadas)",
+ "sintetico": {
+  "modelo": {
+   "participantes": {
+    "numero": {
+     "valor": 6,
+     "certeza": "observado"
+    },
+    "organizacion": {
+     "valor": "dos equipos",
+     "certeza": "observado"
+    }
+   },
+   "roles": [
+    {
+     "id": "jugador",
+     "numero": 4,
+     "accion_principal": "interactúa con los materiales",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "companero",
+     "numero": 1,
+     "accion_principal": "recibe y ayuda",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "rival",
+     "numero": 1,
+     "accion_principal": "es tocado",
+     "certeza": "confirmado"
+    }
+   ],
+   "materiales": [
+    {
+     "id": "chino",
+     "cantidad": 2,
+     "funcion": {
+      "valor": "estación que sostiene un balón",
+      "certeza": "confirmado"
+     },
+     "relaciones": [
+      "sostiene:balon"
+     ],
+     "certeza": "confirmado"
+    },
+    {
+     "id": "balon",
+     "cantidad": 1,
+     "funcion": {
+      "valor": "móvil para conducir, lanzar y golpear",
+      "certeza": "confirmado"
+     },
+     "relaciones": [
+      "descansa_en:chino"
+     ],
+     "certeza": "confirmado"
+    },
+    {
+     "id": "pica",
+     "cantidad": 1,
+     "funcion": {
+      "valor": "implemento de conducción que se entrega entre compañeros",
+      "certeza": "confirmado"
+     },
+     "relaciones": [
+      "entregada_entre:jugadores"
+     ],
+     "certeza": "confirmado"
+    },
+    {
+     "id": "raqueta",
+     "cantidad": 1,
+     "funcion": {
+      "valor": "implemento para golpear",
+      "certeza": "confirmado"
+     },
+     "relaciones": [],
+     "certeza": "confirmado"
+    },
+    {
+     "id": "porteria",
+     "cantidad": 1,
+     "funcion": {
+      "valor": "portería meta",
+      "certeza": "confirmado"
+     },
+     "relaciones": [],
+     "certeza": "confirmado"
+    },
+    {
+     "id": "diana",
+     "cantidad": 1,
+     "funcion": {
+      "valor": "diana de lanzamiento",
+      "certeza": "confirmado"
+     },
+     "relaciones": [],
+     "certeza": "confirmado"
+    },
+    {
+     "id": "cono",
+     "cantidad": 4,
+     "funcion": {
+      "valor": "delimita el circuito",
+      "certeza": "confirmado"
+     },
+     "relaciones": [
+      "delimita:circuito"
+     ],
+     "certeza": "confirmado"
+    },
+    {
+     "id": "valla",
+     "cantidad": 1,
+     "funcion": {
+      "valor": "obstáculo a superar",
+      "certeza": "confirmado"
+     },
+     "relaciones": [],
+     "certeza": "confirmado"
+    },
+    {
+     "id": "colchoneta",
+     "cantidad": 2,
+     "funcion": {
+      "valor": "material para transporte cooperativo",
+      "certeza": "confirmado"
+     },
+     "relaciones": [],
+     "certeza": "confirmado"
+    },
+    {
+     "id": "aro",
+     "cantidad": 1,
+     "funcion": {
+      "valor": "aro que se sostiene vertical",
+      "certeza": "confirmado"
+     },
+     "relaciones": [],
+     "certeza": "confirmado"
+    }
+   ],
+   "organizacion_espacial": {
+    "topologia": {
+     "valor": "rejilla",
+     "certeza": "confirmado"
+    },
+    "recorridos_permitidos": {
+     "valor": "por las calles",
+     "certeza": "confirmado"
+    }
+   },
+   "acciones": [
+    {
+     "id": "colocar",
+     "descripcion": "colocar la colchoneta en el suelo",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "recoger",
+     "descripcion": "recoger el balón del chino",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "transportar",
+     "descripcion": "transportar el balón",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "conducir",
+     "descripcion": "conducir el balón con la pica",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "entregar",
+     "descripcion": "entregar la pica al siguiente compañero",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "lanzar_companero",
+     "descripcion": "lanzar el balón al compañero",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "recibir",
+     "descripcion": "recibir el balón del compañero",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "entregar_balon",
+     "descripcion": "entregar el balón al jugador",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "conducir_pie",
+     "descripcion": "conducir el balón con el pie",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "depositar",
+     "descripcion": "depositar el balón en el chino",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "recoger_diana",
+     "descripcion": "recoger el balón de la diana",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "golpear",
+     "descripcion": "golpear el balón con la raqueta hacia la diana",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "chutar",
+     "descripcion": "chutar el balón a la portería con el pie",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "transportar_entre",
+     "descripcion": "transportar la colchoneta entre dos compañeros",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "sostener",
+     "descripcion": "sostener el aro vertical",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "tocar",
+     "descripcion": "tocar al rival para eliminarlo",
+     "certeza": "confirmado"
+    }
+   ],
+   "interacciones": [
+    {
+     "id": "transporte_cooperativo",
+     "descripcion": "transporte cooperativo de la colchoneta entre dos compañeros",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "relevo",
+     "descripcion": "entrega de la pica al siguiente compañero",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "recepcion",
+     "descripcion": "recepción del balón lanzado",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "toque",
+     "descripcion": "el toque elimina al rival",
+     "certeza": "confirmado"
+    }
+   ],
+   "secuencia": [
+    {
+     "paso": 1,
+     "actor": "jugador",
+     "accion": "colocar",
+     "material": "colchoneta",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 2,
+     "actor": "jugador",
+     "accion": "recoger",
+     "material": "balon",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 3,
+     "actor": "jugador",
+     "accion": "transportar",
+     "material": "balon",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 4,
+     "actor": "jugador",
+     "accion": "conducir",
+     "material": "pica+balon",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 5,
+     "actor": "jugador",
+     "accion": "entregar",
+     "material": "pica",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 6,
+     "actor": "jugador",
+     "accion": "lanzar_companero",
+     "material": "balon",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 7,
+     "actor": "companero",
+     "accion": "recibir",
+     "material": "balon",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 8,
+     "actor": "companero",
+     "accion": "entregar_balon",
+     "material": "balon",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 9,
+     "actor": "jugador",
+     "accion": "conducir_pie",
+     "material": "balon",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 10,
+     "actor": "jugador",
+     "accion": "depositar",
+     "material": "balon",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 11,
+     "actor": "jugador",
+     "accion": "recoger_diana",
+     "material": "balon",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 12,
+     "actor": "jugador",
+     "accion": "golpear",
+     "material": "balon+raqueta",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 13,
+     "actor": "jugador",
+     "accion": "recoger_diana",
+     "material": "balon",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 14,
+     "actor": "jugador",
+     "accion": "chutar",
+     "material": "balon",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 15,
+     "actor": "companero",
+     "accion": "transportar_entre",
+     "material": "colchoneta",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 16,
+     "actor": "jugador",
+     "accion": "sostener",
+     "material": "aro",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 17,
+     "actor": "companero",
+     "accion": "tocar",
+     "material": null,
+     "certeza": "confirmado"
+    }
+   ],
+   "cambios_estado": [
+    {
+     "evento": "recoger",
+     "efecto": "el balón pasa del chino al jugador (posesión)",
+     "certeza": "confirmado"
+    },
+    {
+     "evento": "entregar",
+     "efecto": "la pica pasa al siguiente compañero (posesión)",
+     "certeza": "confirmado"
+    },
+    {
+     "evento": "chutar",
+     "efecto": "el balón queda en la portería",
+     "certeza": "confirmado"
+    },
+    {
+     "evento": "golpear",
+     "efecto": "el balón queda en la diana",
+     "certeza": "confirmado"
+    },
+    {
+     "evento": "depositar",
+     "efecto": "el balón descansa en el chino",
+     "certeza": "confirmado"
+    },
+    {
+     "evento": "tocar",
+     "efecto": "el rival tocado queda eliminado",
+     "certeza": "confirmado"
+    },
+    {
+     "evento": "sostener",
+     "efecto": "el aro es sostenido verticalmente",
+     "certeza": "confirmado"
+    }
+   ],
+   "restricciones": [],
+   "victoria": {
+    "valor": "",
+    "certeza": "no_determinable"
+   },
+   "finalizacion": {
+    "valor": "",
+    "certeza": "no_determinable"
+   }
+  },
+  "programa": {
+   "schema": "ludomundo.materials.v1",
+   "source": "ludomundo.pedagogical.v1",
+   "actors": [
+    "jugador",
+    "companero",
+    "rival"
+   ],
+   "roles": [
+    {
+     "id": "jugador",
+     "principal": "interactúa con los materiales"
+    },
+    {
+     "id": "companero",
+     "principal": "recibe y ayuda"
+    },
+    {
+     "id": "rival",
+     "principal": "es tocado"
+    }
+   ],
+   "materials": [
+    {
+     "id": "chino",
+     "kind": "chino",
+     "role": "station",
+     "function": "estación que sostiene un balón",
+     "relations": [
+      {
+       "type": "supports",
+       "target": "balon"
+      }
+     ],
+     "initial": {
+      "status": "placed"
+     },
+     "inCatalog": true
+    },
+    {
+     "id": "balon",
+     "kind": "balon",
+     "role": "ball",
+     "function": "móvil para conducir, lanzar y golpear",
+     "relations": [
+      {
+       "type": "rests_on",
+       "target": "chino"
+      }
+     ],
+     "initial": {
+      "status": "supported",
+      "restsOn": "chino"
+     },
+     "inCatalog": true
+    },
+    {
+     "id": "pica",
+     "kind": "pica",
+     "role": "tool",
+     "function": "implemento de conducción que se entrega entre compañeros",
+     "relations": [
+      {
+       "type": "deliverable",
+       "target": "jugadores"
+      }
+     ],
+     "initial": {
+      "status": "available"
+     },
+     "inCatalog": true
+    },
+    {
+     "id": "raqueta",
+     "kind": "raqueta",
+     "role": "tool",
+     "function": "implemento para golpear",
+     "relations": [],
+     "initial": {
+      "status": "available"
+     },
+     "inCatalog": true
+    },
+    {
+     "id": "porteria",
+     "kind": "porteria",
+     "role": "goal",
+     "function": "portería meta",
+     "relations": [],
+     "initial": {
+      "status": "placed"
+     },
+     "inCatalog": true
+    },
+    {
+     "id": "diana",
+     "kind": "diana",
+     "role": "target",
+     "function": "diana de lanzamiento",
+     "relations": [],
+     "initial": {
+      "status": "placed"
+     },
+     "inCatalog": true
+    },
+    {
+     "id": "cono",
+     "kind": "cono",
+     "role": "delimiter",
+     "function": "delimita el circuito",
+     "relations": [
+      {
+       "type": "delimits",
+       "target": "circuito"
+      }
+     ],
+     "initial": {
+      "status": "placed"
+     },
+     "inCatalog": true
+    },
+    {
+     "id": "valla",
+     "kind": "valla",
+     "role": "obstacle",
+     "function": "obstáculo a superar",
+     "relations": [],
+     "initial": {
+      "status": "placed"
+     },
+     "inCatalog": true
+    },
+    {
+     "id": "colchoneta",
+     "kind": "colchoneta",
+     "role": "object",
+     "function": "material para transporte cooperativo",
+     "relations": [],
+     "initial": {
+      "status": "placed"
+     },
+     "inCatalog": true
+    },
+    {
+     "id": "aro",
+     "kind": "aro",
+     "role": "object",
+     "function": "aro que se sostiene vertical",
+     "relations": [],
+     "initial": {
+      "status": "placed"
+     },
+     "inCatalog": true
+    }
+   ],
+   "events": [
+    {
+     "id": "e1_place",
+     "type": "place",
+     "actor": "jugador",
+     "material": "colchoneta",
+     "from": 0,
+     "to": 6,
+     "source": "secuencia",
+     "action": "colocar"
+    },
+    {
+     "id": "e2_pick",
+     "type": "pick",
+     "actor": "jugador",
+     "material": "balon",
+     "from": 6,
+     "to": 12,
+     "source": "secuencia",
+     "action": "recoger",
+     "stateEvent": "recoger"
+    },
+    {
+     "id": "e3_carry",
+     "type": "carry",
+     "actor": "jugador",
+     "material": "balon",
+     "from": 12,
+     "to": 18,
+     "source": "secuencia",
+     "action": "transportar"
+    },
+    {
+     "id": "e4_conduct",
+     "type": "conduct",
+     "actor": "jugador",
+     "material": "balon",
+     "from": 18,
+     "to": 24,
+     "source": "secuencia",
+     "action": "conducir",
+     "tool": "pica",
+     "style": "racket_strike"
+    },
+    {
+     "id": "e5_deliver",
+     "type": "deliver",
+     "actor": "jugador",
+     "material": "pica",
+     "from": 24,
+     "to": 29,
+     "source": "secuencia",
+     "action": "entregar",
+     "toActor": "companero",
+     "stateEvent": "entregar"
+    },
+    {
+     "id": "e6_throw",
+     "type": "throw",
+     "actor": "jugador",
+     "material": "balon",
+     "from": 29,
+     "to": 35,
+     "source": "secuencia",
+     "action": "lanzar_companero",
+     "tool": null,
+     "target": "companero",
+     "style": "throw"
+    },
+    {
+     "id": "e7_receive",
+     "type": "receive",
+     "actor": "companero",
+     "material": "balon",
+     "from": 35,
+     "to": 41,
+     "source": "secuencia",
+     "action": "recibir",
+     "fromActor": "companero"
+    },
+    {
+     "id": "e8_deliver",
+     "type": "deliver",
+     "actor": "companero",
+     "material": "balon",
+     "from": 41,
+     "to": 47,
+     "source": "secuencia",
+     "action": "entregar_balon",
+     "toActor": "jugador",
+     "stateEvent": "entregar"
+    },
+    {
+     "id": "e9_conduct",
+     "type": "conduct",
+     "actor": "jugador",
+     "material": "balon",
+     "from": 47,
+     "to": 53,
+     "source": "secuencia",
+     "action": "conducir_pie",
+     "tool": null,
+     "style": "foot"
+    },
+    {
+     "id": "e10_deposit",
+     "type": "deposit",
+     "actor": "jugador",
+     "material": "balon",
+     "from": 53,
+     "to": 59,
+     "source": "secuencia",
+     "action": "depositar",
+     "target": "chino",
+     "stateEvent": "depositar"
+    },
+    {
+     "id": "e11_pick",
+     "type": "pick",
+     "actor": "jugador",
+     "material": "balon",
+     "from": 59,
+     "to": 65,
+     "source": "secuencia",
+     "action": "recoger_diana",
+     "stateEvent": "recoger"
+    },
+    {
+     "id": "e12_strike",
+     "type": "strike",
+     "actor": "jugador",
+     "material": "balon",
+     "from": 65,
+     "to": 71,
+     "source": "secuencia",
+     "action": "golpear",
+     "tool": "raqueta",
+     "target": "diana",
+     "style": "racket_strike",
+     "stateEvent": "golpear"
+    },
+    {
+     "id": "e13_pick",
+     "type": "pick",
+     "actor": "jugador",
+     "material": "balon",
+     "from": 71,
+     "to": 76,
+     "source": "secuencia",
+     "action": "recoger_diana",
+     "stateEvent": "recoger"
+    },
+    {
+     "id": "e14_throw",
+     "type": "throw",
+     "actor": "jugador",
+     "material": "balon",
+     "from": 76,
+     "to": 82,
+     "source": "secuencia",
+     "action": "chutar",
+     "tool": null,
+     "target": "porteria",
+     "style": "kick",
+     "stateEvent": "chutar"
+    },
+    {
+     "id": "e15_co_carry",
+     "type": "co_carry",
+     "actor": "companero",
+     "material": "colchoneta",
+     "from": 82,
+     "to": 88,
+     "source": "secuencia",
+     "action": "transportar_entre",
+     "coActor": "jugador"
+    },
+    {
+     "id": "e16_support",
+     "type": "support",
+     "actor": "jugador",
+     "material": "aro",
+     "from": 88,
+     "to": 94,
+     "source": "secuencia",
+     "action": "sostener",
+     "target": null,
+     "stateEvent": "sostener"
+    },
+    {
+     "id": "e17_hit",
+     "type": "hit",
+     "actor": "companero",
+     "material": null,
+     "from": 94,
+     "to": 100,
+     "source": "secuencia",
+     "action": "tocar",
+     "target": "rival",
+     "targetMaterial": null,
+     "stateEvent": "tocar"
+    }
+   ],
+   "motions": [],
+   "interactions": [
+    {
+     "id": "transporte_cooperativo",
+     "description": "transporte cooperativo de la colchoneta entre dos compañeros",
+     "type": "co_carry",
+     "material": "colchoneta",
+     "linkedEvent": "e15_co_carry"
+    },
+    {
+     "id": "relevo",
+     "description": "entrega de la pica al siguiente compañero",
+     "type": "deliver",
+     "material": "pica",
+     "linkedEvent": "e5_deliver"
+    },
+    {
+     "id": "recepcion",
+     "description": "recepción del balón lanzado",
+     "type": "receive",
+     "material": "balon",
+     "linkedEvent": "e7_receive"
+    },
+    {
+     "id": "toque",
+     "description": "el toque elimina al rival",
+     "type": "hit",
+     "material": null,
+     "linkedEvent": "e17_hit"
+    }
+   ],
+   "transitions": [
+    {
+     "id": "t1",
+     "event": "recoger",
+     "kind": "possession",
+     "effect": "el balón pasa del chino al jugador (posesión)",
+     "linkedEvent": "e2_pick",
+     "destination": "actor",
+     "targetMaterial": null,
+     "delegatedToState": false,
+     "certainty": "confirmado"
+    },
+    {
+     "id": "t2",
+     "event": "entregar",
+     "kind": "possession",
+     "effect": "la pica pasa al siguiente compañero (posesión)",
+     "linkedEvent": "e5_deliver",
+     "destination": "siguiente",
+     "targetMaterial": null,
+     "delegatedToState": false,
+     "certainty": "confirmado"
+    },
+    {
+     "id": "t3",
+     "event": "chutar",
+     "kind": "position",
+     "effect": "el balón queda en la portería",
+     "linkedEvent": "e14_throw",
+     "destination": "material",
+     "targetMaterial": "porteria",
+     "delegatedToState": false,
+     "certainty": "confirmado"
+    },
+    {
+     "id": "t4",
+     "event": "golpear",
+     "kind": "position",
+     "effect": "el balón queda en la diana",
+     "linkedEvent": "e12_strike",
+     "destination": "material",
+     "targetMaterial": "diana",
+     "delegatedToState": false,
+     "certainty": "confirmado"
+    },
+    {
+     "id": "t5",
+     "event": "depositar",
+     "kind": "position",
+     "effect": "el balón descansa en el chino",
+     "linkedEvent": "e10_deposit",
+     "destination": "material",
+     "targetMaterial": "chino",
+     "delegatedToState": false,
+     "certainty": "confirmado"
+    },
+    {
+     "id": "t6",
+     "event": "tocar",
+     "kind": "participant_state",
+     "effect": "el rival tocado queda eliminado",
+     "linkedEvent": "e17_hit",
+     "destination": null,
+     "targetMaterial": null,
+     "delegatedToState": true,
+     "certainty": "confirmado"
+    },
+    {
+     "id": "t7",
+     "event": "sostener",
+     "kind": "support",
+     "effect": "el aro es sostenido verticalmente",
+     "linkedEvent": "e16_support",
+     "destination": "material",
+     "targetMaterial": "aro",
+     "delegatedToState": false,
+     "certainty": "confirmado"
+    }
+   ],
+   "timing": "canonico_por_pasos",
+   "notes": [
+    "temporización canónica repartida entre los 17 pasos de la secuencia (0–100%), no son segundos reales"
+   ]
+  },
+  "statePrograma": {
+   "schema": "ludomundo.state.v1",
+   "source": "ludomundo.pedagogical.v1",
+   "roles": [
+    "jugador",
+    "companero",
+    "rival"
+   ],
+   "rules": [
+    {
+     "id": "regla_1",
+     "on": "golpear",
+     "effects": [
+      {
+       "type": "achieve",
+       "objective": "golpear"
+      }
+     ]
+    },
+    {
+     "id": "regla_2",
+     "on": "tocar",
+     "effects": [
+      {
+       "type": "eliminate",
+       "target": "target"
+      }
+     ],
+     "targetRole": "rival"
+    }
+   ],
+   "actionEvents": [
+    {
+     "action": "golpear",
+     "event": "golpear"
+    },
+    {
+     "action": "tocar",
+     "event": "tocar"
+    }
+   ],
+   "victory": [],
+   "end": {
+    "type": "victory"
+   },
+   "allowReinstatement": false,
+   "notas": [
+    "cambio no mapeado a estado: sostener",
+    "finalización no determinable: pendiente de aclaración del docente"
+   ]
+  }
+ },
+ "relevos": {
+  "modelo": {
+   "schema": "ludomundo.pedagogical.v1",
+   "origen": "ref-82d0379e · Relevos de conducción con pica",
+   "participantes": {
+    "numero": {
+     "valor": 16,
+     "certeza": "confirmado"
+    },
+    "organizacion": {
+     "valor": "dos equipos en fila; salidas individuales por turno",
+     "certeza": "confirmado"
+    }
+   },
+   "roles": [
+    {
+     "id": "jugador_corriente",
+     "numero": "todos menos el último de cada equipo",
+     "accion_principal": "retira la pelota de tenis de su chino, la conduce con la pica y marca gol",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "ultimo_jugador",
+     "numero": 1,
+     "accion_principal": "marca gol con el balón de baloncesto utilizando el pie",
+     "certeza": "confirmado"
+    }
+   ],
+   "materiales": [
+    {
+     "id": "chino",
+     "cantidad": "una por jugador y equipo",
+     "funcion": {
+      "valor": "estación que sostiene una pelota de tenis",
+      "certeza": "confirmado"
+     },
+     "relaciones": [
+      "sostiene:pelota_tenis"
+     ],
+     "certeza": "confirmado"
+    },
+    {
+     "id": "pelota_tenis",
+     "cantidad": "una por chino",
+     "funcion": {
+      "valor": "móvil a conducir con la pica",
+      "certeza": "confirmado"
+     },
+     "relaciones": [
+      "descansa_en:chino"
+     ],
+     "certeza": "confirmado"
+    },
+    {
+     "id": "balon_baloncesto",
+     "cantidad": 1,
+     "funcion": {
+      "valor": "móvil final: solo el último jugador lo chuta con el pie",
+      "certeza": "confirmado"
+     },
+     "relaciones": [
+      "descansa_en:ultimo_chino"
+     ],
+     "certeza": "confirmado"
+    },
+    {
+     "id": "pica",
+     "cantidad": 1,
+     "funcion": {
+      "valor": "implemento de conducción que se entrega entre compañeros",
+      "certeza": "confirmado"
+     },
+     "relaciones": [
+      "entregada_entre:jugadores"
+     ],
+     "certeza": "confirmado"
+    },
+    {
+     "id": "porteria",
+     "cantidad": 1,
+     "funcion": {
+      "valor": "diana de dos conos",
+      "certeza": "confirmado"
+     },
+     "relaciones": [],
+     "certeza": "confirmado"
+    }
+   ],
+   "organizacion_espacial": {
+    "topologia": {
+     "valor": "línea de estaciones (chinos) por equipo, de la fila a la portería",
+     "certeza": "confirmado"
+    },
+    "recorridos_permitidos": {
+     "valor": "ida directa del propio chino a la portería y vuelta a la fila",
+     "certeza": "confirmado"
+    }
+   },
+   "acciones": [
+    {
+     "id": "retirar",
+     "descripcion": "coger la pelota de tenis del chino propio",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "conducir",
+     "descripcion": "conducir la pelota con la pica",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "marcar_gol",
+     "descripcion": "lanzar la pelota a la portería",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "chutar",
+     "descripcion": "el último chuta el balón de baloncesto con el pie",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "entregar",
+     "descripcion": "regresar y entregar la pica al siguiente",
+     "certeza": "confirmado"
+    }
+   ],
+   "interacciones": [
+    {
+     "id": "relevo",
+     "descripcion": "entrega de la pica al siguiente compañero de la fila",
+     "certeza": "confirmado"
+    }
+   ],
+   "secuencia": [
+    {
+     "paso": 1,
+     "actor": "jugador_corriente",
+     "accion": "retirar",
+     "material": "pelota_tenis",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 2,
+     "actor": "jugador_corriente",
+     "accion": "conducir",
+     "material": "pica+pelota_tenis",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 3,
+     "actor": "jugador_corriente",
+     "accion": "marcar_gol",
+     "material": "pelota_tenis",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 4,
+     "actor": "jugador_corriente",
+     "accion": "entregar",
+     "material": "pica",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 5,
+     "actor": "ultimo_jugador",
+     "accion": "chutar",
+     "material": "balon_baloncesto",
+     "certeza": "confirmado"
+    }
+   ],
+   "cambios_estado": [
+    {
+     "evento": "retirar",
+     "efecto": "la pelota pasa del chino al jugador (posesión)",
+     "certeza": "confirmado"
+    },
+    {
+     "evento": "entregar",
+     "efecto": "la pica pasa al siguiente compañero (posesión)",
+     "certeza": "confirmado"
+    },
+    {
+     "evento": "gol",
+     "efecto": "la pelota queda en la portería",
+     "certeza": "confirmado"
+    }
+   ],
+   "restricciones": [
+    {
+     "id": "orden",
+     "descripcion": "cada jugador retira la pelota de SU chino (orden de fila)",
+     "certeza": "confirmado"
+    }
+   ],
+   "victoria": {
+    "valor": "equipo que completa el relevo (todos los jugadores) primero",
+    "certeza": "confirmado"
+   },
+   "finalizacion": {
+    "valor": "cuando el último jugador de un equipo marca gol con el balón de baloncesto",
+    "certeza": "confirmado"
+   }
+  },
+  "programa": {
+   "schema": "ludomundo.materials.v1",
+   "source": "ludomundo.pedagogical.v1",
+   "actors": [
+    "jugador_corriente",
+    "ultimo_jugador"
+   ],
+   "roles": [
+    {
+     "id": "jugador_corriente",
+     "principal": "retira la pelota de tenis de su chino, la conduce con la pica y marca gol"
+    },
+    {
+     "id": "ultimo_jugador",
+     "principal": "marca gol con el balón de baloncesto utilizando el pie"
+    }
+   ],
+   "materials": [
+    {
+     "id": "chino",
+     "kind": "chino",
+     "role": "station",
+     "function": "estación que sostiene una pelota de tenis",
+     "relations": [
+      {
+       "type": "supports",
+       "target": "pelota_tenis"
+      },
+      {
+       "type": "supports",
+       "target": "balon_baloncesto"
+      }
+     ],
+     "initial": {
+      "status": "placed"
+     },
+     "inCatalog": true
+    },
+    {
+     "id": "pelota_tenis",
+     "kind": "pelota_tenis",
+     "role": "ball",
+     "function": "móvil a conducir con la pica",
+     "relations": [
+      {
+       "type": "rests_on",
+       "target": "chino"
+      }
+     ],
+     "initial": {
+      "status": "supported",
+      "restsOn": "chino"
+     },
+     "inCatalog": true
+    },
+    {
+     "id": "balon_baloncesto",
+     "kind": "balon_baloncesto",
+     "role": "ball",
+     "function": "móvil final: solo el último jugador lo chuta con el pie",
+     "relations": [
+      {
+       "type": "rests_on",
+       "target": "chino"
+      }
+     ],
+     "initial": {
+      "status": "supported",
+      "restsOn": "chino"
+     },
+     "inCatalog": true
+    },
+    {
+     "id": "pica",
+     "kind": "pica",
+     "role": "tool",
+     "function": "implemento de conducción que se entrega entre compañeros",
+     "relations": [
+      {
+       "type": "deliverable",
+       "target": "jugadores"
+      }
+     ],
+     "initial": {
+      "status": "available"
+     },
+     "inCatalog": true
+    },
+    {
+     "id": "porteria",
+     "kind": "porteria",
+     "role": "goal",
+     "function": "diana de dos conos",
+     "relations": [],
+     "initial": {
+      "status": "placed"
+     },
+     "inCatalog": true
+    }
+   ],
+   "events": [
+    {
+     "id": "e1_pick",
+     "type": "pick",
+     "actor": "jugador_corriente",
+     "material": "pelota_tenis",
+     "from": 0,
+     "to": 20,
+     "source": "secuencia",
+     "action": "retirar",
+     "stateEvent": "retirar"
+    },
+    {
+     "id": "e2_conduct",
+     "type": "conduct",
+     "actor": "jugador_corriente",
+     "material": "pelota_tenis",
+     "from": 20,
+     "to": 40,
+     "source": "secuencia",
+     "action": "conducir",
+     "tool": "pica",
+     "style": "racket_strike"
+    },
+    {
+     "id": "e3_throw",
+     "type": "throw",
+     "actor": "jugador_corriente",
+     "material": "pelota_tenis",
+     "from": 40,
+     "to": 60,
+     "source": "secuencia",
+     "action": "marcar_gol",
+     "tool": null,
+     "target": "porteria",
+     "style": "throw",
+     "stateEvent": "gol"
+    },
+    {
+     "id": "e4_deliver",
+     "type": "deliver",
+     "actor": "jugador_corriente",
+     "material": "pica",
+     "from": 60,
+     "to": 80,
+     "source": "secuencia",
+     "action": "entregar",
+     "toActor": "siguiente",
+     "stateEvent": "entregar"
+    },
+    {
+     "id": "e5_throw",
+     "type": "throw",
+     "actor": "ultimo_jugador",
+     "material": "balon_baloncesto",
+     "from": 80,
+     "to": 100,
+     "source": "secuencia",
+     "action": "chutar",
+     "tool": null,
+     "target": "porteria",
+     "style": "kick"
+    }
+   ],
+   "motions": [],
+   "interactions": [
+    {
+     "id": "relevo",
+     "description": "entrega de la pica al siguiente compañero de la fila",
+     "type": "deliver",
+     "material": "pica",
+     "linkedEvent": "e4_deliver"
+    }
+   ],
+   "transitions": [
+    {
+     "id": "t1",
+     "event": "retirar",
+     "kind": "possession",
+     "effect": "la pelota pasa del chino al jugador (posesión)",
+     "linkedEvent": "e1_pick",
+     "destination": "actor",
+     "targetMaterial": null,
+     "delegatedToState": false,
+     "certainty": "confirmado"
+    },
+    {
+     "id": "t2",
+     "event": "entregar",
+     "kind": "possession",
+     "effect": "la pica pasa al siguiente compañero (posesión)",
+     "linkedEvent": "e4_deliver",
+     "destination": "siguiente",
+     "targetMaterial": null,
+     "delegatedToState": false,
+     "certainty": "confirmado"
+    },
+    {
+     "id": "t3",
+     "event": "gol",
+     "kind": "position",
+     "effect": "la pelota queda en la portería",
+     "linkedEvent": "e3_throw",
+     "destination": "material",
+     "targetMaterial": "porteria",
+     "delegatedToState": false,
+     "certainty": "confirmado"
+    }
+   ],
+   "timing": "canonico_por_pasos",
+   "notes": [
+    "temporización canónica repartida entre los 5 pasos de la secuencia (0–100%), no son segundos reales"
+   ]
+  },
+  "statePrograma": {
+   "schema": "ludomundo.state.v1",
+   "source": "ludomundo.pedagogical.v1",
+   "roles": [
+    "jugador_corriente",
+    "ultimo_jugador"
+   ],
+   "rules": [
+    {
+     "id": "objetivo_1",
+     "on": "gol",
+     "effects": [
+      {
+       "type": "achieve",
+       "objective": "gol"
+      }
+     ]
+    }
+   ],
+   "actionEvents": [
+    {
+     "action": "marcar_gol",
+     "event": "gol"
+    }
+   ],
+   "victory": [
+    {
+     "id": "victoria",
+     "type": "objective",
+     "objective": "gol"
+    }
+   ],
+   "end": {
+    "type": "victory"
+   },
+   "allowReinstatement": false,
+   "notas": []
+  }
+ },
+ "pacman": {
+  "modelo": {
+   "schema": "ludomundo.pedagogical.v1",
+   "origen": "ref-aae70fa3 · Pac-Man humano",
+   "participantes": {
+    "numero": {
+     "valor": 14,
+     "certeza": "confirmado"
+    },
+    "organizacion": {
+     "valor": "un perseguidor y varios perseguidos simultáneos",
+     "certeza": "confirmado"
+    }
+   },
+   "roles": [
+    {
+     "id": "perseguidor",
+     "numero": 1,
+     "accion_principal": "persigue y toca a los perseguidos",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "perseguido",
+     "numero": "varios",
+     "accion_principal": "esquiva por las calles sin ser tocado",
+     "certeza": "confirmado"
+    }
+   ],
+   "materiales": [
+    {
+     "id": "cono",
+     "cantidad": "los necesarios para delimitar",
+     "funcion": {
+      "valor": "delimita un circuito circular con calle exterior y una calle central que divide el círculo",
+      "certeza": "confirmado"
+     },
+     "relaciones": [
+      "delimita:circuito"
+     ],
+     "certeza": "confirmado"
+    }
+   ],
+   "organizacion_espacial": {
+    "topologia": {
+     "valor": "circuito circular con calle exterior y calle central que divide el círculo",
+     "certeza": "confirmado"
+    },
+    "recorridos_permitidos": {
+     "valor": "calle exterior y calle central (ambas permitidas)",
+     "certeza": "confirmado"
+    }
+   },
+   "acciones": [
+    {
+     "id": "perseguir",
+     "descripcion": "correr tras los perseguidos",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "tocar",
+     "descripcion": "tocar a un perseguido para eliminarlo",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "esquivar",
+     "descripcion": "cambios de dirección evitando el toque",
+     "certeza": "confirmado"
+    }
+   ],
+   "interacciones": [
+    {
+     "id": "persecucion",
+     "descripcion": "perseguidor contra perseguidos",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "toque",
+     "descripcion": "el toque elimina al perseguido",
+     "certeza": "confirmado"
+    }
+   ],
+   "secuencia": [
+    {
+     "paso": 1,
+     "actor": "perseguidor",
+     "accion": "perseguir",
+     "material": null,
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 2,
+     "actor": "perseguido",
+     "accion": "esquivar",
+     "material": null,
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 3,
+     "actor": "perseguidor",
+     "accion": "tocar",
+     "material": null,
+     "certeza": "confirmado"
+    }
+   ],
+   "cambios_estado": [
+    {
+     "evento": "tocar",
+     "efecto": "el perseguido tocado queda eliminado (y el juego CONTINÚA)",
+     "certeza": "confirmado"
+    }
+   ],
+   "restricciones": [
+    {
+     "id": "calles",
+     "descripcion": "solo se puede correr por la calle exterior y la calle central",
+     "certeza": "confirmado"
+    }
+   ],
+   "victoria": {
+    "valor": "gana el último perseguido que permanezca sin tocar",
+    "certeza": "confirmado"
+   },
+   "finalizacion": {
+    "valor": "cuando todos los perseguidos menos uno han sido tocados",
+    "certeza": "confirmado"
+   }
+  },
+  "programa": {
+   "schema": "ludomundo.materials.v1",
+   "source": "ludomundo.pedagogical.v1",
+   "actors": [
+    "perseguidor",
+    "perseguido"
+   ],
+   "roles": [
+    {
+     "id": "perseguidor",
+     "principal": "persigue y toca a los perseguidos"
+    },
+    {
+     "id": "perseguido",
+     "principal": "esquiva por las calles sin ser tocado"
+    }
+   ],
+   "materials": [
+    {
+     "id": "cono",
+     "kind": "cono",
+     "role": "delimiter",
+     "function": "delimita un circuito circular con calle exterior y una calle central que divide el círculo",
+     "relations": [
+      {
+       "type": "delimits",
+       "target": "circuito"
+      }
+     ],
+     "initial": {
+      "status": "placed"
+     },
+     "inCatalog": true
+    }
+   ],
+   "events": [
+    {
+     "id": "e3_hit",
+     "type": "hit",
+     "actor": "perseguidor",
+     "material": null,
+     "from": 67,
+     "to": 100,
+     "source": "secuencia",
+     "action": "tocar",
+     "target": "perseguido",
+     "targetMaterial": null,
+     "stateEvent": "tocar"
+    }
+   ],
+   "motions": [
+    {
+     "id": "m1",
+     "action": "perseguir",
+     "actor": "perseguidor",
+     "from": 0,
+     "to": 33
+    },
+    {
+     "id": "m2",
+     "action": "esquivar",
+     "actor": "perseguido",
+     "from": 33,
+     "to": 67
+    }
+   ],
+   "interactions": [
+    {
+     "id": "persecucion",
+     "description": "perseguidor contra perseguidos",
+     "type": "motion",
+     "material": null,
+     "linkedEvent": "m1"
+    },
+    {
+     "id": "toque",
+     "description": "el toque elimina al perseguido",
+     "type": "hit",
+     "material": null,
+     "linkedEvent": "e3_hit"
+    }
+   ],
+   "transitions": [
+    {
+     "id": "t1",
+     "event": "tocar",
+     "kind": "participant_state",
+     "effect": "el perseguido tocado queda eliminado (y el juego CONTINÚA)",
+     "linkedEvent": "e3_hit",
+     "destination": null,
+     "targetMaterial": null,
+     "delegatedToState": true,
+     "certainty": "confirmado"
+    }
+   ],
+   "timing": "canonico_por_pasos",
+   "notes": [
+    "temporización canónica repartida entre los 3 pasos de la secuencia (0–100%), no son segundos reales"
+   ]
+  },
+  "statePrograma": {
+   "schema": "ludomundo.state.v1",
+   "source": "ludomundo.pedagogical.v1",
+   "roles": [
+    "perseguidor",
+    "perseguido"
+   ],
+   "rules": [
+    {
+     "id": "regla_1",
+     "on": "tocar",
+     "effects": [
+      {
+       "type": "eliminate",
+       "target": "target"
+      }
+     ],
+     "targetRole": "perseguido"
+    }
+   ],
+   "actionEvents": [
+    {
+     "action": "tocar",
+     "event": "tocar"
+    }
+   ],
+   "victory": [
+    {
+     "id": "victoria",
+     "type": "last_active",
+     "roles": [
+      "perseguido"
+     ]
+    }
+   ],
+   "end": {
+    "type": "victory"
+   },
+   "allowReinstatement": false,
+   "notas": []
+  }
+ },
+ "integracion": {
+  "modelo": {
+   "participantes": {
+    "numero": {
+     "valor": 2,
+     "certeza": "observado"
+    },
+    "organizacion": {
+     "valor": "un equipo",
+     "certeza": "observado"
+    }
+   },
+   "roles": [
+    {
+     "id": "lanzador",
+     "numero": 1,
+     "accion_principal": "lanza el balón a la portería",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "corredor",
+     "numero": 1,
+     "accion_principal": "recorre el circuito",
+     "certeza": "confirmado"
+    }
+   ],
+   "materiales": [
+    {
+     "id": "balon",
+     "funcion": {
+      "valor": "móvil para lanzar",
+      "certeza": "confirmado"
+     },
+     "relaciones": [],
+     "certeza": "confirmado"
+    },
+    {
+     "id": "porteria",
+     "funcion": {
+      "valor": "portería meta",
+      "certeza": "confirmado"
+     },
+     "relaciones": [],
+     "certeza": "confirmado"
+    },
+    {
+     "id": "cono",
+     "funcion": {
+      "valor": "delimita el circuito",
+      "certeza": "confirmado"
+     },
+     "relaciones": [
+      "delimita:circuito"
+     ],
+     "certeza": "confirmado"
+    }
+   ],
+   "organizacion_espacial": {
+    "topologia": {
+     "valor": "rejilla 3x2",
+     "certeza": "confirmado"
+    },
+    "recorridos_permitidos": {
+     "valor": "por las calles",
+     "certeza": "confirmado"
+    }
+   },
+   "acciones": [
+    {
+     "id": "recoger",
+     "descripcion": "recoger el balón",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "marcar_gol",
+     "descripcion": "lanzar el balón a la portería",
+     "certeza": "confirmado"
+    },
+    {
+     "id": "correr",
+     "descripcion": "correr por el circuito",
+     "certeza": "confirmado"
+    }
+   ],
+   "interacciones": [],
+   "secuencia": [
+    {
+     "paso": 1,
+     "actor": "lanzador",
+     "accion": "recoger",
+     "material": "balon",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 2,
+     "actor": "lanzador",
+     "accion": "marcar_gol",
+     "material": "balon",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 3,
+     "actor": "corredor",
+     "accion": "correr",
+     "material": "cono",
+     "certeza": "confirmado"
+    },
+    {
+     "paso": 4,
+     "actor": "corredor",
+     "accion": "recoger",
+     "material": "balon",
+     "certeza": "confirmado"
+    }
+   ],
+   "cambios_estado": [
+    {
+     "evento": "gol",
+     "efecto": "el jugador consigue el objetivo gol y gana",
+     "certeza": "confirmado"
+    }
+   ],
+   "restricciones": [],
+   "victoria": {
+    "valor": "gana al conseguir un gol",
+    "certeza": "confirmado"
+   },
+   "finalizacion": {
+    "valor": "la partida termina al marcar gol",
+    "certeza": "confirmado"
+   }
+  },
+  "programa": {
+   "schema": "ludomundo.materials.v1",
+   "source": "ludomundo.pedagogical.v1",
+   "actors": [
+    "lanzador",
+    "corredor"
+   ],
+   "roles": [
+    {
+     "id": "lanzador",
+     "principal": "lanza el balón a la portería"
+    },
+    {
+     "id": "corredor",
+     "principal": "recorre el circuito"
+    }
+   ],
+   "materials": [
+    {
+     "id": "balon",
+     "kind": "balon",
+     "role": "ball",
+     "function": "móvil para lanzar",
+     "relations": [],
+     "initial": {
+      "status": "available"
+     },
+     "inCatalog": true
+    },
+    {
+     "id": "porteria",
+     "kind": "porteria",
+     "role": "goal",
+     "function": "portería meta",
+     "relations": [],
+     "initial": {
+      "status": "placed"
+     },
+     "inCatalog": true
+    },
+    {
+     "id": "cono",
+     "kind": "cono",
+     "role": "delimiter",
+     "function": "delimita el circuito",
+     "relations": [
+      {
+       "type": "delimits",
+       "target": "circuito"
+      }
+     ],
+     "initial": {
+      "status": "placed"
+     },
+     "inCatalog": true
+    }
+   ],
+   "events": [
+    {
+     "id": "e1_pick",
+     "type": "pick",
+     "actor": "lanzador",
+     "material": "balon",
+     "from": 0,
+     "to": 25,
+     "source": "secuencia",
+     "action": "recoger"
+    },
+    {
+     "id": "e2_throw",
+     "type": "throw",
+     "actor": "lanzador",
+     "material": "balon",
+     "from": 25,
+     "to": 50,
+     "source": "secuencia",
+     "action": "marcar_gol",
+     "tool": null,
+     "target": "porteria",
+     "style": "throw",
+     "stateEvent": "gol"
+    },
+    {
+     "id": "e4_pick",
+     "type": "pick",
+     "actor": "corredor",
+     "material": "balon",
+     "from": 75,
+     "to": 100,
+     "source": "secuencia",
+     "action": "recoger"
+    }
+   ],
+   "motions": [
+    {
+     "id": "m3",
+     "action": "correr",
+     "actor": "corredor",
+     "from": 50,
+     "to": 75
+    }
+   ],
+   "interactions": [],
+   "transitions": [
+    {
+     "id": "t1",
+     "event": "gol",
+     "kind": "other",
+     "effect": "el jugador consigue el objetivo gol y gana",
+     "linkedEvent": "e2_throw",
+     "destination": null,
+     "targetMaterial": null,
+     "delegatedToState": false,
+     "certainty": "confirmado"
+    }
+   ],
+   "timing": "canonico_por_pasos",
+   "notes": [
+    "temporización canónica repartida entre los 4 pasos de la secuencia (0–100%), no son segundos reales"
+   ]
+  },
+  "statePrograma": {
+   "schema": "ludomundo.state.v1",
+   "source": "ludomundo.pedagogical.v1",
+   "roles": [
+    "lanzador",
+    "corredor"
+   ],
+   "rules": [
+    {
+     "id": "regla_1",
+     "on": "gol",
+     "effects": [
+      {
+       "type": "achieve",
+       "objective": "gol"
+      }
+     ]
+    }
+   ],
+   "actionEvents": [
+    {
+     "action": "marcar_gol",
+     "event": "gol"
+    }
+   ],
+   "victory": [
+    {
+     "id": "victoria",
+     "type": "objective",
+     "objective": "gol"
+    }
+   ],
+   "end": {
+    "type": "victory"
+   },
+   "allowReinstatement": false,
+   "notas": []
+  }
+ }
+}
