@@ -1,0 +1,97 @@
+{
+  "version": "1 · confirmadas por el docente (2026-12-29) — entradas fiables para evaluar el motor 3D",
+  "uso": "Modelos pedagógicos COMPLETOS derivados de las referencias verificadas. Sirven para evaluar qué capacidades del motor actual funcionan y cuáles faltan; jamás como ejemplos en el prompt de análisis.",
+  "modelos": [
+    {
+      "schema": "ludomundo.pedagogical.v1",
+      "origen": "ref-82d0379e · Relevos de conducción con pica",
+      "participantes": {
+        "numero": {"valor": 16, "certeza": "confirmado"},
+        "organizacion": {"valor": "dos equipos en fila; salidas individuales por turno", "certeza": "confirmado"}
+      },
+      "roles": [
+        {"id": "jugador_corriente", "numero": "todos menos el último de cada equipo", "accion_principal": "retira la pelota de tenis de su chino, la conduce con la pica y marca gol", "certeza": "confirmado"},
+        {"id": "ultimo_jugador", "numero": 1, "accion_principal": "marca gol con el balón de baloncesto utilizando el pie", "certeza": "confirmado"}
+      ],
+      "materiales": [
+        {"id": "chino", "cantidad": "una por jugador y equipo", "funcion": {"valor": "estación que sostiene una pelota de tenis", "certeza": "confirmado"}, "relaciones": ["sostiene:pelota_tenis"], "certeza": "confirmado"},
+        {"id": "pelota_tenis", "cantidad": "una por chino", "funcion": {"valor": "móvil a conducir con la pica", "certeza": "confirmado"}, "relaciones": ["descansa_en:chino"], "certeza": "confirmado"},
+        {"id": "balon_baloncesto", "cantidad": 1, "funcion": {"valor": "móvil final: solo el último jugador lo chuta con el pie", "certeza": "confirmado"}, "relaciones": ["descansa_en:ultimo_chino"], "certeza": "confirmado"},
+        {"id": "pica", "cantidad": 1, "funcion": {"valor": "implemento de conducción que se entrega entre compañeros", "certeza": "confirmado"}, "relaciones": ["entregada_entre:jugadores"], "certeza": "confirmado"},
+        {"id": "porteria", "cantidad": 1, "funcion": {"valor": "diana de dos conos", "certeza": "confirmado"}, "relaciones": [], "certeza": "confirmado"}
+      ],
+      "organizacion_espacial": {
+        "topologia": {"valor": "línea de estaciones (chinos) por equipo, de la fila a la portería", "certeza": "confirmado"},
+        "recorridos_permitidos": {"valor": "ida directa del propio chino a la portería y vuelta a la fila", "certeza": "confirmado"}
+      },
+      "acciones": [
+        {"id": "retirar", "descripcion": "coger la pelota de tenis del chino propio", "certeza": "confirmado"},
+        {"id": "conducir", "descripcion": "conducir la pelota con la pica", "certeza": "confirmado"},
+        {"id": "marcar_gol", "descripcion": "lanzar la pelota a la portería", "certeza": "confirmado"},
+        {"id": "chutar", "descripcion": "el último chuta el balón de baloncesto con el pie", "certeza": "confirmado"},
+        {"id": "entregar", "descripcion": "regresar y entregar la pica al siguiente", "certeza": "confirmado"}
+      ],
+      "interacciones": [
+        {"id": "relevo", "descripcion": "entrega de la pica al siguiente compañero de la fila", "certeza": "confirmado"}
+      ],
+      "secuencia": [
+        {"paso": 1, "actor": "jugador_corriente", "accion": "retirar", "material": "pelota_tenis", "certeza": "confirmado"},
+        {"paso": 2, "actor": "jugador_corriente", "accion": "conducir", "material": "pica+pelota_tenis", "certeza": "confirmado"},
+        {"paso": 3, "actor": "jugador_corriente", "accion": "marcar_gol", "material": "pelota_tenis", "certeza": "confirmado"},
+        {"paso": 4, "actor": "jugador_corriente", "accion": "entregar", "material": "pica", "certeza": "confirmado"},
+        {"paso": 5, "actor": "ultimo_jugador", "accion": "chutar", "material": "balon_baloncesto", "certeza": "confirmado"}
+      ],
+      "cambios_estado": [
+        {"evento": "retirar", "efecto": "la pelota pasa del chino al jugador (posesión)", "certeza": "confirmado"},
+        {"evento": "entregar", "efecto": "la pica pasa al siguiente compañero (posesión)", "certeza": "confirmado"},
+        {"evento": "gol", "efecto": "la pelota queda en la portería", "certeza": "confirmado"}
+      ],
+      "restricciones": [
+        {"id": "orden", "descripcion": "cada jugador retira la pelota de SU chino (orden de fila)", "certeza": "confirmado"}
+      ],
+      "victoria": {"valor": "equipo que completa el relevo (todos los jugadores) primero", "certeza": "confirmado"},
+      "finalizacion": {"valor": "cuando el último jugador de un equipo marca gol con el balón de baloncesto", "certeza": "confirmado"}
+    },
+    {
+      "schema": "ludomundo.pedagogical.v1",
+      "origen": "ref-aae70fa3 · Pac-Man humano",
+      "participantes": {
+        "numero": {"valor": 14, "certeza": "confirmado"},
+        "organizacion": {"valor": "un perseguidor y varios perseguidos simultáneos", "certeza": "confirmado"}
+      },
+      "roles": [
+        {"id": "perseguidor", "numero": 1, "accion_principal": "persigue y toca a los perseguidos", "certeza": "confirmado"},
+        {"id": "perseguido", "numero": "varios", "accion_principal": "esquiva por las calles sin ser tocado", "certeza": "confirmado"}
+      ],
+      "materiales": [
+        {"id": "cono", "cantidad": "los necesarios para delimitar", "funcion": {"valor": "delimita un circuito circular con calle exterior y una calle central que divide el círculo", "certeza": "confirmado"}, "relaciones": ["delimita:circuito"], "certeza": "confirmado"}
+      ],
+      "organizacion_espacial": {
+        "topologia": {"valor": "circuito circular con calle exterior y calle central que divide el círculo", "certeza": "confirmado"},
+        "recorridos_permitidos": {"valor": "calle exterior y calle central (ambas permitidas)", "certeza": "confirmado"}
+      },
+      "acciones": [
+        {"id": "perseguir", "descripcion": "correr tras los perseguidos", "certeza": "confirmado"},
+        {"id": "tocar", "descripcion": "tocar a un perseguido para eliminarlo", "certeza": "confirmado"},
+        {"id": "esquivar", "descripcion": "cambios de dirección evitando el toque", "certeza": "confirmado"}
+      ],
+      "interacciones": [
+        {"id": "persecucion", "descripcion": "perseguidor contra perseguidos", "certeza": "confirmado"},
+        {"id": "toque", "descripcion": "el toque elimina al perseguido", "certeza": "confirmado"}
+      ],
+      "secuencia": [
+        {"paso": 1, "actor": "perseguidor", "accion": "perseguir", "material": null, "certeza": "confirmado"},
+        {"paso": 2, "actor": "perseguido", "accion": "esquivar", "material": null, "certeza": "confirmado"},
+        {"paso": 3, "actor": "perseguidor", "accion": "tocar", "material": null, "certeza": "confirmado"}
+      ],
+      "cambios_estado": [
+        {"evento": "tocar", "efecto": "el perseguido tocado queda eliminado (y el juego CONTINÚA)", "certeza": "confirmado"}
+      ],
+      "restricciones": [
+        {"id": "calles", "descripcion": "solo se puede correr por la calle exterior y la calle central", "certeza": "confirmado"}
+      ],
+      "victoria": {"valor": "gana el último perseguido que permanezca sin tocar", "certeza": "confirmado"},
+      "finalizacion": {"valor": "cuando todos los perseguidos menos uno han sido tocados", "certeza": "confirmado"}
+    }
+  ]
+}
