@@ -568,7 +568,62 @@ q("[data-save]").onclick=()=>save(false);q("[data-update]").onclick=()=>save(tru
 new MutationObserver(()=>{if(!root.classList.contains("hidden")){gameOptions();listRecords()}}).observe(root,{attributes:true,attributeFilter:["class"]});listRecords();
 
 const aiBox=document.createElement("fieldset");aiBox.innerHTML='<legend>Generar representación con IA</legend><label><input type="checkbox" data-animated> Pedir animación con desplazamientos</label><label><input type="checkbox" data-choreography checked> Generar acciones y transportes 3D según las reglas (requiere animación)</label><label>Alumnos <input type="number" min="1" max="60" value="25" data-ai-students></label><label>Material y organización <textarea maxlength="1000" data-ai-notes placeholder="Ej.: 5 grupos, 5 aros"></textarea></label><button type="button" class="primary" data-ai-generate>Generar propuesta</button><button type="button" data-ai-apply disabled>Aplicar a una nueva pizarra</button><p role="status" data-ai-status></p>';library.insertBefore(aiBox,q("[data-save]"));
-const aq=s=>aiBox.querySelector(s),aiStatus=s=>{aq("[data-ai-status]").textContent=s;studioGenerationStatus.textContent=s};let draft=null;
+ const aq=s=>aiBox.querySelector(s),aiStatus=s=>{aq("[data-ai-status]").textContent=s;studioGenerationStatus.textContent=s};let draft=null;
+ // Compilación explícita: trabaja sobre la pizarra actual y nunca llama a IA.
+ // Se rechazan interacciones cuya traducción visual todavía no es fiel.
+ const pedagogyBox=document.createElement("fieldset");
+ pedagogyBox.innerHTML='<legend>Compilar ficha pedagógica · sin IA (experimental)</legend><p>Prepara primero la pizarra y asigna los identificadores de sus alumnos y materiales en la ficha estructurada. Solo se trasladan acciones motrices y posesiones simples sobre rutas existentes. La recogida no tiene gesto 3D: el material aparece sujeto al terminar el paso. No se representan entrega, eliminación ni otras interacciones; se bloquean sin cambiar la pizarra.</p><label>Ficha ludomundo.pedagogical.v1 <textarea data-pedagogical-model maxlength="250000" rows="6"></textarea></label><button type="button" data-pedagogical-compile>Compilar sobre esta pizarra</button><p role="status" data-pedagogical-status></p>';
+ library.insertBefore(pedagogyBox,aiBox);
+ const pedagogyStatus=pedagogyBox.querySelector("[data-pedagogical-status]");
+ const pedagogyButton=pedagogyBox.querySelector("[data-pedagogical-compile]");
+ pedagogyButton.onclick=async()=>{
+  if(pedagogyButton.disabled)return;
+  const before=boardSignature(),gameId=q("[data-game]").value;
+  try{
+   if(!objects.length||!gameId||!catalog().some(g=>String(g.id)===gameId))throw Error("Selecciona un juego y prepara una pizarra antes de compilar.");
+   if(boardGameId&&boardGameId!==gameId)throw Error("La pizarra pertenece a otro juego; no se ha modificado.");
+   const text=pedagogyBox.querySelector("[data-pedagogical-model]").value;
+   if(text.length>250000)throw Error("La ficha es demasiado grande.");
+   let model;try{model=JSON.parse(text)}catch(e){throw Error("La ficha no es un JSON válido.")}
+   const cfg=getSettings();if(!cfg.token)throw Error("La compilación necesita el servicio local configurado; no utiliza Gemini.");
+   pedagogyButton.disabled=true;pedagogyStatus.textContent="Compilando sin IA…";
+   const response=await fetch(cfg.url+"/studio/compile-pedagogical",{method:"POST",headers:{"X-MotorLab-Token":cfg.token,"Content-Type":"application/json"},body:JSON.stringify({model}),signal:AbortSignal.timeout(15000)});
+   const data=await response.json();if(!response.ok)throw Error(data.error||"No se pudo compilar la ficha.");
+   if(boardSignature()!==before||q("[data-game]").value!==gameId)throw Error("La pizarra cambió durante la compilación; no se ha aplicado.");
+   const plan=data.plan;
+   if(!plan?.ready)throw Error((plan?.unresolved||["Falta coordinación explícita."]).join(" "));
+   if(plan.state)throw Error("Las reglas de estado aún no se representan fielmente en 3D; no se ha modificado la pizarra.");
+   const unsupported=[...new Set((plan.steps||[]).filter(s=>s.kind==="state"||s.stateEvent||(s.kind==="material"&&!['pick','carry'].includes(s.type))).map(s=>s.kind==="state"?"cambio de estado":s.stateEvent?"acontecimiento de estado":s.type))];
+   if(unsupported.length)throw Error("Sin traducción 3D verificada: "+unsupported.join(", ")+". No se ha modificado la pizarra.");
+   if((plan.materials||[]).some(m=>m.initial?.status==="supported"))throw Error("El apoyo inicial material-sobre-material aún no se traduce a 3D; no se ha modificado la pizarra.");
+   const board=structuredClone(objects),used=new Set();
+   for(const material of plan.materials||[]){
+    let candidates=board.filter(o=>o.kind===material.kind&&!used.has(o.id));
+    if(material.sceneId!==undefined)candidates=candidates.filter(o=>o.id===material.sceneId);
+    else if(candidates.some(o=>o.materialId===material.id))candidates=candidates.filter(o=>o.materialId===material.id);
+    if(candidates.length!==1)throw Error("Identifica un único objeto de escena para «"+material.id+"» mediante sceneId.");
+    if(candidates[0].materialId&&candidates[0].materialId!==material.id)throw Error("El material ya está vinculado a otra instancia.");
+    if(candidates[0].carryCues?.length)throw Error("El material «"+material.id+"» ya tiene transportes; no se han sobrescrito.");
+    candidates[0].materialId=material.id;used.add(candidates[0].id);
+   }
+   const applied=LudoEngine.sequence.execute(plan,board);
+   const rejected=applied.trace.filter(s=>!s.applied);
+   if(rejected.length)throw Error("Pasos no ejecutados: "+rejected.map(s=>s.id+" ("+s.reason+")").join(", "));
+   if(applied.unmatched.length||applied.notices.length)throw Error("La escena requiere revisión: "+[...applied.unmatched,...applied.notices].join("; "));
+   for(const o of applied.objects)for(const cue of o.carryCues||[]){
+    const player=applied.objects.find(p=>p.kind==="alumno"&&p.id===cue.player);
+    const rest=carryState(o,cue.from/100,applied.objects).rest;
+    const pos=player&&basePositionAt(player,cue.from/100);
+    if(!pos||Math.hypot(rest.x-pos.x,rest.y-pos.y)>45)throw Error("El alumno está demasiado lejos del material al recogerlo o recibirlo.");
+   }
+   const candidate={id:"revision-pedagogica",gameId,title:"Revisión",name:"Revisión",updated:new Date().toISOString(),objects:applied.objects};
+   if(!validRecord(candidate))throw Error("La secuencia resultante no cumple el formato de Studio; no se ha modificado la pizarra.");
+   reset();snapshot();objects=applied.objects;selected=null;group.clear();boardGameId=gameId;
+   if(!q("[data-name]").value.trim())q("[data-name]").value="Secuencia pedagógica";
+   render();
+   pedagogyStatus.textContent="Secuencia aplicada y editable; guarda la representación. La recogida no tiene gesto: el material aparece sujeto al terminar el paso. Las rutas existentes no se generan a partir de la ficha.";
+  }catch(e){pedagogyStatus.textContent=String(e.message||e)}finally{pedagogyButton.disabled=false}
+ };
 // Contador de solicitudes de Gemini disponibles y hora de restablecimiento
 // (la cuota se renueva a medianoche de America/Los_Angeles).
 const quotaLine=document.createElement("p");

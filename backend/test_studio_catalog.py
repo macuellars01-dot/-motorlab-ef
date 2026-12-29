@@ -2,6 +2,9 @@ import os
 import sys
 import types
 import unittest
+import io
+import json
+from email.message import Message
 import studio_catalog as sc
 from ludo_ai import validate_action_timeline, validate_choreography, AIValidationError
 
@@ -21,6 +24,28 @@ os.environ.setdefault("MOTORLAB_TOKEN", "x" * 43)
 import server
 
 class StudioCatalogTests(unittest.TestCase):
+    def test_pedagogical_endpoint_requires_token_and_compiles_without_database(self):
+        def request(payload, token):
+            data = json.dumps(payload).encode()
+            handler = object.__new__(server.Handler)
+            handler.command = "POST"
+            handler.headers = Message()
+            handler.headers["Content-Type"] = "application/json"
+            handler.headers["Content-Length"] = str(len(data))
+            handler.headers["X-MotorLab-Token"] = token
+            handler.rfile = io.BytesIO(data)
+            sent = []
+            handler.send = lambda code, body: sent.append((code, body))
+            handler.api("/api/studio/compile-pedagogical")
+            return sent[0]
+
+        self.assertEqual(request({"model": {}}, "incorrecto")[0], 401)
+        self.assertEqual(request({"model": {}}, server.TOKEN.decode())[0], 400)
+        code, result = request({"model": {"schema": "ludomundo.pedagogical.v1"}}, server.TOKEN.decode())
+        self.assertEqual(code, 200)
+        self.assertTrue(result["plan"]["legacy"])
+        self.assertFalse(result["plan"]["ready"])
+
     def test_catalog_valid_and_complete(self):
         self.assertEqual(sc.validate_catalog(), [])
         self.assertGreaterEqual(len(sc.MATERIALS), 33)

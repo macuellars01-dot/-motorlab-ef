@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 from pedagogical import limpiar_modelo  # noqa: E402
-from pedagogical_sequence import CoordinationError, compilar  # noqa: E402
+from pedagogical_sequence import CoordinationError, compilar, compilar_solicitud  # noqa: E402
 
 
 def model():
@@ -70,6 +70,14 @@ def scene():
 
 
 class SequenceTests(unittest.TestCase):
+    def test_solicitud_de_compilacion_local_y_limites(self):
+        m = model()
+        self.assertEqual(compilar_solicitud({"model": m})["plan"], compilar(m))
+        for value in ({}, {"model": {}}, {"model": m, "other": True},
+                      {"model": {"schema": "ludomundo.pedagogical.v1", "extra": "x" * 250001}}):
+            with self.assertRaises(CoordinationError):
+                compilar_solicitud(value)
+
     def test_legacy_and_extension_are_preserved(self):
         original = model()
         before = copy.deepcopy(original)

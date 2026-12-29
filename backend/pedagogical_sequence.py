@@ -20,6 +20,18 @@ class CoordinationError(ValueError):
     """Contrato de coordinación incompleto o incoherente."""
 
 
+def compilar_solicitud(payload):
+    """Compila una ficha explícita sin consultar ni escribir en la base."""
+    import json
+    if not isinstance(payload, dict) or set(payload) != {"model"} or not isinstance(payload["model"], dict):
+        raise CoordinationError("Se necesita una ficha pedagógica estructurada.")
+    if len(json.dumps(payload["model"], ensure_ascii=False)) > 250000:
+        raise CoordinationError("La ficha pedagógica supera el tamaño permitido.")
+    if payload["model"].get("schema") != "ludomundo.pedagogical.v1":
+        raise CoordinationError("Se esperaba ludomundo.pedagogical.v1.")
+    return {"plan": compilar(payload["model"])}
+
+
 def _id(value, name):
     if not isinstance(value, str) or not value.strip() or len(value) > 80:
         raise CoordinationError("%s necesita un identificador de texto" % name)

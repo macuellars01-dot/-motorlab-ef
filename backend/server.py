@@ -519,6 +519,12 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/videos/search":
                 from game_search import search_videos
                 result = {"videos": search_videos(payload["query"])}
+            elif path == "/api/studio/compile-pedagogical" and self.command == "POST":
+                from pedagogical_sequence import compilar_solicitud, CoordinationError
+                try:
+                    result = compilar_solicitud(payload)
+                except CoordinationError as exc:
+                    return self.send(400, {"error": str(exc)})
             elif path == "/api/video-ai/circuit" and self.command == "POST":
                 import video_ai
                 from studio_catalog import BOARD_ALIASES

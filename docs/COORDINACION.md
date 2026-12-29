@@ -4,7 +4,13 @@
 
 `ludomundo.pedagogical.v1` admite una propiedad opcional `coordinacion`, de esquema `ludomundo.coordination.v1`. `limpiar_modelo` conserva esta propiedad sin reinterpretarla. Las fichas anteriores no cambian: el compilador devuelve `legacy: true`, `ready: false` y solicita la información que falta; **no deduce una secuencia ejecutable a partir del texto libre**. La extensión no cambia el formato de los registros Studio ni de los importadores.
 
-`backend/pedagogical_sequence.compilar(modelo)` valida y expande la extensión a `ludomundo.sequence.v1`. En JS, tras cargar `contract.js`, `state.js`, `navigation.js`, `materials.js` y `sequence.js`, se invoca `LudoEngine.sequence.execute(plan, escena, {signals})`. La aplicación carga el módulo, pero **no hay todavía un flujo de interfaz o endpoint que compile una ficha y la guarde automáticamente**. El resultado es una propuesta de escena y una traza; no guarda datos ni llama a proveedores.
+`backend/pedagogical_sequence.compilar(modelo)` valida y expande la extensión a `ludomundo.sequence.v1`. En JS, tras cargar `contract.js`, `state.js`, `navigation.js`, `materials.js` y `sequence.js`, se invoca `LudoEngine.sequence.execute(plan, escena, {signals})`. El resultado es una propuesta de escena y una traza; no guarda datos ni llama a proveedores.
+
+## Integración experimental en Studio
+
+En «Mis representaciones», el panel «Compilar ficha pedagógica · sin IA» acepta JSON explícito y llama al endpoint autenticado `POST /api/studio/compile-pedagogical` con `{model: ...}`. Requiere preparar previamente una pizarra para un juego, asociar todos los alumnos mediante `participants[].sceneId` y, si un material no se identifica inequívocamente por su tipo, mediante `materials[].sceneId`. Las rutas y posiciones se preparan en Studio: no se generan desde la ficha. La propuesta se aplica a la pizarra actual solo si no cambió durante la petición y pasan las comprobaciones; es editable y se guarda **manualmente** con los controles habituales. Se conservan las rutas existentes y se rechazan transportes ya definidos para no sobrescribirlos.
+
+La interfaz acepta acciones motrices compatibles y posesiones simples `pick`/`carry`: el material aparece sujeto al terminar `pick`, **sin gesto de recogida**. La comprobación de proximidad es aproximada, no acredita contacto físico. Las reglas P1 de estado y las demás interacciones materiales se bloquean en este flujo hasta tener traducción visual fiable; esto incluye entrega, conducción, transporte cooperativo, lanzamiento, recepción, golpeo, impacto y depósito. Las capacidades más amplias del ejecutor descritas abajo son semánticas, no soporte visual de Studio. La representación guardada conserva la escena y sus acciones, **no el modelo ni el plan**, por lo que su reapertura no reprograma el juego. No se admiten ciclos condicionados por acontecimientos ni replanificación dinámica.
 
 ## Datos explícitos
 
