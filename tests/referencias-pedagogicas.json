@@ -1,0 +1,40 @@
+{
+  "version": "1 · verificadas por el docente el 2026-12-29",
+  "uso": "REFERENCIAS DE EVALUACIÓN INDEPENDIENTES: jamás introducir en el prompt de análisis (sería amañar el resultado). Sirven para puntuar los análisis de Gemini en futuras validaciones.",
+  "referencias": [
+    {
+      "id": "ref-82d0379e",
+      "video": "/media/videos/ludo-importados/82d0379e6ce6f25c2a9780d2ddaa953ac163821fd962b4556499e05416315a2a.mp4",
+      "enlace_original": "https://www.facebook.com/share/r/1dVigQa3VJ",
+      "nombre_docente": "Relevos de conducción con pica",
+      "descripcion_verificada": "Dos equipos en fila. Cada equipo dispone de una línea de chinos con tantas estaciones como jugadores, pelotas de tenis, un balón de baloncesto en la última estación y una portería de dos conos. Los jugadores salen individualmente, retiran la pelota de tenis del chino correspondiente, la conducen con la pica y marcan gol. Regresan y entregan la pica al siguiente compañero. El último jugador debe marcar gol con el balón de baloncesto utilizando el pie.",
+      "no_es": "No es un slalom.",
+      "puntos_de_control": {
+        "organizacion": "Dos equipos en fila; salidas individuales por turno",
+        "relaciones_materiales": "Chino = estación que sostiene una pelota de tenis (no obstáculo); balón de baloncesto solo en la última estación; portería de dos conos como diana",
+        "orden_participantes": "Cada jugador retira la pelota de SU chino, conduce, marca, regresa y entrega la pica al siguiente; el ÚLTIMO jugador tiene una acción distinta (gol con el balón de baloncesto a pie)",
+        "roles": "Jugadores corrientes (conducen pelota de tenis con pica) vs último jugador (chuta el balón de baloncesto con el pie)",
+        "recorrido": "Ida directa chino→portería y vuelta; sin zigzag entre conos",
+        "acciones": "Retirar pelota del chino · conducir con pica · marcar gol · regresar · entregar pica · (último) chutar balón de baloncesto con el pie",
+        "final_victoria": "Relevo completo del equipo hasta el último jugador"
+      }
+    },
+    {
+      "id": "ref-aae70fa3",
+      "video": "/media/videos/ludo-importados/aae70fa3cc0970f7e629538db406bc58608b9aab55580fb98f8e0fdc8a6d3c2d.mp4",
+      "enlace_original": "https://www.facebook.com/share/v/1A5m4NmJPu",
+      "nombre_docente": "Pac-Man humano",
+      "descripcion_verificada": "Un perseguidor y varios perseguidos. Circuito circular con calle exterior y una calle central que divide el círculo. Los participantes pueden correr por ambas calles. Cada perseguido tocado queda eliminado. Gana el último perseguido que permanezca sin tocar.",
+      "no_es": "No es una cuadrícula de 3×6 y el juego no termina en la primera captura.",
+      "puntos_de_control": {
+        "organizacion": "Un perseguidor vs varios perseguidos (roles asimétricos)",
+        "relaciones_materiales": "Los conos delimitan un circuito circular con calle exterior y una calle central que divide el círculo",
+        "orden_participantes": "Simultáneos: perseguidor activo mientras haya perseguidos vivos",
+        "roles": "Perseguidor (toca) vs perseguidos (esquiva; quedan eliminados al ser tocados)",
+        "recorrido": "Calle exterior y calle central del círculo (ambas permitidas); no es una rejilla de pasillos",
+        "acciones": "Perseguir · tocar/ser tocado · eliminar · esquivar",
+        "final_victoria": "Cada tocado queda eliminado; el juego CONTINÚA; gana el último perseguido sin tocar"
+      }
+    }
+  ]
+}
