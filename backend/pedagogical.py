@@ -20,6 +20,7 @@ pedagógica verificada, penalizando sobre todo reglas inventadas, errores
 de organización espacial y dinámica equivocada.
 """
 import re
+from copy import deepcopy
 
 SCHEMA = "ludomundo.pedagogical.v1"
 CERTEZA = ("observado", "inferido", "confirmado", "no_determinable")
@@ -111,6 +112,11 @@ def limpiar_modelo(data):
     # Victoria y finalización (distinguir fin de ronda de fin de juego).
     m["victoria"] = _campo(data.get("victoria"))
     m["finalizacion"] = _campo(data.get("finalizacion"))
+    # Extensión opcional, deliberadamente opaca para los consumidores v1.
+    # Su validación estricta corresponde al compilador de coordinación;
+    # conservar también datos desconocidos evita inventar o perder reglas.
+    if "coordinacion" in data:
+        m["coordinacion"] = deepcopy(data["coordinacion"])
     return m
 
 

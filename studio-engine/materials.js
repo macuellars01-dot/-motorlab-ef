@@ -683,6 +683,13 @@ api.applyToScene=function(scene,program,opts){
  }
  const actorPid={};
  for(const a of programActors){
+  // El compilador puede vincular instancias que comparten un rol P1.
+  if(opts.actorMap&&Object.hasOwn(opts.actorMap,a)){
+   const pid=opts.actorMap[a];
+   if(!participants.some(p=>String(p.id)===String(pid)))throw Error("Participante no encontrado para actor "+a);
+   actorPid[a]=pid;
+   continue;
+  }
   const list=byRole.get(norm(a));
   if(list&&list.length)actorPid[a]=list[0];
  }
