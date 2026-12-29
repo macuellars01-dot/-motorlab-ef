@@ -36,7 +36,7 @@ const {chromium}=require('playwright');
   });
   assert.equal(result.calls,1);
   assert.equal(result.request.students,2);assert.equal(result.request.counts.disc,1);
-  assert.equal(result.request.provider,'gemini');assert.equal(result.request.choreography,true);assert.equal(result.request.presentation,true);
+  assert.equal(result.request.provider,'simulated');assert.equal(result.request.choreography,true);assert.equal(result.request.presentation,true);
   assert.equal(result.record.duration,30);assert.equal(result.record.presentation.cues[1].text,'Avanza con el material');assert.equal(result.record.presentation.cues[0].blue,null);
   assert.equal(result.record.id,result.second);
   assert.equal(result.record.objects[0].start,20);assert.equal(result.record.objects[0].end,90);assert.equal(result.record.objects[1].angle,90);
