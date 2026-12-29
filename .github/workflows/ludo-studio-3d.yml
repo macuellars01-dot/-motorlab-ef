@@ -23,6 +23,8 @@ jobs:
           node --check studio-editor.js
           node --check studio-realistic.js
           node tests/studio-realistic-bake.cjs
+          node tests/engine/contact-surface.cjs
+          node tests/engine/p3-contact-control.cjs
       - run: |
           python3 tests/test_studio_choreography.py
           python3 tests/test_studio_channels.py
@@ -45,6 +47,7 @@ jobs:
           node tests/studio-auto.cjs
           node tests/studio-ai-transport.cjs
           node tests/studio-3d-preview.cjs
+          node tests/studio-contact-surface.cjs
           node tests/studio-class-preview.cjs
           node tests/studio-smoke.cjs
       - uses: actions/upload-artifact@v4

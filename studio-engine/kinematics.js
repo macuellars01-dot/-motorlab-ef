@@ -94,6 +94,45 @@ api.hoopHandTarget=function({hoopCenter,radius=.45,hand,maxReach=.5}={}){
  return add(hoopCenter,on);
 };
 
+/** Distancia desde un punto mundo a la superficie triangular real de un
+ * objeto rígido Three.js. No estima cajas ni radios del catálogo. La función
+ * no determina si el punto penetra una malla y rechaza mallas deformables o
+ * instanciadas; nunca devuelve una distancia parcial al superar el límite. */
+api.surfaceContact=function({root,point,THREE,maxTriangles=30000}={}){
+ if(!root||!point||!THREE||!Number.isInteger(maxTriangles)||maxTriangles<1||
+    ![point.x,point.y,point.z].every(Number.isFinite))return {error:"entrada_invalida"};
+ root.updateWorldMatrix(true,true);
+ const T=THREE,query=new T.Vector3(point.x,point.y,point.z),tri=new T.Triangle(),closest=new T.Vector3();
+ const best=new T.Vector3();let distance=Infinity,count=0,examined=0,error=null;
+ root.traverseVisible(mesh=>{
+  if(error||!mesh.isMesh)return;
+  if(mesh.isSkinnedMesh||mesh.isInstancedMesh||mesh.morphTargetInfluences?.length){error="malla_deformable_no_admitida";return;}
+  const geo=mesh.geometry,pos=geo?.getAttribute("position"),index=geo?.index;
+  if(!pos||pos.itemSize<3){error="geometria_no_admitida";return;}
+  const total=index?index.count:pos.count,range=geo.drawRange||{start:0,count:Infinity};
+  const start=Math.max(0,range.start||0),end=Math.min(total,start+range.count);
+  if(start%3!==0||(end-start)%3!==0){error="geometria_no_triangular";return;}
+  if(examined+(end-start)/3>maxTriangles){error="limite_triangulos";return;}
+  for(let i=start;i<end;i+=3){
+   examined++;
+   const a=index?index.getX(i):i,b=index?index.getX(i+1):i+1,c=index?index.getX(i+2):i+2;
+   tri.a.fromBufferAttribute(pos,a).applyMatrix4(mesh.matrixWorld);
+   tri.b.fromBufferAttribute(pos,b).applyMatrix4(mesh.matrixWorld);
+   tri.c.fromBufferAttribute(pos,c).applyMatrix4(mesh.matrixWorld);
+   // Las esferas y otros modelos contienen triángulos degenerados en polos;
+   // closestPointToPoint puede devolver el propio punto para área cero.
+   if(tri.getArea()<1e-12)continue;
+   tri.closestPointToPoint(query,closest);const d=query.distanceTo(closest);
+   if(!Number.isFinite(d)){error="geometria_no_finita";return;}
+   if(d<distance){distance=d;best.copy(closest)}
+   count++;
+  }
+ });
+ if(error)return {error};
+ if(!count)return {error:"sin_superficie"};
+ return {distance,point:{x:best.x,y:best.y,z:best.z},triangles:count};
+};
+
 if(typeof module!=="undefined")module.exports=api;
 global.LudoEngine=global.LudoEngine||{};Object.assign(global.LudoEngine,{kinematics:api});
 })(typeof window!=="undefined"?window:globalThis);

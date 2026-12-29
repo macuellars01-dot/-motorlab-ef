@@ -1598,6 +1598,7 @@ function setupStudio3D(){
  const followPlayer=settings.querySelector("[data-follow-player]"),followLabel=settings.querySelector("[data-follow-label]");
  const mode3d=settings.querySelector('[data-render-mode]'),cameraChoice=settings.querySelector('[data-camera-3d]'),formatChoice=settings.querySelector('[data-format-3d]'),recordButton=settings.querySelector('[data-record-3d]');
  let T,renderer,scene,camera,loadPromise,venue,contactShadows,shadowDummy,courtFloor,courtApron,worldGround,keyLight,fillLight,skyLight,active=false,requested=false,recorder=null,chunks=[],failed=false,generation=0,playPending=false,playToken=0,realistic=null;
+ let contactProbeKey="",contactProbeSamples=[];
  let overlayScene,overlayCamera,overlayTexture,overlayCanvas,overlayKey="";
  const models=new Map();
  const qualityChoice=settings.querySelector("[data-quality-3d]"),venueChoice=settings.querySelector("[data-venue-3d]");let qualityKey="";
@@ -1863,7 +1864,7 @@ function setupStudio3D(){
    try{
     const avatar=window.StudioRealistic.create(realistic,o);
     scene.add(avatar.g);
-    return {g:avatar.g,pose:avatar.pose,spin:null,ring:null,batch:{before:1,after:1},key:'alumno|real|'+JSON.stringify(props),real:true,avatar};
+     return {g:avatar.g,pose:avatar.pose,spin:null,ring:null,batch:{before:1,after:1},key:o.kind+'|'+o.color+'|'+JSON.stringify(props),real:true,avatar};
    }catch(e){console.warn('No se pudo crear el alumno realista; se usa la figura estilizada.',e)}
   }
   const root=new T.Group(),g=new T.Group();root.add(g);
@@ -3064,15 +3065,22 @@ function poseRealistic(m,o,moving,seconds){
     }
    }
    const hand=arm.userData.tip.getWorldPosition(new T.Vector3());
-   // The material's model has its own ground-origin height. Place the origin
-   // just below the hand, with smooth pickup and set-down transitions.
+    // Los modelos esféricos tienen el origen en el suelo, no en el centro.
+    // Para sujeción simple se usa la altura superior de la geometría 3D
+    // escalada: colocar el centro en el hueso hundiría la mano en el balón.
    const k=(progress*100-held.cue.from)/(held.cue.to-held.cue.from);
    const blend=smooth01(Math.min(1,Math.max(0,(progress*100-held.cue.from)*seconds/100/.40),Math.max(0,(held.cue.to-progress*100)*seconds/100/.40)));
    const ground=toWorld(k<.5?state.rest:basePositionAt(held.player,held.cue.to/100));
    const floor=toWorld(basePositionAt(held.player,progress));
    const base=blend<1?ground:floor;
-   m.g.position.set(base.x+(hand.x-base.x)*blend,Math.max(0,hand.y-.12*(o.scale||1))*blend,base.z+(hand.z-base.z)*blend);
-   m.g.rotation.y=carrier.g.rotation.y;
+    m.g.rotation.y=carrier.g.rotation.y;
+    let gripHeight=.12*(o.scale||1);
+    if(LudoCatalog.material(o.kind)?.model==='sphere'){
+     m.g.position.set(0,0,0);m.g.updateMatrixWorld(true);
+     const bounds=new T.Box3().setFromObject(m.g);
+     if(Number.isFinite(bounds.max.y)&&bounds.max.y>0)gripHeight=bounds.max.y;
+    }
+    m.g.position.set(base.x+(hand.x-base.x)*blend,Math.max(0,hand.y-gripHeight)*blend,base.z+(hand.z-base.z)*blend);
   }
   if(["auto","follow","close","pair","orbit","group"].includes(cameraChoice.value))updateCamera();
   updateVenueVisibility();updateContactShadows();
@@ -3112,6 +3120,23 @@ function poseRealistic(m,o,moving,seconds){
   if(panel.dataset.inspectMotion==="1")panel.dataset.motionPose=JSON.stringify([...models.values()].filter(m=>m.pose).map(m=>{const raw={arms:m.pose.arms.map(a=>[a.rotation.x,a.rotation.z,a.userData.joint.rotation.x,a.userData.tip.rotation.x]),legs:m.pose.legs.map(l=>[l.rotation.x,l.userData.joint.rotation.x]),head:m.pose.head.rotation.y,feet:m.footHeight};if(m.motionReadout){m.motionReadout.arms.forEach((a,i)=>a.forEach((v,j)=>{if(v)raw.arms[i][j]=v}));m.motionReadout.legs.forEach((l,i)=>l.forEach((v,j)=>{if(v)raw.legs[i][j]=v}))}return raw}));
   // Test optativo del rig realmente renderizado, sin usar motionReadout aproximado.
   if(panel.dataset.inspectRig==="1")panel.dataset.rigPose=JSON.stringify([...models.entries()].filter(([,m])=>m.real&&m.pose).map(([id,m])=>({id,arms:m.pose.arms.map(a=>({quaternion:a.quaternion.toArray(),hand:a.userData.tip.getWorldPosition(new T.Vector3()).toArray()}))})));
+  // Sonda opcional: muestrea en cada render la distancia desde un hueso real
+  // a los triángulos del material. Es diagnóstico, no detección de penetración.
+  if(panel.dataset.contactProbe){
+   if(panel.dataset.contactProbe!==contactProbeKey){contactProbeKey=panel.dataset.contactProbe;contactProbeSamples=[];panel.dataset.contactProbeTruncated="0"}
+   let sample;
+   try{
+    const spec=JSON.parse(contactProbeKey),actor=models.get(spec.actor),material=models.get(spec.material);
+    const bone={leftHand:actor?.pose?.arms?.[0]?.userData.tip,rightHand:actor?.pose?.arms?.[1]?.userData.tip,
+     leftFoot:actor?.pose?.legs?.[0]?.userData.tip,rightFoot:actor?.pose?.legs?.[1]?.userData.tip}[spec.anchor];
+    if(!actor?.real||!bone||!material||material.pose)throw Error("anclaje_o_material_no_disponible");
+    const point=bone.getWorldPosition(new T.Vector3());
+    const hit=LudoEngine.kinematics.surfaceContact({root:material.g,point,THREE:T});
+    sample={t:progress,rig:actor.g.uuid,anchor:point.toArray(),...hit};
+   }catch(e){sample={t:progress,error:"sonda_invalida"}}
+   if(contactProbeSamples.length<600)contactProbeSamples.push(sample);else panel.dataset.contactProbeTruncated="1";
+   panel.dataset.contactSamples=JSON.stringify(contactProbeSamples);
+  }else if(contactProbeKey){contactProbeKey="";contactProbeSamples=[];delete panel.dataset.contactSamples}
   if(panel.dataset.inspectFaces==='1')panel.dataset.faces=JSON.stringify([...models.values()].filter(m=>m.pose).map(m=>({eyes:m.pose.eyeGroups.map(g=>g.scale.y),gaze:m.pose.gazeGroups.map(g=>g.position.y),smile:m.pose.smile.scale.y,mouthOpen:m.pose.breathingMouth.visible})));
   panel.dataset.batchedParts=String([...models.values()].reduce((n,m)=>n+m.batch.before-m.batch.after,0));
   drawOverlay();if(overlayScene){renderer.autoClear=false;renderer.clearDepth();renderer.render(overlayScene,overlayCamera);renderer.autoClear=true}
