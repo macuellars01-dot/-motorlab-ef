@@ -88,7 +88,7 @@ function bake(T,asset){
    const k=i/(SAMPLES-1),angles=def.fn(k);
    for(const [bone,rot] of Object.entries(angles)){
     const q=rest.get(bone).clone();
-    for(const ax of ('x','y','z')){
+    for(const ax of ['x','y','z']){
      const angle=rot[ax];if(!angle)continue;
      q.premultiply(new T.Quaternion().setFromAxisAngle(axis(bone,ax),angle));
     }
@@ -99,8 +99,9 @@ function bake(T,asset){
   }
   const clipTracks=[];
   for(const [bone,tv] of Object.entries(tracks)){
+   // QuaternionKeyframeTrack usa interpolación esférica lineal; Three.js no
+   // admite InterpolateSmooth para cuaterniones.
    const track=new T.QuaternionKeyframeTrack(bone+'.quaternion',tv.times,new Float32Array(tv.values));
-   track.setInterpolation?.(T.InterpolateSmooth);
    clipTracks.push(track);
   }
   const clip=new T.AnimationClip('gesture_'+name,def.duration,clipTracks);

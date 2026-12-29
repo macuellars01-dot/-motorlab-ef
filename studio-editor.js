@@ -3110,6 +3110,8 @@ function poseRealistic(m,o,moving,seconds){
   }
   if(panel.dataset.inspectDirector==="1")panel.dataset.cameraPose=JSON.stringify({position:camera.position.toArray(),quaternion:camera.quaternion.toArray(),span:camera.top});
   if(panel.dataset.inspectMotion==="1")panel.dataset.motionPose=JSON.stringify([...models.values()].filter(m=>m.pose).map(m=>{const raw={arms:m.pose.arms.map(a=>[a.rotation.x,a.rotation.z,a.userData.joint.rotation.x,a.userData.tip.rotation.x]),legs:m.pose.legs.map(l=>[l.rotation.x,l.userData.joint.rotation.x]),head:m.pose.head.rotation.y,feet:m.footHeight};if(m.motionReadout){m.motionReadout.arms.forEach((a,i)=>a.forEach((v,j)=>{if(v)raw.arms[i][j]=v}));m.motionReadout.legs.forEach((l,i)=>l.forEach((v,j)=>{if(v)raw.legs[i][j]=v}))}return raw}));
+  // Test optativo del rig realmente renderizado, sin usar motionReadout aproximado.
+  if(panel.dataset.inspectRig==="1")panel.dataset.rigPose=JSON.stringify([...models.entries()].filter(([,m])=>m.real&&m.pose).map(([id,m])=>({id,arms:m.pose.arms.map(a=>({quaternion:a.quaternion.toArray(),hand:a.userData.tip.getWorldPosition(new T.Vector3()).toArray()}))})));
   if(panel.dataset.inspectFaces==='1')panel.dataset.faces=JSON.stringify([...models.values()].filter(m=>m.pose).map(m=>({eyes:m.pose.eyeGroups.map(g=>g.scale.y),gaze:m.pose.gazeGroups.map(g=>g.position.y),smile:m.pose.smile.scale.y,mouthOpen:m.pose.breathingMouth.visible})));
   panel.dataset.batchedParts=String([...models.values()].reduce((n,m)=>n+m.batch.before-m.batch.after,0));
   drawOverlay();if(overlayScene){renderer.autoClear=false;renderer.clearDepth();renderer.render(overlayScene,overlayCamera);renderer.autoClear=true}

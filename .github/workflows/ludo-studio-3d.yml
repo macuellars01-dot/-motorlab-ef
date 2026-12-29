@@ -22,6 +22,7 @@ jobs:
           node --check studio-engine-adapter.js
           node --check studio-editor.js
           node --check studio-realistic.js
+          node tests/studio-realistic-bake.cjs
       - run: |
           python3 tests/test_studio_choreography.py
           python3 tests/test_studio_channels.py
