@@ -3080,7 +3080,35 @@ function poseRealistic(m,o,moving,seconds){
      const bounds=new T.Box3().setFromObject(m.g);
      if(Number.isFinite(bounds.max.y)&&bounds.max.y>0)gripHeight=bounds.max.y;
     }
-    m.g.position.set(base.x+(hand.x-base.x)*blend,Math.max(0,hand.y-gripHeight)*blend,base.z+(hand.z-base.z)*blend);
+   m.g.position.set(base.x+(hand.x-base.x)*blend,Math.max(0,hand.y-gripHeight)*blend,base.z+(hand.z-base.z)*blend);
+  }
+  // Ensayo optativo de IK: inactivo en la aplicación normal. Los objetivos
+  // son puntos reales de la malla, no desplazamientos fijados por juego.
+  if(panel.dataset.experimentalReach==='1'){
+   const results=[];
+   for(const material of objects){
+    const model=models.get(material.id);if(!model||!material.carryCues?.length)continue;
+    for(const cue of material.carryCues){
+     if(cue.coPlayer!==undefined)continue;
+     const player=objects.find(o=>o.id===cue.player&&o.kind==='alumno'),carrier=models.get(cue.player);
+     if(!player||!carrier?.real)continue;
+     const t=progress*100,pick=activeCues(player,t).find(c=>c.action==='pick'&&
+      ((c.from<=cue.from&&cue.from<c.to)||(c.from<cue.to&&cue.to<=c.to)));
+     const held=t>=cue.from&&t<cue.to;
+     if(!held&&!pick)continue;
+     let weight=1;
+     if(pick&&t<cue.from)weight=smooth01((t-pick.from)/Math.max(1,cue.from-pick.from));
+     if(pick&&t>=cue.to)weight=1-smooth01((t-cue.to)/Math.max(1,pick.to-cue.to));
+     for(let side=0;side<2;side++){
+      scene.updateMatrixWorld(true);
+      const shoulder=carrier.pose.arms[side].getWorldPosition(new T.Vector3());
+      const hit=LudoEngine.kinematics.surfaceContact({root:model.g,point:shoulder,THREE:T});
+      const result=hit.point?StudioRealistic.aimArm(carrier.avatar,side,hit.point,weight):{ok:false,reason:hit.error};
+      results.push({actor:player.id,material:material.id,side,...result});
+     }
+    }
+   }
+   panel.dataset.experimentalReachResult=JSON.stringify(results);
   }
   if(["auto","follow","close","pair","orbit","group"].includes(cameraChoice.value))updateCamera();
   updateVenueVisibility();updateContactShadows();
@@ -3132,7 +3160,8 @@ function poseRealistic(m,o,moving,seconds){
     if(!actor?.real||!bone||!material||material.pose)throw Error("anclaje_o_material_no_disponible");
     const point=bone.getWorldPosition(new T.Vector3());
     const hit=LudoEngine.kinematics.surfaceContact({root:material.g,point,THREE:T});
-    sample={t:progress,rig:actor.g.uuid,anchor:point.toArray(),...hit};
+    sample={t:progress,rig:actor.g.uuid,anchor:point.toArray(),materialPosition:material.g.getWorldPosition(new T.Vector3()).toArray(),...hit,
+     ...(panel.dataset.experimentalReach==='1'?{reach:JSON.parse(panel.dataset.experimentalReachResult||'[]')}:{})};
    }catch(e){sample={t:progress,error:"sonda_invalida"}}
    if(contactProbeSamples.length<600)contactProbeSamples.push(sample);else panel.dataset.contactProbeTruncated="1";
    panel.dataset.contactSamples=JSON.stringify(contactProbeSamples);

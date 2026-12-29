@@ -208,6 +208,10 @@ function begin(m,clip,time,clock=0){
  // manipular): la pose anterior se mezcla con la nueva durante un intervalo
  // fijo. El peso se deriva del reloj de la escena, nunca del tiempo real,
  // para que la búsqueda en la línea de tiempo sea siempre determinista.
+ // El mixer puede omitir la escritura de un canal si el tiempo no cambia.
+ // Retira primero nuestra modificación procedural del fotograma anterior.
+ if(m.hipsDrop){const hip=m.bones.Hips;if(hip)hip.position.y+=m.hipsDrop;m.hipsDrop=0}
+ if(m.deltaBases){for(const [bone,q] of m.deltaBases)bone.quaternion.copy(q);m.deltaBases.clear()}
  const next=m.actions[clip];
  if(m.current!==next){
   m.fade={from:m.current,time:m.current?m.current.time:0,at:clock};
@@ -237,13 +241,46 @@ function begin(m,clip,time,clock=0){
 function delta(m,name,axis,angle){
  if(!angle)return;
  const b=m.bones[name],t=m._T;if(!b||!t)return;
+ if(!m.deltaBases)m.deltaBases=new Map();
+ if(!m.deltaBases.has(b))m.deltaBases.set(b,b.quaternion.clone());
  const parentQ=new t.Quaternion();
  for(const a of (b.userData.ancestors||[]))parentQ.multiply(a.quaternion);
  const inv=parentQ.invert();
  const v=new t.Vector3(axis==='x'?1:0,axis==='y'?1:0,axis==='z'?1:0).applyQuaternion(inv).normalize();
  b.quaternion.premultiply(new t.Quaternion().setFromAxisAngle(v,angle));
 }
-function dropHips(m,meters){const h=m.bones.Hips;if(h)h.position.y-=meters*100}
-const api={load,create,begin,delta,dropHips,play,clearGestures,gestures:GESTURES,version:'0.9',fallback:'0.8',ASSET_URL};
+function dropHips(m,meters){const h=m.bones.Hips;if(h){const delta=meters*100;h.position.y-=delta;m.hipsDrop=(m.hipsDrop||0)+delta}}
+/* IK experimental sobre las articulaciones reales, con objetivo en mundo.
+ * No aplica límites anatómicos: el llamador debe verificar el resultado. */
+function aimArm(m,side,target,weight=1){
+ const T=m._T,arm=m.pose?.arms?.[side],elbow=arm?.userData.joint,hand=arm?.userData.tip;
+ if(!T||!arm||!elbow||!hand||!target||![target.x,target.y,target.z,weight].every(Number.isFinite))return {ok:false,reason:'entrada_invalida'};
+ const w=Math.max(0,Math.min(1,weight)),goal=new T.Vector3(target.x,target.y,target.z);
+ m.g.updateMatrixWorld(true);
+ const shoulder=arm.getWorldPosition(new T.Vector3()),elbowPos=elbow.getWorldPosition(new T.Vector3()),handPos=hand.getWorldPosition(new T.Vector3());
+ const reach=shoulder.distanceTo(elbowPos)+elbowPos.distanceTo(handPos);
+ if(goal.distanceTo(shoulder)>reach+1e-4)return {ok:false,reason:'fuera_de_alcance',reach,distance:goal.distanceTo(shoulder)};
+ if(!m.deltaBases)m.deltaBases=new Map();
+ for(const b of [arm,elbow])if(!m.deltaBases.has(b))m.deltaBases.set(b,b.quaternion.clone());
+ const initial=[arm.quaternion.clone(),elbow.quaternion.clone()];
+ const from=new T.Vector3(),to=new T.Vector3(),p=new T.Vector3(),end=new T.Vector3();
+ const turn=new T.Quaternion(),world=new T.Quaternion(),parent=new T.Quaternion();
+ for(let iter=0;iter<12;iter++){
+  for(const joint of [elbow,arm]){
+   m.g.updateMatrixWorld(true);joint.getWorldPosition(p);hand.getWorldPosition(end);
+   from.copy(end).sub(p);to.copy(goal).sub(p);
+   if(from.lengthSq()<1e-12||to.lengthSq()<1e-12)continue;
+   turn.setFromUnitVectors(from.normalize(),to.normalize());
+   joint.getWorldQuaternion(world);joint.parent.getWorldQuaternion(parent);
+   joint.quaternion.copy(parent.invert().multiply(turn).multiply(world)).normalize();
+  }
+  m.g.updateMatrixWorld(true);if(hand.getWorldPosition(end).distanceTo(goal)<.005)break;
+ }
+ const solved=[arm.quaternion.clone(),elbow.quaternion.clone()];
+ for(const [i,b] of [arm,elbow].entries())b.quaternion.copy(initial[i]).slerp(solved[i],w);
+ m.g.updateMatrixWorld(true);
+ return {ok:true,reach,distance:hand.getWorldPosition(end).distanceTo(goal)};
+}
+const api={load,create,begin,delta,dropHips,aimArm,play,clearGestures,gestures:GESTURES,version:'0.9',fallback:'0.8',ASSET_URL};
 window.StudioRealistic=api;
 })();
