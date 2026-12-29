@@ -77,3 +77,6 @@ La representación Studio (`studio-representation`) admite ahora el campo opcion
 
 ### Edición y comprobación
 Si se modifica la ficha, se oculta el plan anterior y se bloquean el guardado y la actualización hasta compilar correctamente o descartar los cambios de ficha. Las respuestas a una compilación anterior se descartan si el texto cambió. Deshacer y rehacer restauran la asociación. El compilador sigue rechazando transportes superpuestos. Para probar en un entorno con Playwright de Python y Chromium, ejecutar desde la raíz `python3 tests/check_phase52_browser.py`.
+
+### FASE 53 · Compilar y guardar
+En una pizarra preparada, el botón «Compilar y guardar» compila la ficha estructurada y guarda la representación en el navegador. Si hay una representación abierta actualiza su registro. Para conservar el original, usar la compilación manual y guardar una copia. Cuando el plan no cambia se conservan las acciones existentes. Para planes diferentes, siguen vigentes las restricciones sobre transportes y acciones incompatibles. Ante conflictos o errores se conserva el borrador y se informa al docente. La sincronización con el NAS es independiente. La prueba tests/check_phase52_browser.py cubre ambos modos.

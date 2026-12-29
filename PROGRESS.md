@@ -580,3 +580,8 @@ Rama activa: `ludomundo-antigravity-desarrollo` (creada desde `origin/fix/studio
 
 ### FASE 52 · Revisión local
 Ocho pruebas de persistencia y prueba aislada en Chromium con Playwright superadas. Se verificaron compilación, deshacer y rehacer, guardado, recarga, actualización, intercambio local de registros y protección de ediciones pendientes. El ensayo usa el compilador Python mediante una ruta interceptada. Pendiente comprobar HTTP real, PostgreSQL, conflictos entre dispositivos y CI. Sin despliegue.
+
+### FASE 53 · Compilar y guardar en Studio
+- Acción opcional de un solo clic para crear o actualizar la representación local. Conserva el flujo manual. Reutiliza el compilador y la cola habitual de sincronización.
+- Se comprobó en Chromium con Playwright, catálogo real y compilador Python interceptado. Cubiertos doble clic, fallo de escritura, recarga, edición de notas sin duplicar movimientos, JSON inválido y conflicto por cambios de almacenamiento. Ocho pruebas de persistencia superadas y sintaxis JS comprobada.
+- Pendientes la batería completa del backend y la sincronización HTTP y PostgreSQL real. El contacto mano-aro de P4.2 sigue pendiente y sin cambios. Sin despliegue.

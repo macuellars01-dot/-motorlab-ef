@@ -592,11 +592,31 @@ function pendingModel(){
  try{return !pedagogy||JSON.stringify(JSON.parse(text))!==JSON.stringify(pedagogy.model)}
  catch{return true}
 }
-function save(update){
- if(pendingModel()){
-  msg("Hay cambios en la ficha sin compilar. Compila o recupera la ficha anterior antes de guardar.");return
+function save(update,compiled=null){
+ const items=compiled?.objects??objects,association=compiled?.pedagogy??pedagogy;
+ function reject(reason){if(compiled)throw Error(reason);msg(reason);return false}
+ if(!compiled&&pendingModel())return reject("Hay cambios en la ficha sin compilar. Compila o recupera la ficha anterior antes de guardar.");
+ if(!validPresentation(presentation))return reject("Revisa los textos y marcadores antes de guardar.");
+ if(!validCarryBoard(items))return reject("Revisa los transportes del material antes de guardar.");
+ const g=catalog().find(g=>String(g.id)===q("[data-game]").value);
+ const name=q("[data-name]").value.trim()||(compiled?"Secuencia pedagógica":"");
+ if(!g||!name||!items.length)return reject("Selecciona un juego, escribe un nombre y añade objetos.");
+ if(boardGameId&&boardGameId!==String(g.id))return reject("La pizarra pertenece a otro juego. Abre una pizarra nueva antes de guardar.");
+ const original=records.find(r=>r.id===opened);
+ if(update&&(original?.gameId!==String(g.id)||original?.updated!==openedStamp))
+  return reject("El original cambió. Guarda una representación nueva o vuelve a abrirlo.");
+ if(compiled){
+  if(typeof syncState!=="undefined"&&syncState==="syncing")return reject("Espera a que termine la sincronización y vuelve a intentarlo.");
+  const stored=JSON.parse(localStorage.getItem(key)||"[]");
+  if(JSON.stringify(stored)!==JSON.stringify(records))return reject("La biblioteca cambió en otra ventana. Revisa los cambios antes de guardar.");
  }
- if(!validPresentation(presentation)){msg("Revisa los textos y marcadores antes de guardar.");return}if(!validCarryBoard(objects)){msg("Revisa los transportes del material antes de guardar.");return}const g=catalog().find(g=>String(g.id)===q("[data-game]").value),name=q("[data-name]").value.trim();if(!g||!name||!objects.length){msg("Selecciona un juego, escribe un nombre y añade objetos.");return}if(boardGameId&&boardGameId!==String(g.id)){msg("La pizarra pertenece a otro juego. Abre una pizarra nueva antes de guardar.");return}if(update&&(records.find(r=>r.id===opened)?.gameId!==String(g.id)||records.find(r=>r.id===opened)?.updated!==openedStamp)){msg("El original cambió. Guarda una representación nueva o vuelve a abrirlo.");return}const record={id:update?opened:(globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random()),gameId:String(g.id),title:g.title,name,loop:controls.querySelector("[data-loop]").checked,speed:Number(controls.querySelector("[data-speed]").value),duration:Math.min(180,Math.max(1,Number(controls.querySelector("[data-duration]").value)||6)),objects:JSON.parse(JSON.stringify(objects)),...(presentation.title||presentation.cues.length?{presentation:structuredClone(presentation)}:{}),...(pedagogy?{pedagogy:structuredClone(pedagogy)}:{}),updated:new Date().toISOString()};if(!validRecord(record)){msg("Revisa los objetos, acciones y referencias antes de guardar.");return}if(persist([...records.filter(r=>r.id!==record.id),record])){opened=record.id;openedStamp=record.updated;boardGameId=record.gameId;q("[data-update]").disabled=false;listRecords();msg("Guardada en este navegador."+fidelityHints(g))}}
+ const record={id:update?opened:(globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random()),gameId:String(g.id),title:g.title,name,loop:controls.querySelector("[data-loop]").checked,speed:Number(controls.querySelector("[data-speed]").value),duration:Math.min(180,Math.max(1,Number(controls.querySelector("[data-duration]").value)||6)),objects:JSON.parse(JSON.stringify(items)),...(presentation.title||presentation.cues.length?{presentation:structuredClone(presentation)}:{}),...(association?{pedagogy:structuredClone(association)}:{}),updated:new Date().toISOString()};
+ if(!validRecord(record))return reject("Revisa los objetos, acciones y referencias antes de guardar.");
+ if(!persist([...records.filter(r=>r.id!==record.id),record]))return reject("No se pudo guardar en este navegador. Comprueba el espacio disponible.");
+ opened=record.id;openedStamp=record.updated;boardGameId=record.gameId;
+ q("[data-update]").disabled=false;listRecords();msg("Guardada en este navegador."+fidelityHints(g));
+ return true
+}
 q("[data-save]").onclick=()=>save(false);q("[data-update]").onclick=()=>save(true);q("[data-new]").onclick=()=>{if(!confirm("¿Vaciar la pizarra? Los cambios sin guardar se perderán."))return;reset();setPedagogy(null,"");objects=[];presentation={title:"",cues:[]};studio3D?.refreshPresentation();selected=null;group.clear();history=[];redo=[];opened=null;boardGameId=q("[data-game]").value;changedDiagramRequest();q("[data-name]").value="";q("[data-update]").disabled=true;render()};q("[data-game-search]").oninput=()=>gameOptions("");q("[data-game]").onfocus=()=>gameOptions();q("[data-find]").oninput=listRecords;
 new MutationObserver(()=>{if(!root.classList.contains("hidden")){gameOptions();listRecords()}}).observe(root,{attributes:true,attributeFilter:["class"]});listRecords();
 
@@ -622,9 +642,19 @@ const aiBox=document.createElement("fieldset");aiBox.innerHTML='<legend>Generar 
  });
  pedagogyBox.append(restoreModel);
  const pedagogyButton=pedagogyBox.querySelector("[data-pedagogical-compile]");
- pedagogyButton.onclick=async()=>{
+ const compileSave=document.createElement("button");
+ compileSave.type="button";compileSave.dataset.pedagogicalSave="";
+ compileSave.textContent="Compilar y guardar";
+ pedagogyButton.after(compileSave);
+ const note=document.createElement("p");
+ note.textContent="Guarda en este navegador. Si has abierto una representación, se actualizará esa misma. La sincronización con el NAS se realiza por separado.";
+ compileSave.after(note);
+ compileSave.onclick=()=>compileBoard(true);
+ pedagogyButton.onclick=()=>compileBoard(false);
+ async function compileBoard(autoSave){
   if(pedagogyButton.disabled)return;
   const before=boardSignature(),gameId=q("[data-game]").value;
+  const target=opened,stamp=openedStamp;
   try{
    if(!objects.length||!gameId||!catalog().some(g=>String(g.id)===gameId))throw Error("Selecciona un juego y prepara una pizarra antes de compilar.");
    if(boardGameId&&boardGameId!==gameId)throw Error("La pizarra pertenece a otro juego; no se ha modificado.");
@@ -632,16 +662,24 @@ const aiBox=document.createElement("fieldset");aiBox.innerHTML='<legend>Generar 
    if(text.length>250000)throw Error("La ficha es demasiado grande.");
    let model;try{model=JSON.parse(text)}catch(e){throw Error("La ficha no es un JSON válido.")}
    const cfg=getSettings();if(!cfg.token)throw Error("La compilación necesita el servicio local configurado; no utiliza Gemini.");
-   pedagogyButton.disabled=true;pedagogyStatus.textContent="Compilando sin IA…";
+   compileSave.disabled=pedagogyButton.disabled=true;pedagogyStatus.textContent="Compilando sin IA…";
    const response=await fetch(cfg.url+"/studio/compile-pedagogical",{method:"POST",headers:{"X-MotorLab-Token":cfg.token,"Content-Type":"application/json"},body:JSON.stringify({model}),signal:AbortSignal.timeout(15000)});
    const data=await response.json();if(!response.ok)throw Error(data.error||"No se pudo compilar la ficha.");
-   if(modelField.value!==text||boardSignature()!==before||q("[data-game]").value!==gameId)throw Error("La ficha o la pizarra cambió durante la compilación; no se ha aplicado.");
+   if(opened!==target||openedStamp!==stamp||modelField.value!==text||boardSignature()!==before||q("[data-game]").value!==gameId)throw Error("La ficha o la pizarra cambió durante la compilación; no se ha aplicado.");
    const plan=data.plan;
    if(!plan?.ready)throw Error((plan?.unresolved||["Falta coordinación explícita."]).join(" "));
    if(plan.state)throw Error("Las reglas de estado aún no se representan fielmente en 3D; no se ha modificado la pizarra.");
    const unsupported=[...new Set((plan.steps||[]).filter(s=>s.kind==="state"||s.stateEvent||(s.kind==="material"&&!['pick','carry'].includes(s.type))).map(s=>s.kind==="state"?"cambio de estado":s.stateEvent?"acontecimiento de estado":s.type))];
    if(unsupported.length)throw Error("Sin traducción 3D verificada: "+unsupported.join(", ")+". No se ha modificado la pizarra.");
    if((plan.materials||[]).some(m=>m.initial?.status==="supported"))throw Error("El apoyo inicial material-sobre-material aún no se traduce a 3D; no se ha modificado la pizarra.");
+   const envelope={schema:PEDAGOGY_SCHEMA,version:1,model:structuredClone(model),plan:structuredClone(plan)};
+   if(!validPedagogy(envelope))throw Error("La ficha o el plan compilado no cumplen el formato de persistencia; no se ha modificado la pizarra.");
+   // Un cambio de notas puede producir el mismo plan. No repetir acciones ni transportes.
+   if(autoSave&&pedagogy&&JSON.stringify(plan)===JSON.stringify(pedagogy.plan)){
+    save(!!target,{objects,pedagogy:envelope});
+    setPedagogy(envelope,"Ficha guardada en este navegador. Se conserva la secuencia ya aplicada.");
+    return
+   }
    const board=structuredClone(objects),used=new Set();
    for(const material of plan.materials||[]){
     let candidates=board.filter(o=>o.kind===material.kind&&!used.has(o.id));
@@ -662,15 +700,14 @@ const aiBox=document.createElement("fieldset");aiBox.innerHTML='<legend>Generar 
     const pos=player&&basePositionAt(player,cue.from/100);
     if(!pos||Math.hypot(rest.x-pos.x,rest.y-pos.y)>45)throw Error("El alumno está demasiado lejos del material al recogerlo o recibirlo.");
    }
-   const envelope={schema:PEDAGOGY_SCHEMA,version:1,model:structuredClone(model),plan:structuredClone(plan)};
-   if(!validPedagogy(envelope))throw Error("La ficha o el plan compilado no cumplen el formato de persistencia; no se ha modificado la pizarra.");
    const candidate={id:"revision-pedagogica",gameId,title:"Revisión",name:"Revisión",updated:new Date().toISOString(),objects:applied.objects,pedagogy:envelope};
    if(!validRecord(candidate))throw Error("La secuencia resultante no cumple el formato de Studio; no se ha modificado la pizarra.");
+   if(autoSave)save(!!target,candidate);
    reset();snapshot();objects=applied.objects;selected=null;group.clear();boardGameId=gameId;
    if(!q("[data-name]").value.trim())q("[data-name]").value="Secuencia pedagógica";
    render();
-   setPedagogy(envelope,"Secuencia aplicada y editable; guarda la representación. La ficha y el plan quedan asociados y se guardarán con ella. La recogida no tiene gesto: el material aparece sujeto al terminar el paso. Las rutas existentes no se generan a partir de la ficha.");
-  }catch(e){pedagogyStatus.textContent=String(e.message||e)}finally{pedagogyButton.disabled=false}
+   setPedagogy(envelope,autoSave?"Ficha y plan guardados en este navegador. La sincronización con el NAS queda pendiente.":"Secuencia aplicada y editable; guarda la representación. La ficha y el plan quedan asociados y se guardarán con ella. La recogida no tiene gesto: el material aparece sujeto al terminar el paso. Las rutas existentes no se generan a partir de la ficha.");
+  }catch(e){pedagogyStatus.textContent=String(e.message||e)}finally{compileSave.disabled=pedagogyButton.disabled=false}
  };
 // Contador de solicitudes de Gemini disponibles y hora de restablecimiento
 // (la cuota se renueva a medianoche de America/Los_Angeles).

@@ -27,7 +27,7 @@ with sync_playwright() as pw:
         for f in ['catalog-client']+['studio-engine/'+s for s in 'engine contract actions state navigation materials sequence'.split()]:
             page.add_script_tag(path=str(base/(f+'.js')))
         source=(base/'studio-editor.js').read_text()
-        page.add_script_tag(content=source.rsplit('})();',1)[0]+'window.demo={openRecord,q,save};})();')
+        page.add_script_tag(content=source.rsplit('})();',1)[0]+'window.demo={openRecord,q,save,seed(r){openRecord(r);opened=null;openedStamp=null;q("[data-name]").value=""}};})();')
         assert not errors,errors
     load()
     r=scene(with_pedagogy=False)
@@ -72,5 +72,44 @@ with sync_playwright() as pw:
     page.evaluate("""()=>{window.running=demo.q('[data-pedagogical-compile]').onclick();demo.q('[data-pedagogical-model]').value='{}'}""")
     page.evaluate('()=>window.running')
     assert field.input_value()=='{}' and 'cambió' in page.locator('[data-pedagogical-status]').text_content()
+    # Fase 53. Partir de una pizarra nueva sin registro previo.
+    page.evaluate('()=>localStorage.clear()')
+    load()
+    page.evaluate('r=>demo.seed(r)',r)
+    edit(model())
+    auto='()=>demo.q("[data-pedagogical-save]").onclick()'
+    status=page.locator('[data-pedagogical-status]')
+    page.evaluate("""()=>{window.write=Storage.prototype.setItem;Storage.prototype.setItem=()=>{throw Error('quota')}}""")
+    page.evaluate(auto)
+    assert 'No se pudo guardar' in status.text_content(),status.text_content()
+    assert collect()==[] and json.loads(field.input_value())==model()
+    page.evaluate('()=>{Storage.prototype.setItem=window.write}')
+    page.evaluate("""async()=>{const b=demo.q('[data-pedagogical-save]');await Promise.all([b.onclick(),b.onclick()])}""")
+    created=collect()
+    assert len(created)==1,status.text_content()
+    server.validate_scene(created[0]['data'])
+    assert created[0]['data']['pedagogy']['model']==model()
+    assert created[0]['data']['name']=='Secuencia pedagógica'
+    load()
+    assert collect()==created
+    page.evaluate('r=>demo.openRecord(r)',created[0]['data'])
+    page.evaluate("""()=>{demo.q('[data-name]').value='Grupo A'}""")
+    revised=dict(model(),nota_docente={"texto":"Grupo A"})
+    edit(revised)
+    page.evaluate(auto)
+    updated=collect()
+    assert updated[0]['data']['pedagogy']['model']==revised,status.text_content()
+    server.validate_scene(updated[0]['data'])
+    assert len(updated)==1 and updated[0]['id']==created[0]['id']
+    assert updated[0]['data']['name']=='Grupo A'
+    assert updated[0]['data']['objects']==created[0]['data']['objects']
+    field.evaluate("f=>f.value='{'")
+    page.evaluate(auto)
+    assert collect()==updated and "JSON" in status.text_content()
+    edit(model())
+    page.evaluate("""()=>localStorage.setItem('ludomundo_final_studio_v1','[]')""")
+    page.evaluate(auto)
+    assert 'otra ventana' in status.text_content() and collect()==updated
+    assert not errors,errors
     browser.close()
     print('OK')
