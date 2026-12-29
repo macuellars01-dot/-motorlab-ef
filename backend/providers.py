@@ -13,7 +13,10 @@ OUTPUT = 4096
 MAX_BYTES = 100_000
 DEFAULT_GEMINI_FALLBACKS = ("gemini-3.1-flash-lite","gemini-2.5-flash-lite",
                             "gemini-3.5-flash-lite","gemini-3.8-flash")
-GEMINI_MAX_ATTEMPTS = 4
+# Tope de intentos por solicitud: configurable (p. ej. GEMINI_MAX_ATTEMPTS=2
+# durante validaciones) para no agotar la cuota diaria ante tormentas de 503;
+# cada intento consume el contador diario aunque falle por disponibilidad.
+GEMINI_MAX_ATTEMPTS = max(1, min(4, int(os.getenv("GEMINI_MAX_ATTEMPTS") or "4")))
 
 
 class ProviderNotice(ValueError):
