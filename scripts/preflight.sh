@@ -23,6 +23,7 @@ awk -F= '
     next
   }
   $1=="GEMINI_DAILY_REQUESTS" {if($2!="0")bad=1; next}
+  $1=="GEMINI_FALLBACK_MODELS" {if($2!="" && $2!=defaults[$1])bad=1; next}
   $2!="" {bad=1}
   END {
     for(k in defaults)if(seen[k]!=1)bad=1
