@@ -305,6 +305,7 @@ api.create=function(program, participants, options){
  function filterActions(cues,opts){
   opts=opts||{};
   const events=[],allowed=[],skipped=[];
+  const limit=Number.isFinite(opts.until)?Number(opts.until):Infinity;
   const priority={external:0,action:1,timeEnd:2};
   let seq=0;
   const queue=[];
@@ -333,8 +334,9 @@ api.create=function(program, participants, options){
     }
    }
   }
-  function consumeQueueUntil(limit){
-   while(queue.length&&queue[0].at<=limit){
+  function consumeQueueUntil(untilAt){
+   const cap=Math.min(untilAt,limit);
+   while(queue.length&&queue[0].at<=cap){
     const item=queue.shift();
     if(item.kind==="external"){
      events.push(emit(item.event,item.at));
@@ -365,6 +367,7 @@ api.create=function(program, participants, options){
   for(const entry of sorted){
    const cue=entry.cue;
    const from=Number(cue.from),to=Number(cue.to);
+   if(from>=limit){skipped.push({cue,reason:"after_horizon"});continue;}
    consumeQueueUntil(from);
    if(!ended&&now<from)advanceTo(from);
    if(ended){skipped.push({cue,reason:"game_ended"});continue;}
@@ -383,7 +386,6 @@ api.create=function(program, participants, options){
    if(actionEventsFor(out.action).length)
     push({kind:"action",at:to,token});
   }
-  const limit=Number.isFinite(opts.until)?Number(opts.until):Infinity;
   consumeQueueUntil(limit);
   const maxCue=sorted.reduce((n,e)=>Math.max(n,Number(e.cue.to)||0),0);
   const horizon=Number.isFinite(limit)?limit:Math.max(now,maxCue,

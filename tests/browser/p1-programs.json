@@ -1,0 +1,235 @@
+{
+  "generado_por": "backend/pedagogical_state.py (modelos sintéticos neutros)",
+  "eliminacion": {
+    "modelo": {
+      "participantes": {
+        "numero": {
+          "valor": 4,
+          "certeza": "observado"
+        },
+        "organizacion": {
+          "valor": "dispersos",
+          "certeza": "observado"
+        }
+      },
+      "roles": [
+        {
+          "id": "captor",
+          "numero": 1,
+          "accion_principal": "actuar",
+          "certeza": "confirmado"
+        },
+        {
+          "id": "runner",
+          "numero": 1,
+          "accion_principal": "actuar",
+          "certeza": "confirmado"
+        }
+      ],
+      "materiales": [],
+      "organizacion_espacial": {
+        "topologia": {
+          "valor": "no determinable",
+          "certeza": "no_determinable"
+        },
+        "recorridos_permitidos": {
+          "valor": "",
+          "certeza": "no_determinable"
+        }
+      },
+      "acciones": [
+        {
+          "id": "tocar",
+          "descripcion": "tocar a un runner",
+          "certeza": "observado"
+        }
+      ],
+      "interacciones": [],
+      "secuencia": [],
+      "cambios_estado": [
+        {
+          "evento": "tocar",
+          "efecto": "el runner tocado queda eliminado y el juego continúa",
+          "certeza": "observado"
+        }
+      ],
+      "restricciones": [],
+      "victoria": {
+        "valor": "gana el último runner sin ser tocado",
+        "certeza": "confirmado"
+      },
+      "finalizacion": {
+        "valor": "cuando todos los runner menos uno han sido tocados",
+        "certeza": "confirmado"
+      }
+    },
+    "programa": {
+      "schema": "ludomundo.state.v1",
+      "source": "ludomundo.pedagogical.v1",
+      "roles": [
+        "captor",
+        "runner"
+      ],
+      "rules": [
+        {
+          "id": "regla_1",
+          "on": "tocar",
+          "effects": [
+            {
+              "type": "eliminate",
+              "target": "target"
+            }
+          ],
+          "targetRole": "runner"
+        }
+      ],
+      "actionEvents": [
+        {
+          "action": "tocar",
+          "event": "tocar"
+        }
+      ],
+      "victory": [
+        {
+          "id": "victoria",
+          "type": "last_active",
+          "roles": [
+            "runner"
+          ]
+        }
+      ],
+      "end": {
+        "type": "victory"
+      },
+      "allowReinstatement": false,
+      "notas": []
+    }
+  },
+  "rol": {
+    "modelo": {
+      "participantes": {
+        "numero": {
+          "valor": 4,
+          "certeza": "observado"
+        },
+        "organizacion": {
+          "valor": "dispersos",
+          "certeza": "observado"
+        }
+      },
+      "roles": [
+        {
+          "id": "aprendiz",
+          "numero": 1,
+          "accion_principal": "actuar",
+          "certeza": "confirmado"
+        },
+        {
+          "id": "guia",
+          "numero": 1,
+          "accion_principal": "actuar",
+          "certeza": "confirmado"
+        }
+      ],
+      "materiales": [],
+      "organizacion_espacial": {
+        "topologia": {
+          "valor": "no determinable",
+          "certeza": "no_determinable"
+        },
+        "recorridos_permitidos": {
+          "valor": "",
+          "certeza": "no_determinable"
+        }
+      },
+      "acciones": [
+        {
+          "id": "ascender",
+          "descripcion": "cambiar de rol",
+          "certeza": "observado"
+        },
+        {
+          "id": "marcar",
+          "descripcion": "marcar meta",
+          "certeza": "observado"
+        }
+      ],
+      "interacciones": [],
+      "secuencia": [],
+      "cambios_estado": [
+        {
+          "evento": "ascender",
+          "efecto": "cambia de rol a guia",
+          "certeza": "observado"
+        },
+        {
+          "evento": "meta",
+          "efecto": "consigue la meta",
+          "certeza": "observado"
+        }
+      ],
+      "restricciones": [],
+      "victoria": {
+        "valor": "gana quien consigue la meta",
+        "certeza": "confirmado"
+      },
+      "finalizacion": {
+        "valor": "cuando se consigue la meta",
+        "certeza": "confirmado"
+      }
+    },
+    "programa": {
+      "schema": "ludomundo.state.v1",
+      "source": "ludomundo.pedagogical.v1",
+      "roles": [
+        "aprendiz",
+        "guia"
+      ],
+      "rules": [
+        {
+          "id": "regla_1",
+          "on": "ascender",
+          "effects": [
+            {
+              "type": "set_role",
+              "target": "actor",
+              "role": "guia"
+            }
+          ]
+        },
+        {
+          "id": "regla_2",
+          "on": "meta",
+          "effects": [
+            {
+              "type": "achieve",
+              "objective": "meta"
+            }
+          ]
+        }
+      ],
+      "actionEvents": [
+        {
+          "action": "ascender",
+          "event": "ascender"
+        },
+        {
+          "action": "marcar",
+          "event": "meta"
+        }
+      ],
+      "victory": [
+        {
+          "id": "victoria",
+          "type": "objective",
+          "objective": "meta"
+        }
+      ],
+      "end": {
+        "type": "victory"
+      },
+      "allowReinstatement": false,
+      "notas": []
+    }
+  }
+}

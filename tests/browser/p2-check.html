@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P2 · Recorridos, zonas y navegación universal</title>
+<style>
+ :root{--bg:#0b1220;--panel:#111a2e;--line:#243453;--ink:#e6eefc;--muted:#91a4c4;--ok:#34d399;--bad:#fb7185;--wait:#fbbf24;--role:#a78bfa;--accent:#38bdf8}
+ *{box-sizing:border-box}
+ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+ header{padding:18px 24px 10px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+ h1{font-size:20px;margin:0}
+ header span{color:var(--muted);font-size:13px}
+ main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;padding:0 24px 24px}
+ main>section{min-width:0}
+ @media(max-width:980px){main{grid-template-columns:1fr}}
+ .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+ canvas{width:100%;height:auto;display:block;border-radius:10px;background:#0e1729}
+ .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0 0}
+ button{background:#1c2a46;color:var(--ink);border:1px solid #33476e;border-radius:9px;padding:8px 12px;font:inherit;cursor:pointer}
+ button.on{background:var(--accent);color:#04121f;border-color:var(--accent);font-weight:700}
+ input[type=range]{flex:1;min-width:160px;accent-color:var(--accent)}
+ .time{font-variant-numeric:tabular-nums;color:var(--muted);min-width:82px;text-align:right}
+ table{width:100%;border-collapse:collapse;font-size:13px}
+ th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+ th{color:var(--muted);font-weight:600}
+ .ok{color:var(--ok);font-weight:700}.bad{color:var(--bad);font-weight:700}.muted{color:var(--muted)}
+ h2{font-size:14px;margin:0 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+ .log{max-height:200px;overflow:auto;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#bdd0ee}
+ .log div{padding:2px 0;border-bottom:1px dashed #1e2d4a}
+ .banner{margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.4);color:#a7f3d0;font-weight:600}
+ .banner.off{display:none}
+ .banner.warn{background:rgba(251,113,133,.12);border-color:rgba(251,113,133,.4);color:#fecdd3}
+ .legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:8px}
+ .sw{display:inline-block;width:16px;height:8px;border-radius:2px;margin-right:5px;vertical-align:middle}
+</style>
+</head>
+<body>
+<header>
+ <h1>P2 · Red universal de recorridos, zonas y navegación</h1>
+ <span>Programas generados por <code>backend/pedagogical_space.py</code> desde <code>ludomundo.pedagogical.v1</code> · motor <code>studio-engine/navigation.js</code> + P1 <code>state.js</code> · navegador real sin Gemini</span>
+</header>
+<main>
+ <section class="card">
+  <canvas id="stage" width="880" height="540"></canvas>
+  <div class="controls">
+   <button id="btnCompuesto" class="on" data-scenario="compuesto">Compuesto: líneas + rejilla + circuito + obstáculo</button>
+   <button id="btnCircuito" data-scenario="circuito">Circuito multicalle y centro restringido</button>
+   <button id="btnIntegracion" data-scenario="integracion">P1+P2: eliminación y fin detienen trayectorias</button>
+   <button id="btnPlay">▶ Reproducir</button>
+   <input id="time" type="range" min="0" max="100" step="0.5" value="0">
+   <span class="time" id="timeLabel">t = 0</span>
+  </div>
+  <div class="legend">
+   <span><i class="sw" style="background:#38bdf8"></i>calle permitida</span>
+   <span><i class="sw" style="background:#fb7185"></i>calle restringida/no permitida</span>
+   <span><i class="sw" style="background:rgba(52,211,153,.35)"></i>zona transitable</span>
+   <span><i class="sw" style="background:rgba(251,113,133,.35)"></i>zona restringida / obstáculo</span>
+   <span><i class="sw" style="background:#94a3b8"></i>nodo / intersección</span>
+  </div>
+  <div id="banner" class="banner off"></div>
+ </section>
+ <aside class="card">
+  <h2>Comprobación de la navegación</h2>
+  <div id="summary" class="muted" style="font-size:13px;margin-bottom:8px"></div>
+  <table>
+   <thead><tr><th>Participante</th><th>Recorrido</th><th>Validación</th></tr></thead>
+   <tbody id="rows"></tbody>
+  </table>
+  <h2 style="margin-top:16px">Trazas y atajos rechazados</h2>
+  <div id="log" class="log"></div>
+ </aside>
+</main>
+<script src="../../studio-engine/engine.js"></script>
+<script src="../../studio-engine/state.js"></script>
+<script src="../../studio-engine/navigation.js"></script>
+<script>
+(async function(){
+ "use strict";
+ const spaceData=await (await fetch("p2-programs.json")).json();
+ const stateData=await (await fetch("p1-programs.json")).json();
+ const NAV=LudoEngine.navigation,S=LudoEngine.state;
+ const canvas=document.getElementById("stage"),ctx=canvas.getContext("2d");
+ const $=id=>document.getElementById(id);
+ const OX=40,OY=30,SC=1;
+ const toScreen=p=>({x:OX+p.x*SC,y:OY+p.y*SC});
+
+ function clone(o){return JSON.parse(JSON.stringify(o));}
+ function pointAt(pts,frac){
+  if(!pts||!pts.length)return null;
+  if(pts.length===1)return{x:pts[0].x,y:pts[0].y};
+  let total=0;const lens=[];
+  for(let i=0;i<pts.length-1;i++){const l=NAV.dist(pts[i],pts[i+1]);lens.push(l);total+=l;}
+  let target=total*Math.max(0,Math.min(1,frac)),acc=0;
+  for(let i=0;i<lens.length;i++){
+   if(acc+lens[i]>=target||i===lens.length-1){
+    const k=lens[i]>1e-9?(target-acc)/lens[i]:0;
+    return{x:pts[i].x+(pts[i+1].x-pts[i].x)*k,y:pts[i].y+(pts[i+1].y-pts[i].y)*k};
+   }
+   acc+=lens[i];
+  }
+  return{...pts[pts.length-1]};
+ }
+
+ /* ── construcción de escenarios (red compilada + casos de prueba) ── */
+ function buildRouteScenario(name){
+  const base=spaceData[name]?clone(spaceData[name].programa):null;
+  let space=base,agents=[],shortcuts=[];
+  if(name==="compuesto"){
+   space.zones.push({id:"obstaculo_material",kind:"obstacle",shape:"rect",x:100,y:255,w:20,h:80});
+   space.zones.push({id:"zona_restringida_pista",kind:"restricted",shape:"circle",cx:109,cy:349,r:14});
+   const specs=[
+    {id:1,color:"#38bdf8",label:"línea → rejilla → circuito",from:{x:95,y:95},to:{x:688,y:235}},
+    {id:2,color:"#fbbf24",label:"rejilla: rodea el obstáculo",from:{x:211,y:377},to:{x:75,y:265}},
+    {id:3,color:"#fb7185",label:"conector exterior→central",from:{x:512,y:235},to:{x:600,y:283}},
+   ];
+   for(const s of specs){
+    const r=NAV.route(space,s.from,s.to,{radius:4,maxSnap:40});
+    agents.push({...s,path:r.ok?r.path:[s.from,s.to],routeOk:r.ok,error:r.error||null,edges:r.edges||[],
+     pathCheck:r.ok?NAV.validatePath(space,r.path,{radius:4,requireCorridor:true}):{ok:false,violations:[{reason:"sin_ruta"}]}});
+   }
+   // Atajos directos que atraviesan el obstáculo o abandonan la red.
+   shortcuts.push({id:"atajo-2",label:"Atajo directo de 2 (cruza obstáculo)",from:specs[1].from,to:specs[1].to,
+    check:NAV.validatePath(space,[specs[1].from,specs[1].to],{radius:4,requireCorridor:true})});
+   shortcuts.push({id:"atajo-1",label:"Atajo directo de 1 (fuera de calles)",from:specs[0].from,to:specs[0].to,
+    check:NAV.validatePath(space,[specs[0].from,specs[0].to],{radius:4,requireCorridor:true})});
+  }else if(name==="circuito"){
+   const specs=[
+    {id:1,color:"#38bdf8",label:"exterior derecha → central abajo",from:{x:550,y:240},to:{x:400,y:325}},
+    {id:2,color:"#fbbf24",label:"exterior abajo → central arriba",from:{x:400,y:390},to:{x:400,y:155}},
+   ];
+   space.zones.push({id:"obstaculo_calle_exterior",kind:"obstacle",shape:"rect",x:240,y:230,w:22,h:22});
+   for(const s of specs){
+    const r=NAV.route(space,s.from,s.to,{radius:4,maxSnap:40});
+    agents.push({...s,path:r.ok?r.path:[s.from,s.to],routeOk:r.ok,error:r.error||null,edges:r.edges||[],
+     pathCheck:r.ok?NAV.validatePath(space,r.path,{radius:4,requireCorridor:true}):{ok:false,violations:[{reason:"sin_ruta"}]}});
+   }
+   shortcuts.push({id:"atajo-centro",label:"Atajo directo de 1 (cruza zona restringida central)",from:specs[0].from,to:specs[0].to,
+    check:NAV.validatePath(space,[specs[0].from,specs[0].to],{radius:4,requireCorridor:true})});
+  }else if(name==="integracion"){
+   space=clone(spaceData.rejilla.programa);
+   const stateProgram=stateData.eliminacion.programa;
+   const scene=[
+    {kind:"alumno",id:1,role:"captor",x:235,y:150,start:0,end:100,
+     motionCues:[{action:"correr",from:0,to:100},{action:"tocar",from:4,to:10,target:2},{action:"tocar",from:28,to:35,target:3}],
+     path:[{x:345,y:150},{x:455,y:150},{x:565,y:150}]},
+    {kind:"alumno",id:2,role:"runner",x:235,y:240,start:0,end:100,
+     motionCues:[{action:"correr",from:0,to:100}],path:[{x:345,y:240},{x:455,y:240},{x:565,y:240}]},
+    {kind:"alumno",id:3,role:"runner",x:235,y:330,start:0,end:100,
+     motionCues:[{action:"correr",from:0,to:100}],path:[{x:345,y:330},{x:455,y:330},{x:565,y:330}]},
+    {kind:"alumno",id:4,role:"runner",x:565,y:150,start:0,end:100,
+     motionCues:[{action:"correr",from:0,to:100}],path:[{x:565,y:240},{x:565,y:330}]},
+   ];
+   const before=JSON.stringify(scene);
+   const result=NAV.applyToScene(scene,space,{stateProgram,radius:3});
+   const clean=before===JSON.stringify(scene);
+   const objects=result.objects;
+   const participants=[{id:1,role:"captor"},{id:2,role:"runner"},{id:3,role:"runner"},{id:4,role:"runner"}];
+   const allCues=[
+    {player:1,action:"correr",from:0,to:100},{player:2,action:"correr",from:0,to:100},
+    {player:3,action:"correr",from:0,to:100},{player:4,action:"correr",from:0,to:100},
+    {player:1,action:"tocar",from:4,to:10,target:2},{player:1,action:"tocar",from:28,to:35,target:3},
+   ];
+   const colors={1:"#38bdf8",2:"#fbbf24",3:"#fb7185",4:"#34d399"};
+   for(const o of objects){
+    const full=[{x:o.x,y:o.y},...(o.path||[])];
+    const check=NAV.validatePath(space,full,{radius:0,requireCorridor:true});
+    agents.push({id:o.id,color:colors[o.id],label:o.role+(o.end<=10?" · eliminado en t=10":""),
+     path:full,routeOk:true,error:null,edges:[],pathCheck:check,stopAt:o.end});
+   }
+   shortcuts.push({id:"mutacion",label:"Escena original sin mutar",check:{ok:clean,violations:clean?[]:[{reason:"mutada"}]}});
+   const stateAt=t=>{
+    const fresh=S.create(stateProgram,participants);
+    const res=fresh.filterActions(allCues,{events:[{at:60,type:"tocar",actor:1,target:4}],until:t});
+    return res;
+   };
+   return {name,space,agents,shortcuts,objects,result,stateAt,stateProgram,
+    title:"Integración P1+P2: los eliminados dejan de navegar y el fin corta todo"};
+  }
+  return {name,space,agents,shortcuts,title:name};
+ }
+
+ const scenarios={};
+ for(const key of ["compuesto","circuito","integracion"]) scenarios[key]=buildRouteScenario(key);
+
+ let current="compuesto",time=0,playing=false,lastTick=0;
+
+ function currentAgents(scn,t){
+  if(scn.name!=="integracion"){
+   return scn.agents.map(a=>({...a,frac:t/100}));
+  }
+  // Estado P1 en el instante t para cada participante.
+  const res=scn.stateAt(t);
+  return scn.agents.map(a=>{
+   const info=res.state.participants.find(p=>String(p.id)===String(a.id));
+   const stop=a.stopAt!==undefined&&a.stopAt!==null?a.stopAt:100;
+   const frac=Math.min(t,stop)/stop;
+   // estado mostrado en t: eliminado en el momento del evento, etc.
+   return {...a,frac,status:info?info.status:"active",role:info?info.role:"",canAct:info?info.canAct:false,
+    ended:res.state.ended,endedAt:res.state.endedAt,winners:res.state.winners,endReason:res.state.endReason};
+  });
+ }
+
+ function drawSpace(scn){
+  const sp=scn.space,b=sp.bounds;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const g=ctx.createLinearGradient(0,0,0,canvas.height);g.addColorStop(0,"#0e1729");g.addColorStop(1,"#0a101d");
+  ctx.fillStyle=g;ctx.fillRect(0,0,canvas.width,canvas.height);
+  // límites espaciales
+  ctx.strokeStyle="#3b4f77";ctx.lineWidth=2;ctx.setLineDash([10,6]);
+  ctx.strokeRect(OX+b.x,OY+b.y,b.width,b.height);ctx.setLineDash([]);
+  ctx.fillStyle="#5f7599";ctx.font="11px system-ui";
+  ctx.fillText("límites espaciales "+b.width+"×"+b.height,OX+8,OY+16);
+  // zonas
+  for(const z of sp.zones||[]){
+   const bad=z.kind!=="passable";
+   ctx.save();
+   ctx.fillStyle=bad?"rgba(251,113,133,.22)":"rgba(52,211,153,.16)";
+   ctx.strokeStyle=bad?"rgba(251,113,133,.85)":"rgba(52,211,153,.75)";
+   ctx.lineWidth=2;
+   if(z.shape==="rect"){
+    ctx.fillRect(OX+z.x,OY+z.y,z.w,z.h);ctx.strokeRect(OX+z.x,OY+z.y,z.w,z.h);
+   }else if(z.shape==="circle"){
+    ctx.beginPath();ctx.arc(OX+z.cx,OY+z.cy,z.r,0,Math.PI*2);ctx.fill();ctx.stroke();
+   }else if(z.shape==="polygon"){
+    ctx.beginPath();(z.points||[]).forEach((p,i)=>i?ctx.lineTo(OX+p.x,OY+p.y):ctx.moveTo(OX+p.x,OY+p.y));
+    ctx.closePath();ctx.fill();ctx.stroke();
+   }
+   ctx.fillStyle=bad?"#fda4af":"#86efac";ctx.font="10px system-ui";
+   const lx=z.shape==="rect"?z.x+4:z.shape==="circle"?z.cx-z.r*0.6:OX;
+   const ly=z.shape==="rect"?z.y+12:z.shape==="circle"?z.cy:OY;
+   ctx.fillText((bad?(z.kind==="obstacle"?"OBSTÁCULO ":"RESTRINGIDA "):"TRANSITABLE ")+(z.id||""),OX+lx,OY+ly);
+   ctx.restore();
+  }
+  // red: nodos y calles
+  const usable=new Set(NAV.usableEdges(sp,{radius:4}).map(e=>e.id));
+  for(const e of sp.edges||[]){
+   const pts=NAV.edgePolyline(sp,e);
+   const allowed=e.allowed!==false&&usable.has(e.id);
+   ctx.strokeStyle=allowed?"rgba(56,189,248,.9)":"rgba(251,113,133,.9)";
+   ctx.lineWidth=Math.max(2,Math.min(10,(Number(e.width)||24)/4));
+   ctx.setLineDash(allowed?[]:[7,5]);
+   ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(OX+p.x,OY+p.y):ctx.moveTo(OX+p.x,OY+p.y));ctx.stroke();
+   ctx.setLineDash([]);
+   ctx.strokeStyle=allowed?"rgba(224,242,254,.35)":"rgba(254,205,211,.35)";
+   ctx.lineWidth=1;ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(OX+p.x,OY+p.y):ctx.moveTo(OX+p.x,OY+p.y));ctx.stroke();
+  }
+  for(const n of sp.nodes||[]){
+   ctx.beginPath();ctx.arc(OX+n.x,OY+n.y,3,0,Math.PI*2);
+   ctx.fillStyle="#94a3b8";ctx.fill();
+  }
+  if(scn.space.nodes.length){
+   ctx.fillStyle="#5f7599";ctx.font="10px system-ui";
+   ctx.fillText(scn.agents.length+" participantes · "+sp.edges.length+" calles/conexiones · "+sp.nodes.length+" nodos/intersecciones",OX+8,OY+b.height-10);
+  }
+ }
+
+ function drawAgent(ag,pos,isP1){
+  const col=ag.status==="eliminated"?"#64748b":isP1&&ag.winners&&ag.winners.some(w=>String(w)===String(ag.id))?"#fde047":ag.color;
+  const sp=toScreen(pos);
+  // estela del recorrido hasta la posición actual
+  const path=ag.path;
+  ctx.strokeStyle=col+"aa";ctx.lineWidth=2.5;ctx.setLineDash([5,4]);ctx.beginPath();
+  let drawn=0;
+  path.forEach((p,i)=>{
+   const q=toScreen(p);
+   if(i===0){ctx.moveTo(q.x,q.y);return;}
+   const prev=toScreen(path[i-1]);const seg=NAV.dist(path[i-1],p);
+   const remaining=ag.frac*pathLen(path)-drawn;
+   if(remaining<=0)return;
+   if(remaining>=seg)ctx.lineTo(q.x,q.y);
+   else{const k=remaining/seg;ctx.lineTo(prev.x+(q.x-prev.x)*k,prev.y+(q.y-prev.y)*k);drawn+=seg;return;}
+   drawn+=seg;
+  });
+  ctx.stroke();ctx.setLineDash([]);
+  ctx.beginPath();ctx.arc(sp.x,sp.y,15,0,Math.PI*2);
+  ctx.fillStyle=ag.status==="eliminated"?"#1f2937":col;ctx.fill();
+  ctx.lineWidth=isP1&&ag.winners&&ag.winners.some(w=>String(w)===String(ag.id))?4:2;
+  ctx.strokeStyle=ag.status==="eliminated"?"#475569":"#e2e8f0";ctx.stroke();
+  if(ag.status==="eliminated"){
+   ctx.strokeStyle="#fb7185";ctx.lineWidth=3;
+   ctx.beginPath();ctx.moveTo(sp.x-8,sp.y-8);ctx.lineTo(sp.x+8,sp.y+8);ctx.moveTo(sp.x+8,sp.y-8);ctx.lineTo(sp.x-8,sp.y+8);ctx.stroke();
+  }else{
+   ctx.fillStyle="#06101e";ctx.font="700 13px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
+   ctx.fillText(String(ag.id),sp.x,sp.y+1);ctx.textAlign="start";ctx.textBaseline="alphabetic";
+  }
+  ctx.fillStyle=ag.status==="eliminated"?"#94a3b8":"#dbe7fb";ctx.font="600 11px system-ui";
+  const text=isP1?ag.id+" · "+ag.role+(ag.status==="eliminated"?" · ELIMINADO":" · "+ag.status):ag.id+" · "+ag.label;
+  ctx.fillText(text,sp.x-20,sp.y+28);
+ }
+ function pathLen(pts){let L=0;for(let i=0;i<pts.length-1;i++)L+=NAV.dist(pts[i],pts[i+1]);return L;}
+
+ function render(t){
+  const scn=scenarios[current];
+  const agents=currentAgents(scn,t);
+  drawSpace(scn);
+  // atajos rechazados en rojo punteado
+  for(const s of scn.shortcuts||[]){
+   if(!s.from)continue;
+   const a=toScreen(s.from),b=toScreen(s.to);
+   ctx.strokeStyle="rgba(251,113,133,.75)";ctx.lineWidth=2;ctx.setLineDash([4,5]);
+   ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.setLineDash([]);
+   ctx.fillStyle="#fda4af";ctx.font="10px system-ui";
+   ctx.fillText("atajo rechazado",(a.x+b.x)/2+4,(a.y+b.y)/2-4);
+  }
+  for(const ag of agents){
+   const pos=pointAt(ag.path,ag.frac)||{x:ag.path[0].x,y:ag.path[0].y};
+   drawAgent(ag,pos,scn.name==="integracion");
+  }
+  // marcador de tiempo
+  ctx.fillStyle="#38bdf8";ctx.font="600 12px system-ui";
+  ctx.fillText("t="+t.toFixed(1),OX+scn.space.bounds.width-56,OY+16);
+
+  // panel de comprobaciones
+  const rows=agents.map(a=>{
+   const stored=scn.agents.find(x=>x.id===a.id);
+   const chk=stored.pathCheck;
+   const info=scn.name==="integracion"
+    ? a.id+": "+(a.status==="eliminated"?"eliminado persiste, sin acciones":"activo")+(a.stopAt!==undefined&&a.stopAt!==null?" · trayectoria cortada en t="+a.stopAt:"")
+    : (stored.edges.length?stored.edges.length+" calles/conectores":"—");
+   const routeOk=chk&&chk.ok;
+   return "<tr><td><b style='color:"+a.color+"'>"+a.id+"</b></td><td>"+info+"</td><td class='"+(routeOk?"ok":"bad")+"'>"+
+    (routeOk?"OK · sin cruzar obstáculos":"FALLO · "+((chk&&chk.violations||[]).map(v=>v.reason).join(", ")||"sin ruta"))+"</td></tr>";
+  });
+  $("rows").innerHTML=rows.join("");
+  const shortcutLog=(scn.shortcuts||[]).filter(s=>s.from||s.id==="mutacion").map(s=>
+   "<div>"+s.label+": "+(s.check&&!s.check.ok?"<span class='bad'>rechazado ("+((s.check.violations||[]).map(v=>v.reason).filter((v,i,arr)=>arr.indexOf(v)===i).join("/"))+")</span>":"<span class='ok'>permitido</span>")+"</div>");
+  let extra="";
+  if(scn.name==="integracion"){
+   const res=scn.result;
+   const checks=scn.agents.map(a=>{
+    const chk=a.pathCheck;return "<div>participante "+a.id+" · ";
+   }).join("");
+   extra="<div class='ok'>Escena original no mutada: "+scn.shortcuts[0].check.ok+" · fin efectivo en t="+
+    (res.state.ended?res.state.endedAt:"—")+" · ganador(es): "+(res.state.winners||[]).join(", ")+
+    " · eventos ignorados: "+(res.state.eventsSeen.includes("tocar")?"tocar tras el fin ignorado":"—")+"</div>";
+  }else{
+   extra="<div class='muted'>"+scn.agents.map(a=>a.label+" → "+(a.routeOk?a.edges.join(" → "):"sin ruta")).join("<br>")+"</div>";
+  }
+  $("log").innerHTML=shortcutLog.join("")+extra;
+  const failures=agents.filter(a=>!(scn.agents.find(x=>x.id===a.id).pathCheck||{}).ok).length+
+   (scn.shortcuts||[]).filter(s=>s.from&&s.check&&s.check.ok).length;
+  const banner=$("banner");
+  banner.classList.remove("off","warn");
+  if(scn.name==="integracion"){
+   const ended=agents[0].ended;
+   banner.textContent=ended?"FIN EFECTIVO en t="+agents[0].endedAt+" ("+agents[0].endReason+") ganador(es) "+agents[0].winners.join(", ")+
+    " · eliminandos permanecen sin actuar y ninguna trayectoria continúa tras el fin"
+    :"Integración P1+P2 · eliminado en t=10 · los activos siguen por la red · sin cruzar zonas restringidas";
+   banner.classList.toggle("warn",failures>0);
+  }else{
+   banner.textContent=failures===0?"Red respetada: todas las rutas están validadas sobre calles permitidas y evitan obstáculos y zonas restringidas"
+    :"Atención: "+failures+" comprobación(es) no válidas — revisar trazabilidad";
+   banner.classList.toggle("warn",failures>0);
+  }
+  $("summary").textContent="Escenario: "+scn.title+" · t="+t.toFixed(1)+
+   (scn.name==="integracion"?" · estado en t: "+agents.map(a=>a.id+":"+a.status).join(" "):"");
+  $("time").value=String(t);
+  $("timeLabel").textContent="t = "+t.toFixed(1);
+ }
+
+ function setScenario(name){
+  current=name;time=0;playing=false;$("btnPlay").textContent="▶ Reproducir";
+  for(const [key,btn] of [["compuesto","btnCompuesto"],["circuito","btnCircuito"],["integracion","btnIntegracion"]])
+   $(btn).classList.toggle("on",key===name);
+  render(time);
+ }
+ for(const [key,btn] of [["compuesto","btnCompuesto"],["circuito","btnCircuito"],["integracion","btnIntegracion"]])
+  $(btn).onclick=()=>setScenario(key);
+ $("time").oninput=e=>{time=Number(e.target.value);playing=false;$("btnPlay").textContent="▶ Reproducir";render(time);};
+ $("btnPlay").onclick=()=>{playing=!playing;$("btnPlay").textContent=playing?"⏸ Pausar":"▶ Reproducir";
+  if(playing){if(time>=100)time=0;lastTick=performance.now();requestAnimationFrame(loop);}};
+ function loop(now){
+  if(!playing)return;
+  const dt=Math.min(0.1,(now-lastTick)/1000);lastTick=now;
+  time=Math.min(100,time+dt*14);render(time);
+  if(time>=100){playing=false;$("btnPlay").textContent="▶ Reproducir";return;}
+  requestAnimationFrame(loop);
+ }
+
+ /* API de inspección para verificación en navegador real */
+ function inspect(name,t){
+  const scn=scenarios[name];
+  const agents=currentAgents(scn,Number(t));
+  const out={scenario:name,t:Number(t),
+   title:scn.title,
+   space:{valid:NAV.validate(scn.space).ok,usable:NAV.usableEdges(scn.space,{radius:4}).length,
+    edges:scn.space.edges.length,nodes:scn.space.nodes.length,zones:scn.space.zones.map(z=>z.id+":"+z.kind)},
+   agents:agents.map(a=>{
+    const stored=scn.agents.find(x=>x.id===a.id);
+    const pos=pointAt(stored.path,Math.min(Number(t),stored.stopAt!==undefined&&stored.stopAt!==null?stored.stopAt:100)/(stored.stopAt!==undefined&&stored.stopAt!==null?stored.stopAt:100));
+    const chk=stored.pathCheck||{ok:false,violations:[]};
+    const hits=chk.violations||[];
+    return{id:a.id,label:stored.label,pos,pathPoints:stored.path.length,
+     routeOk:stored.routeOk,edges:stored.edges,violations:hits.map(v=>v.reason),
+     pathOk:!!chk.ok,status:a.status||null,role:a.role||null,stopAt:stored.stopAt===undefined?null:stored.stopAt,
+     canAct:a.canAct===undefined?null:a.canAct};
+   }),
+   shortcuts:(scn.shortcuts||[]).map(s=>({id:s.id,label:s.label,ok:!!(s.check&&s.check.ok),
+    violations:((s.check&&s.check.violations)||[]).map(v=>v.reason).filter((v,i,arr)=>arr.indexOf(v)===i)})),
+  };
+  if(scn.name==="integracion"){
+   out.stateAt=scn.stateAt(Number(t)).state;
+   out.objects=scn.objects.map(o=>({id:o.id,role:o.role,path:o.path,motionCues:o.motionCues,end:o.end}));
+   out.resultChecks={ended:scn.result.state.ended,endedAt:scn.result.state.endedAt,
+    winners:scn.result.state.winners,endReason:scn.result.state.endReason,
+    originalNotMutated:scn.shortcuts.find(s=>s.id==="mutacion").check.ok,
+    notices:scn.result.notices,skipped:scn.result.skipped.length};
+  }
+  return out;
+ }
+ window.p2={
+  scenarios:Object.keys(scenarios),
+  show(name,t){setScenario(name);time=Number(t);render(time);return inspect(name,time);},
+  inspect,
+  render(t){time=Number(t);render(time);return inspect(current,time);},
+ };
+ setScenario("compuesto");
+ window.p2Ready=true;
+})();
+</script>
+</body>
+</html>

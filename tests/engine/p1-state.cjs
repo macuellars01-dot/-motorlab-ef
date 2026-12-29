@@ -281,6 +281,20 @@ test("compatibilidad: cues del motor existente pasan intactos sin reglas y el es
  assert.equal(m.status(0),"active");
 });
 
+test("horizonte temporal: con until no se procesan acciones ni eventos posteriores",()=>{
+ const program={schema:S,rules:[{id:"r",on:"ascenso",effects:[{type:"set_role",target:"actor",role:"guia"}]}],
+  actionEvents:[{action:"ascender",event:"ascenso"}],victory:[],end:{type:"manual"}};
+ const m=state.create(program,[{id:1,role:"aprendiz"},{id:2,role:"aprendiz"}]);
+ const res=m.filterActions([
+  {player:1,action:"correr",from:0,to:100},
+  {player:1,action:"ascender",from:15,to:20},
+  {player:2,action:"marcar",from:45,to:50},
+ ],{until:10,events:[{at:30,type:"ascenso",actor:1}]});
+ assert.equal(m.role(1),"aprendiz","el rol no cambia antes de t=10");
+ assert.ok(!res.actions.some(c=>c.from>=10),"no se incluyen acciones que empiezan tras el horizonte");
+ assert.equal(m.role(2),"aprendiz");
+});
+
 test("applyToScene: filtra motionCues por estado sin mutar la escena ni tocar escenas sin estado",()=>{
  const scene=[
   {kind:"alumno",id:0,role:"perseguidor",x:10,y:10,motionCues:[

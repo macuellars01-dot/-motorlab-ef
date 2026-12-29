@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P1 · Verificación visual del estado de escena</title>
+<style>
+ :root{--bg:#0b1220;--panel:#111a2e;--line:#243453;--ink:#e6eefc;--muted:#91a4c4;--ok:#34d399;--bad:#fb7185;--wait:#fbbf24;--role:#a78bfa;--accent:#38bdf8}
+ *{box-sizing:border-box}
+ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+ header{padding:18px 24px 10px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+ h1{font-size:20px;margin:0}
+ header span{color:var(--muted);font-size:13px}
+ main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;padding:0 24px 24px}
+ main>section{min-width:0}
+ @media(max-width:900px){main{grid-template-columns:1fr}}
+ .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+ canvas{width:100%;height:auto;display:block;border-radius:10px;background:#0e1729}
+ .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0 0}
+ button{background:#1c2a46;color:var(--ink);border:1px solid #33476e;border-radius:9px;padding:8px 12px;font:inherit;cursor:pointer}
+ button.on{background:var(--accent);color:#04121f;border-color:var(--accent);font-weight:700}
+ input[type=range]{flex:1;min-width:160px;accent-color:var(--accent)}
+ .time{font-variant-numeric:tabular-nums;color:var(--muted);min-width:82px;text-align:right}
+ table{width:100%;border-collapse:collapse;font-size:13px}
+ th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+ th{color:var(--muted);font-weight:600}
+ .pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700}
+ .active{background:rgba(52,211,153,.16);color:var(--ok)}
+ .eliminated{background:rgba(251,113,133,.16);color:var(--bad)}
+ .waiting{background:rgba(251,191,36,.16);color:var(--wait)}
+ .reinstated{background:rgba(56,189,248,.16);color:var(--accent)}
+ .role{color:var(--role);font-weight:600}
+ h2{font-size:14px;margin:0 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+ .log{max-height:230px;overflow:auto;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#bdd0ee}
+ .log div{padding:2px 0;border-bottom:1px dashed #1e2d4a}
+ .banner{margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.4);color:#a7f3d0;font-weight:600}
+ .banner.off{display:none}
+ .legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:8px}
+ .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+</style>
+</head>
+<body>
+<header>
+ <h1>P1 · Estado por participante en el motor LUDO Engine</h1>
+ <span>Programas generados por <code>backend/pedagogical_state.py</code> desde <code>ludomundo.pedagogical.v1</code> · render en navegador real sin Gemini</span>
+</header>
+<main>
+ <section class="card">
+  <canvas id="stage" width="960" height="440"></canvas>
+  <div class="controls">
+   <button id="btnElim" class="on" data-scenario="eliminacion">Eliminación persistente + final</button>
+   <button id="btnRol" data-scenario="rol">Cambio de rol + objetivo</button>
+   <button id="btnPlay">▶ Reproducir</button>
+   <input id="time" type="range" min="0" max="100" step="0.5" value="0">
+   <span class="time" id="timeLabel">t = 0</span>
+  </div>
+  <div class="legend">
+   <span><i class="dot" style="background:var(--ok)"></i>activo</span>
+   <span><i class="dot" style="background:var(--bad)"></i>eliminado (persiste, sin acciones)</span>
+   <span><i class="dot" style="background:var(--wait)"></i>en espera</span>
+   <span><i class="dot" style="background:var(--accent)"></i>reintegrado</span>
+   <span><i class="dot" style="background:var(--role)"></i>cambio de rol visible</span>
+  </div>
+  <div id="banner" class="banner off"></div>
+ </section>
+ <aside class="card">
+  <h2>Estado real de la escena</h2>
+  <table>
+   <thead><tr><th>Participante</th><th>Rol</th><th>Estado</th><th>¿Puede actuar?</th></tr></thead>
+   <tbody id="stateRows"></tbody>
+  </table>
+  <div id="summary" style="margin-top:10px;color:var(--muted);font-size:13px"></div>
+  <h2 style="margin-top:16px">Acontecimientos</h2>
+  <div id="log" class="log"></div>
+ </aside>
+</main>
+<script src="../../studio-engine/engine.js"></script>
+<script src="../../studio-engine/state.js"></script>
+<script>
+(async function(){
+ "use strict";
+ const data=await (await fetch("p1-programs.json")).json();
+ const S=LudoEngine.state;
+ const canvas=document.getElementById("stage"),ctx=canvas.getContext("2d");
+ const $=id=>document.getElementById(id);
+ const scenarios={
+  eliminacion:{
+   titulo:"Eliminación progresiva y finalización por acontecimiento",
+   program:data.eliminacion.programa,
+   participants:[{id:1,role:"captor"},{id:2,role:"runner"},{id:3,role:"runner"},{id:4,role:"runner"}],
+   colors:{1:"#38bdf8",2:"#fbbf24",3:"#fb7185",4:"#34d399"},
+   lane:id=>({1:70,2:150,3:230,4:310}[id]),
+   cues:[
+    {player:1,action:"correr",from:0,to:100},
+    {player:2,action:"correr",from:0,to:100},
+    {player:3,action:"correr",from:0,to:100},
+    {player:4,action:"correr",from:0,to:100},
+    {player:1,action:"tocar",from:4,to:10,target:2},
+    {player:1,action:"tocar",from:28,to:35,target:3},
+   ],
+   events:[{at:60,type:"tocar",actor:1,target:4}],
+  },
+  rol:{
+   titulo:"Cambio de rol persistente y victoria por objetivo",
+   program:data.rol.programa,
+   participants:[{id:1,role:"aprendiz"},{id:2,role:"aprendiz"}],
+   colors:{1:"#fbbf24",2:"#fb7185"},
+   lane:id=>({1:120,2:250}[id]),
+   cues:[
+    {player:1,action:"correr",from:0,to:100},
+    {player:2,action:"correr",from:0,to:100},
+    {player:1,action:"ascender",from:15,to:20},
+    {player:1,action:"marcar",from:45,to:50},
+    {player:2,action:"marcar",from:55,to:60},
+   ],
+   events:[],
+  },
+ };
+ let current="eliminacion",time=0,playing=false,lastTick=0;
+ function outcome(scn,t){
+  const r=S.create(scn.program,scn.participants).filterActions(scn.cues,{events:scn.events,until:t});
+  return r;
+ }
+ function posFor(scn,actions,id,t){
+  const run=actions.find(c=>c.player===id&&c.action==="correr");
+  if(!run)return{x:70,y:scn.lane(id),moving:false};
+  const x=70+820*(Math.max(run.from,Math.min(run.to,t))/100);
+  return{x,y:scn.lane(id),moving:t>=run.from&&t<run.to&&!outcomeEnded};
+ }
+ let outcomeEnded=false;
+ function stateAt(scn,t){const r=outcome(scn,t);return{res:r,t};}
+ function render(t){
+  const scn=scenarios[current];
+  const {res}=stateAt(scn,t);
+  const st=res.state;
+  outcomeEnded=st.ended;
+  // Fondo y carriles
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const g=ctx.createLinearGradient(0,0,0,440);g.addColorStop(0,"#0e1729");g.addColorStop(1,"#0a101d");
+  ctx.fillStyle=g;ctx.fillRect(0,0,960,440);
+  ctx.strokeStyle="#1b2b48";ctx.lineWidth=1;
+  for(let x=70;x<=890;x+=82){ctx.beginPath();ctx.moveTo(x,35);ctx.lineTo(x,405);ctx.stroke();}
+  for(const p of scn.participants){
+   const y=scn.lane(p.id);
+   ctx.strokeStyle="rgba(51,71,110,.55)";ctx.setLineDash([8,8]);ctx.beginPath();ctx.moveTo(70,y);ctx.lineTo(890,y);ctx.stroke();ctx.setLineDash([]);
+   ctx.fillStyle="#5f7599";ctx.font="12px system-ui";ctx.fillText("carril "+p.id,74,y-26);
+  }
+  // Marcador de tiempo
+  const tx=70+820*(t/100);
+  ctx.strokeStyle="rgba(56,189,248,.55)";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(tx,30);ctx.lineTo(tx,410);ctx.stroke();
+  ctx.fillStyle="#38bdf8";ctx.font="600 12px system-ui";ctx.fillText("t="+t.toFixed(1),tx+6,26);
+  // Participantes
+  for(const p of scn.participants){
+   const info=st.participants.find(x=>String(x.id)===String(p.id));
+   if(!info)continue;
+   const pos=posFor(scn,res.actions,p.id,t);
+   const eliminated=info.status==="eliminated";
+   const waiting=info.status==="waiting";
+   const base=scn.colors[p.id];
+   const color=eliminated?"#64748b":waiting?"#fbbf24":info.status==="reinstated"?"#38bdf8":info.role!=="aprendiz"&&scn.colors[p.id]==="#fbbf24"&&scn.program.roles.includes("guia")&&info.role==="guia"?"#a78bfa":base;
+   const winner=st.ended&&st.winners.some(w=>String(w)===String(p.id));
+   // estela de movimiento
+   ctx.strokeStyle=eliminated?"rgba(100,116,139,.35)":"rgba(56,189,248,.35)";ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(70,pos.y);ctx.lineTo(pos.x,pos.y);ctx.stroke();
+   // cuerpo
+   ctx.beginPath();ctx.arc(pos.x,pos.y,22,0,Math.PI*2);
+   ctx.fillStyle=eliminated?"#1f2937":color;ctx.fill();
+   ctx.lineWidth=winner?4:2;ctx.strokeStyle=winner?"#fde047":eliminated?"#475569":"#e2e8f0";ctx.stroke();
+   if(eliminated){
+    ctx.strokeStyle="#fb7185";ctx.lineWidth=4;
+    ctx.beginPath();ctx.moveTo(pos.x-11,pos.y-11);ctx.lineTo(pos.x+11,pos.y+11);ctx.moveTo(pos.x+11,pos.y-11);ctx.lineTo(pos.x-11,pos.y+11);ctx.stroke();
+   }else{
+    ctx.fillStyle="#06101e";ctx.font="700 16px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(p.id),pos.x,pos.y+1);ctx.textAlign="start";ctx.textBaseline="alphabetic";
+   }
+   if(winner){ctx.fillStyle="#fde047";ctx.font="700 13px system-ui";ctx.fillText("★ GANADOR",pos.x-28,pos.y-32);}
+   // etiqueta de rol y estado
+   const label=p.id+" · "+info.role+(eliminated?" · ELIMINADO":waiting?" · EN ESPERA":info.status==="reinstated"?" · REINTEGRADO":"");
+   ctx.fillStyle=eliminated?"#94a3b8":info.role==="guia"?"#c4b5fd":"#dbe7fb";
+   ctx.font=(winner||info.role==="guia"?"700 ":"600 ")+13+"px system-ui";
+   ctx.fillText(label,pos.x-34,pos.y+42);
+  }
+  // Banner de fin
+  const banner=$("banner");
+  if(st.ended){
+   banner.classList.remove("off");
+   const win=st.winners.length?" · GANADOR: "+st.winners.join(", "):"";
+   banner.textContent="FIN EFECTIVO en t="+st.endedAt+" ("+st.endReason+")"+win+" · ninguna acción ni evento posterior se ejecuta";
+  }else banner.classList.add("off");
+  // Tabla de estados
+  const rows=$("stateRows");
+  rows.innerHTML=st.participants.map(p=>
+   "<tr><td><b>"+p.id+"</b></td><td class='role'>"+p.role+"</td><td><span class='pill "+p.status+"'>"+p.status+"</span></td><td>"+(p.canAct?"sí":"no")+"</td></tr>").join("");
+  $("summary").textContent="t="+t.toFixed(1)+" · acabado="+(st.ended?("sí ("+st.endedAt+")"):"no")+
+   " · objetivos="+(st.achieved.length?st.achieved.join(", "):"—")+
+   (st.eventsSeen.length?" · eventos="+st.eventsSeen.join(", "):"");
+  // Registro de acontecimientos
+  const log=$("log");
+  log.innerHTML="<div style='color:#91a4c4'>— "+(current==="eliminacion"?scn.titulo:scn.titulo)+" —</div>"+
+   res.events.map(e=>{
+    const ch=(e.changes||[]).map(c=>c.kind==="status"?c.participant+": "+c.from+"→"+c.to:c.kind==="role"?c.participant+": rol "+c.from+"→"+c.to:c.kind==="objective"?"objetivo "+c.objective:c.kind).join(", ");
+    const tag=e.ignored?"<span style='color:#fb7185'>IGNORADO ("+e.reason+")</span>":"<span style='color:#34d399'>OK</span>";
+    return "<div>t="+e.at+" · "+e.type+(e.actor!==undefined?" actor="+e.actor:"")+(e.target!==undefined?" target="+e.target:"")+" · "+tag+(ch?" · "+ch:"")+(e.ended?" · <b>FIN</b>":"")+"</div>";
+   }).join("");
+  $("time").value=String(t);
+  $("timeLabel").textContent="t = "+t.toFixed(1);
+ }
+ function setScenario(name){
+  current=name;time=0;playing=false;$("btnPlay").textContent="▶ Reproducir";
+  $("btnElim").classList.toggle("on",name==="eliminacion");
+  $("btnRol").classList.toggle("on",name==="rol");
+  render(time);
+ }
+ $("btnElim").onclick=()=>setScenario("eliminacion");
+ $("btnRol").onclick=()=>setScenario("rol");
+ $("time").oninput=e=>{time=Number(e.target.value);playing=false;$("btnPlay").textContent="▶ Reproducir";render(time);};
+ $("btnPlay").onclick=()=>{playing=!playing;$("btnPlay").textContent=playing?"⏸ Pausar":"▶ Reproducir";if(playing){if(time>=100)time=0;lastTick=performance.now();requestAnimationFrame(loop);}};
+ function loop(now){
+  if(!playing)return;
+  const dt=Math.min(0.1,(now-lastTick)/1000);lastTick=now;
+  time=Math.min(100,time+dt*14);render(time);
+  if(time>=100){playing=false;$("btnPlay").textContent="▶ Reproducir";return;}
+  requestAnimationFrame(loop);
+ }
+ window.p1={
+  scenarios:Object.keys(scenarios),
+  show(name,t){setScenario(name);time=Number(t);render(time);return this.inspect(name,time);},
+  inspect(name,t){
+   const scn=scenarios[name],{res}=stateAt(scn,t),st=res.state;
+   return {scenario:name,t,state:st,actions:res.actions,
+    skipped:res.skipped.length,allowed:res.actions.length,
+    events:res.events.map(e=>({at:e.at,type:e.type,actor:e.actor,target:e.target,ignored:!!e.ignored,reason:e.reason||null,ended:!!e.ended,changes:e.changes||[]}))};
+  }
+ };
+ setScenario("eliminacion");
+ window.p1Ready=true;
+})();
+</script>
+</body>
+</html>
