@@ -181,6 +181,8 @@ def compilar(modelo):
                         raise CoordinationError("material no resuelto: " + step["id"])
                 if kind == "material":
                     typ = step["type"]
+                    if "contactMode" in step and (typ != "conduct" or step["contactMode"] != "control"):
+                        raise CoordinationError("modo de contacto desconocido: " + step["id"])
                     if typ == "deliver" and not step.get("toActor"):
                         raise CoordinationError("entrega sin destinatario explícito: " + step["id"])
                     if typ == "co_carry" and not step.get("coActor"):
@@ -200,6 +202,8 @@ def compilar(modelo):
                     target = step.get("target")
                     if target is not None and target not in ids and target not in matids and target not in SPECIAL_TARGETS:
                         raise CoordinationError("destino desconocido: " + step["id"])
+                elif "contactMode" in step:
+                    raise CoordinationError("contactMode requiere una interacción material: " + step["id"])
                 after = step.get("after", [])
                 conditions = step.get("conditions", [])
                 if not isinstance(after, list) or not isinstance(conditions, list):

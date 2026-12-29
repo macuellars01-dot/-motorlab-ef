@@ -70,6 +70,29 @@ def scene():
 
 
 class SequenceTests(unittest.TestCase):
+    def test_explicit_control_remains_distinct_from_hand_possession(self):
+        m = model()
+        c = m["coordinacion"]
+        c["state"] = None
+        c["compile_space"] = False
+        c["materials"] = [{"id": "stick", "kind": "pica", "role": "tool", "initial": {"status": "available"}},
+                          {"id": "tennis", "kind": "pelota_tenis", "role": "ball", "initial": {"status": "available"}}]
+        c["steps"] = [
+            {"id": "pick", "kind": "material", "type": "pick", "actor": "a", "material": "stick", "from": 0, "to": 5, "certainty": "confirmado"},
+            {"id": "guide", "kind": "material", "type": "conduct", "actor": "a", "material": "tennis", "tool": "stick", "style": "strike", "contactMode": "control", "from": 5, "to": 15, "after": ["pick"], "certainty": "confirmado"}]
+        board = scene()[:3] + [{"kind": "pica", "id": 4, "materialId": "stick", "x": 120, "y": 240, "path": []},
+                                {"kind": "pelota_tenis", "id": 5, "materialId": "tennis", "x": 120, "y": 240, "path": []}]
+        result = execute(compilar(m), board)
+        self.assertTrue(all(s["applied"] for s in result["trace"]))
+        self.assertEqual(result["materials"]["stick"]["holder"], "a")
+        self.assertIsNone(result["materials"]["tennis"]["holder"])
+        self.assertEqual(result["controls"][0]["tool"], "stick")
+        self.assertTrue(any("3D" in n for n in result["notices"]))
+        self.assertNotIn("carryCues", result["objects"][-1])
+        c["steps"][0]["contactMode"] = None
+        with self.assertRaises(CoordinationError):
+            compilar(m)
+
     def test_solicitud_de_compilacion_local_y_limites(self):
         m = model()
         self.assertEqual(compilar_solicitud({"model": m})["plan"], compilar(m))

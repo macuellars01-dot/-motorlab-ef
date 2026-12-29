@@ -118,7 +118,7 @@ api.execute=function(plan,scene,options){
     reason="conflicto_de_recursos";
    else{
     event={id:step.id,type:step.type,actor:step.actor,material:step.material??null,from:step.from,to:step.to};
-    for(const k of ["target","targetMaterial","tool","coActor","toActor","style","action","stateEvent"])
+     for(const k of ["target","targetMaterial","tool","coActor","toActor","style","action","stateEvent","contactMode"])
      if(step[k]!==undefined)event[k]=step[k];
     const trial={...base,events:completed(step.from).concat(event)};
     const check=M.validate(trial);
@@ -162,7 +162,7 @@ api.execute=function(plan,scene,options){
   }
  }
  return {schema:api.SCHEMA,trace,program,objects:applied.objects,state:applied.state,
-  materials:applied.states,events:applied.events,routes:applied.routes,notices:applied.notices,
+   materials:applied.states,controls:applied.controls,events:applied.events,routes:applied.routes,notices:applied.notices,
   unmatched:applied.unmatched,issues:applied.issues,unresolved:plan.unresolved||[]};
 };
 global.LudoEngine=global.LudoEngine||{};

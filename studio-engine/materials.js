@@ -141,6 +141,10 @@ api.validate=function(program){
    errors.push("Evento "+ev.id+": intervalo no válido.");
   if(ev.type==="conduct"&&ev.style!==undefined&&["foot","racket_strike","strike"].indexOf(ev.style)<0)
    errors.push("Evento "+ev.id+": estilo de conducción no válido.");
+  if(ev.contactMode!==undefined&&(ev.type!=="conduct"||ev.contactMode!=="control"||
+     !["foot","racket_strike","strike"].includes(ev.style)||
+     (ev.style==="foot"?!!ev.tool:!ev.tool)||ev.tool===ev.material))
+   errors.push("Evento "+ev.id+": control explícito requiere estilo y herramienta compatibles.");
   if(ev.type==="throw"&&ev.style!==undefined&&["throw","kick"].indexOf(ev.style)<0)
    errors.push("Evento "+ev.id+": estilo de lanzamiento no válido.");
  }
@@ -284,6 +288,7 @@ api.simulate=function(program,opts){
  const matIds=new Set((program.materials||[]).map(m=>m.id));
  const states=initialState(program);
  const history=[];
+ const controls=[];
  const issues=[];
  const records=[];
  function same(a,b){
@@ -364,6 +369,14 @@ api.simulate=function(program,opts){
    issues.push({event:ev.id,at:ev.from,reason:"actor_no_disponible"});continue;
   }
   const fail=reason=>{rec.applied=false;rec.reason=reason;issues.push({event:ev.id,at:ev.from,reason});};
+  // Un material controlado o su herramienta no se pueden tomar, entregar ni
+  // usar para otra interacción mientras dure el contacto declarado.
+  const refs=[ev.material,ev.tool,ev.targetMaterial,ev.target].filter(Boolean);
+  if(controls.some(c=>ev.from<c.to&&c.from<ev.to&&
+     ((ev.contactMode==="control"&&ev.actor===c.actor)||refs.includes(c.material)||(c.tool&&refs.includes(c.tool)&&
+      !(ev.type==="carry"&&ev.actor===c.actor&&ev.material===c.tool))))) {
+   fail("material_bajo_control");continue;
+  }
   const st=ev.material?states[ev.material]:null;
   switch(ev.type){
    case "pick":{
@@ -383,6 +396,22 @@ api.simulate=function(program,opts){
    }
    case "conduct":{
     if(!st){fail("material_requerido");break;}
+    if(ev.contactMode==="control"){
+     if(st.holder||st.coHolders.length){fail("material_sujeto_no_controlable");break;}
+     if(ev.tool&&states[ev.tool].holder!==ev.actor&&states[ev.tool].coHolders.indexOf(ev.actor)<0){fail("herramienta_no_sujeta");break;}
+     const conflicting=(program.events||[]).some(other=>other!==ev&&other.from<ev.to&&ev.from<other.to&&
+      records.some(r=>r.id===other.id&&r.applied)&&
+      ([other.material,other.tool,other.targetMaterial,other.target].includes(ev.material)||
+       (ev.tool&&[other.material,other.tool,other.targetMaterial,other.target].includes(ev.tool)&&
+        !(other.type==="carry"&&other.actor===ev.actor&&other.material===ev.tool))));
+     if(conflicting){fail("material_bajo_control");break;}
+     change(rec,st.id,ev.from,"restsOn",st.restsOn,null);
+     change(rec,st.id,ev.from,"status",st.status,"moved");
+     change(rec,st.id,ev.from,"site",st.site,null);
+     controls.push({event:ev.id,actor:ev.actor,material:ev.material,tool:ev.tool||null,
+      style:ev.style,from:ev.from,to:Math.min(ev.to,until)});
+     break;
+    }
     if(st.holder&&st.holder!==ev.actor&&st.coHolders.indexOf(ev.actor)<0){fail("material_en_poder_de_otro");break;}
     if(ev.tool&&states[ev.tool]){
      const tst=states[ev.tool];
@@ -610,7 +639,7 @@ api.simulate=function(program,opts){
   }
  }
 
- return {ok:issues.length===0,issues,events:records,states,history,segments,delegated};
+ return {ok:issues.length===0,issues,events:records,states,history,segments,controls,delegated};
 };
 
 /* ── utilidades de integración con la escena ── */
@@ -960,6 +989,8 @@ api.applyToScene=function(scene,program,opts){
   }else cuesByMaterialRaw[id]=kept;
  }
  // Agrupar por material y aplicar sobre los objetos de la escena.
+ for(const c of sim.controls||[])
+  notices.push("Control de «"+c.material+"» sin trayectoria ni contacto 3D verificado; no se representa.");
  const matObjects=objects.filter(o=>o&&o.kind!=="alumno");
  const used=new Set(),matched={},unmatched=[];
  const cuesByMaterial={};
@@ -997,7 +1028,7 @@ api.applyToScene=function(scene,program,opts){
   objects,
   state:stateRes?stateRes.state:null,
   events:sim.events,
-  states:sim.states,
+  states:sim.states,controls:sim.controls,
   history:sim.history,
   segments:sim.segments,
   cues:cuesByMaterial,
