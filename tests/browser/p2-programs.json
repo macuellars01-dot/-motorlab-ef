@@ -1352,7 +1352,7 @@
    "materiales": [],
    "organizacion_espacial": {
     "topologia": {
-     "valor": "circuito circular con calle exterior y calle central que divide el círculo",
+     "valor": "circuito circular con dos calles concéntricas",
      "certeza": "confirmado"
     },
     "recorridos_permitidos": {

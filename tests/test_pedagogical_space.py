@@ -116,18 +116,32 @@ class ReferenciasTests(unittest.TestCase):
         kinds = {e["kind"] for e in p["edges"]}
         self.assertIn("station_lane", kinds)
 
-    def test_circuito_multicalle_con_calles_permitidas(self):
+    def test_circuito_con_calle_central_diametral(self):
         p = compilar(POR_ORIGEN["ref-aae70fa3"])
         prim = {x["tipo"]: x for x in p["primitivas"]}
         self.assertIn("circulo", prim)
         self.assertEqual(prim["circulo"]["calles"], 2)
         self.assertEqual(p["permitidos"]["calles"], [0, 1])
         kinds = {e["kind"] for e in p["edges"]}
-        self.assertTrue({"circle_lane", "connector"} <= kinds)
-        # El centro del circuito no es transitable (zona restringida).
-        self.assertTrue(any(z["kind"] == "restricted" for z in p["zones"]))
-        # Todas las calles son permitidas y las conexiones unen calles.
+        self.assertTrue({"circle_lane", "diameter_lane"} <= kinds)
+        self.assertEqual(prim["circulo"]["calle_central"], "diametro")
+        self.assertFalse(any(z["kind"] == "restricted" for z in p["zones"]))
         self.assertTrue(all(e["allowed"] for e in p["edges"]))
+
+    def test_diametro_y_circulos_concentricos_son_distintos(self):
+        p = compilar(_modelo("circuito circular con calle exterior y calle central que divide el círculo",
+                            "calle exterior y calle central"))
+        q = compilar(_modelo("circuito circular con dos calles concéntricas",
+                            "ambas calles"))
+        self.assertEqual(sum(e["kind"] == "diameter_lane" for e in p["edges"]), 2)
+        self.assertFalse(any(e["kind"] == "diameter_lane" for e in q["edges"]))
+        self.assertTrue(any(z["kind"] == "restricted" for z in q["zones"]))
+
+    def test_diametro_respecta_solo_exterior(self):
+        p = compilar(_modelo("circuito circular con calle central que divide el círculo",
+                            "solo calle exterior"))
+        self.assertEqual(p["permitidos"]["calles"], [0])
+        self.assertTrue(all(not e["allowed"] for e in p["edges"] if e["kind"] == "diameter_lane"))
 
     def test_circuito_solo_calle_exterior_restringe_la_central(self):
         m = _modelo("circuito circular con calle exterior y calle central",
@@ -165,6 +179,9 @@ class ComposicionTests(unittest.TestCase):
             "pacman": {"program": p, "from": ext, "to": inte, "radius": 4},
             "atajo": {"program": p, "from": ext, "to": inte, "radius": 4,
                       "shortcut": [ext, centro, inte]},
+            "diametro": {"program": p, "from": {"x": 400, "y": 90},
+                         "to": {"x": 400, "y": 390}, "radius": 4,
+                         "shortcut": [{"x": 400, "y": 90}, centro, {"x": 400, "y": 390}]},
             "linea": {"program": compilar(POR_ORIGEN["ref-82d0379e"])},
             "vacio": {"program": compilar(_modelo("no determinable"))},
         }})
@@ -173,6 +190,8 @@ class ComposicionTests(unittest.TestCase):
         self.assertTrue(res["pacman"]["route"]["pathOk"])
         self.assertTrue(res["pacman"]["route"]["edges"])
         self.assertFalse(res["atajo"]["shortcutOk"])
+        self.assertTrue(res["diametro"]["shortcutOk"])
+        self.assertTrue(res["diametro"]["route"]["pathOk"])
         self.assertTrue(res["linea"]["ok"])
         self.assertEqual(res["linea"]["errors"], [])
         self.assertTrue(res["vacio"]["ok"])

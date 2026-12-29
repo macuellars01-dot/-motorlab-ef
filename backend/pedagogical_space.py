@@ -109,7 +109,8 @@ def _rejilla(red, pid, x0, y0, cols, rows, cell_w, cell_h, width=WIDTH,
 
 
 def _circulo(red, pid, cx, cy, radios, segments=24, width=WIDTH,
-             permitidas=None, conectores=True, angulos=(0, 90, 180, 270)):
+             permitidas=None, conectores=True, angulos=(0, 90, 180, 270),
+             restringir_interior=True):
     """Circuito circular con una o varias calles concéntricas (interior y
     exterior) unidas por conexiones radiales en intersecciones."""
     permitidas = permitidas if permitidas is not None else list(range(len(radios)))
@@ -143,7 +144,7 @@ def _circulo(red, pid, cx, cy, radios, segments=24, width=WIDTH,
                     red.edge("%s:c%d_%d_%d" % (pid, i, j, deg), a, b,
                              width=width, allowed=True, kind="connector")
     # El interior del anillo más pequeño no es zona transitable.
-    if radios:
+    if radios and restringir_interior:
         interior = radios[0] - width / 2 - 2
         if interior > 8:
             red.zone("%s:interior" % pid, "restricted", "circle",
@@ -216,12 +217,22 @@ def compilar(modelo):
 
     # Calles permitidas en un círculo: exterior/central/interior.
     permitidas = None
+    diametro = es_circulo and any(k in topo for k in (
+        "divide el circulo", "divide el circuito", "atraviesa el centro",
+        "atraviesa el circulo", "diametro", "diametral"))
     if es_circulo:
         dos_calles = any(k in topo or k in rec for k in
                          ("calle central", "calle interior", "varias calles",
                           "dos calles", "multicalle"))
         calles = 2 if dos_calles else 1
-        if calles == 1:
+        if diametro:
+            radios = [150]
+            permitidas = [0, 1]
+            if ("solo" in rec or "unicamente" in rec) and "exterior" in rec and "central" not in rec:
+                permitidas = [0]
+            elif ("solo" in rec or "unicamente" in rec) and "central" in rec and "exterior" not in rec:
+                permitidas = [1]
+        elif calles == 1:
             radios = [140]
             permitidas = [0]
         else:
@@ -239,8 +250,9 @@ def compilar(modelo):
                 # Si se enumeran las permitidas, respetar las mencionadas.
                 if "calle exterior" in rec and "calle central" not in rec and "varias" not in rec and "ambas" not in rec and not solo_exterior and not solo_central:
                     permitidas = [1]
-        primitivas.append({"tipo": "circulo", "calles": calles,
-                           "radios": radios, "segmentos": 24})
+        primitivas.append({"tipo": "circulo", "calles": 2 if diametro else calles,
+                           "radios": radios, "segmentos": 24,
+                           **({"calle_central": "diametro"} if diametro else {})})
 
     # Número de líneas/equipos en fila.
     n_lineas = 1
@@ -319,17 +331,26 @@ def compilar(modelo):
     if es_circulo:
         if not multiples:
             cx, cy = 400, 240
-            radios = [85, 150] if len(radios) > 1 else [140]
+            radios = [150] if diametro else ([85, 150] if len(radios) > 1 else [140])
         else:
             cx, cy = 600, 235
             radios = [48, 88] if len(radios) > 1 else [78]
-        circle_ref = _circulo(red, "circulo", cx, cy, radios, segments=24 if not multiples else 20,
+        segmentos = 24 if not multiples else 20
+        circle_ref = _circulo(red, "circulo", cx, cy, radios, segments=segmentos,
                               width=24 if not multiples else 20,
-                              permitidas=permitidas if not multiples else [0, 1],
+                              permitidas=([0] if 0 in permitidas else []) if diametro else (permitidas if not multiples else [0, 1]),
                               conectores=True,
-                              angulos=(0, 90, 180, 270) if not multiples else (0, 90, 180, 270))
-        notas.append("geometría canónica de circuito circular con %d calle(s)%s" %
-                     (len(radios), " y conexiones radiales" if len(radios) > 1 else ""))
+                              angulos=(0, 90, 180, 270), restringir_interior=not diametro)
+        if diametro:
+            centro = red.node("circulo:centro", cx, cy)
+            for idx in (0, segmentos // 2):
+                red.edge("circulo:diametro%d" % idx, "circulo:l0:s%d" % idx,
+                         centro, width=24 if not multiples else 20,
+                         allowed=1 in permitidas, kind="diameter_lane")
+            notas.append("geometría canónica: calle central diametral; orientación ilustrativa")
+        else:
+            notas.append("geometría canónica de circuito circular con %d calle(s)%s" %
+                         (len(radios), " y conexiones radiales" if len(radios) > 1 else ""))
     # Conectar primitivas combinadas en cadena mediante intersecciones.
     if multiples:
         refs = []
