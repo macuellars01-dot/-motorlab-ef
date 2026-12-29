@@ -8,7 +8,8 @@ const motionChannels=LudoCatalog.motionChannels();
 const cueConflict=(a,b)=>a.from<b.to&&b.from<a.to&&motionChannels[a.action].some(c=>motionChannels[b.action].includes(c));
 const activeCues=(o,t)=>(o.motionCues||[]).filter(c=>t>=c.from&&t<c.to);
 const activeSkill=(o,t)=>activeCues(o,t).find(c=>["bounce","dribble","hoop_spin","hold_hoop_vertical"].includes(c.action));
-let objects=[],selected=null,mode="move",history=[],drag=null,serial=0,studio3D=null,presentation={title:"",cues:[]};
+let objects=[],selected=null,mode="move",history=[],drag=null,serial=0,studio3D=null,presentation={title:"",cues:[]},pedagogy=null;
+const PEDAGOGY_SCHEMA="ludomundo.studio-pedagogy.v1";
 const handles=elPlaceholder();
 function elPlaceholder(){const g=document.createElementNS(ns,"g");g.setAttribute("class","studio-waypoint-handles");svg.append(g);return g}
 const el=(tag,attrs={})=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));return n};
@@ -16,7 +17,15 @@ const layer=svg.querySelector(".objects"),paths=svg.querySelector(".paths"),stat
 const current=()=>objects.find(o=>o.id===selected);
 let redo=[];
 function validPresentation(p){return p===undefined||(p&&Object.keys(p).length===2&&typeof p.title==="string"&&p.title.length<=100&&Array.isArray(p.cues)&&p.cues.length<=30&&p.cues.every((c,i,a)=>c&&Object.keys(c).length===4&&Number.isInteger(c.at)&&c.at>=0&&c.at<=100&&(!i||a[i-1].at<c.at)&&typeof c.text==="string"&&c.text.length<=150&&[c.blue,c.red].every(n=>n===null||Number.isInteger(n)&&n>=0&&n<=999)&&(c.blue===null)===(c.red===null)))}
-function snapshot(){redo=[];history.push(JSON.stringify(objects));if(history.length>60)history.shift()}
+function boardUndoState(){return {items:JSON.stringify(objects),association:pedagogy}}
+function restoreUndoState(state){
+ objects=JSON.parse(state.items);
+ if(state.association===pedagogy)return;
+ const field=q("[data-pedagogical-model]"),draft=pendingModel()?field?.value:null;
+ setPedagogy(state.association,"Asociación pedagógica restaurada.");
+ if(field&&draft!=null){field.value=draft;field.dispatchEvent(new Event("input"))}
+}
+function snapshot(){redo=[];history.push(boardUndoState());if(history.length>60)history.shift()}
 function point(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return {x:Math.max(20,Math.min(780,q.x)),y:Math.max(20,Math.min(460,q.y))}}
 const symbols={
  panuelo:"M-13 -10 Q-5 -14 0 -7 Q7 -3 13 -10 L10 12 Q0 5 -10 12 Z",
@@ -238,7 +247,7 @@ root.querySelectorAll("[data-act]").forEach(b=>{if(b.dataset.act==="color"){b.on
   for(const p of [n,...n.path]){p.x=Math.min(780,p.x+30);p.y=Math.min(460,p.y+30)}
   objects.push(n);selected=n.id;if(copies.length>1)group.add(n.id);
  }
-}break;case "redo":if(redo.length){history.push(JSON.stringify(objects));objects=JSON.parse(redo.pop());group.clear();selected=null}break;case "undo":if(history.length){redo.push(JSON.stringify(objects));objects=JSON.parse(history.pop());group.clear();selected=null}break;case "clearpath":if(o){snapshot();o.path=[];delete o.passLink;delete o.shotLink;o.closed=false}break}render();if(historyAction)preview()}});
+}break;case "redo":if(redo.length){history.push(boardUndoState());restoreUndoState(redo.pop());group.clear();selected=null}break;case "undo":if(history.length){redo.push(boardUndoState());restoreUndoState(history.pop());group.clear();selected=null}break;case "clearpath":if(o){snapshot();o.path=[];delete o.passLink;delete o.shotLink;o.closed=false}break}render();if(historyAction)preview()}});
 svg.addEventListener("pointerdown",e=>{if(e.button!==0)return;const handle=e.target.closest("[data-waypoint]");if(handle&&current()){snapshot();drag={id:e.pointerId,waypoint:Number(handle.dataset.waypoint)};svg.setPointerCapture(e.pointerId);return}const hit=e.target.closest("[data-object]");if(hit){
  const id=Number(hit.dataset.object);
  if(option('multiple').checked||e.shiftKey){
@@ -409,10 +418,24 @@ const norm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLo
 function catalog(){return typeof games!=="undefined"?games.filter(g=>!["page-review","fragment-review"].includes(g.kind)&&!["review","reference"].includes(g.visibility)):[]}
 function gameOptions(keep=q("[data-game]").value){const select=q("[data-game]"),terms=norm(q("[data-game-search]").value).trim().split(/\s+/).filter(Boolean);select.replaceChildren(new Option("Selecciona un juego",""));const all=catalog();for(const g of all.filter(g=>String(g.id)===keep||terms.every(t=>norm(g.title+" "+g.id).includes(t))).sort((a,b)=>String(a.title).localeCompare(String(b.title),"es")))select.add(new Option(g.title+" · "+g.id,String(g.id)));select.value=keep}
 function persist(next){if(!storageOK){msg("Almacenamiento no disponible.");return false}try{localStorage.setItem(key,JSON.stringify(next));records=next;if(typeof markPending==="function"&&syncState!=="syncing")markPending();return true}catch(e){msg("No se pudo guardar: "+e.message);return false}}
+function validPedagogy(p){
+ return !!p&&typeof p==="object"&&!Array.isArray(p)&&Object.keys(p).sort().join(",")==="model,plan,schema,version"&&
+  p.schema===PEDAGOGY_SCHEMA&&p.version===1&&
+  !!p.model&&typeof p.model==="object"&&!Array.isArray(p.model)&&p.model.schema==="ludomundo.pedagogical.v1"&&
+  !!p.plan&&typeof p.plan==="object"&&!Array.isArray(p.plan)&&p.plan.schema==="ludomundo.sequence.v1"&&p.plan.ready===true&&Array.isArray(p.plan.steps)&&
+  (()=>{try{return JSON.stringify(p).length<=750000}catch(e){return false}})();
+}
+function setPedagogy(value,statusText){
+ pedagogy=value||null;
+ const ta=library.querySelector("[data-pedagogical-model]"),planBox=library.querySelector("[data-pedagogical-plan]"),st=library.querySelector("[data-pedagogical-status]");
+ if(ta)ta.value=pedagogy?JSON.stringify(pedagogy.model,null,2):"";
+ if(planBox)planBox.textContent=pedagogy?JSON.stringify(pedagogy.plan,null,2):"";
+ if(st&&statusText!==undefined)st.textContent=statusText;
+}
 function openRecord(r,play3D=false){
  setTimeout(updateFidelity,0);
  if(!validRecord(r)){msg("Representación no válida.");return}
- if((!play3D||objects.length)&&!confirm("¿Abrir esta representación? Los cambios sin guardar se perderán."))return;changedDiagramRequest();reset();setSimpleStudio(play3D);controls.querySelector("[data-duration]").value=r.duration||6;controls.querySelector("[data-speed]").value=String(r.speed||1);controls.querySelector("[data-loop]").checked=r.loop===true;objects=JSON.parse(JSON.stringify(r.objects));presentation=structuredClone(r.presentation||{title:"",cues:[]});studio3D?.refreshPresentation();serial=Math.max(serial,...objects.map(o=>o.id),0);selected=null;group.clear();history=[];redo=[];opened=r.id;openedStamp=r.updated;q("[data-name]").value=r.name;q("[data-game-search]").value="";gameOptions(r.gameId);boardGameId=r.gameId;q("[data-update]").disabled=false;render();msg("Representación abierta.")
+ if((!play3D||objects.length)&&!confirm("¿Abrir esta representación? Los cambios sin guardar se perderán."))return;changedDiagramRequest();reset();setSimpleStudio(play3D);controls.querySelector("[data-duration]").value=r.duration||6;controls.querySelector("[data-speed]").value=String(r.speed||1);controls.querySelector("[data-loop]").checked=r.loop===true;objects=JSON.parse(JSON.stringify(r.objects));presentation=structuredClone(r.presentation||{title:"",cues:[]});studio3D?.refreshPresentation();serial=Math.max(serial,...objects.map(o=>o.id),0);selected=null;group.clear();history=[];redo=[];opened=r.id;openedStamp=r.updated;q("[data-name]").value=r.name;q("[data-game-search]").value="";gameOptions(r.gameId);boardGameId=r.gameId;q("[data-update]").disabled=false;setPedagogy(r.pedagogy||null,r.pedagogy?"Ficha pedagógica y plan recuperados de la representación guardada.":"Esta representación no tiene ficha pedagógica asociada.");render();msg("Representación abierta.")
  switchView("studio");stage.scrollIntoView({block:"start"});
  if(play3D){const mode=root.querySelector("[data-render-mode]");if(mode)mode.value="3d";const camera=root.querySelector("[data-camera-3d]");if(camera&&(r.id.startsWith("auto3d-")||(r.id===r.gameId+"-studio"&&r.presentation?.cues?.length))){camera.value="auto";camera.dispatchEvent(new Event("change"))}play.click()}
 }
@@ -513,7 +536,7 @@ window.studioForGame=(id,container)=>{
  add.textContent="Nueva representación";add.className="primary";
  add.onclick=()=>{
    if(objects.length&&!confirm("¿Abrir una pizarra nueva? Guarda antes los cambios que quieras conservar."))return;
-   setSimpleStudio(false);reset();objects=[];presentation={title:"",cues:[]};studio3D?.refreshPresentation();group.clear();selected=null;opened=null;history=[];redo=[];
+   setSimpleStudio(false);reset();setPedagogy(null,"");objects=[];presentation={title:"",cues:[]};studio3D?.refreshPresentation();group.clear();selected=null;opened=null;history=[];redo=[];
    q("[data-game-search]").value="";q("[data-name]").value="";q("[data-update]").disabled=true;
    gameOptions(String(id));boardGameId=String(id);changedDiagramRequest();gameDialog.close();switchView("studio");render();stage.scrollIntoView({block:"start"});
  };
@@ -540,7 +563,7 @@ window.studioForGame=(id,container)=>{
  }
  container.append(section);
 };
-function listRecords(){const list=q("[data-list]");list.replaceChildren();const terms=norm(q("[data-find]").value).trim().split(/\s+/).filter(Boolean);const filtered=records.filter(r=>terms.every(t=>norm(r.name+" "+r.title+" "+r.gameId).includes(t))).sort((a,b)=>String(b.updated).localeCompare(String(a.updated)));if(!filtered.length)list.textContent="No hay representaciones que coincidan.";for(const r of filtered){const row=document.createElement("div");row.className="studio-recent-item";const label=document.createElement("strong");label.textContent=r.name+" · "+r.title;row.append(label);for(const [title,action] of [["Abrir",()=>openRecord(r)],["Renombrar",()=>{
+function listRecords(){const list=q("[data-list]");list.replaceChildren();const terms=norm(q("[data-find]").value).trim().split(/\s+/).filter(Boolean);const filtered=records.filter(r=>terms.every(t=>norm(r.name+" "+r.title+" "+r.gameId).includes(t))).sort((a,b)=>String(b.updated).localeCompare(String(a.updated)));if(!filtered.length)list.textContent="No hay representaciones que coincidan.";for(const r of filtered){const row=document.createElement("div");row.className="studio-recent-item";const label=document.createElement("strong");label.textContent=r.name+" · "+r.title+(r.pedagogy?" · ficha pedagógica":"");row.append(label);for(const [title,action] of [["Abrir",()=>openRecord(r)],["Renombrar",()=>{
  const name=prompt("Nombre de la representación",r.name)?.trim();
  if(!name||name===r.name)return;
  if(persist(records.map(x=>x.id===r.id?{...x,name,updated:new Date().toISOString()}:x))){
@@ -563,8 +586,18 @@ function fidelityHints(game){
  }
  return missing.length?" · Ficha menciona material sin representar: "+missing.join(", "):"";
 }
-function save(update){if(!validPresentation(presentation)){msg("Revisa los textos y marcadores antes de guardar.");return}if(!validCarryBoard(objects)){msg("Revisa los transportes del material antes de guardar.");return}const g=catalog().find(g=>String(g.id)===q("[data-game]").value),name=q("[data-name]").value.trim();if(!g||!name||!objects.length){msg("Selecciona un juego, escribe un nombre y añade objetos.");return}if(boardGameId&&boardGameId!==String(g.id)){msg("La pizarra pertenece a otro juego. Abre una pizarra nueva antes de guardar.");return}if(update&&(records.find(r=>r.id===opened)?.gameId!==String(g.id)||records.find(r=>r.id===opened)?.updated!==openedStamp)){msg("El original cambió. Guarda una representación nueva o vuelve a abrirlo.");return}const record={id:update?opened:(globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random()),gameId:String(g.id),title:g.title,name,loop:controls.querySelector("[data-loop]").checked,speed:Number(controls.querySelector("[data-speed]").value),duration:Math.min(180,Math.max(1,Number(controls.querySelector("[data-duration]").value)||6)),objects:JSON.parse(JSON.stringify(objects)),...(presentation.title||presentation.cues.length?{presentation:structuredClone(presentation)}:{}),updated:new Date().toISOString()};if(!validRecord(record)){msg("Revisa los objetos, acciones y referencias antes de guardar.");return}if(persist([...records.filter(r=>r.id!==record.id),record])){opened=record.id;openedStamp=record.updated;boardGameId=record.gameId;q("[data-update]").disabled=false;listRecords();msg("Guardada en este navegador."+fidelityHints(g))}}
-q("[data-save]").onclick=()=>save(false);q("[data-update]").onclick=()=>save(true);q("[data-new]").onclick=()=>{if(!confirm("¿Vaciar la pizarra? Los cambios sin guardar se perderán."))return;reset();objects=[];presentation={title:"",cues:[]};studio3D?.refreshPresentation();selected=null;group.clear();history=[];redo=[];opened=null;boardGameId=q("[data-game]").value;changedDiagramRequest();q("[data-name]").value="";q("[data-update]").disabled=true;render()};q("[data-game-search]").oninput=()=>gameOptions("");q("[data-game]").onfocus=()=>gameOptions();q("[data-find]").oninput=listRecords;
+function pendingModel(){
+ const text=q("[data-pedagogical-model]")?.value.trim()||"";
+ if(!text)return !!pedagogy;
+ try{return !pedagogy||JSON.stringify(JSON.parse(text))!==JSON.stringify(pedagogy.model)}
+ catch{return true}
+}
+function save(update){
+ if(pendingModel()){
+  msg("Hay cambios en la ficha sin compilar. Compila o recupera la ficha anterior antes de guardar.");return
+ }
+ if(!validPresentation(presentation)){msg("Revisa los textos y marcadores antes de guardar.");return}if(!validCarryBoard(objects)){msg("Revisa los transportes del material antes de guardar.");return}const g=catalog().find(g=>String(g.id)===q("[data-game]").value),name=q("[data-name]").value.trim();if(!g||!name||!objects.length){msg("Selecciona un juego, escribe un nombre y añade objetos.");return}if(boardGameId&&boardGameId!==String(g.id)){msg("La pizarra pertenece a otro juego. Abre una pizarra nueva antes de guardar.");return}if(update&&(records.find(r=>r.id===opened)?.gameId!==String(g.id)||records.find(r=>r.id===opened)?.updated!==openedStamp)){msg("El original cambió. Guarda una representación nueva o vuelve a abrirlo.");return}const record={id:update?opened:(globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random()),gameId:String(g.id),title:g.title,name,loop:controls.querySelector("[data-loop]").checked,speed:Number(controls.querySelector("[data-speed]").value),duration:Math.min(180,Math.max(1,Number(controls.querySelector("[data-duration]").value)||6)),objects:JSON.parse(JSON.stringify(objects)),...(presentation.title||presentation.cues.length?{presentation:structuredClone(presentation)}:{}),...(pedagogy?{pedagogy:structuredClone(pedagogy)}:{}),updated:new Date().toISOString()};if(!validRecord(record)){msg("Revisa los objetos, acciones y referencias antes de guardar.");return}if(persist([...records.filter(r=>r.id!==record.id),record])){opened=record.id;openedStamp=record.updated;boardGameId=record.gameId;q("[data-update]").disabled=false;listRecords();msg("Guardada en este navegador."+fidelityHints(g))}}
+q("[data-save]").onclick=()=>save(false);q("[data-update]").onclick=()=>save(true);q("[data-new]").onclick=()=>{if(!confirm("¿Vaciar la pizarra? Los cambios sin guardar se perderán."))return;reset();setPedagogy(null,"");objects=[];presentation={title:"",cues:[]};studio3D?.refreshPresentation();selected=null;group.clear();history=[];redo=[];opened=null;boardGameId=q("[data-game]").value;changedDiagramRequest();q("[data-name]").value="";q("[data-update]").disabled=true;render()};q("[data-game-search]").oninput=()=>gameOptions("");q("[data-game]").onfocus=()=>gameOptions();q("[data-find]").oninput=listRecords;
 new MutationObserver(()=>{if(!root.classList.contains("hidden")){gameOptions();listRecords()}}).observe(root,{attributes:true,attributeFilter:["class"]});listRecords();
 
 const aiBox=document.createElement("fieldset");aiBox.innerHTML='<legend>Generar representación con IA</legend><label><input type="checkbox" data-animated> Pedir animación con desplazamientos</label><label><input type="checkbox" data-choreography checked> Generar acciones y transportes 3D según las reglas (requiere animación)</label><label>Alumnos <input type="number" min="1" max="60" value="25" data-ai-students></label><label>Material y organización <textarea maxlength="1000" data-ai-notes placeholder="Ej.: 5 grupos, 5 aros"></textarea></label><button type="button" class="primary" data-ai-generate>Generar propuesta</button><button type="button" data-ai-apply disabled>Aplicar a una nueva pizarra</button><p role="status" data-ai-status></p>';library.insertBefore(aiBox,q("[data-save]"));
@@ -572,9 +605,22 @@ const aiBox=document.createElement("fieldset");aiBox.innerHTML='<legend>Generar 
  // Compilación explícita: trabaja sobre la pizarra actual y nunca llama a IA.
  // Se rechazan interacciones cuya traducción visual todavía no es fiel.
  const pedagogyBox=document.createElement("fieldset");
- pedagogyBox.innerHTML='<legend>Compilar ficha pedagógica · sin IA (experimental)</legend><p>Prepara primero la pizarra y asigna los identificadores de sus alumnos y materiales en la ficha estructurada. Solo se trasladan acciones motrices y posesiones simples sobre rutas existentes. La recogida no tiene gesto 3D: el material aparece sujeto al terminar el paso. No se representan entrega, eliminación ni otras interacciones; se bloquean sin cambiar la pizarra.</p><label>Ficha ludomundo.pedagogical.v1 <textarea data-pedagogical-model maxlength="250000" rows="6"></textarea></label><button type="button" data-pedagogical-compile>Compilar sobre esta pizarra</button><p role="status" data-pedagogical-status></p>';
+ pedagogyBox.innerHTML='<legend>Compilar ficha pedagógica · sin IA (experimental)</legend><p>Prepara primero la pizarra y asigna los identificadores de sus alumnos y materiales en la ficha estructurada. Solo se trasladan acciones motrices y posesiones simples sobre rutas existentes. La recogida no tiene gesto 3D: el material aparece sujeto al terminar el paso. No se representan entrega, eliminación ni otras interacciones; se bloquean sin cambiar la pizarra. La ficha y el plan compilados se guardan con la representación y se recuperan al abrirla.</p><label>Ficha ludomundo.pedagogical.v1 <textarea data-pedagogical-model maxlength="250000" rows="6"></textarea></label><button type="button" data-pedagogical-compile>Compilar sobre esta pizarra</button><p role="status" data-pedagogical-status></p><details><summary>Plan compilado asociado</summary><pre data-pedagogical-plan></pre></details>';
  library.insertBefore(pedagogyBox,aiBox);
  const pedagogyStatus=pedagogyBox.querySelector("[data-pedagogical-status]");
+ const modelField=pedagogyBox.querySelector("[data-pedagogical-model]");
+ const restoreModel=document.createElement("button");
+ restoreModel.type="button";restoreModel.textContent="Descartar cambios de la ficha";
+ restoreModel.onclick=()=>{
+  if(pendingModel()&&confirm("¿Descartar los cambios sin compilar de la ficha?"))
+   setPedagogy(pedagogy,pedagogy?"Ficha compilada recuperada.":"Borrador descartado.");
+ };
+ modelField.addEventListener("input",()=>{
+  const edited=pendingModel();
+  pedagogyStatus.textContent=edited?"Ficha sin compilar. Guardado pendiente.":"";
+  q("[data-pedagogical-plan]").textContent=edited||!pedagogy?"":JSON.stringify(pedagogy.plan,null,2);
+ });
+ pedagogyBox.append(restoreModel);
  const pedagogyButton=pedagogyBox.querySelector("[data-pedagogical-compile]");
  pedagogyButton.onclick=async()=>{
   if(pedagogyButton.disabled)return;
@@ -589,7 +635,7 @@ const aiBox=document.createElement("fieldset");aiBox.innerHTML='<legend>Generar 
    pedagogyButton.disabled=true;pedagogyStatus.textContent="Compilando sin IA…";
    const response=await fetch(cfg.url+"/studio/compile-pedagogical",{method:"POST",headers:{"X-MotorLab-Token":cfg.token,"Content-Type":"application/json"},body:JSON.stringify({model}),signal:AbortSignal.timeout(15000)});
    const data=await response.json();if(!response.ok)throw Error(data.error||"No se pudo compilar la ficha.");
-   if(boardSignature()!==before||q("[data-game]").value!==gameId)throw Error("La pizarra cambió durante la compilación; no se ha aplicado.");
+   if(modelField.value!==text||boardSignature()!==before||q("[data-game]").value!==gameId)throw Error("La ficha o la pizarra cambió durante la compilación; no se ha aplicado.");
    const plan=data.plan;
    if(!plan?.ready)throw Error((plan?.unresolved||["Falta coordinación explícita."]).join(" "));
    if(plan.state)throw Error("Las reglas de estado aún no se representan fielmente en 3D; no se ha modificado la pizarra.");
@@ -616,12 +662,14 @@ const aiBox=document.createElement("fieldset");aiBox.innerHTML='<legend>Generar 
     const pos=player&&basePositionAt(player,cue.from/100);
     if(!pos||Math.hypot(rest.x-pos.x,rest.y-pos.y)>45)throw Error("El alumno está demasiado lejos del material al recogerlo o recibirlo.");
    }
-   const candidate={id:"revision-pedagogica",gameId,title:"Revisión",name:"Revisión",updated:new Date().toISOString(),objects:applied.objects};
+   const envelope={schema:PEDAGOGY_SCHEMA,version:1,model:structuredClone(model),plan:structuredClone(plan)};
+   if(!validPedagogy(envelope))throw Error("La ficha o el plan compilado no cumplen el formato de persistencia; no se ha modificado la pizarra.");
+   const candidate={id:"revision-pedagogica",gameId,title:"Revisión",name:"Revisión",updated:new Date().toISOString(),objects:applied.objects,pedagogy:envelope};
    if(!validRecord(candidate))throw Error("La secuencia resultante no cumple el formato de Studio; no se ha modificado la pizarra.");
    reset();snapshot();objects=applied.objects;selected=null;group.clear();boardGameId=gameId;
    if(!q("[data-name]").value.trim())q("[data-name]").value="Secuencia pedagógica";
    render();
-   pedagogyStatus.textContent="Secuencia aplicada y editable; guarda la representación. La recogida no tiene gesto: el material aparece sujeto al terminar el paso. Las rutas existentes no se generan a partir de la ficha.";
+   setPedagogy(envelope,"Secuencia aplicada y editable; guarda la representación. La ficha y el plan quedan asociados y se guardarán con ella. La recogida no tiene gesto: el material aparece sujeto al terminar el paso. Las rutas existentes no se generan a partir de la ficha.");
   }catch(e){pedagogyStatus.textContent=String(e.message||e)}finally{pedagogyButton.disabled=false}
  };
 // Contador de solicitudes de Gemini disponibles y hora de restablecimiento
@@ -1257,7 +1305,7 @@ tool('template').onclick=()=>{
 };
 
 function loadDraft(id,items,name){
- setSimpleStudio(false);reset();presentation={title:"",cues:[]};studio3D?.refreshPresentation();const ids=new Map(items.map((o,i)=>[o.id??i,++serial]));objects=items.map((o,i)=>({...structuredClone(o),id:ids.get(o.id??i),...(o.carryCues?{carryCues:o.carryCues.map(c=>({...c,player:ids.get(c.player),...(c.coPlayer!==undefined?{coPlayer:ids.get(c.coPlayer)}:{})}))}:{}),...(o.passLink?{passLink:{from:ids.get(o.passLink.from),to:ids.get(o.passLink.to)}}:{}),...(o.passSequence?{passSequence:o.passSequence.map(s=>({from:ids.get(s.from),to:ids.get(s.to),start:s.start,end:s.end}))}:{}),...(o.shotLink?{shotLink:{from:ids.get(o.shotLink.from),goal:ids.get(o.shotLink.goal),style:o.shotLink.style}}:{}),...(o.shotSequence?{shotSequence:o.shotSequence.map(s=>({...s,from:ids.get(s.from),goal:ids.get(s.goal)}))}:{})}));selected=null;group.clear();
+ setSimpleStudio(false);reset();setPedagogy(null,"");presentation={title:"",cues:[]};studio3D?.refreshPresentation();const ids=new Map(items.map((o,i)=>[o.id??i,++serial]));objects=items.map((o,i)=>({...structuredClone(o),id:ids.get(o.id??i),...(o.carryCues?{carryCues:o.carryCues.map(c=>({...c,player:ids.get(c.player),...(c.coPlayer!==undefined?{coPlayer:ids.get(c.coPlayer)}:{})}))}:{}),...(o.passLink?{passLink:{from:ids.get(o.passLink.from),to:ids.get(o.passLink.to)}}:{}),...(o.passSequence?{passSequence:o.passSequence.map(s=>({from:ids.get(s.from),to:ids.get(s.to),start:s.start,end:s.end}))}:{}),...(o.shotLink?{shotLink:{from:ids.get(o.shotLink.from),goal:ids.get(o.shotLink.goal),style:o.shotLink.style}}:{}),...(o.shotSequence?{shotSequence:o.shotSequence.map(s=>({...s,from:ids.get(s.from),goal:ids.get(s.goal)}))}:{})}));selected=null;group.clear();
  history=[];redo=[];opened=null;openedStamp=null;q("[data-update]").disabled=true;
  q("[data-name]").value=name;q("[data-game-search]").value="";gameOptions(id);boardGameId=String(id);
  mode="move";render();draft=null;aq("[data-ai-apply]").disabled=true;
@@ -1355,7 +1403,7 @@ function validShotBoard(board){
    byId.get(l.from)?.kind==="alumno"&&TARGET_KINDS().has(byId.get(l.goal)?.kind)&&!byId.get(l.goal).path.length&&["kick","throw"].includes(l.style));
  });
 }
-function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&LudoCatalog.kindSet().has(o.kind)&&validProps(o.props)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&(o.scale??1)>=0.4&&(o.scale??1)<=5&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint)&&validCues(o))&&validCarryBoard(r.objects)&&validHoopCaveBoard(r.objects)&&validPassSequenceBoard(r.objects)&&validShotBoard(r.objects)&&validShotSequenceBoard(r.objects)&&validPresentation(r.presentation)}
+function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&typeof r.gameId==="string"&&typeof r.name==="string"&&typeof r.title==="string"&&Number.isFinite(Date.parse(r.updated))&&Array.isArray(r.objects)&&r.objects.length<=500&&new Set(r.objects.map(o=>o?.id)).size===r.objects.length&&r.objects.every(o=>o&&Number.isSafeInteger(o.id)&&LudoCatalog.kindSet().has(o.kind)&&validProps(o.props)&&/^#[0-9a-f]{6}$/i.test(o.color)&&validPoint(o)&&(o.scale??1)>=0.4&&(o.scale??1)<=5&&[o.scale??1,o.angle??0,o.start??0,o.end??100].every(Number.isFinite)&&Array.isArray(o.path)&&o.path.length<=500&&o.path.every(validPoint)&&validCues(o))&&validCarryBoard(r.objects)&&validHoopCaveBoard(r.objects)&&validPassSequenceBoard(r.objects)&&validShotBoard(r.objects)&&validShotSequenceBoard(r.objects)&&validPresentation(r.presentation)&&(r.pedagogy===undefined||validPedagogy(r.pedagogy))}
 function validPoint(p){return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=20&&p.x<=780&&p.y>=20&&p.y<=460&&(!("at"in p)||Number.isInteger(p.at)&&p.at>=0&&p.at<=100)}
 function validProps(p){if(p===undefined)return true;if(!p||typeof p!=="object"||Array.isArray(p)||!Object.keys(p).length)return false;const limits={width:[.05,5],height:[.05,5],depth:[.05,5],weightKg:[0,100],friction:[0,1],restitution:[0,1]};for(const [k,v] of Object.entries(p)){if(k==="soft"){if(typeof v!=="boolean")return false;continue}if(!Object.hasOwn(limits,k)||typeof v!=="number"||!Number.isFinite(v)||v<limits[k][0]||v>limits[k][1])return false}return true}
 function writeTombs(next){try{localStorage.setItem(tombKey,JSON.stringify(next));tombs=next;return true}catch(e){msg("No se pudo registrar la eliminación.");return false}}

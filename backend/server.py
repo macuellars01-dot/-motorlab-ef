@@ -73,6 +73,12 @@ def validate_scene(data):
                     or any(v is not None and (type(v) is not int or not 0<=v<=999) for v in (cue["blue"],cue["red"]))):
                 raise ValueError
             previous = cue["at"]
+    if "pedagogy" in data:
+        from pedagogical_persistence import PedagogyError, validar as validar_pedagogia
+        try:
+            validar_pedagogia(data["pedagogy"])
+        except PedagogyError as exc:
+            raise ValueError from exc
     ids = set()
     players = {o["id"] for o in objects if o["kind"] == "alumno"}
     carry_busy = {}
