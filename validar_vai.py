@@ -18,6 +18,7 @@ import base64, glob, json, os, sys
 os.environ["GEMINI_MAX_ATTEMPTS"] = "2"  # antes de importar providers
 sys.path.insert(0, '/app')
 import video_ai
+from pedagogical import evaluar
 
 SECRET = os.environ["MOTORLAB_TOKEN"].encode()
 VIDEOS = {
@@ -63,6 +64,12 @@ for sha, titulo in VIDEOS.items():
     }
     try:
         result = video_ai.analyze(payload, SECRET, [])
+        # Evaluación objetiva contra la referencia pedagógica verificada
+        # (fixtures externos; jamás dentro del prompt).
+        texto_analisis = ' '.join(str(result.get('game', {}).get(k) or '')
+                                  for k in ('description', 'rules', 'development'))
+        evaluacion = evaluar(texto_analisis, sha) if sha in (
+            '82d0379e6ce6', 'aae70fa3cc09') else None
         out[sha] = {
             'titulo_original': titulo,
             'titulo_nuevo': result.get('game', {}).get('title'),
@@ -72,9 +79,13 @@ for sha, titulo in VIDEOS.items():
             'rules': result.get('game', {}).get('rules'),
             'development': result.get('game', {}).get('development'),
             'plan': result.get('plan'),
+            'pedagogical': result.get('pedagogical'),
+            'aclaraciones': result.get('aclaraciones'),
+            **({'evaluacion': evaluacion} if evaluacion else {}),
         }
         consecutive_errors = 0
-        print(sha, '→ OK:', str(result.get('game', {}).get('title'))[:50], file=sys.stderr)
+        nota = f" · evaluación {evaluacion['puntuacion']}/100" if evaluacion else ''
+        print(sha, '→ OK:', str(result.get('game', {}).get('title'))[:50], nota, file=sys.stderr)
     except Exception as e:
         msg = str(e)
         out[sha] = {'error': msg[:300]}

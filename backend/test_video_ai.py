@@ -561,7 +561,23 @@ class VideoFidelity(unittest.TestCase):
         captured = {}
         def provider(*args):
             captured["body"] = args[1]
-            return dict(reply="Observado", game=game, plan=plan)
+            # El proveedor devuelve también el modelo pedagógico universal;
+            # completo y observado no genera aclaraciones ni avisos.
+            return dict(reply="Observado", game=game, plan=plan, pedagogical={
+                "participantes": {"numero": {"valor": 12, "certeza": "observado"},
+                                  "organizacion": {"valor": "relevos por calles", "certeza": "observado"}},
+                "roles": [], "materiales": [
+                    {"id": "aro", "cantidad": 2, "funcion": {"valor": "transportar", "certeza": "observado"},
+                     "relaciones": [], "certeza": "observado"}],
+                "organizacion_espacial": {
+                    "topologia": {"valor": "linea con ida y vuelta por calle", "certeza": "observado"},
+                    "recorridos_permitidos": {"valor": "por la propia calle", "certeza": "observado"}},
+                "acciones": [{"id": "correr", "descripcion": "corren por la calle", "certeza": "observado"}],
+                "interacciones": [{"id": "relevo", "descripcion": "entrega del turno", "certeza": "observado"}],
+                "secuencia": [{"paso": 1, "actor": "corredor", "accion": "corre", "material": "aro", "certeza": "observado"}],
+                "cambios_estado": [{"evento": "entrega del turno", "efecto": "cambia el corredor", "certeza": "observado"}],
+                "restricciones": [], "victoria": {"valor": "equipo que completa antes", "certeza": "inferido"},
+                "finalizacion": {"valor": "al completar todos los relevos", "certeza": "observado"}})
         payload = dict(kind="youtube", url="https://www.youtube.com/shorts/AbCdEf12345", students=24, start=0, end=60, consent=True)
         with patch("providers.generate", side_effect=provider):
             result = v.analyze(payload, b"x"*32, [])
