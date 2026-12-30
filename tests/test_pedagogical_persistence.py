@@ -149,6 +149,12 @@ class PedagogicalPersistenceTests(unittest.TestCase):
         with self.assertRaises(ValueError): server.validate_scene(record)
 
 
+    def test_modulo_incluido_en_paquete_y_la_imagen(self):
+        package = (ROOT / "scripts" / "package.sh").read_text(encoding="utf-8")
+        self.assertIn("backend/pedagogical_persistence.py", package)
+        dockerfile = (ROOT / "backend" / "Dockerfile.final").read_text(encoding="utf-8")
+        self.assertIn("COPY backend/*.py ./", dockerfile)
+
     def test_ready_numerico_no_equivale_a_booleano(self):
         value = empaquetar(model())
         value["plan"]["ready"] = 1

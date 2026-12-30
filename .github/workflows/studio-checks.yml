@@ -22,6 +22,7 @@ jobs:
           node --check video-poster.js
           node --check video-card.js
           node --check studio-editor.js
+          node --check tests/studio-pedagogy.cjs
           node --check ludo-ai.js
           node --check video-ai.js
           node --check studio-local-planner.js
@@ -30,6 +31,7 @@ jobs:
           python -m pip install imageio-ffmpeg==0.6.0
           python -m compileall -q backend
           python -m unittest discover -s backend -p 'test_*.py'
+          python -B -m unittest tests.test_pedagogical_persistence
       - run: |
           python -m pip install numpy
           bash tests/engine-v08-smoke.sh

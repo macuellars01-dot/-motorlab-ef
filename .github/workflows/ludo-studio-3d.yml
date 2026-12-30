@@ -21,6 +21,7 @@ jobs:
           node --check catalog-client.js
           node --check studio-engine-adapter.js
           node --check studio-editor.js
+          node --check tests/studio-pedagogy.cjs
           node --check studio-realistic.js
           node tests/studio-realistic-bake.cjs
           node tests/engine/contact-surface.cjs
@@ -29,6 +30,7 @@ jobs:
           python3 tests/test_studio_choreography.py
           python3 tests/test_studio_channels.py
           python3 -m unittest discover -s backend -p "test_*.py"
+          python3 -B -m unittest tests.test_pedagogical_persistence
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg
       - run: python3 tests/test_studio_voice.py
       - run: node --check tests/studio-smoke.cjs && node --check tests/studio-hoop-spin.cjs && node --check tests/studio-hoop-cave.cjs && node --check tests/studio-ai-transport.cjs
@@ -46,6 +48,7 @@ jobs:
           node tests/studio-catalog.cjs
           node tests/studio-auto.cjs
           node tests/studio-ai-transport.cjs
+          node tests/studio-pedagogy.cjs
           node tests/studio-3d-preview.cjs
           node tests/studio-contact-surface.cjs
           node tests/studio-class-preview.cjs

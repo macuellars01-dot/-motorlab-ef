@@ -91,6 +91,7 @@ jobs:
           python-version: '3.12'
       - run: |
           python3 -B -m unittest discover -s backend -p 'test_*.py'
+          python3 -B -m unittest tests.test_pedagogical_persistence
           for file in app.js participation.js recovery.js video-poster.js video-card.js studio-editor.js ludo-ai.js studio-local-planner.js sw.js; do node --check "$file"; done
           node --test tests/participation.cjs
           sh scripts/package.sh "$RUNNER_TEMP/entrega"
