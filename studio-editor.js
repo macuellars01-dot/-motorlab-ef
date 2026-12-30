@@ -2479,7 +2479,7 @@ function setupStudio3D(){
   }
   if(!frameDirected(shot,aspect))return false;
   const target=captureView(),seconds=directorPlan.seconds;
-  const fade=Math.min(.70,(shot.end-shot.start)*seconds*.28);
+  const fade=Math.min(1.05,(shot.end-shot.start)*seconds*.34);
   const mix=smooth01(Math.min((progress-shot.start)*seconds/fade,(shot.end-progress)*seconds/fade,1));
   // A common overview at both ends of a shot produces a continuous camera
   // path even when the next action is elsewhere. It is timeline-derived:
@@ -2780,6 +2780,22 @@ function setupStudio3D(){
 // histórico, con gestos procedurales deterministas sobre los huesos.
 // Las acciones de cueva (sostener vertical, aproximarse, agacharse, atravesar
 // y continuar) se combinan entre el portador del aro y el corredor.
+function gripVerticalHoop(carrier,ring){
+ if(!carrier.avatar||!ring)return;
+ const R=window.StudioRealistic;
+ // Puntos opuestos al corredor, separados sobre el arco superior.
+ // El marco del toro incorpora la escala, la orientación y el centro reales.
+ for(const [side,x] of [.205,.065].entries()){
+  const goal=ring.localToWorld(new T.Vector3(x,Math.sqrt(.45**2-x*x),side?-.023:.023));
+  R.aimArm(carrier.avatar,side,goal);
+ }
+}
+function hoopGripDistance(ring,point){
+ const q=ring.worldToLocal(point.clone());
+ const d=Math.hypot(q.x,q.y);
+ const tube=ring.localToWorld(new T.Vector3(d ? .45*q.x/d : .45,d ? .45*q.y/d : 0,0));
+ return tube.distanceTo(point);
+}
 function poseRealistic(m,o,moving,seconds){
  const R=window.StudioRealistic,av=m.avatar;
  const t=progress*100,active=activeCues(o,t);
@@ -2842,6 +2858,9 @@ function poseRealistic(m,o,moving,seconds){
    D('RightArm','x',-1.15);D('RightArm','z',.85);D('RightForeArm','x',-.3);
    D('neck','x',-.05);D('Head','x',-.04);
   }
+  // Inclinar el pecho hacia el apoyo antes de resolver los dos brazos.
+  D('Spine02','x',.29);
+  D('Head','x',.14);
   read.arms[0][0]=-1.15;read.arms[1][0]=-1.15;
  }else if(spin){
   const sway=Math.sin(clock*5.2+o.id),pulse=Math.sin(clock*5.2*2+o.id);
@@ -2863,6 +2882,14 @@ function poseRealistic(m,o,moving,seconds){
   read.legs[0][0]=(-1.14-.12)*d;read.legs[0][1]=2.12*d;read.legs[1][0]=(-1.14+.12)*d;read.legs[1][1]=2.12*d;
   read.arms[0][0]=(-.34-.50*pass)*d;read.arms[1][0]=(-.34-.50*pass)*d;
   if(pass>.05){D('Spine01','x',.16*pass);D('Head','x',-.12*pass)}
+  if(has('duck_hoop')||pass){
+   // Mantener un pie de apoyo y recoger los antebrazos durante el cruce.
+   for(const side of ['Left','Right'])D(side+'ForeArm','x',-.82*d);
+   m.g.updateMatrixWorld(true);
+   const sole=Math.min(...av.pose.legs.map(l=>l.userData.sole.matrixWorld.elements[13]));
+   m.g.position.y+=(.012*scale-sole)*d;
+   m.g.updateMatrixWorld(true);
+  }
  }
  const leap=active.find(c=>c.action==='jump'||c.action==='hurdle');
  if(leap){
@@ -2983,8 +3010,7 @@ function poseRealistic(m,o,moving,seconds){
   // Lanzador: mantiene el gesto de lanzamiento durante todo el vuelo y lo
   // suelta después; el receptor adopta la recepción progresivamente. Ambos
   // se miran. El resto de participantes sigue el balón con la mirada.
-  const ballModel=models.get(ball.id);
-  const ballPos=ballModel?ballModel.g.position:null;
+
   const roles=[[source,target,1-smooth01((progress-end)/fade)],[target,source,smooth01((end-progress)/fade)]];
   for(const [player,other,weight] of roles){
    const model=models.get(player.id),active=activeCues(player,progress*100);
@@ -3003,18 +3029,30 @@ function poseRealistic(m,o,moving,seconds){
     arm.userData.joint.rotation.x+=(-.48-arm.userData.joint.rotation.x)*weight;
    }
   }
-  // Seguimiento visual: los participantes no involucrados miran al balón.
-  if(ballPos){
-   for(const [pid,player] of players){
-    if(pid===seg.from||pid===seg.to)continue;
-    const model=models.get(pid);
-    const active=activeCues(player,progress*100);
-    const moving=player.path.length&&progress>(player.start??0)/100&&progress<(player.end??0)/100;
-    if(!model?.pose||moving||active.some(c=>c.action!=="idle"))continue;
-    const a=toWorld(basePositionAt(player,progress));
-    const yaw=Math.atan2(ballPos.x-a.x,ballPos.z-a.z),delta=((yaw-model.g.rotation.y+3*Math.PI)%(2*Math.PI))-Math.PI;
-    model.g.rotation.y+=delta*.55;
-   }
+ }
+ // Usar el balón ya animado de este fotograma. En varios pases simultáneos
+ // cada observador atiende al más cercano, sin acumular giros.
+ function trackPasses(players,flights,seconds){
+  if(!flights.length)return;
+  for(const [id,p] of players){
+   const model=models.get(id);
+   if(!model?.pose||flights.some(f=>f.seg.from===id||f.seg.to===id)||
+      activeCues(p,progress*100).some(c=>c.action!=='idle')||
+      (p.path.length&&progress>(p.start??0)/100&&progress<(p.end??100)/100))continue;
+   const a=model.g.position;
+   const best=flights.reduce((u,v)=>a.distanceToSquared(u.pos)<=a.distanceToSquared(v.pos)?u:v);
+   const {pos,seg}=best;
+   const w=smooth01(Math.min(progress-seg.start/100,seg.end/100-progress)*seconds/.24);
+   const dx=pos.x-a.x,dz=pos.z-a.z;
+   const yaw=Math.atan2(dx,dz)-model.g.rotation.y;
+   const delta=Math.atan2(Math.sin(yaw),Math.cos(yaw));
+   model.g.rotation.y+=delta*.55*w;
+   const turn=Math.max(-.55,Math.min(.55,delta*.45))*w;
+   if(model.avatar){
+    const R=window.StudioRealistic;
+    R.delta(model.avatar,'Head','y',turn);
+    R.delta(model.avatar,'Head','x',w*Math.max(-.30,Math.min(.35,Math.atan2(1.4*(p.scale||1)-pos.y,Math.hypot(dx,dz)))));
+   }else model.pose.head.rotation.y+=turn;
   }
  }
  function passPose(ball,m,seconds,players){
@@ -3212,7 +3250,16 @@ function poseRealistic(m,o,moving,seconds){
    if(Math.abs(delta)<.65){a.pose.head.rotation.y=delta*.52-a.pose.head.rotation.y*.15;
     for(const eye of a.pose.gazeGroups)eye.position.x=.018*Math.sin(delta)}
   }
-  for(const ball of objects)if(flyableKind(ball.kind)&&(ball.passLink||ball.passSequence?.length)){posePassParticipants(ball,seconds,players);passPose(ball,models.get(ball.id),seconds,players)}
+  const flights=[];
+  for(const ball of objects)if(flyableKind(ball.kind)&&(ball.passLink||ball.passSequence?.length)){
+   posePassParticipants(ball,seconds,players);
+   const model=models.get(ball.id);
+   passPose(ball,model,seconds,players);
+   const seg=activePassSegment(ball);
+   if(seg&&progress>seg.start/100&&progress<seg.end/100&&!carryState(ball,progress).held)
+    flights.push({seg,pos:model.g.position});
+  }
+  trackPasses(players,flights,seconds);
   // Anticipación de trayectorias: el receptor se acerca al punto de caída y
   // los compañeros próximos se recolocan (capacidad general del motor).
   for(const ball of objects)if(flyableKind(ball.kind)&&(ball.passLink||ball.passSequence?.length)){
@@ -3295,13 +3342,14 @@ function poseRealistic(m,o,moving,seconds){
     m.g.rotation.set(0,yaw+Math.PI/2,0);
     m.g.userData.holdYaw=yaw+Math.PI/2;
     if(m.ring){m.ring.rotation.x=0;m.ring.rotation.z=0}
+    gripVerticalHoop(carrier,m.ring);
     if(panel.dataset.inspectCarry==='1'){
      // Diagnóstico genérico: distancia real entre las manos y el aro.
      const hands=[carrier.pose.arms[0],carrier.pose.arms[1]].map(a=>a.userData.tip.getWorldPosition(new T.Vector3()));
-     const center=new T.Vector3(m.g.position.x,m.g.position.y,m.g.position.z),r=.45*s;
-     const contact=Math.min(...hands.map(h=>Math.abs(Math.hypot(h.x-center.x,h.y-center.y,h.z-center.z)-r)));
+     const center=m.ring.getWorldPosition(new T.Vector3()),r=.45*s;
+     const gaps=hands.map(h=>hoopGripDistance(m.ring,h)),contact=Math.max(...gaps);
      (panel.dataset.hoopContact=panel.dataset.hoopContact||'[]');
-     try{const list=JSON.parse(panel.dataset.hoopContact);list.push({id:o.id,carrier:held.player.id,contact:+contact.toFixed(3),dist:+Math.min(...hands.map(h=>Math.hypot(h.x-center.x,h.y-center.y,h.z-center.z))).toFixed(3),r:+r.toFixed(3),hand:hands[1].toArray().map(v=>+v.toFixed(2)).join(','),center:center.toArray().map(v=>+v.toFixed(2)).join(','),carrierPos:carrier.g.position.toArray().map(v=>+v.toFixed(2)).join(','),yaw:+carrier.g.rotation.y.toFixed(2)});panel.dataset.hoopContact=JSON.stringify(list.slice(-40))}catch(e){}
+     try{const list=JSON.parse(panel.dataset.hoopContact);list.push({id:o.id,carrier:held.player.id,contact:+contact.toFixed(3),hands:gaps.map(v=>+v.toFixed(3)),dist:+Math.min(...hands.map(h=>Math.hypot(h.x-center.x,h.y-center.y,h.z-center.z))).toFixed(3),r:+r.toFixed(3),hand:hands[1].toArray().map(v=>+v.toFixed(2)).join(','),center:center.toArray().map(v=>+v.toFixed(2)).join(','),carrierPos:carrier.g.position.toArray().map(v=>+v.toFixed(2)).join(','),yaw:+carrier.g.rotation.y.toFixed(2)});panel.dataset.hoopContact=JSON.stringify(list.slice(-40))}catch(e){}
     }
     continue;
    }
