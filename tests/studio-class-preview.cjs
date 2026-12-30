@@ -52,6 +52,11 @@ const {chromium}=require('playwright');
   assert.equal(metrics.contactShadows,25,'Every pupil has a single instanced contact shadow');
   const fluid=await measure('smooth');
   fs.mkdirSync('studio-preview',{recursive:true});
+  // Freeze only after both live measurements. Software WebGL may block
+  // Playwright's stability check while the class keeps rendering.
+  await studio.locator('[data-play]').evaluate(button=>{
+   if(button.textContent.includes('Pausar'))button.click();
+  });
   await canvas.screenshot({path:'studio-preview/04-clase-25.png',timeout:20000});
   fs.writeFileSync('studio-preview/class-performance.json',JSON.stringify({environment:'Chromium headless software WebGL (not iPad)',students:25,objects:30,automatic,fluid,metrics},null,2));
   assert.deepEqual(errors,[]);
