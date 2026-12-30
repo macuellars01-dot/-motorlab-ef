@@ -305,12 +305,68 @@ function pathState(o,t){
  return {...walk(anchors[a].i,anchors[b].i,L*local),d:cum[a]+L*local};
 }
 function basePositionAt(o,t){const s=pathState(o,t);return {x:s.x,y:s.y}}
+// Underbote: dos calles, pase raso, una vuelta completa y salida del relevo.
+function isUnderbote(g){
+ return /\bunder[ -]?bote\b/.test(norm(g?.title));
+}
+window.studioIsUnderbote=isUnderbote;
+function underboteScene(n,title){
+ if(!Number.isInteger(n)||n<6||n>60)throw Error("Underbote necesita de 6 a 60 alumnos.");
+ const items=[],step=Math.min(36,Math.floor(435/(Math.ceil(n/2)-1)));
+ const scale=Math.min(1,step/30);
+ const add=(kind,x,y,color,extra={})=>{
+  const item={id:items.length+1,kind,x,y,color,path:[],...extra};
+  items.push(item);return item;
+ };
+ const cue=(action,from,to)=>({action,from,to});
+ for(let lane=0;lane<2;lane++){
+  const y=lane?330:150,side=lane?1:-1,color=lane?'#ef4444':'#2563eb';
+  const size=Math.floor((n+1-lane)/2),front=90+step*(size-1);
+  const line=Array.from({length:size},(_,i)=>add('alumno',front-step*i,y,color,{
+   angle:270,scale,underbote:'line',start:31,end:37,path:[{x:front-step*i+step,y}]
+  }));
+  const [runner,next]=line;
+  line.at(-1).motionCues=[cue('crouch',0,10)];
+  const route=[{x:590,y},{x:636,y:y-32*side}];
+  for(let k=0;k<=8;k++){
+   const a=Math.PI*k/8;
+   route.push({x:666+37*Math.sin(a),y:y-37*side*Math.cos(a)});
+  }
+  route.push({x:610,y:y+64*side},{x:90,y:y+64*side},{x:54,y:y+36*side},{x:54,y},{x:90,y});
+  Object.assign(runner,{underbote:'runner',start:23,end:72,path:route,
+   motionCues:[cue('crouch',14,23),cue('bounce',23,72),cue('crouch',72,82)]});
+  Object.assign(next,{underbote:'next',end:100,path:[{x:front,y,at:37},{x:front,y,at:94},{x:front+90,y,at:100}],
+   motionCues:[cue('crouch',86,94),cue('bounce',94,100)]});
+  add('cono',666,y,'#fb923c');
+  add('balon',90,y,'#ffffff',{scale,underbote:'roll',carryCues:[
+   {player:runner.id,from:23,to:72},{player:next.id,from:94,to:100}
+  ]});
+ }
+ const cues=[[0,'Dos filas, piernas abiertas y mirada al cono.'],[6,'El último rueda el balón entre las piernas.'],
+  [18,'El primero recoge y sale botando.'],[39,'Rodea el cono y vuelve por fuera.'],
+  [68,'Se coloca al final y lanza por el túnel.'],[86,'El siguiente recoge el balón y sale botando.']];
+ return {objects:items,duration:20,presentation:{title:title.slice(0,100),cues:cues.map(([at,text])=>({at,text,blue:null,red:null}))}};
+}
+function underboteStance(o,t){
+ if(!o.underbote)return 0;
+ const ramp=x=>Math.min(1,Math.max(0,x/3));
+ if(o.underbote==='runner')return ramp(23-t)+ramp(t-72);
+ if(o.underbote==='next')return Math.min(ramp(94-t),Math.max(ramp(31-t),ramp(t-37)));
+ return o.underbote==='line'?Math.max(ramp(31-t),ramp(t-37)):0;
+}
 function carryState(o,t,board=objects){
  const time=Math.max(0,Math.min(1,t))*100;
  let rest={x:o.x,y:o.y},held=null;
  for(const cue of o.carryCues||[]){
   const player=board.find(p=>p.id===cue.player&&p.kind==='alumno');
   if(!player)continue;
+  if(o.underbote==='roll'&&time<cue.to){
+   // La pelota llega al receptor antes de la primera posesión.
+   const release=cue.from===23?6:77,arrival=cue.from-5;
+   const k=Math.max(0,Math.min(1,(time-release)/(arrival-release)));
+   const target=basePositionAt(player,cue.from/100);
+   rest={x:rest.x+(target.x-rest.x)*k,y:rest.y+(target.y-rest.y)*k};
+  }
   if(time<cue.from)break;
   if(time<cue.to){held={player,cue,rest};break}
   const end=basePositionAt(player,cue.to/100);rest={x:end.x,y:end.y};
@@ -437,7 +493,7 @@ function openRecord(r,play3D=false){
  if(!validRecord(r)){msg("Representación no válida.");return}
  if((!play3D||objects.length)&&!confirm("¿Abrir esta representación? Los cambios sin guardar se perderán."))return;changedDiagramRequest();reset();setSimpleStudio(play3D);controls.querySelector("[data-duration]").value=r.duration||6;controls.querySelector("[data-speed]").value=String(r.speed||1);controls.querySelector("[data-loop]").checked=r.loop===true;objects=JSON.parse(JSON.stringify(r.objects));presentation=structuredClone(r.presentation||{title:"",cues:[]});studio3D?.refreshPresentation();serial=Math.max(serial,...objects.map(o=>o.id),0);selected=null;group.clear();history=[];redo=[];opened=r.id;openedStamp=r.updated;q("[data-name]").value=r.name;q("[data-game-search]").value="";gameOptions(r.gameId);boardGameId=r.gameId;q("[data-update]").disabled=false;setPedagogy(r.pedagogy||null,r.pedagogy?"Ficha pedagógica y plan recuperados de la representación guardada.":"Esta representación no tiene ficha pedagógica asociada.");render();msg("Representación abierta.")
  switchView("studio");stage.scrollIntoView({block:"start"});
- if(play3D){const mode=root.querySelector("[data-render-mode]");if(mode)mode.value="3d";const camera=root.querySelector("[data-camera-3d]");if(camera&&(r.id.startsWith("auto3d-")||(r.id===r.gameId+"-studio"&&r.presentation?.cues?.length))){camera.value="auto";camera.dispatchEvent(new Event("change"))}play.click()}
+ if(play3D){const mode=root.querySelector("[data-render-mode]");if(mode)mode.value="3d";const camera=root.querySelector("[data-camera-3d]");if(camera&&(r.id.startsWith("auto3d-")||(r.id===r.gameId+"-studio"&&r.presentation?.cues?.length))){camera.value=r.objects.some(o=>o.underbote==="roll")?"group":"auto";camera.dispatchEvent(new Event("change"))}play.click()}
 }
 function openCircuitDialog(id){
  const g=catalog().find(game=>String(game.id)===String(id));
@@ -547,8 +603,9 @@ window.studioForGame=(id,container)=>{
  quick.type="button";quick.className="primary";quick.textContent=readyAutoRecord(id)?"Ver 3D automático":"Generar 3D automáticamente";quick.dataset.auto3dGame=String(id);quickStatus.setAttribute("role","status");
  quick.onclick=async()=>{
   const ready=readyAutoRecord(id);
-  if(ready){gameDialog.close();openRecord(ready,true);return}
-  quick.disabled=true;quickStatus.textContent="Generando con Gemini…";
+  if(ready&&(!isUnderbote(catalog().find(g=>String(g.id)===String(id)))||!window.studioAutoNeedsUpdate(id))){gameDialog.close();openRecord(ready,true);return}
+  if(ready&&!confirm("¿Regenerar el 3D automático de Underbote con dos filas? Se sustituirá la versión automática anterior."))return;
+  quick.disabled=true;quickStatus.textContent="Preparando la representación…";
   try{const result=await window.studioAutoGenerate(id);quickStatus.textContent=result.message;if(result.record){quick.textContent="Ver 3D automático";if(gameDialog.open&&quick.isConnected){gameDialog.close();openRecord(result.record,true)}}}
   catch(e){quickStatus.textContent=e.message}finally{quick.disabled=false}
  };
@@ -1035,7 +1092,7 @@ window.studioAutoGenerate=(gameId,options={})=>{
    // interpretación inicial sin revisar) se regenera con la versión
    // corregida actual. El historial del NAS conserva las versiones.
    const g0=catalog().find(game=>String(game.id)===id);
-   const stale=(!!g0&&(!old.gameStamp||Date.parse(g0.updatedAt||"")>Date.parse(old.gameStamp)))||old.motorStamp!==MOTOR_GENERATION;
+   const stale=(!!g0&&(!old.gameStamp||Date.parse(g0.updatedAt||"")>Date.parse(old.gameStamp)))||old.motorStamp!==motorFor(g0);
    if(!stale)return {record:old,message:"Ya existe una representación automática. Se conserva sin modificar."};
    regenerating=true;
   }
@@ -1049,7 +1106,7 @@ window.studioAutoGenerate=(gameId,options={})=>{
    // Mismo criterio de sello: solo se conserva si no está desfasada
    // respecto a la versión de la ficha.
    const rg=catalog().find(game=>String(game.id)===id);
-   const remoteStale=(!!rg&&(!remote.gameStamp||Date.parse(rg.updatedAt||"")>Date.parse(remote.gameStamp)))||remote.motorStamp!==MOTOR_GENERATION;
+   const remoteStale=(!!rg&&(!remote.gameStamp||Date.parse(rg.updatedAt||"")>Date.parse(remote.gameStamp)))||remote.motorStamp!==motorFor(rg);
    if(!remoteStale)return {record:remote,message:"Representación automática existente en el NAS."};
    regenerating=true;
   }
@@ -1071,13 +1128,19 @@ window.studioAutoGenerate=(gameId,options={})=>{
   // última versión de la ficha; las capacidades no soportadas se informan
   // en lugar de inventar una representación incorrecta. Gemini sigue
   // disponible con «Generar propuesta» desde el editor.
+  let decoded,explanation;
+  if(isUnderbote(g)){
+   const local=underboteScene(students,g.title);
+   decoded=local.objects;explanation={duration:local.duration,presentation:local.presentation};
+  }else{
   const response=await fetch(cfg.url.replace(/\/$/,"")+"/ai/chat",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({operation:"generate_diagram",students,counts,animated:true,choreography:true,presentation:true,provider:"simulated",prompt:"Crea una representación 3D ilustrativa y editable de una ronda del juego con la última versión de las reglas de la ficha.",catalog:[{id:g.id}] }),signal:AbortSignal.timeout(90000)});
   const data=await response.json();
   if(!response.ok)throw Error(data.error||"El motor local no disponible.");
   if(data.capabilityGaps?.length)throw Error("Capacidad del motor no soportada todavía: "+data.capabilityGaps.map(x=>x.message).join(" ")+" Puedes generarla con Gemini desde «Generar propuesta».");
   if(!Array.isArray(data.proposal?.actions)||!Array.isArray(data.proposal?.transports))throw Error("Falta la secuencia 3D.");
-  const decoded=decodeDiagram(data.proposal,id);checkDiagramCounts(data.proposal.items,counts);
-  const explanation=decodeAutoPresentation(data.proposal.presentation,g.title);
+  decoded=decodeDiagram(data.proposal,id);checkDiagramCounts(data.proposal.items,counts);
+  explanation=decodeAutoPresentation(data.proposal.presentation,g.title);
+  }
   if(decoded.filter(o=>o.kind==="alumno").length!==students||!hasRealAnimation(decoded))throw Error("La propuesta no contiene el alumnado o movimiento solicitado.");
   if(activeSync)await activeSync;
   const fresh=catalog().find(game=>String(game.id)===id);
@@ -1088,7 +1151,7 @@ window.studioAutoGenerate=(gameId,options={})=>{
   const concurrent=records.find(r=>r.id===existingId&&r!==(regenerating?old:null));
   if(concurrent)return {record:concurrent,message:"Se conserva la representación automática existente."};
   if(tombs[existingId])throw Error("La representación fue eliminada durante la generación.");
-  const record={id:existingId,gameId:id,title:g.title,name:("3D automática · revisar · "+g.title).slice(0,120),loop:false,speed:1,objects:decoded,...explanation,updated:new Date().toISOString(),gameStamp:g.updatedAt,motorStamp:MOTOR_GENERATION};
+  const record={id:existingId,gameId:id,title:g.title,name:("3D automática · revisar · "+g.title).slice(0,120),loop:false,speed:1,objects:decoded,...explanation,updated:new Date().toISOString(),gameStamp:g.updatedAt,motorStamp:motorFor(g)};
   if(!validRecord(record))throw Error("No se pudo guardar la representación.");
   // Regeneración de la convención histórica (<id>-studio): el registro
   // antiguo se da de baja (tombstone; el historial del NAS conserva su
@@ -1119,7 +1182,7 @@ window.studioAutoNeedsUpdate=gameId=>{
  const g=catalog().find(game=>String(game.id)===id);
  // Sin sello (histórica), con ficha corregida después del sello o con una
  // generación anterior del motor.
- return (!!g&&(!rec.gameStamp||Date.parse(g.updatedAt||"")>Date.parse(rec.gameStamp)))||rec.motorStamp!==MOTOR_GENERATION;
+ return (!!g&&(!rec.gameStamp||Date.parse(g.updatedAt||"")>Date.parse(rec.gameStamp)))||rec.motorStamp!==motorFor(g);
 };
 window.studioAutoAfterSave=async(games,output,options={})=>{
  if(!window.studioAutoEnabled())return;
@@ -1475,6 +1538,7 @@ const SHOT_HIT_RADIUS=.35;
 // Generación del motor de representaciones: una representación sellada con
 // una generación anterior se regenera al abrirse, porque las capacidades
 // universales (composiciones, secuencia, impactos, persistencia) cambiaron.
+function motorFor(game){return isUnderbote(game)?'underbote-v1':MOTOR_GENERATION}
 const MOTOR_GENERATION="10-derribe-rapido";
 function validCues(o){
  if(o.motionCues===undefined)return true;
@@ -2575,6 +2639,8 @@ function setupStudio3D(){
   breathingMouth.scale.y=.35+.26*(1+Math.sin(clock*4.8))*exertion;
   gazeGroups.forEach(g=>{g.position.x=.006*Math.sin(clock*.85+o.id);g.position.y=-.008*focus});
   brows.forEach((b,i)=>{const sign=i===0?-1:1;b.position.y=.073+.006*exertion;b.rotation.z=sign*(.10-.22*focus)});
+  const spread=underboteStance(o,t);
+  if(spread)for(const leg of legs)leg.rotation.z=Math.sign(leg.position.x)*.46*spread;
   const floor=Math.min(...legs.map(leg=>footFloor(leg,body)));
   body.position.y=.006-floor+lift;
   m.footHeight=(floor+body.position.y)*(o.scale||1);
@@ -2713,6 +2779,31 @@ function poseRealistic(m,o,moving,seconds){
  if(has('wear_bib')){for(const side of ['Left','Right']){D(side+'Arm','x',-1.0);D(side+'ForeArm','x',-.75)}}
  if(has('carry_walk')||has('carry_run')||has('stilts_walk')){
   if(!hasG('carry')){D('LeftArm','x',-.45);D('RightArm','x',-.45);D('LeftForeArm','x',-.55);D('RightForeArm','x',-.55)}
+ }
+ const spread=underboteStance(o,t);
+ if(spread){
+  for(const name of ['LeftUpLeg','RightUpLeg']){
+   const leg=av.bones[name];
+   const sign=Math.sign(leg.position.x);
+   D(name,'z',sign*.46*spread);
+   D(name.replace('UpLeg','Leg'),'z',sign*.45*bend*spread);
+   D(name.replace('UpLeg','Foot'),'z',-sign*.46*spread);
+  }
+ }
+ if(o.underbote&&!moving){
+  m.g.updateMatrixWorld(true);
+  const low=Math.min(...av.pose.legs.map(leg=>leg.userData.sole.matrixWorld.elements[13]));
+  m.g.position.y+=.012*scale-low;
+  m.g.updateMatrixWorld(true);
+  if(bend>0){
+   const push=o.underbote==='line'||(o.underbote==='runner'&&t>=72);
+   const shift=push?.12*smooth01(Math.max(0,Math.min(1,(t-(t<50?5:76))/2))):0;
+   for(let i=0;i<2;i++){
+    const target=m.g.localToWorld(new T.Vector3(i?-.065:.065,0,.10+shift));
+    target.y=.22*scale;
+    R.aimArm(av,i,target,bend);
+   }
+  }
  }
  if(has('idle')&&!moving){const sway=Math.sin(clock*1.1+o.id);D('Spine01','z',.018*sway);D('Head','y',.06*Math.sin(clock*.75+o.id))}
  // Expresiones deterministas para la instrumentación de pruebas (el GLB
@@ -2972,7 +3063,7 @@ function poseRealistic(m,o,moving,seconds){
    if(m&&m.key!==o.kind+'|'+o.color+'|'+JSON.stringify(o.props||{})){disposeModel(m);models.delete(o.id);m=null}
    if(!m){m=model(o);models.set(o.id,m)}
    const p=positionAt(o,progress),q=toWorld(p),a=positionAt(o,Math.max(0,progress-.001)),b=positionAt(o,Math.min(1,progress+.001));
-   const moving=progress>=(o.start??0)/100&&progress<(o.end??100)/100&&(Math.hypot(b.x-a.x,b.y-a.y)>.0001||(o.kind==='alumno'&&points(o).some((p,i,pts)=>i&&Math.hypot(p.x-pts[i-1].x,p.y-pts[i-1].y)>.0001)));
+   const moving=progress>=(o.start??0)/100&&progress<(o.end??100)/100&&(Math.hypot(b.x-a.x,b.y-a.y)>.0001||(o.kind==='alumno'&&!o.underbote&&points(o).some((p,i,pts)=>i&&Math.hypot(p.x-pts[i-1].x,p.y-pts[i-1].y)>.0001)));
    m.g.position.set(q.x,0,q.z);m.g.scale.setScalar(o.scale||1);
    m.g.rotation.set(0,-(o.angle||0)*Math.PI/180,0);if(m.spin)m.spin.rotation.set(0,0,0);if(m.ring&&!o.carryCues?.length)m.ring.rotation.x=-Math.PI/2;
    if(o.kind==='alumno'&&o.path.length)m.g.rotation.y=pathFacing(o,progress,seconds);
@@ -3096,7 +3187,7 @@ function poseRealistic(m,o,moving,seconds){
     const cue=carryCue;
     const elapsed=(progress-cue.from/100)*seconds,pulse=((elapsed*1.75)%1+1)%1;
     const k=(progress*100-held.cue.from)/(held.cue.to-held.cue.from),blend=smooth01(Math.min(k*10,(1-k)*10));
-    const start=toWorld(state.rest),end=toWorld(basePositionAt(held.player,held.cue.to/100)),base=k<.1?start:k>.9?end:p;
+    const start=toWorld(state.rest),end=toWorld(basePositionAt(held.player,held.cue.to/100)),base=o.underbote==='roll'?p:k<.1?start:k>.9?end:p;
     const foot=carryAction==='dribble';
     const forward=(foot?.53+.17*Math.sin(pulse*Math.PI*2):.28)*s,side=(foot?.10*Math.cos(pulse*Math.PI*2):.30)*s;
     const x=p.x+Math.sin(yaw)*forward+Math.cos(yaw)*side,z=p.z+Math.cos(yaw)*forward-Math.sin(yaw)*side;
