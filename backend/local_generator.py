@@ -120,10 +120,57 @@ def _circle_scene(game, students, counts):
             items.append(ball)
     return items, actions, []
 
+def _central_object(game, counts):
+    """Disputa por número con retorno a la base, independiente del título."""
+    text = _norm(" ".join(str(game.get(k, "")) for k in
+                          ("description", "organization", "development", "rules")))
+    if not all(re.search(pattern, text) for pattern in (
+            r"\b(dos|2) equipos\b", r"\bnumer", r"\b(corr|sal)",
+            r"\b(cog|recog|agarr|tom|captur)", r"\b(volv|vuelv|regres|retorn)")):
+        return None
+    for word, kind in (("panuelo", "scarf"), ("balon", "ball"), ("pelota", "ball"),
+                       ("aro", "hoop"), ("peto", "peto")):
+        if re.search(r"\b(?:coger|recoger|agarrar|tomar|capturar) (?:el|la|un|una) "
+                     + word + r"\b", text) and counts.get(kind, 1) == 1:
+            return kind
+    return None
+
+
+def _contest_scene(students, kind):
+    # Dos líneas enfrentadas. Representar una ronda sin añadir al docente
+    # al recuento: el objeto se recoge en el centro de la pista.
+    items, actions = [], []
+    scale = min(1, round(400 / (28 * ((students + 1) // 2)), 2))
+    for side, size in enumerate(((students + 1) // 2, students // 2)):
+        x = 96 if not side else 704
+        step = min(52, 396 / max(1, size - 1))
+        for i in range(size):
+            y = 240 + (i - (size - 1) / 2) * step
+            item = {"kind": "red" if side else "blue", **_wire(x, y), "path": [],
+                    "angle": 90 if side else 270, "scale": scale}
+            if i == size // 2:
+                # Dos trayectos de igual longitud para el portador: el contacto
+                # ocurre justo en el punto medio con ambos interpoladores.
+                start, end = (14, 92) if side else (10, 90)
+                item.update(start=start, end=end, path=(
+                    [_wire(421, 256), _wire(152, 256)] if side else
+                    [_wire(400, 240), _wire(x, y)]))
+                actions.append({"player": len(items), "action": "run",
+                                "from": start, "to": end})
+            items.append(item)
+    items.append({"kind": kind, **_wire(400, 240), "path": []})
+    return items, actions, [{"item": students, "player": actions[0]["player"],
+                             "from": 50, "to": 90}]
+
+
 def _rows_scene(game, students, counts):
     lanes = max(1, min(4, students // 6 or 1))
     per_lane = max(1, (students + lanes - 1) // lanes)
-    points = ep.rows(lanes=lanes, per_lane=per_lane, front=280, spacing=26)
+    # Repartir el ancho y la profundidad útiles, también en clases grandes.
+    spacing = min(32, 380 / max(1, per_lane - 1))
+    front = max(280, round(48 + spacing * (per_lane - 1)))
+    points = ep.rows(lanes=lanes, per_lane=per_lane, front=front,
+                     spacing=spacing, lane_height=400 / lanes, top=40)
     items, actions, transports = [], [], []
     for lane in range(lanes):
         for j in range(per_lane):
@@ -133,22 +180,22 @@ def _rows_scene(game, students, counts):
             p = points[idx]
             if j == 0:
                 # Corredor: espera, ida, vuelta (trayectoria temporizada).
-                top = 40 + (lane + .5) * 200
+                top = p["y"]
                 path = ep.timed_path([
-                    {"x": 280, "y": top, "at": 0}, {"x": 280, "y": top, "at": 10},
+                    {"x": front, "y": top, "at": 0}, {"x": front, "y": top, "at": 10},
                     {"x": 680, "y": top, "at": 45}, {"x": 680, "y": top, "at": 60},
-                    {"x": 280, "y": top, "at": 100}])
-                items.append({"kind": "blue", **_wire(p["x"], p["y"]),
+                    {"x": front, "y": top, "at": 100}])
+                items.append({"kind": "red" if lane % 2 else "blue", **_wire(p["x"], p["y"]),
                               "path": [_wire(pt["x"], pt["y"]) | ({"at": pt["at"]} if "at" in pt else {}) for pt in path],
                               "start": 0, "end": 100})
                 actions.append({"player": idx, "action": "run", "from": 10, "to": 45})
                 actions.append({"player": idx, "action": "run", "from": 60, "to": 100})
             else:
-                items.append({"kind": "blue", **_wire(p["x"], p["y"]), "path": [], "angle": 270})
+                items.append({"kind": "red" if lane % 2 else "blue", **_wire(p["x"], p["y"]), "path": [], "angle": 270})
     # Cono de referencia al final de cada calle (recogida/vuelta).
-    for lane in range(lanes):
-        top = 40 + (lane + .5) * 200
-        items.append({"kind": "cone", **_wire(600, top), "path": [], "angle": 0})
+    for lane in range(min(lanes, counts.get("cone", lanes))):
+        top = points[lane * per_lane]["y"]
+        items.append({"kind": "cone", **_wire(600, top + 32), "path": [], "angle": 0})
     return items, actions, transports
 
 def _pairs_scene(game, students, counts):
@@ -513,7 +560,11 @@ def generate_diagram(game, students, counts=None):
     elif formation is None:
         formation = "circle"
     composer = _COMPOSERS.get(formation, _circle_scene)
-    items, actions, transports = composer(game, max(1, min(60, students)), counts)
+    target = _central_object(game, counts)
+    if target and 2 <= students <= 60:
+        items, actions, transports = _contest_scene(students, target)
+    else:
+        items, actions, transports = composer(game, max(1, min(60, students)), counts)
     if not items:
         return {"proposal": None, "gaps": [{"kind": "composition", "message": "No se pudo componer la escena."}]}
     actions = _validate_actions(actions, items)
