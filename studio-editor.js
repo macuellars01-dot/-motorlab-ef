@@ -493,7 +493,7 @@ function openRecord(r,play3D=false){
  if(!validRecord(r)){msg("Representación no válida.");return}
  if((!play3D||objects.length)&&!confirm("¿Abrir esta representación? Los cambios sin guardar se perderán."))return;changedDiagramRequest();reset();setSimpleStudio(play3D);controls.querySelector("[data-duration]").value=r.duration||6;controls.querySelector("[data-speed]").value=String(r.speed||1);controls.querySelector("[data-loop]").checked=r.loop===true;objects=JSON.parse(JSON.stringify(r.objects));presentation=structuredClone(r.presentation||{title:"",cues:[]});studio3D?.refreshPresentation();serial=Math.max(serial,...objects.map(o=>o.id),0);selected=null;group.clear();history=[];redo=[];opened=r.id;openedStamp=r.updated;q("[data-name]").value=r.name;q("[data-game-search]").value="";gameOptions(r.gameId);boardGameId=r.gameId;q("[data-update]").disabled=false;setPedagogy(r.pedagogy||null,r.pedagogy?"Ficha pedagógica y plan recuperados de la representación guardada.":"Esta representación no tiene ficha pedagógica asociada.");render();msg("Representación abierta.")
  switchView("studio");stage.scrollIntoView({block:"start"});
- if(play3D){const mode=root.querySelector("[data-render-mode]");if(mode)mode.value="3d";const camera=root.querySelector("[data-camera-3d]");if(camera&&(r.id.startsWith("auto3d-")||(r.id===r.gameId+"-studio"&&r.presentation?.cues?.length))){camera.value=r.objects.some(o=>o.underbote==="roll")?"group":"auto";camera.dispatchEvent(new Event("change"))}play.click()}
+ if(play3D){const mode=root.querySelector("[data-render-mode]");if(mode)mode.value="3d";const camera=root.querySelector("[data-camera-3d]");if(camera&&(r.id.startsWith("auto3d-")||(r.id===r.gameId+"-studio"&&r.presentation?.cues?.length))){camera.value="auto";camera.dispatchEvent(new Event("change"))}play.click()}
 }
 function openCircuitDialog(id){
  const g=catalog().find(game=>String(game.id)===String(id));
@@ -1538,7 +1538,7 @@ const SHOT_HIT_RADIUS=.35;
 // Generación del motor de representaciones: una representación sellada con
 // una generación anterior se regenera al abrirse, porque las capacidades
 // universales (composiciones, secuencia, impactos, persistencia) cambiaron.
-function motorFor(game){return isUnderbote(game)?'underbote-v1':MOTOR_GENERATION}
+function motorFor(game){return isUnderbote(game)?'underbote-v2':MOTOR_GENERATION}
 const MOTOR_GENERATION="10-derribe-rapido";
 function validCues(o){
  if(o.motionCues===undefined)return true;
@@ -2012,6 +2012,21 @@ function setupStudio3D(){
   if(o.kind==='alumno'&&realistic&&window.StudioRealistic){
    try{
     const avatar=window.StudioRealistic.create(realistic,o);
+    // El GLB comparte una textura. Recolorear solo el tejido azul, sin
+    // alterar el material original de los demás juegos.
+    if(o.underbote)avatar.g.traverse(mesh=>{
+     if(!mesh.isSkinnedMesh||!mesh.material?.map)return;
+     const shirt=mesh.material.clone();
+     shirt.customProgramCacheKey=()=>'underbote-shirt-2';
+     shirt.onBeforeCompile=shader=>{
+      shader.uniforms.laneTint={value:new T.Color(o.color)};
+      shader.fragmentShader='uniform vec3 laneTint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+       #include <map_fragment>
+       float fabric = smoothstep(0.008,0.055,diffuseColor.b-max(diffuseColor.r,diffuseColor.g));
+       diffuseColor.rgb=mix(diffuseColor.rgb,laneTint*clamp(diffuseColor.b*3.0,0.38,1.2),fabric);`);
+     };
+     mesh.material=shirt;
+    });
     scene.add(avatar.g);
      return {g:avatar.g,pose:avatar.pose,spin:null,ring:null,batch:{before:1,after:1},key:o.kind+'|'+o.color+'|'+JSON.stringify(props),real:true,avatar};
    }catch(e){console.warn('No se pudo crear el alumno realista; se usa la figura estilizada.',e)}
@@ -2367,6 +2382,23 @@ function setupStudio3D(){
  function updateCamera(){
   const aspect=Math.max(1,panel.clientWidth)/Math.max(1,panel.clientHeight);
   if(cameraChoice.value==="auto"){
+   const balls=objects.filter(o=>o.underbote==='roll');
+   if(balls.length===2){
+    // Mantener ambas calles en cuadro y acercar la recepción y el bote.
+    const t=100*progress;
+    const zoom=smooth01((t-3)/12);
+    const focus=balls.map(o=>toWorld(positionAt(o,progress)));
+    const center=toWorld({x:378,y:240});
+    const x=center.x+zoom*((focus[0].x+focus[1].x)/2-center.x),z=center.z;
+    camera.position.set(x+7,10,z+16);camera.up.set(0,1,0);camera.lookAt(x,.7,z);camera.updateMatrixWorld(true);
+    let span=0;
+    for(const v of focus)for(const dx of [-2.3,2.3])for(const dz of [-.65,.65])for(const h of [0,1.85]){
+     const q=new T.Vector3(v.x+dx,h,v.z+dz).applyMatrix4(camera.matrixWorldInverse);
+     span=Math.max(span,Math.abs(q.x)/aspect,Math.abs(q.y));
+    }
+    span=Math.max(span*1.12,(1-zoom)*Math.max(5.7,9.7/aspect)+zoom*3.6);
+    camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;camera.updateProjectionMatrix();return;
+   }
    if(autoCamera(aspect))return;
   }else{delete panel.dataset.directorShot;delete panel.dataset.directorIds;delete panel.dataset.cameraBlend;}
   const vertical=cameraChoice.value==='vertical',top=cameraChoice.value==='top',orbit=cameraChoice.value==='orbit';
@@ -2640,7 +2672,7 @@ function setupStudio3D(){
   gazeGroups.forEach(g=>{g.position.x=.006*Math.sin(clock*.85+o.id);g.position.y=-.008*focus});
   brows.forEach((b,i)=>{const sign=i===0?-1:1;b.position.y=.073+.006*exertion;b.rotation.z=sign*(.10-.22*focus)});
   const spread=underboteStance(o,t);
-  if(spread)for(const leg of legs)leg.rotation.z=Math.sign(leg.position.x)*.46*spread;
+  if(spread)for(const leg of legs)leg.rotation.z=Math.sign(leg.position.x)*.55*spread;
   const floor=Math.min(...legs.map(leg=>footFloor(leg,body)));
   body.position.y=.006-floor+lift;
   m.footHeight=(floor+body.position.y)*(o.scale||1);
@@ -2785,9 +2817,9 @@ function poseRealistic(m,o,moving,seconds){
   for(const name of ['LeftUpLeg','RightUpLeg']){
    const leg=av.bones[name];
    const sign=Math.sign(leg.position.x);
-   D(name,'z',sign*.46*spread);
+   D(name,'z',sign*.55*spread);
    D(name.replace('UpLeg','Leg'),'z',sign*.45*bend*spread);
-   D(name.replace('UpLeg','Foot'),'z',-sign*.46*spread);
+   D(name.replace('UpLeg','Foot'),'z',-sign*.55*spread);
   }
  }
  if(o.underbote&&!moving){
@@ -3191,12 +3223,22 @@ function poseRealistic(m,o,moving,seconds){
     const foot=carryAction==='dribble';
     const forward=(foot?.53+.17*Math.sin(pulse*Math.PI*2):.28)*s,side=(foot?.10*Math.cos(pulse*Math.PI*2):.30)*s;
     const x=p.x+Math.sin(yaw)*forward+Math.cos(yaw)*side,z=p.z+Math.cos(yaw)*forward-Math.sin(yaw)*side;
+    const tunnel=o.underbote==='roll'&&!foot;
+    if(tunnel&&carrier.avatar){
+     const shoulder=arm.getWorldPosition(new T.Vector3());
+     const reach=shoulder.distanceTo(joint.getWorldPosition(new T.Vector3()))+joint.getWorldPosition(new T.Vector3()).distanceTo(arm.userData.tip.getWorldPosition(new T.Vector3()));
+     const down=.57+.48*Math.sin(Math.PI*pulse)**2;
+     const target=new T.Vector3(-.37,-down,.43).normalize().multiplyScalar(.96*reach);
+     target.applyAxisAngle(new T.Vector3(0,1,0),yaw).add(shoulder);
+     window.StudioRealistic.aimArm(carrier.avatar,1,target,blend);
+     carrier.g.updateMatrixWorld(true);
+    }
     const hand=foot?null:arm.userData.tip.getWorldPosition(new T.Vector3());
     // At the high point the upper surface of the ball meets the hand;
     // at the low point the ball rests on the court.
     const ballScale=o.scale||1;
     const high=foot?0:Math.max(0,hand.y-.23*ballScale-.035*s);
-    const height=foot?0:high*Math.abs(2*pulse-1)**.78;
+    const height=foot?0:high*(tunnel?1-4*Math.min(pulse,1-pulse)**2:Math.abs(2*pulse-1)**.78);
     const px=foot?x:hand.x,pz=foot?z:hand.z;
     m.g.position.set(base.x+(px-base.x)*blend,height*blend,base.z+(pz-base.z)*blend);
     m.g.rotation.y=yaw;
