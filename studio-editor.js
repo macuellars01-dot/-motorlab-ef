@@ -2610,24 +2610,43 @@ function poseRealistic(m,o,moving,seconds){
   time=distNow/cycle*av.actions[clip].getClip().duration+(o.id%7)*.027;
   if(bend)time*=.42;
  }else if(active.length&&!has('idle')){clip='walk';time=has('pass_through_hoop')?.05:.03+(o.id%5)*.004}
- R.begin(av,clip,time,clock);
+ const throwCue=active.find(c=>c.action==='throw');
+ const tk=throwCue?Math.max(0,Math.min(1,(t-throwCue.from)/Math.max(1,throwCue.to-throwCue.from))):0;
+ const catchCue=active.find(x=>x.action==='catch');
+ const ck=catchCue?Math.max(0,Math.min(1,(t-catchCue.from)/Math.max(1,catchCue.to-catchCue.from))):0;
+ const kickCue=active.find(c=>c.action==='kick');
+ const kk=kickCue?Math.max(0,Math.min(1,(t-kickCue.from)/Math.max(1,kickCue.to-kickCue.from))):0;
+ const strikeCue=active.find(c=>['strike','racket_strike','interact_net_goal'].includes(c.action));
+ const sk=strikeCue?Math.max(0,Math.min(1,(t-strikeCue.from)/Math.max(1,strikeCue.to-strikeCue.from))):0;
+ // v0.9: prepara los gestos horneados ANTES de mezclar la locomoción para
+ // que el fotograma consultado (también en pausa o al buscar) sea exacto,
+ // sin arrastrar el gesto del fotograma anterior.
+ const queued=[];
+ if(hold)queued.push(['hold_hoop',.5,.5]);
+ if(throwCue&&tk>0)queued.push(['throw',tk,.92]);
+ if(catchCue)queued.push(['catch',ck,.92]);
+ if(kickCue)queued.push(['kick',kk,.92]);
+ if(strikeCue)queued.push(['strike',sk,.92]);
+ if(has('grab')||has('grab_both')||has('group_carry'))queued.push(['grab',.5,.92]);
+ if(has('carry_walk')||has('carry_run')||has('stilts_walk'))queued.push(['carry',(clock%1.4)/1.4,.92]);
  R.clearGestures&&R.clearGestures(av);
+ for(const [name,k,w] of queued)R.play(av,name,k,w);
+ R.begin(av,clip,time,clock);
  const D=(name,axis,angle)=>R.delta(av,name,axis,angle);
  // v0.9: gesto horneado con respaldo v0.8 (deltas) si no hay clip.
- const G=(name,k,w=.92)=>R.play(av,name,k,w);
+ const hasG=name=>R.hasGesture(av,name);
  const timed=c=>{if(!c)return 0;const a=(t-c.from)*seconds/100,b=(c.to-t)*seconds/100;return smooth01(Math.min(1,a/.25,b/.25))};
  const read={arms:[[0,0,0,0],[0,0,0,0]],legs:[[0,0],[0,0]]};
  if(hold){
   // Sostener un aro vertical: brazos aducidos hacia el tubo del aro con las
   // manos en su arco superior — agarre medido a menos de 12 cm del tubo.
-  const holdOK=G('hold_hoop',.5);
-  if(!holdOK){
+  if(!hasG('hold_hoop')){
    D('Spine','x',.2);D('Spine01','x',.1);
-   D('LeftArm','x',-.55);D('LeftArm','z',-.55);D('LeftForeArm','x',-.3);
-   D('RightArm','x',-.55);D('RightArm','z',.55);D('RightForeArm','x',-.3);
+   D('LeftArm','x',-1.15);D('LeftArm','z',-.85);D('LeftForeArm','x',-.3);
+   D('RightArm','x',-1.15);D('RightArm','z',.85);D('RightForeArm','x',-.3);
    D('neck','x',-.05);D('Head','x',-.04);
   }
-  read.arms[0][0]=-.55;read.arms[1][0]=-.55;
+  read.arms[0][0]=-1.15;read.arms[1][0]=-1.15;
  }else if(spin){
   const sway=Math.sin(clock*5.2+o.id),pulse=Math.sin(clock*5.2*2+o.id);
   D('LeftArm','x',-.18+.08*pulse);D('LeftArm','z',.82);D('LeftForeArm','x',-.38);
@@ -2657,32 +2676,23 @@ function poseRealistic(m,o,moving,seconds){
   D('LeftFoot','x',-.22*flight);D('RightFoot','x',-.22*flight);
   D('LeftArm','x',-.55*flight);D('RightArm','x',-.55*flight);
  }
- const throwCue=active.find(c=>c.action==='throw');
- const tk=throwCue?Math.max(0,Math.min(1,(t-throwCue.from)/Math.max(1,throwCue.to-throwCue.from))):0;
  if(throwCue&&tk>0){
-  if(!G('throw',tk)){const gesture=Math.sin(Math.PI*tk);
+  if(!hasG('throw')){const gesture=Math.sin(Math.PI*tk);
    D('RightArm','x',-2.10*gesture);D('RightForeArm','x',-.55*gesture);D('Spine01','x',.10*gesture);D('LeftArm','x',.35*gesture);}
   read.arms[1][0]=-2.10*Math.sin(Math.PI*tk);
  }
- const catchCue=active.find(x=>x.action==='catch');
  if(catchCue){
-  const ck=Math.max(0,Math.min(1,(t-catchCue.from)/Math.max(1,catchCue.to-catchCue.from))),e=Math.sin(Math.PI*ck);
-  if(!G('catch',ck)){D('LeftArm','x',-1.15*e);D('RightArm','x',-1.15*e);D('LeftForeArm','x',-.55*e);D('RightForeArm','x',-.55*e);}
+  const e=Math.sin(Math.PI*ck);
+  if(!hasG('catch')){D('LeftArm','x',-1.15*e);D('RightArm','x',-1.15*e);D('LeftForeArm','x',-.55*e);D('RightForeArm','x',-.55*e);}
  }
- const kickCue=active.find(c=>c.action==='kick');
  if(kickCue){
-  const kk=Math.max(0,Math.min(1,(t-kickCue.from)/Math.max(1,kickCue.to-kickCue.from))),e=Math.sin(Math.PI*kk);
-  if(!G('kick',kk)){
+  const e=Math.sin(Math.PI*kk);
+  if(!hasG('kick')){
    D('RightUpLeg','x',-1.15*e);D('RightLeg','x',.32*e);D('RightFoot','x',-.18*e);
    D('LeftUpLeg','x',.16*e);D('Spine01','x',.12*e);D('Spine','y',.22*e);
    D('LeftArm','z',.55*e);D('RightArm','z',-.42*e);D('LeftArm','x',.30*e);D('RightArm','x',.24*e);
   }
   read.legs[1]=[-1.15*e,null];read.arms[0][0]=.30*e;read.arms[1][0]=.24*e;
- }
- const strikeCue=active.find(c=>['strike','racket_strike','interact_net_goal'].includes(c.action));
- if(strikeCue){
-  const sk=Math.max(0,Math.min(1,(t-strikeCue.from)/Math.max(1,strikeCue.to-strikeCue.from)));
-  G('strike',sk);
  }
  const raiseC=active.find(c=>['arms','stretch','wave'].includes(c.action));
  if(raiseC){
@@ -2698,11 +2708,11 @@ function poseRealistic(m,o,moving,seconds){
   else{D(bone,'x',-1.15*e);D(bone.replace('UpLeg','Leg'),'x',1.35*e);D(bone.replace('UpLeg','Foot'),'x',-.40*e);D('LeftArm','z',.55*e);D('RightArm','z',-.55*e);read.legs[idx][0]=-1.15*e}
  }
  if(has('grab')||has('grab_both')||has('group_carry')){
-  if(!G('grab',.5)){const e=.75;for(const side of ['Left','Right']){D(side+'Arm','x',-1.05*e);D(side+'ForeArm','x',-.48*e)}}
+  if(!hasG('grab')){const e=.75;for(const side of ['Left','Right']){D(side+'Arm','x',-1.05*e);D(side+'ForeArm','x',-.48*e)}}
  }
  if(has('wear_bib')){for(const side of ['Left','Right']){D(side+'Arm','x',-1.0);D(side+'ForeArm','x',-.75)}}
  if(has('carry_walk')||has('carry_run')||has('stilts_walk')){
-  if(!G('carry',(clock%1.4)/1.4)){D('LeftArm','x',-.45);D('RightArm','x',-.45);D('LeftForeArm','x',-.55);D('RightForeArm','x',-.55)}
+  if(!hasG('carry')){D('LeftArm','x',-.45);D('RightArm','x',-.45);D('LeftForeArm','x',-.55);D('RightForeArm','x',-.55)}
  }
  if(has('idle')&&!moving){const sway=Math.sin(clock*1.1+o.id);D('Spine01','z',.018*sway);D('Head','y',.06*Math.sin(clock*.75+o.id))}
  // Expresiones deterministas para la instrumentación de pruebas (el GLB

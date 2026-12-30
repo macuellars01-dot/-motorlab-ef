@@ -61,7 +61,7 @@ const GESTURES={
  carry:{duration:1.4,loop:true,fn:k=>{const w=.04*Math.sin(Math.PI*2*k);return{
   LeftArm:{x:-.45+w},RightArm:{x:-.45-w},LeftForeArm:{x:-.55},RightForeArm:{x:-.55}}}},
  hold_hoop:{duration:1,fn:()=>({
-  Spine:{x:.2},Spine01:{x:.1},LeftArm:{x:-.55,z:-.55},RightArm:{x:-.55,z:.55},
+  Spine:{x:.2},Spine01:{x:.1},LeftArm:{x:-1.15,z:-.85},RightArm:{x:-1.15,z:.85},
   LeftForeArm:{x:-.3},RightForeArm:{x:-.3},neck:{x:-.05},Head:{x:-.04}})},
 };
 function bake(T,asset){
@@ -201,6 +201,7 @@ function clearGestures(m){
  if(!m.gestures)return;
  for(const a of Object.values(m.gestures)){a.setEffectiveWeight(0)}
 }
+function hasGesture(m,name){return !!(m.gestures&&m.gestures[name])}
 function actionDuration(m,clip){return m.actions[clip].getClip().duration||1}
 const CROSSFADE=.16;
 function begin(m,clip,time,clock=0){
@@ -212,9 +213,14 @@ function begin(m,clip,time,clock=0){
  // Retira primero nuestra modificación procedural del fotograma anterior.
  if(m.hipsDrop){const hip=m.bones.Hips;if(hip)hip.position.y+=m.hipsDrop;m.hipsDrop=0}
  if(m.deltaBases){for(const [bone,q] of m.deltaBases)bone.quaternion.copy(q);m.deltaBases.clear()}
+ // Un salto de tiempo (pausa, búsqueda o edición en la línea de tiempo) no
+ // debe arrastrar la mezcla del fotograma anterior: la pose depende solo
+ // del instante consultado, nunca de por dónde se venía reproduciendo.
+ const jumped=m.clock!==undefined&&Math.abs(clock-m.clock)>.25;
+ if(jumped)m.fade=null;
  const next=m.actions[clip];
  if(m.current!==next){
-  m.fade={from:m.current,time:m.current?m.current.time:0,at:clock};
+  m.fade=(jumped||!m.current)?null:{from:m.current,time:m.current.time,at:clock};
   m.current=next;
  }
  for(const a of Object.values(m.actions))if(a!==next&&a!==(m.fade&&m.fade.from))a.stop();
@@ -281,6 +287,6 @@ function aimArm(m,side,target,weight=1){
  m.g.updateMatrixWorld(true);
  return {ok:true,reach,distance:hand.getWorldPosition(end).distanceTo(goal)};
 }
-const api={load,create,begin,delta,dropHips,aimArm,play,clearGestures,gestures:GESTURES,version:'0.9',fallback:'0.8',ASSET_URL};
+const api={load,create,begin,delta,dropHips,aimArm,play,clearGestures,hasGesture,gestures:GESTURES,version:'0.9',fallback:'0.8',ASSET_URL};
 window.StudioRealistic=api;
 })();
