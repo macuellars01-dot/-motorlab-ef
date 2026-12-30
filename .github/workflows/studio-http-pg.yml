@@ -39,9 +39,19 @@ jobs:
           code=$?
           cat /tmp/sync-http.log
           if [ "$code" -ne 0 ]; then
-            tail -n 25 /tmp/sync-http.log | while IFS= read -r line; do
-              echo "::error title=sync-http::${line}"
+            tail -n 25 /tmp/sync-http.log | sed 's/%/%25/g' | while IFS= read -r line; do
+              echo "::error file=tests/test_sync_http.py,line=1,col=1,title=sync-http::${line}"
             done
             exit "$code"
           fi
-      - run: python -B tests/http_pg.py
+      - run: |
+          set +e
+          python -B tests/http_pg.py > /tmp/http-pg.log 2>&1
+          code=$?
+          cat /tmp/http-pg.log
+          if [ "$code" -ne 0 ]; then
+            tail -n 25 /tmp/http-pg.log | sed 's/%/%25/g' | while IFS= read -r line; do
+              echo "::error file=tests/http_pg.py,line=1,col=1,title=http-pg::${line}"
+            done
+            exit "$code"
+          fi

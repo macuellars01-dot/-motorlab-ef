@@ -28,7 +28,7 @@ else
   code=$?
   cat "$log"
   tail -n 25 "$log" | sed 's/%/%25/g' | while IFS= read -r line; do
-    printf '::error title=%s::%s\n' "$test_file" "$line"
+    printf '::error file=%s,line=1,col=1,title=%s::%s\n' "$test_file" "$test_file" "$line"
   done
   exit "$code"
 fi

@@ -95,7 +95,8 @@ def main():
     created_game = "pg-game-" + uuid4().hex
     deleted_game = "pg-delete-" + uuid4().hex
     atomic_game = "pg-atomic-" + uuid4().hex
-    pedagogy_id = "studio:pg-" + uuid4().hex
+    pedagogy_record_id = "pg-" + uuid4().hex
+    pedagogy_id = "studio:" + pedagogy_record_id
     try:
         assert sync([], token="incorrecto")[0] == 401
         assert request("POST", "/sync", {"items": []})[0] == 409
@@ -170,8 +171,8 @@ def main():
         # el plan aunque otro dispositivo actualice con la revisión correcta.
         from tests.test_pedagogical_persistence import model, scene
         record = scene()
-        record["id"] = pedagogy_id.split(":", 1)[1]
-        record.update(gameId="128p-001", updated="2026-12-30T10:00:00+00:00")
+        record.update(id=pedagogy_record_id, gameId="128p-001",
+                      updated="2026-12-30T10:00:00+00:00")
         item = {"type": "studio-representation", "id": pedagogy_id, "version": 0,
                 "deleted": False, "data": record, "updatedAt": record["updated"]}
         status, created = sync([item])
