@@ -34,5 +34,14 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install 'psycopg[binary]==3.2.13'
       - run: |
-          python -B -m unittest tests.test_sync_http
-          python -B tests/http_pg.py
+          set +e
+          python -B -m unittest tests.test_sync_http -v > /tmp/sync-http.log 2>&1
+          code=$?
+          cat /tmp/sync-http.log
+          if [ "$code" -ne 0 ]; then
+            tail -n 25 /tmp/sync-http.log | while IFS= read -r line; do
+              echo "::error title=sync-http::${line}"
+            done
+            exit "$code"
+          fi
+      - run: python -B tests/http_pg.py
