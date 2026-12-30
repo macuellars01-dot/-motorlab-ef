@@ -306,12 +306,21 @@ function pathState(o,t){
 }
 function basePositionAt(o,t){const s=pathState(o,t);return {x:s.x,y:s.y}}
 // Underbote: dos calles, pase raso, una vuelta completa y salida del relevo.
-function isUnderbote(g){
- return /\bunder[ -]?bote\b/.test(norm(g?.title));
+function isTunnelRelay(g){
+ const rules=norm(g?.description).replace(/\s+/g,' ');
+ if(/\bunder[ -]?bote\b/.test(norm(g?.title)))return true;
+ // Solo seleccionar la plantilla si la ficha especifica el ciclo completo.
+ return /\b(dos|2) (equipos|filas)\b/.test(rules)&&/\bfilas?\b/.test(rules)
+  &&/\b(balon|pelota)\b/.test(rules)&&/entre (las |sus )?piernas/.test(rules)
+  &&/\b(ultimo|ultima)\b/.test(rules)&&/\b(primer[oa]?)\b/.test(rules)
+  &&/\b(botando|bota|botar)\b/.test(rules)&&/rodea\w* (?:el |un |su )?cono\b/.test(rules)
+  &&/\b(final|cola) de (?:la |su )?fila/.test(rules)
+  &&!/(sin botar|sin bote|no (?:se )?bota|tres (equipos|filas)|cuatro (equipos|filas))/.test(rules);
 }
-window.studioIsUnderbote=isUnderbote;
-function underboteScene(n,title){
- if(!Number.isInteger(n)||n<6||n>60)throw Error("Underbote necesita de 6 a 60 alumnos.");
+const isUnderbote=isTunnelRelay; // Compatibilidad con el importador anterior.
+window.studioIsUnderbote=isTunnelRelay;
+function tunnelRelayScene(n,title){
+ if(!Number.isInteger(n)||n<6||n>60)throw Error("El relevo necesita de 6 a 60 alumnos.");
  const items=[],step=Math.min(36,Math.floor(435/(Math.ceil(n/2)-1)));
  const scale=Math.min(1,step/30);
  const add=(kind,x,y,color,extra={})=>{
@@ -346,6 +355,20 @@ function underboteScene(n,title){
   [18,'El primero recoge y sale botando.'],[39,'Rodea el cono y vuelve por fuera.'],
   [68,'Se coloca al final y lanza por el túnel.'],[86,'El siguiente recoge el balón y sale botando.']];
  return {objects:items,duration:20,presentation:{title:title.slice(0,100),cues:cues.map(([at,text])=>({at,text,blue:null,red:null}))}};
+}
+// Apoyo bilateral durante una flexión o recepción estática.
+// La postura explícita de túnel tiene prioridad sobre la base común.
+const underboteScene=tunnelRelayScene;
+function stanceAt(o,t,moving){
+ if(moving)return 0;
+ let spread=underboteStance(o,t);
+ for(const c of o.motionCues||[]){
+  if(t<c.from||t>c.to)continue;
+  const width=c.action==='crouch'?.48:c.action==='catch'?.32:0;
+  const fade=Math.min(3,(c.to-c.from)/3);
+  if(width&&fade>0)spread=Math.max(spread,width*Math.min(1,(t-c.from)/fade,(c.to-t)/fade));
+ }
+ return spread;
 }
 function underboteStance(o,t){
  if(!o.underbote)return 0;
@@ -603,8 +626,8 @@ window.studioForGame=(id,container)=>{
  quick.type="button";quick.className="primary";quick.textContent=readyAutoRecord(id)?"Ver 3D automático":"Generar 3D automáticamente";quick.dataset.auto3dGame=String(id);quickStatus.setAttribute("role","status");
  quick.onclick=async()=>{
   const ready=readyAutoRecord(id);
-  if(ready&&(!isUnderbote(catalog().find(g=>String(g.id)===String(id)))||!window.studioAutoNeedsUpdate(id))){gameDialog.close();openRecord(ready,true);return}
-  if(ready&&!confirm("¿Regenerar el 3D automático de Underbote con dos filas? Se sustituirá la versión automática anterior."))return;
+  if(ready&&(!isTunnelRelay(catalog().find(g=>String(g.id)===String(id)))||!window.studioAutoNeedsUpdate(id))){gameDialog.close();openRecord(ready,true);return}
+  if(ready&&!confirm("¿Regenerar el 3D automático del relevo con dos filas? Se sustituirá la versión automática anterior."))return;
   quick.disabled=true;quickStatus.textContent="Preparando la representación…";
   try{const result=await window.studioAutoGenerate(id);quickStatus.textContent=result.message;if(result.record){quick.textContent="Ver 3D automático";if(gameDialog.open&&quick.isConnected){gameDialog.close();openRecord(result.record,true)}}}
   catch(e){quickStatus.textContent=e.message}finally{quick.disabled=false}
@@ -1129,8 +1152,8 @@ window.studioAutoGenerate=(gameId,options={})=>{
   // en lugar de inventar una representación incorrecta. Gemini sigue
   // disponible con «Generar propuesta» desde el editor.
   let decoded,explanation;
-  if(isUnderbote(g)){
-   const local=underboteScene(students,g.title);
+  if(isTunnelRelay(g)){
+   const local=tunnelRelayScene(students,g.title);
    decoded=local.objects;explanation={duration:local.duration,presentation:local.presentation};
   }else{
   const response=await fetch(cfg.url.replace(/\/$/,"")+"/ai/chat",{method:"POST",headers:{"Content-Type":"application/json","X-MotorLab-Token":cfg.token},body:JSON.stringify({operation:"generate_diagram",students,counts,animated:true,choreography:true,presentation:true,provider:"simulated",prompt:"Crea una representación 3D ilustrativa y editable de una ronda del juego con la última versión de las reglas de la ficha.",catalog:[{id:g.id}] }),signal:AbortSignal.timeout(90000)});
@@ -1538,7 +1561,7 @@ const SHOT_HIT_RADIUS=.35;
 // Generación del motor de representaciones: una representación sellada con
 // una generación anterior se regenera al abrirse, porque las capacidades
 // universales (composiciones, secuencia, impactos, persistencia) cambiaron.
-function motorFor(game){return isUnderbote(game)?'underbote-v2':MOTOR_GENERATION}
+function motorFor(game){return isTunnelRelay(game)?'underbote-v2':MOTOR_GENERATION}
 const MOTOR_GENERATION="10-derribe-rapido";
 function validCues(o){
  if(o.motionCues===undefined)return true;
@@ -2014,10 +2037,10 @@ function setupStudio3D(){
     const avatar=window.StudioRealistic.create(realistic,o);
     // El GLB comparte una textura. Recolorear solo el tejido azul, sin
     // alterar el material original de los demás juegos.
-    if(o.underbote)avatar.g.traverse(mesh=>{
+    avatar.g.traverse(mesh=>{
      if(!mesh.isSkinnedMesh||!mesh.material?.map)return;
      const shirt=mesh.material.clone();
-     shirt.customProgramCacheKey=()=>'underbote-shirt-2';
+     shirt.customProgramCacheKey=()=>'studio-shirt-1';
      shirt.onBeforeCompile=shader=>{
       shader.uniforms.laneTint={value:new T.Color(o.color)};
       shader.fragmentShader='uniform vec3 laneTint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
@@ -2025,7 +2048,7 @@ function setupStudio3D(){
        float fabric = smoothstep(0.008,0.055,diffuseColor.b-max(diffuseColor.r,diffuseColor.g));
        diffuseColor.rgb=mix(diffuseColor.rgb,laneTint*clamp(diffuseColor.b*3.0,0.38,1.2),fabric);`);
      };
-     mesh.material=shirt;
+     mesh.material=shirt;mesh.userData.studioShirt=shirt;
     });
     scene.add(avatar.g);
      return {g:avatar.g,pose:avatar.pose,spin:null,ring:null,batch:{before:1,after:1},key:o.kind+'|'+o.color+'|'+JSON.stringify(props),real:true,avatar};
@@ -2099,7 +2122,7 @@ function setupStudio3D(){
   scene.add(root);
   return {g:root,pose,spin,ring:hoopRing,batch,key:o.kind+'|'+o.color+'|'+JSON.stringify(props)};
  }
- function disposeModel(model){if(model.real){scene.remove(model.g);return}const materials=new Set(),textures=new Set();model.g.traverse(n=>{if(n.isMesh){n.geometry.dispose();materials.add(n.material);if(n.material.map)textures.add(n.material.map)}});textures.forEach(t=>t.dispose());materials.forEach(m=>m.dispose());scene.remove(model.g)}
+ function disposeModel(model){if(model.real){model.g.traverse(n=>n.userData.studioShirt?.dispose());scene.remove(model.g);return}const materials=new Set(),textures=new Set();model.g.traverse(n=>{if(n.isMesh){n.geometry.dispose();materials.add(n.material);if(n.material.map)textures.add(n.material.map)}});textures.forEach(t=>t.dispose());materials.forEach(m=>m.dispose());scene.remove(model.g)}
  // Local, procedural venues: no external assets, downloads or paid API calls.
  function floorTexture(){
   const canvas=document.createElement("canvas");canvas.width=1024;canvas.height=640;
@@ -2274,6 +2297,18 @@ function setupStudio3D(){
    if(actors.size>0&&actors.size<=3&&ids.length<=7){
     mode=actors.size>1||linked.size||props.size>1?"group":moving.size?"follow":detail.size?"close":"group";
    }
+   // En una actividad colectiva, seguir a quienes manipulan el material
+   // aunque toda la clase avance. Conservar pases y tiros completos.
+   if(mode==="wide"&&!linked.size&&actors.size>3){
+    const focus=new Set(),handlers=new Set();
+    for(const o of objects)for(const c of o.carryCues||[]){
+     if(!validIds.has(c.player)||!overlap(c.from/100,c.to/100,start,end))continue;
+     focus.add(o.id);focus.add(c.player);handlers.add(c.player);
+    }
+    if(handlers.size&&handlers.size<=3&&focus.size<=7){
+     result.push({start,end,mode:handlers.size===1?"follow":"group",ids:[...focus]});continue;
+    }
+   }
    if(allPaired&&!props.size){
     const activePairs=pairs.filter(pair=>pair.every(id=>detail.has(id)));
     if(activePairs.length){result.push({start,end,mode:"close",ids:activePairs[i%activePairs.length]});continue}
@@ -2382,23 +2417,6 @@ function setupStudio3D(){
  function updateCamera(){
   const aspect=Math.max(1,panel.clientWidth)/Math.max(1,panel.clientHeight);
   if(cameraChoice.value==="auto"){
-   const balls=objects.filter(o=>o.underbote==='roll');
-   if(balls.length===2){
-    // Mantener ambas calles en cuadro y acercar la recepción y el bote.
-    const t=100*progress;
-    const zoom=smooth01((t-3)/12);
-    const focus=balls.map(o=>toWorld(positionAt(o,progress)));
-    const center=toWorld({x:378,y:240});
-    const x=center.x+zoom*((focus[0].x+focus[1].x)/2-center.x),z=center.z;
-    camera.position.set(x+7,10,z+16);camera.up.set(0,1,0);camera.lookAt(x,.7,z);camera.updateMatrixWorld(true);
-    let span=0;
-    for(const v of focus)for(const dx of [-2.3,2.3])for(const dz of [-.65,.65])for(const h of [0,1.85]){
-     const q=new T.Vector3(v.x+dx,h,v.z+dz).applyMatrix4(camera.matrixWorldInverse);
-     span=Math.max(span,Math.abs(q.x)/aspect,Math.abs(q.y));
-    }
-    span=Math.max(span*1.12,(1-zoom)*Math.max(5.7,9.7/aspect)+zoom*3.6);
-    camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;camera.updateProjectionMatrix();return;
-   }
    if(autoCamera(aspect))return;
   }else{delete panel.dataset.directorShot;delete panel.dataset.directorIds;delete panel.dataset.cameraBlend;}
   const vertical=cameraChoice.value==='vertical',top=cameraChoice.value==='top',orbit=cameraChoice.value==='orbit';
@@ -2465,7 +2483,7 @@ function setupStudio3D(){
   }
   if(!segments.length)return -(o.angle||0)*Math.PI/180;
   const from=(o.start??0)/100,to=(o.end??100)/100;
-  const distance=total*Math.max(0,Math.min(1,(t-from)/Math.max(.001,to-from)));
+  const distance=pathState(o,t).d;
   const look=total*.30/Math.max(.01,seconds*(to-from));
   for(let i=1;i<segments.length;i++){
    const prev=segments[i-1],next=segments[i],radius=Math.min(prev.len*.45,next.len*.45,look);
@@ -2671,7 +2689,7 @@ function setupStudio3D(){
   breathingMouth.scale.y=.35+.26*(1+Math.sin(clock*4.8))*exertion;
   gazeGroups.forEach(g=>{g.position.x=.006*Math.sin(clock*.85+o.id);g.position.y=-.008*focus});
   brows.forEach((b,i)=>{const sign=i===0?-1:1;b.position.y=.073+.006*exertion;b.rotation.z=sign*(.10-.22*focus)});
-  const spread=underboteStance(o,t);
+  const spread=stanceAt(o,t,moving);
   if(spread)for(const leg of legs)leg.rotation.z=Math.sign(leg.position.x)*.55*spread;
   const floor=Math.min(...legs.map(leg=>footFloor(leg,body)));
   body.position.y=.006-floor+lift;
@@ -2812,7 +2830,7 @@ function poseRealistic(m,o,moving,seconds){
  if(has('carry_walk')||has('carry_run')||has('stilts_walk')){
   if(!hasG('carry')){D('LeftArm','x',-.45);D('RightArm','x',-.45);D('LeftForeArm','x',-.55);D('RightForeArm','x',-.55)}
  }
- const spread=underboteStance(o,t);
+ const spread=stanceAt(o,t,moving);
  if(spread){
   for(const name of ['LeftUpLeg','RightUpLeg']){
    const leg=av.bones[name];
@@ -2822,12 +2840,12 @@ function poseRealistic(m,o,moving,seconds){
    D(name.replace('UpLeg','Foot'),'z',-sign*.55*spread);
   }
  }
- if(o.underbote&&!moving){
+ if((spread||o.underbote)&&!moving){
   m.g.updateMatrixWorld(true);
   const low=Math.min(...av.pose.legs.map(leg=>leg.userData.sole.matrixWorld.elements[13]));
   m.g.position.y+=.012*scale-low;
   m.g.updateMatrixWorld(true);
-  if(bend>0){
+  if(o.underbote&&bend>0){
    const push=o.underbote==='line'||(o.underbote==='runner'&&t>=72);
    const shift=push?.12*smooth01(Math.max(0,Math.min(1,(t-(t<50?5:76))/2))):0;
    for(let i=0;i<2;i++){
@@ -3095,7 +3113,7 @@ function poseRealistic(m,o,moving,seconds){
    if(m&&m.key!==o.kind+'|'+o.color+'|'+JSON.stringify(o.props||{})){disposeModel(m);models.delete(o.id);m=null}
    if(!m){m=model(o);models.set(o.id,m)}
    const p=positionAt(o,progress),q=toWorld(p),a=positionAt(o,Math.max(0,progress-.001)),b=positionAt(o,Math.min(1,progress+.001));
-   const moving=progress>=(o.start??0)/100&&progress<(o.end??100)/100&&(Math.hypot(b.x-a.x,b.y-a.y)>.0001||(o.kind==='alumno'&&!o.underbote&&points(o).some((p,i,pts)=>i&&Math.hypot(p.x-pts[i-1].x,p.y-pts[i-1].y)>.0001)));
+   const moving=progress>=(o.start??0)/100&&progress<(o.end??100)/100&&(Math.hypot(b.x-a.x,b.y-a.y)>.0001||(o.kind==='alumno'&&!o.path.some(q=>Number.isInteger(q.at))&&points(o).some((p,i,pts)=>i&&Math.hypot(p.x-pts[i-1].x,p.y-pts[i-1].y)>.0001)));
    m.g.position.set(q.x,0,q.z);m.g.scale.setScalar(o.scale||1);
    m.g.rotation.set(0,-(o.angle||0)*Math.PI/180,0);if(m.spin)m.spin.rotation.set(0,0,0);if(m.ring&&!o.carryCues?.length)m.ring.rotation.x=-Math.PI/2;
    if(o.kind==='alumno'&&o.path.length)m.g.rotation.y=pathFacing(o,progress,seconds);
@@ -3223,8 +3241,8 @@ function poseRealistic(m,o,moving,seconds){
     const foot=carryAction==='dribble';
     const forward=(foot?.53+.17*Math.sin(pulse*Math.PI*2):.28)*s,side=(foot?.10*Math.cos(pulse*Math.PI*2):.30)*s;
     const x=p.x+Math.sin(yaw)*forward+Math.cos(yaw)*side,z=p.z+Math.cos(yaw)*forward-Math.sin(yaw)*side;
-    const tunnel=o.underbote==='roll'&&!foot;
-    if(tunnel&&carrier.avatar){
+    const handBounce=carryAction==='bounce';
+    if(handBounce&&carrier.avatar){
      const shoulder=arm.getWorldPosition(new T.Vector3());
      const reach=shoulder.distanceTo(joint.getWorldPosition(new T.Vector3()))+joint.getWorldPosition(new T.Vector3()).distanceTo(arm.userData.tip.getWorldPosition(new T.Vector3()));
      const down=.57+.48*Math.sin(Math.PI*pulse)**2;
@@ -3238,7 +3256,7 @@ function poseRealistic(m,o,moving,seconds){
     // at the low point the ball rests on the court.
     const ballScale=o.scale||1;
     const high=foot?0:Math.max(0,hand.y-.23*ballScale-.035*s);
-    const height=foot?0:high*(tunnel?1-4*Math.min(pulse,1-pulse)**2:Math.abs(2*pulse-1)**.78);
+    const height=foot?0:high*(handBounce?1-4*Math.min(pulse,1-pulse)**2:Math.abs(2*pulse-1)**.78);
     const px=foot?x:hand.x,pz=foot?z:hand.z;
     m.g.position.set(base.x+(px-base.x)*blend,height*blend,base.z+(pz-base.z)*blend);
     m.g.rotation.y=yaw;
