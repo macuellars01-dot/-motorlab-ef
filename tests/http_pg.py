@@ -48,6 +48,10 @@ def sync(items, known=(), token=TOKEN):
     return request("POST", "/api/sync", {"items": items, "known": list(known)}, token=token)
 
 
+def item_of(payload, key):
+    return next(row for row in payload["items"] if row["id"] == key)
+
+
 def game(key, title, second):
     stamp = f"2026-12-30T10:00:{second:02d}+00:00"
     return {"type": "game", "id": key, "version": 0, "deleted": False,
@@ -105,7 +109,7 @@ def main():
         # Dos dispositivos: A crea, B intenta editar con revisión obsoleta.
         status, first = sync([game(created_game, "Versión A", 1)])
         assert status == 200, (status, first)
-        remote_a = first["items"][0]
+        remote_a = item_of(first, created_game)
         assert remote_a["version"] == 1 and remote_a["data"]["title"] == "Versión A"
         stale = game(created_game, "Versión B", 2)
         status, conflict = sync([stale])
@@ -113,16 +117,16 @@ def main():
         assert conflict["remote"]["data"]["title"] == "Versión A"
         stale["version"] = conflict["remote"]["version"]
         status, second = sync([stale])
-        assert status == 200 and second["items"][0]["version"] == 2, (status, second)
-        assert second["items"][0]["data"]["title"] == "Versión B"
+        assert status == 200 and item_of(second, created_game)["version"] == 2, (status, second)
+        assert item_of(second, created_game)["data"]["title"] == "Versión B"
         status, conflict = sync([remote_a])
         assert status == 409 and conflict["remote"]["version"] == 2
 
         # Reintento idempotente y misma información con otra marca temporal.
         status, retry = sync([game(created_game, "Versión B", 2) | {"version": 1}])
-        assert status == 200 and retry["items"][0]["version"] == 2
+        assert status == 200 and item_of(retry, created_game)["version"] == 2
         status, same = sync([game(created_game, "Versión B", 9) | {"version": 2}])
-        assert status == 200 and same["items"][0]["version"] == 2
+        assert status == 200 and item_of(same, created_game)["version"] == 2
 
         # Dos escrituras concurrentes con la misma revisión base: una gana.
         race = "pg-race-" + uuid4().hex
@@ -155,17 +159,17 @@ def main():
 
         # Baja lógica y conflicto con una edición antigua.
         status, created = sync([game(deleted_game, "Original", 1)])
-        assert status == 200 and created["items"][0]["version"] == 1
+        assert status == 200 and item_of(created, deleted_game)["version"] == 1
         tombstone = {"type": "game", "id": deleted_game, "version": 1, "deleted": True,
                      "data": None, "updatedAt": "2026-12-30T10:00:05+00:00"}
         status, deleted = sync([tombstone])
-        assert status == 200 and deleted["items"][0]["version"] == 2
-        assert deleted["items"][0]["deleted"] is True
+        assert status == 200 and item_of(deleted, deleted_game)["version"] == 2
+        assert item_of(deleted, deleted_game)["deleted"] is True
         late = game(deleted_game, "Tarde", 2) | {"version": 1}
         status, conflict = sync([late])
         assert status == 409 and conflict["remote"]["deleted"] is True
         status, repeat = sync([tombstone])
-        assert status == 200 and repeat["items"][0]["version"] == 2
+        assert status == 200 and item_of(repeat, deleted_game)["version"] == 2
 
         # Representación con ficha pedagógica: sincroniza, valida y conserva
         # el plan aunque otro dispositivo actualice con la revisión correcta.
@@ -177,8 +181,8 @@ def main():
                 "deleted": False, "data": record, "updatedAt": record["updated"]}
         status, created = sync([item])
         assert status == 200, (status, created)
-        assert created["items"][0]["version"] == 1
-        assert created["items"][0]["data"]["pedagogy"]["plan"] == record["pedagogy"]["plan"]
+        assert item_of(created, pedagogy_id)["version"] == 1
+        assert item_of(created, pedagogy_id)["data"]["pedagogy"]["plan"] == record["pedagogy"]["plan"]
         stale_record = json.loads(json.dumps(item))
         stale_record["data"]["name"] = "Cambiada"
         stale_record["data"]["updated"] = "2026-12-30T11:00:00+00:00"
@@ -187,8 +191,8 @@ def main():
         assert status == 409 and conflict["remote"]["data"]["name"] == record["name"]
         stale_record["version"] = conflict["remote"]["version"]
         status, updated = sync([stale_record])
-        assert status == 200 and updated["items"][0]["version"] == 2
-        assert updated["items"][0]["data"]["pedagogy"]["model"] == model()
+        assert status == 200 and item_of(updated, pedagogy_id)["version"] == 2
+        assert item_of(updated, pedagogy_id)["data"]["pedagogy"]["model"] == model()
         invalid = json.loads(json.dumps(stale_record))
         invalid["version"] = 2
         invalid["data"]["pedagogy"]["plan"]["steps"][0]["to"] = 9
