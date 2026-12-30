@@ -1017,7 +1017,8 @@ const fingerprint=({version,...record})=>JSON.stringify(stable(withSyncDate(reco
 const contentBody=record=>{
   if(record.deleted)return JSON.stringify({type:record.type,id:record.id,deleted:true});
   if(!record.data)return JSON.stringify({type:record.type,id:record.id});
-  const {updatedAt,updated,...data}=record.data;
+  const data={...record.data};
+  delete data[record.type==='studio-representation'?'updated':'updatedAt'];
   return JSON.stringify(stable({type:record.type,id:record.id,deleted:false,data}));
 };
 const sameContent=(a,b)=>!!a&&!!b&&contentBody(a)===contentBody(b);
@@ -1198,14 +1199,28 @@ async function performSync(opts){
       if(!row||row.version<previous.version||
          (row.version===previous.version&&(previous.sha256?row.sha256!==previous.sha256:row.body!==previous.body)))throw Error(outdated);
     }
-    if(changes.some(r=>next[recordKey(r)]?.body!==fingerprint(r)))throw Error('Falta confirmación del NAS');
+    // El servidor puede conservar su revisión si solo cambió la fecha.
+    // Verificar también los registros omitidos al reconciliar con la base.
+    const studioDates=new Set();
+    for(const row of local){
+      if(row.type!=='studio-representation'||row.deleted)continue;
+      const key=recordKey(row),remote=next[key]?.raw;
+      if(remote&&remote.deleted===false&&remote.data&&sameContent(row,remote)
+         &&(!Object.hasOwn(remote.data,'updated')||remote.data.updated===remote.updatedAt)
+         &&fingerprint(row)!==next[key].body)studioDates.add(key);
+    }
+    for(const r of changes){
+      const key=recordKey(r);
+      if(next[key]?.body!==fingerprint(r)&&!studioDates.has(key))
+        throw Error(r.type==='studio-representation'?'Studio · '+(next[key]?'el contenido devuelto difiere':'registro ausente en la respuesta'):'Falta confirmación del NAS');
+    }
     if(JSON.stringify(local)!==JSON.stringify(buildLocalRecords())){
       const partial={...baseline};
       for(const r of changes)partial[recordKey(r)]=next[recordKey(r)];
       persistVersions(partial);
       setSyncState('pending');scheduleSync();return false;
     }
-    const incoming=items.map(withSyncDate).filter(r=>baseline[recordKey(r)]?.version!==r.version||baseline[recordKey(r)]?.body!==fingerprint(r));
+    const incoming=items.map(withSyncDate).filter(r=>studioDates.has(recordKey(r))||baseline[recordKey(r)]?.version!==r.version||baseline[recordKey(r)]?.body!==fingerprint(r));
     mergeRemote(incoming);
     window.studioSync.apply(incoming);
     const confirmed=buildLocalRecords();
