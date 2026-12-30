@@ -4,6 +4,8 @@
  * Cubre «Conejos en la Cueva» (aros verticales lejos de sus portadores),
  * «El pañuelo» (pañuelo lejos del recorrido) y «El espejo» (sin transportes). */
 const assert=require('node:assert/strict');
+const os=require('node:os');
+const nodePath=require('node:path');
 const {spawn}=require('node:child_process');
 const {chromium}=require('playwright');
 const PORT=8799;
@@ -222,10 +224,10 @@ const waitReady=(server)=>new Promise((resolve,reject)=>{
   for(const h of end.carry)assert.ok(h.carrier,'Aro sin portador al final');
   const armsEnd=end.motion.filter(m=>Math.max(m.arms[0][0],m.arms[1][0])<-.4);
   assert.ok(armsEnd.length>=2,'Nadie sostiene el aro al final');
-  await panel.screenshot({path:'/private/tmp/v8448-ia-circuito.png'});
+  await panel.screenshot({path:nodePath.join(os.tmpdir(),'v8448-ia-circuito.png')});
   await studio.locator('[data-camera-3d]').selectOption('close');
   await page.waitForTimeout(400);
-  await panel.screenshot({path:'/private/tmp/v8448-ia-circuito-cerca.png'});
+  await panel.screenshot({path:nodePath.join(os.tmpdir(),'v8448-ia-circuito-cerca.png')});
   await studio.locator('[data-camera-3d]').selectOption('wide');
   assert.deepEqual(errors,[]);
   console.log('OK generación real de representaciones: planificación espacial repara recogidas lejanas (cueva 24 alumnos y 2 aros, pañuelo, espejo) con motor v08-rigged');
