@@ -1,0 +1,38 @@
+name: Studio HTTP PostgreSQL
+on:
+  push:
+    branches: [ludomundo-antigravity-desarrollo, ludomundo-2-studio, ludomundo-2-final]
+  workflow_dispatch:
+jobs:
+  http:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ci-postgres-password
+          POSTGRES_DB: ludo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ludo"
+          --health-interval 3s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: ci-postgres-password
+      PGDATABASE: ludo
+      MOTORLAB_TOKEN: ci-synthetic-motorlab-token-0123456789abcdef
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'psycopg[binary]==3.2.13'
+      - run: |
+          python -B -m unittest tests.test_sync_http
+          python -B tests/http_pg.py

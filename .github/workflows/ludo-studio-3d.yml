@@ -36,23 +36,28 @@ jobs:
       - run: node --check tests/studio-smoke.cjs && node --check tests/studio-hoop-spin.cjs && node --check tests/studio-hoop-cave.cjs && node --check tests/studio-ai-transport.cjs
       - run: npm install --no-save --package-lock=false playwright@1.51.1
       - run: npx playwright install --with-deps chromium webkit
-      - name: Run existing Studio browser regression
-        run: |
-          python3 -m http.server 8765 > /tmp/ludostudio-http.log 2>&1 &
-          server=$!
-          trap 'kill "$server" 2>/dev/null || true' EXIT
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
-          node tests/studio-channels.cjs
-          node tests/studio-hoop-spin.cjs
-          node tests/studio-hoop-cave.cjs
-          node tests/studio-catalog.cjs
-          node tests/studio-auto.cjs
-          node tests/studio-ai-transport.cjs
-          node tests/studio-pedagogy.cjs
-          node tests/studio-3d-preview.cjs
-          node tests/studio-contact-surface.cjs
-          node tests/studio-class-preview.cjs
-          node tests/studio-smoke.cjs
+      - name: Browser canals
+        run: sh tests/run-studio-browser.sh tests/studio-channels.cjs
+      - name: Browser hoop spin
+        run: sh tests/run-studio-browser.sh tests/studio-hoop-spin.cjs
+      - name: Browser hoop cave
+        run: sh tests/run-studio-browser.sh tests/studio-hoop-cave.cjs
+      - name: Browser catálogo
+        run: sh tests/run-studio-browser.sh tests/studio-catalog.cjs
+      - name: Browser 3D automático
+        run: sh tests/run-studio-browser.sh tests/studio-auto.cjs
+      - name: Browser transporte IA
+        run: sh tests/run-studio-browser.sh tests/studio-ai-transport.cjs
+      - name: Browser persistencia pedagógica
+        run: sh tests/run-studio-browser.sh tests/studio-pedagogy.cjs
+      - name: Browser vista previa 3D
+        run: sh tests/run-studio-browser.sh tests/studio-3d-preview.cjs
+      - name: Browser contacto superficie
+        run: sh tests/run-studio-browser.sh tests/studio-contact-surface.cjs
+      - name: Browser vista de clase
+        run: sh tests/run-studio-browser.sh tests/studio-class-preview.cjs
+      - name: Browser humo Studio
+        run: sh tests/run-studio-browser.sh tests/studio-smoke.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
