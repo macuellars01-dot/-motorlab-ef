@@ -306,6 +306,63 @@ function pathState(o,t){
 }
 function basePositionAt(o,t){const s=pathState(o,t);return {x:s.x,y:s.y}}
 // Underbote: dos calles, pase raso, una vuelta completa y salida del relevo.
+function standingHoopRelay(g){
+ const s=norm([g?.description,g?.organization,g?.development,g?.rules].flat().join(' '));
+ return /\baros?\b/.test(s)&&/vertical|de pie|apoyado en el suelo/.test(s)
+  &&/atrav|pas[a-z]* (?:por |dentro)|cruz/.test(s)&&/relev|sustitu|intercambi/.test(s)
+  &&/sujet|sosten|sostie|agarr|coge/.test(s)&&/vuelv|regres|volv/.test(s)
+  &&!/buscar el aro|a (?:recoger|coger) el aro|dos aros por/.test(s);
+}
+function standingHoopScene(n,title,lanes=2){
+ if(!Number.isInteger(n)||n<3*lanes||n>60)throw Error('Se necesitan al menos tres participantes por fila.');
+ const objects=[],cue=(action,from,to)=>({action,from,to});
+ for(let lane=0;lane<lanes;lane++){
+  const size=Math.floor(n/lanes)+(lane<n%lanes?1:0),y=40+(lane+.5)*400/lanes;
+  const front=390,far=650,step=Math.min(32,344/(size-2)),tail=front-step*(size-2);
+  const slot=j=>front-step*j,point=(x,at,offset=0)=>({x,y:y+offset,at});
+  const player=(x,offset=0)=>{
+   const p={id:objects.length+1,kind:'alumno',color:['#2563eb','#ef4444','#16a34a'][lane],
+    x,y:y+offset,relayFacing:true,angle:270,start:0,end:100,path:[],motionCues:[]};
+   objects.push(p);return p;
+  };
+  // El relevo se hace desde lados opuestos para dejar libre el paso.
+  const holder=player(far,16),queue=Array.from({length:size-1},(_,j)=>player(slot(j)));
+  const hoop={kind:'aro',id:objects.length+1,color:'#fbbf24',x:far,y,path:[],carryCues:[]};
+  objects.push(hoop);
+  function hold(p,from,to,side){
+   p.motionCues.push(cue('hold_hoop_vertical',from,to));
+   hoop.carryCues.push({player:p.id,from,to});
+   p.path.push(point(far,to,16*side));
+  }
+  function returnToLine(p,t,side){
+   p.path.push(point(far-28,t+2,36*side),point(front,t+13,20*side),
+    point(front,t+15,20*side),point(tail,t+24,32*side),point(tail,t+26));
+  }
+  hold(holder,0,24,1);returnToLine(holder,24,1);
+  // Tras el segundo arranque también avanza quien regresó primero.
+  holder.path.push(point(tail,52),point(slot(size-3),57));
+  queue.forEach((p,j)=>{
+   if(j>0)p.path.push(point(slot(j),8),point(slot(j-1),13));
+   if(j>1){p.path.push(point(slot(j-1),52),point(slot(j-2),57));return}
+   const start=j?40:4,side=j?1:-1;
+   p.path.push(point(front,start),point(far,start+13),point(far+26,start+16),
+    point(far+26,start+18,16*side),point(far,start+20,16*side));
+   p.motionCues.push(cue('approach_hoop',start,start+10),cue('duck_hoop',start+10,start+16),
+    cue('pass_through_hoop',start+12,start+14));
+   hold(p,start+20,j?96:60,side);
+   if(!j)returnToLine(p,60,side);
+  });
+  const third=queue[2]||holder;
+  third.path.push(point(front,76),point(far,89),point(far+26,92),point(far+26,94,-16),point(far,96,-16));
+  third.motionCues.push(cue('approach_hoop',76,86),cue('duck_hoop',86,92),cue('pass_through_hoop',88,90));
+  hold(third,96,100,-1);
+ }
+ const captions=[[0,'Un compañero sostiene el aro vertical, apoyado en el suelo.'],
+ [5,'El primero corre y atraviesa el aro agachado.'],[24,'Quien ha pasado sostiene el aro. Su compañero vuelve a la fila.'],
+ [39,'Al recibir el relevo sale el siguiente. Quien vuelve se coloca al final.'],
+ [60,'Se intercambian los papeles y el aro sigue en su sitio.'],[75,'El siguiente sale cuando su compañero llega a la fila.']];
+ return {objects,duration:24,presentation:{title:title.slice(0,100),cues:captions.map(([at,text])=>({at,text,blue:null,red:null}))}};
+}
 function isTunnelRelay(g){
  const rules=norm(g?.description).replace(/\s+/g,' ');
  if(/\bunder[ -]?bote\b/.test(norm(g?.title)))return true;
@@ -626,13 +683,29 @@ window.studioForGame=(id,container)=>{
  quick.type="button";quick.className="primary";quick.textContent=readyAutoRecord(id)?"Ver 3D automático":"Generar 3D automáticamente";quick.dataset.auto3dGame=String(id);quickStatus.setAttribute("role","status");
  quick.onclick=async()=>{
   const ready=readyAutoRecord(id);
-  if(ready&&(!isTunnelRelay(catalog().find(g=>String(g.id)===String(id)))||!window.studioAutoNeedsUpdate(id))){gameDialog.close();openRecord(ready,true);return}
+  if(ready&&(!(isTunnelRelay(card)||standingHoopRelay(card))||!window.studioAutoNeedsUpdate(id))){gameDialog.close();openRecord(ready,true);return}
   if(ready&&!confirm("¿Regenerar el 3D automático del relevo con dos filas? Se sustituirá la versión automática anterior."))return;
   quick.disabled=true;quickStatus.textContent="Preparando la representación…";
   try{const result=await window.studioAutoGenerate(id);quickStatus.textContent=result.message;if(result.record){quick.textContent="Ver 3D automático";if(gameDialog.open&&quick.isConnected){gameDialog.close();openRecord(result.record,true)}}}
   catch(e){quickStatus.textContent=e.message}finally{quick.disabled=false}
  };
  section.append(quick,quickStatus,add,animate);
+ const card=catalog().find(game=>String(game.id)===String(id));
+ if(/\baros?\b/.test(norm([card?.material,card?.description,card?.development].join(" ")))||matches.some(r=>r.objects.some(o=>o.kind==="aro"))){
+  const relay=document.createElement("button");
+  relay.type="button";relay.className="ghost";relay.textContent="Relevo con aro ya sujeto";
+  relay.onclick=async()=>{
+   if(!confirm("¿Generar dos filas con un aro vertical ya sujeto por equipo? Se sustituirá la versión automática anterior y se conservarán las manuales."))return;
+   relay.disabled=quick.disabled=true;
+   try{
+    const result=await window.studioAutoGenerate(id,{standingRelay:true});
+    quickStatus.textContent=result.message;
+    if(result.record&&gameDialog.open){gameDialog.close();openRecord(result.record,true)}
+   }catch(e){quickStatus.textContent=e.message}
+   finally{relay.disabled=quick.disabled=false}
+  };
+  section.append(relay);
+ }
  if(String(id)==="120j-007"){
    const demo=document.createElement("button");demo.type="button";demo.className="ghost";demo.textContent="Demostración local de parejas (sin IA)";
    demo.onclick=()=>openMirrorDemo(gameDialog);section.append(demo);
@@ -1106,7 +1179,7 @@ window.studioAutoGenerate=(gameId,options={})=>{
  const task=autoQueue.catch(()=>{}).then(async()=>{
   const existingId="auto3d-"+id;
   if(existingId.length>150)throw Error("Identificador de juego demasiado largo.");
-  const old=readyAutoRecord(id);
+  let old=readyAutoRecord(id);
   let regenerating=false;
   if(old){
    // La representación automática debe reflejar la ÚLTIMA versión de la
@@ -1116,7 +1189,7 @@ window.studioAutoGenerate=(gameId,options={})=>{
    // corregida actual. El historial del NAS conserva las versiones.
    const g0=catalog().find(game=>String(game.id)===id);
    const stale=(!!g0&&(!old.gameStamp||Date.parse(g0.updatedAt||"")>Date.parse(old.gameStamp)))||old.motorStamp!==motorFor(g0);
-   if(!stale)return {record:old,message:"Ya existe una representación automática. Se conserva sin modificar."};
+   if(!stale&&!options.standingRelay)return {record:old,message:"Ya existe una representación automática. Se conserva sin modificar."};
    regenerating=true;
   }
   if(tombs[existingId])throw Error("La representación automática fue eliminada. Usa Crear animación para generar otra.");
@@ -1125,12 +1198,16 @@ window.studioAutoGenerate=(gameId,options={})=>{
   if(activeSync)await activeSync;
   if(!await syncNow())throw Error("La ficha debe estar sincronizada antes de generar la representación.");
   const remote=readyAutoRecord(id);
+  if(options.standingRelay){
+   if(remote?.id!==old?.id||remote?.updated!==old?.updated)throw Error("La representación cambió al sincronizar. Vuelve a abrir la ficha.");
+   old=remote;
+  }
   if(remote){
    // Mismo criterio de sello: solo se conserva si no está desfasada
    // respecto a la versión de la ficha.
    const rg=catalog().find(game=>String(game.id)===id);
    const remoteStale=(!!rg&&(!remote.gameStamp||Date.parse(rg.updatedAt||"")>Date.parse(remote.gameStamp)))||remote.motorStamp!==motorFor(rg);
-   if(!remoteStale)return {record:remote,message:"Representación automática existente en el NAS."};
+   if(!remoteStale&&!options.standingRelay)return {record:remote,message:"Representación automática existente en el NAS."};
    regenerating=true;
   }
   if(tombs[existingId])throw Error("La representación automática fue eliminada.");
@@ -1152,7 +1229,10 @@ window.studioAutoGenerate=(gameId,options={})=>{
   // en lugar de inventar una representación incorrecta. Gemini sigue
   // disponible con «Generar propuesta» desde el editor.
   let decoded,explanation;
-  if(isTunnelRelay(g)){
+  if(options.standingRelay||standingHoopRelay(g)){
+   const local=standingHoopScene(students,g.title);
+   decoded=local.objects;explanation={duration:local.duration,presentation:local.presentation};
+  }else if(isTunnelRelay(g)){
    const local=tunnelRelayScene(students,g.title);
    decoded=local.objects;explanation={duration:local.duration,presentation:local.presentation};
   }else{
@@ -1561,7 +1641,7 @@ const SHOT_HIT_RADIUS=.35;
 // Generación del motor de representaciones: una representación sellada con
 // una generación anterior se regenera al abrirse, porque las capacidades
 // universales (composiciones, secuencia, impactos, persistencia) cambiaron.
-function motorFor(game){return isTunnelRelay(game)?'underbote-v2':MOTOR_GENERATION}
+function motorFor(game){return standingHoopRelay(game)?"standing-relay-v1":isTunnelRelay(game)?'underbote-v2':MOTOR_GENERATION}
 const MOTOR_GENERATION="10-derribe-rapido";
 function validCues(o){
  if(o.motionCues===undefined)return true;
@@ -3117,6 +3197,7 @@ function poseRealistic(m,o,moving,seconds){
    m.g.position.set(q.x,0,q.z);m.g.scale.setScalar(o.scale||1);
    m.g.rotation.set(0,-(o.angle||0)*Math.PI/180,0);if(m.spin)m.spin.rotation.set(0,0,0);if(m.ring&&!o.carryCues?.length)m.ring.rotation.x=-Math.PI/2;
    if(o.kind==='alumno'&&o.path.length)m.g.rotation.y=pathFacing(o,progress,seconds);
+   if(o.kind==='alumno'&&!moving&&o.relayFacing)m.g.rotation.y=-o.angle*Math.PI/180;
    if(m.pose){if(m.real)poseRealistic(m,o,moving,seconds);else posePupil(m,o,moving,seconds)}
   }
   const players=new Map(objects.filter(o=>o.kind==='alumno').map(o=>[o.id,o]));
