@@ -1423,19 +1423,37 @@ function decodeAutoPresentation(p,title){
 }
 // La propuesta local aporta posiciones y rutas. Compilar una sola vez antes de guardar.
 async function compileAutoMotion(board,model,cfg){
- if(!board.length||board.some(o=>o.kind!=="alumno"||o.carryCues?.length||
-   o.motionCues?.some(c=>["chase","evade"].includes(c.action))))return null;
- const participants=board.map(o=>({id:"p"+o.id,sceneId:o.id,role:"alumno"}));
- const steps=board.flatMap((o,i)=>(o.motionCues||[]).map((c,j)=>({
-  id:"m"+i+"_"+j,actor:participants[i].id,kind:"motion",certainty:"inferido",
-  action:c.action,from:c.from,to:c.to
- })));
- if(model?.participantes?.numero?.valor!=null&&Number(model.participantes.numero.valor)!==board.length)throw Error("El número de participantes ha cambiado.");
+ const people=board.filter(o=>o.kind==="alumno"),props=board.filter(o=>o.kind!=="alumno");
+ if(!people.length||board.some(o=>o.passLink||o.shotLink||o.passSequence||o.shotSequence||
+    o.motionCues?.some(c=>["chase","evade"].includes(c.action))))return null;
+ if(props.some(o=>o.path?.length||o.carryCues?.length>1||o.carryCues?.[0]?.coPlayer!==undefined))return null;
+ if(model?.participantes?.numero?.valor!=null&&Number(model.participantes.numero.valor)!==people.length)
+  throw Error("El número de participantes ha cambiado.");
  if(!model){
-  if(!steps.length||steps.length>256)return null;
+  const participants=people.map(o=>({id:"p"+o.id,sceneId:o.id,role:"alumno"}));
+  const steps=people.flatMap((o,i)=>(o.motionCues||[]).map((c,j)=>({
+   id:"m"+i+"_"+j,actor:participants[i].id,kind:"motion",certainty:"inferido",
+   action:c.action,from:c.from,to:c.to
+  })));
+  const materials=[];
+  for(const o of props){
+   const cue=o.carryCues?.[0];
+   if(!cue)continue;
+   const {player,from,to}=cue;
+   // Reservar un intervalo para cada transición sin prolongar la posesión.
+   if(from<1||to-from<2||o.materialId)return null;
+   const id="obj"+o.id;
+   materials.push({id,sceneId:o.id,kind:o.kind,role:o.kind==="balon"?"ball":"object",initial:{status:"placed"}});
+   const event={actor:"p"+player,material:id,kind:"material",certainty:"inferido"};
+   steps.push({...event,id:id+"p",type:"pick",from:from-1,to:from},
+    {...event,id:id+"c",type:"carry",from,to:to-1,after:[id+"p"]},
+    {...event,id:id+"r",type:"release",from:to-1,to,after:[id+"c"]});
+  }
+  if((props.length&&!materials.length)||!steps.length||steps.length>256)return null;
+  steps.sort((a,b)=>a.from-b.from);
   model={schema:"ludomundo.pedagogical.v1",
-   participantes:{numero:{valor:board.length,certeza:"confirmado"}},
-   coordinacion:{schema:"ludomundo.coordination.v1",participants,materials:[],steps}};
+   participantes:{numero:{valor:people.length,certeza:"confirmado"}},
+   coordinacion:{schema:"ludomundo.coordination.v1",participants,materials,steps}};
  }
  const response=await fetch(cfg.url.replace(/\/$/,"")+"/studio/compile-pedagogical",{
   method:"POST",headers:{"X-MotorLab-Token":cfg.token,"Content-Type":"application/json"},
@@ -1443,16 +1461,44 @@ async function compileAutoMotion(board,model,cfg){
  if(!response.ok)throw Error("El servicio local no pudo compilar el plan.");
  const {plan}=await response.json();
  const pedagogy={schema:PEDAGOGY_SCHEMA,version:1,model,plan};
- if(!validPedagogy(pedagogy)||plan.state||plan.materials.length||!plan.steps.length||
-    plan.steps.some(s=>s.kind!=="motion"||s.stateEvent||["chase","evade"].includes(s.action)))
+ if(!validPedagogy(pedagogy)||plan.state||!plan.steps.length||
+    plan.steps.some(s=>s.stateEvent||s.coActor||s.toActor||s.target||s.tool||s.targetMaterial||
+     !(s.kind==="motion"?!["chase","evade"].includes(s.action):
+       s.kind==="material"&&["pick","carry","release"].includes(s.type))))
   throw Error("Plan incompatible con la generación motriz.");
- const clean=structuredClone(board);
- for(const o of clean)delete o.motionCues;
+ const clean=structuredClone(board),used=new Set();
+ for(const mat of plan.materials){
+  if(mat.initial?.status==="supported")return null;
+  const matches=clean.filter(o=>o.kind!=="alumno"&&o.kind===mat.kind&&
+   (mat.sceneId===undefined||mat.sceneId===o.id)&&(!o.materialId||o.materialId===mat.id));
+  if(matches.length!==1||used.has(matches[0].id))throw Error("Material ambiguo o ausente.");
+  matches[0].materialId=mat.id;
+  used.add(matches[0].id);
+ }
+ for(const o of clean){
+  if(o.carryCues?.length&&!used.has(o.id))return null;
+  delete o.motionCues;
+  delete o.carryCues;
+ }
  const result=LudoEngine.sequence.execute(plan,clean);
  if(result.trace.length!==plan.steps.length||result.trace.some(t=>!t.applied)||
     result.unmatched.length||result.notices.length||result.issues?.length||
     !hasRealAnimation(result.objects)||!result.objects.every(validCues))
   throw Error("La secuencia requiere revisión.");
+ if(used.size){
+  if(!validCarryBoard(result.objects))throw Error("Transporte incompatible.");
+  for(const id of used){
+   const o=result.objects.find(x=>x.id===id),prior=board.find(x=>x.id===id).carryCues?.[0];
+   const spans=o.carryCues;
+   if(!spans?.length||spans.some((c,i)=>c.player!==spans[0].player||c.coPlayer!==undefined||(i&&spans[i-1].to!==c.from)))return null;
+   o.carryCues=[{...spans[0],to:spans.at(-1).to}];
+   const cue=o.carryCues[0];
+   if(prior&&["player","from","to"].some(k=>cue[k]!==prior[k]))return null;
+   const player=result.objects.find(x=>x.id===cue.player);
+   const pos=basePositionAt(player,cue.from/100);
+   if(!(Math.hypot(pos.x-o.x,pos.y-o.y)<=45))throw Error("Recogida fuera de alcance.");
+  }
+ }
  return {objects:result.objects,pedagogy};
 }
 window.studioAutoGenerate=(gameId,options={})=>{
