@@ -246,14 +246,8 @@ def _sides_scene(game, students, counts):
     return items, actions, []
 
 def _chase_scene(game, students, counts):
-    """Persecución: cazadores con recorridos de persecución (chase) y
-    fugitivos con evasión (evade), sobre un círculo del planner. La
-    trayectoria la define la representación; los roles son rotativos."""
-    count = max(6, students)
-    points = ep.circle(cx=400, cy=240, radius=140, count=count)
-    items, actions = [], []
-    for p in points[:students]:
-        items.append({"kind": "blue", **_wire(p["x"], p["y"]), "path": [], "angle": p["angle"]})
+    """Simula una ronda de persecución con roles fijos."""
+    items, actions = [{"kind":"blue","path":[]} for _ in range(students)], []
     text = _norm(" ".join(str(game.get(k) or "") for k in
                            ("description","rules","organization","development")))
     nums = {"un":1,"una":1,"dos":2,"tres":3,"cuatro":4,"cinco":5,"seis":6}
@@ -261,19 +255,66 @@ def _chase_scene(game, students, counts):
     values = {int(x) if x.isdigit() else nums[x] for x in matches}
     full = re.search(r"\b(?:el resto|los demas|las demas)\s+(?:huye[n]?|escapa[n]?)\b", text)
     chasers = min(max(2, students // 4), students // 2)
-    if full and values:
+    if values:
         if len(values) != 1 or not 0 < min(values) < students:
             return [], [], []
         chasers = min(values)
     leaders = {k * (students // chasers) for k in range(chasers)}
-    runners = set(range(students)) - leaders if full else {i+1 for i in leaders}
-    for i in sorted(leaders | runners):
-        chasing = i in leaders
-        start, end = (5,90) if chasing else (10,80)
-        target = points[(i + count // (2 if chasing else 3)) % count]
-        items[i].update(path=[_wire(target["x"], target["y"])], start=start, end=end)
-        actions.append({"player":i, "action":"chase" if chasing else "evade",
-                        "from":start, "to":end})
+    runners = set(range(students)) - leaders if full or values else {i+1 for i in leaders}
+    # Una ronda simulada, sin cambios de rol ni capturas inventadas.
+    from math import hypot, sin, cos, tau
+    if students < 2:
+        return [], [], []
+    active = sorted(leaders | runners)
+    pos = [(300+238*cos(tau*i/students),180+136*sin(tau*i/students)) for i in range(students)]
+    velocity = [(0.,0.)]*students
+    targets = {}
+    for i,(x,y) in enumerate(pos):
+        items[i].update(x=round(x,2), y=round(y,2))
+        items[i].pop("angle",None)
+        if i in active:
+            items[i].update(kind="red" if i in leaders else "blue",start=5,end=95)
+            actions.append(dict(player=i,action="chase" if i in leaders else "evade",**{"from":5,"to":95}))
+    def unit(dx,dy):
+        d=max(.001,hypot(dx,dy))
+        return dx/d,dy/d
+    for step in range(22):
+        nxt=pos.copy()
+        for i in active:
+            x,y=pos[i]
+            vx,vy=velocity[i]
+            candidates=runners if i in leaders else leaders
+            def score(j):
+                d=hypot(pos[j][0]-x,pos[j][1]-y)
+                return (d*(.8 if targets.get(i)==j else 1),j)
+            j=min(candidates,key=score)
+            targets[i]=j
+            dx,dy=pos[j][0]-x,pos[j][1]-y
+            d=hypot(dx,dy)
+            if i in leaders:
+                u,v=unit(dx+velocity[j][0]*.7,dy+velocity[j][1]*.7)
+                speed=min(16,max(2,(d-12)*.7))
+            else:
+                u,v=unit(-dx,-dy)
+                bend=(1 if i%2 else -1)*(.6+.42*sin(step*.45+i))
+                u,v=unit(u-bend*v,v+bend*u)
+                speed=12 if d<125 else 8
+            u+=max(0,83-x)/26-max(0,x-517)/26
+            v+=max(0,82-y)/26-max(0,y-278)/26
+            for k,(a,b) in enumerate(pos):
+                if i==k: continue
+                gap=hypot(x-a,y-b)
+                if gap<26:
+                    rx,ry=unit(x-a,y-b)
+                    u+=rx*(26-gap)/8
+                    v+=ry*(26-gap)/8
+            u,v=unit(u,v)
+            vx,vy=.45*vx+.55*speed*u,.45*vy+.55*speed*v
+            a,b=max(26,min(574,x+vx)),max(26,min(334,y+vy))
+            nxt[i]=(a,b)
+            items[i]["path"].append(dict(x=round(a,2),y=round(b,2)))
+        velocity=[(a-x,b-y) for (a,b),(x,y) in zip(nxt,pos)]
+        pos=nxt
     return items, actions, []
 
 
