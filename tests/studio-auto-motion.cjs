@@ -102,6 +102,20 @@ vm.runInNewContext(part("function validPassSequenceBoard(","function sync2DPosit
  ball.carryCues=[{player:0,from:10,to:40},{player:1,from:40,to:70},{player:0,from:70,to:90}];
  for(const kind of ["balon","pica","aro"]){
   ctx.carryKinds.add(kind);ball.kind=kind;saved=null;
+  for(const [idx,t] of [[0,40],[1,70]]){
+   const cues=ball.carryCues;
+   for(const dt of [-1,0,1]){
+    const grip=ctx.directGrip(ball,cues[idx+Number(dt>=0)],t+dt,30);
+    assert.equal(grip.from,cues[idx].player);
+    assert.equal(grip.to,cues[idx+1].player);
+    assert.equal(Math.sign(grip.mix-.5),dt);
+   }
+   assert.equal(ctx.directGrip({...ball,passSequence:[{}]},cues[idx],t,30),null);
+   const gap=[cues[idx],{...cues[idx+1],from:t+1}];
+   assert.equal(ctx.directGrip({kind,carryCues:gap},gap[0],t,30),null);
+  }
+  assert.equal(ctx.directGrip(ball,ball.carryCues[0],10,30),null);
+  assert.equal(ctx.directGrip(ball,ball.carryCues[2],90,30),null);
   const reply=await run();
   assert(saved.pedagogy,kind+" "+reply.message);
   assert.equal(saved.pedagogy.plan.steps.filter(s=>s.type==="deliver").length,2);

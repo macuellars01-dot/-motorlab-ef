@@ -663,6 +663,20 @@ function carryCenter(player,cue,t,board){
  const b=basePositionAt(partner,t);
  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2};
 }
+// En un relevo continuo no hay depósito ni nueva recogida.
+function directGrip(o,cue,time,seconds){
+ if(o.passSequence?.length||o.underbote||!["balon","aro","pica"].includes(o.kind))return null;
+ const cues=o.carryCues,i=cues.indexOf(cue);
+ for(const j of [i-1,i]){
+  const a=cues[j],b=cues[j+1];
+  if(!a||!b||a.to!==b.from||a.player===b.player||a.coPlayer!=null||b.coPlayer!=null)continue;
+  const span=Math.min(40/seconds,(a.to-a.from)/2,(b.to-b.from)/2);
+  if(!(span>0)||Math.abs(time-a.to)>span)continue;
+  const u=.5+(time-a.to)/(2*span);
+  return {from:a.player,to:b.player,mix:u*u*(3-2*u)};
+ }
+ return null;
+}
 function carryState(o,t,board=objects){
  const time=Math.max(0,Math.min(1,t))*100;
  let rest={x:o.x,y:o.y},held=null;
@@ -3925,12 +3939,25 @@ function poseRealistic(m,o,moving,seconds){
     // Los modelos esféricos tienen el origen en el suelo, no en el centro.
     // Para sujeción simple se usa la altura superior de la geometría 3D
     // escalada: colocar el centro en el hueso hundiría la mano en el balón.
+   const transfer=directGrip(o,held.cue,progress*100,seconds);
+   let shared=false;
+   if(transfer){
+    const a=models.get(transfer.from),b=models.get(transfer.to);
+    if(a?.pose&&b?.pose){
+     const left=a.pose.arms[1].userData.tip.getWorldPosition(new T.Vector3());
+     const right=b.pose.arms[1].userData.tip.getWorldPosition(new T.Vector3());
+     hand.copy(left).lerp(right,transfer.mix);
+     const yaw=a.g.rotation.y,d=b.g.rotation.y-yaw;
+     m.g.rotation.y=yaw+Math.atan2(Math.sin(d),Math.cos(d))*transfer.mix;
+     shared=true;
+    }
+   }
    const k=(progress*100-held.cue.from)/(held.cue.to-held.cue.from);
-   const blend=smooth01(Math.min(1,Math.max(0,(progress*100-held.cue.from)*seconds/100/.40),Math.max(0,(held.cue.to-progress*100)*seconds/100/.40)));
+   const blend=shared?1:smooth01(Math.min(1,Math.max(0,(progress*100-held.cue.from)*seconds/100/.40),Math.max(0,(held.cue.to-progress*100)*seconds/100/.40)));
    const ground=toWorld(k<.5?state.rest:carryCenter(held.player,held.cue,held.cue.to/100,objects));
    const floor=toWorld(basePositionAt(held.player,progress));
    const base=blend<1?ground:floor;
-    m.g.rotation.y=carrier.g.rotation.y;
+    if(!shared)m.g.rotation.y=carrier.g.rotation.y;
     let gripHeight=.12*(o.scale||1);
     if(LudoCatalog.material(o.kind)?.model==='sphere'){
      m.g.position.set(0,0,0);m.g.updateMatrixWorld(true);
@@ -3938,6 +3965,65 @@ function poseRealistic(m,o,moving,seconds){
      if(Number.isFinite(bounds.max.y)&&bounds.max.y>0)gripHeight=bounds.max.y;
     }
    m.g.position.set(base.x+(hand.x-base.x)*blend,Math.max(0,hand.y-gripHeight)*blend,base.z+(hand.z-base.z)*blend);
+   let rimTilt=-Math.PI/2;
+   if(carrier.real&&["aro","pica"].includes(o.kind)&&!o.passSequence?.length&&
+      o.carryCues.some((a,i,list)=>{
+       const b=list[i+1];
+       return b&&(a===held.cue||b===held.cue)&&a.to===b.from&&a.player!==b.player&&a.coPlayer==null&&b.coPlayer==null;
+      })){
+    const s=o.scale||1,yaw=carrier.g.rotation.y;
+    const grip=hand.clone();
+    if(o.kind==='aro'&&m.ring){
+     const drop=Math.min(.26*s,Math.max(0,grip.y-.48*s));
+     grip.addScaledVector(new T.Vector3(Math.sin(yaw),0,Math.cos(yaw)),Math.sqrt((.45*s)**2-drop**2));
+     grip.y-=drop+.05*s;
+     rimTilt=-Math.PI/2*(1-blend);
+     m.ring.rotation.x=rimTilt;
+    }else grip.y-=.045*s;
+    m.g.rotation.y=yaw-Math.PI/2*blend;
+    m.g.position.set(ground.x,0,ground.z).lerp(grip,blend);
+   }
+   if(shared&&window.StudioRealistic?.aimArm){
+    const pair=[models.get(transfer.from),models.get(transfer.to)];
+    if(pair.every(p=>p?.real&&p.avatar)){
+     const axis=pair[1].g.position.clone().sub(pair[0].g.position);
+     axis.y=0;
+     if(axis.lengthSq()<1e-6)continue;
+     axis.normalize();
+     const yaw=Math.atan2(axis.x,axis.z),s=o.scale||1;
+     const w=smooth01(Math.min(1,4*Math.min(transfer.mix,1-transfer.mix)));
+     const center=pair[0].g.position.clone().lerp(pair[1].g.position,.5);
+     const shoulders=pair.map((p,i)=>{
+      const delta=yaw+i*Math.PI-p.g.rotation.y;
+      p.g.rotation.y+=w*Math.atan2(Math.sin(delta),Math.cos(delta));
+      p.g.updateMatrixWorld(true);
+      return p.pose.arms[1].getWorldPosition(new T.Vector3());
+     });
+     center.y=Math.min(...shoulders.map(v=>v.y))-.13;
+     const hoop=o.kind==='aro',rod=o.kind==='pica';
+     const origin=center.clone();
+     origin.y-=(hoop?.05:rod?.045:.12)*s;
+     m.g.position.lerp(origin,w);
+     const turn=yaw-m.g.rotation.y;
+     m.g.rotation.y+=w*Math.atan2(Math.sin(turn),Math.cos(turn));
+     if(hoop&&m.ring)m.ring.rotation.x=rimTilt*(1-w);
+     for(const [i,p] of pair.entries()){
+      const arm=p.pose.arms[1],joint=arm.userData.joint;
+      const elbow=joint.getWorldPosition(new T.Vector3());
+      const tip=arm.userData.tip.getWorldPosition(new T.Vector3());
+      const reach=shoulders[i].distanceTo(elbow)+elbow.distanceTo(tip);
+      const target=center.clone().addScaledVector(axis,(i?1:-1)*s*(rod?.035:hoop?.02:.115));
+      if(hoop||rod){
+       const tangent=new T.Vector3(axis.z,0,-axis.x);
+       const offset=shoulders[i].clone().sub(center).dot(tangent);
+       target.addScaledVector(tangent,(offset<0?-1:1)*(rod?.18:.45)*s);
+      }
+      const d=target.distanceTo(shoulders[i]);
+      if(d>reach*.995)target.lerp(shoulders[i],1-reach*.995/d);
+      window.StudioRealistic.aimArm(p.avatar,1,target,w);
+     }
+    }
+   }
   }
   // Ensayo optativo de IK: inactivo en la aplicación normal. Los objetivos
   // son puntos reales de la malla, no desplazamientos fijados por juego.
