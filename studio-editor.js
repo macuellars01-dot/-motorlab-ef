@@ -1421,6 +1421,40 @@ function decodeAutoPresentation(p,title){
  if(!validPresentation(result))throw Error("Presentación no válida.");
  return {duration:p.duration,presentation:result};
 }
+// La propuesta local aporta posiciones y rutas. Compilar una sola vez antes de guardar.
+async function compileAutoMotion(board,model,cfg){
+ if(!board.length||board.some(o=>o.kind!=="alumno"||o.carryCues?.length||
+   o.motionCues?.some(c=>["chase","evade"].includes(c.action))))return null;
+ const participants=board.map(o=>({id:"p"+o.id,sceneId:o.id,role:"alumno"}));
+ const steps=board.flatMap((o,i)=>(o.motionCues||[]).map((c,j)=>({
+  id:"m"+i+"_"+j,actor:participants[i].id,kind:"motion",certainty:"inferido",
+  action:c.action,from:c.from,to:c.to
+ })));
+ if(model?.participantes?.numero?.valor!=null&&Number(model.participantes.numero.valor)!==board.length)throw Error("El número de participantes ha cambiado.");
+ if(!model){
+  if(!steps.length||steps.length>256)return null;
+  model={schema:"ludomundo.pedagogical.v1",
+   participantes:{numero:{valor:board.length,certeza:"confirmado"}},
+   coordinacion:{schema:"ludomundo.coordination.v1",participants,materials:[],steps}};
+ }
+ const response=await fetch(cfg.url.replace(/\/$/,"")+"/studio/compile-pedagogical",{
+  method:"POST",headers:{"X-MotorLab-Token":cfg.token,"Content-Type":"application/json"},
+  body:JSON.stringify({model}),signal:AbortSignal.timeout(15000)});
+ if(!response.ok)throw Error("El servicio local no pudo compilar el plan.");
+ const {plan}=await response.json();
+ const pedagogy={schema:PEDAGOGY_SCHEMA,version:1,model,plan};
+ if(!validPedagogy(pedagogy)||plan.state||plan.materials.length||!plan.steps.length||
+    plan.steps.some(s=>s.kind!=="motion"||s.stateEvent||["chase","evade"].includes(s.action)))
+  throw Error("Plan incompatible con la generación motriz.");
+ const clean=structuredClone(board);
+ for(const o of clean)delete o.motionCues;
+ const result=LudoEngine.sequence.execute(plan,clean);
+ if(result.trace.length!==plan.steps.length||result.trace.some(t=>!t.applied)||
+    result.unmatched.length||result.notices.length||result.issues?.length||
+    !hasRealAnimation(result.objects)||!result.objects.every(validCues))
+  throw Error("La secuencia requiere revisión.");
+ return {objects:result.objects,pedagogy};
+}
 window.studioAutoGenerate=(gameId,options={})=>{
  const id=String(gameId);
  if(autoPending.has(id))return autoPending.get(id);
@@ -1463,7 +1497,7 @@ window.studioAutoGenerate=(gameId,options={})=>{
   if(!g)throw Error("La ficha no está disponible.");
   const reviewedVideo=options.reviewedVideo===true&&id.startsWith("video-");
   if(g.needsReview&&!reviewedVideo&&!regenerating)throw Error("Revisa las reglas y la seguridad de la ficha antes de generar el 3D.");
-  const before=JSON.stringify([g.title,g.description,g.rules,g.organization,g.development,g.material,g.updatedAt]),defaults=cardDiagramDefaults(g);
+  const before=JSON.stringify([g.title,g.description,g.rules,g.organization,g.development,g.material,g.updatedAt,g.pedagogy?.model]),defaults=cardDiagramDefaults(g);
   // Al regenerar se conserva el alumnado de la representación anterior (el
   // docente lo fijó al importar o generar): la corrección de reglas no debe
   // cambiar la clase.
@@ -1476,7 +1510,7 @@ window.studioAutoGenerate=(gameId,options={})=>{
   // última versión de la ficha; las capacidades no soportadas se informan
   // en lugar de inventar una representación incorrecta. Gemini sigue
   // disponible con «Generar propuesta» desde el editor.
-  let decoded,explanation;
+  let decoded,explanation,autoPlan=null,planWarning="";
   if(options.standingRelay||standingHoopRelay(g)){
    const local=standingHoopScene(students,g.title);
    decoded=local.objects;explanation={duration:local.duration,presentation:local.presentation};
@@ -1492,22 +1526,33 @@ window.studioAutoGenerate=(gameId,options={})=>{
   decoded=decodeDiagram(data.proposal,id);checkDiagramCounts(data.proposal.items,counts);
   explanation=decodeAutoPresentation(data.proposal.presentation,g.title);
   const mode=modeFromRules(g);
+  const sourceModel=structuredClone(g.pedagogy?.model);
   if(planFreeChase(decoded,swapRule(g),mode)){
    explanation.duration=30;
    if(mode)explanation.presentation.cues=[{at:0,text:chaseModes[mode][1],blue:null,red:null}];
+  }else if(!data.proposal.state&&!data.proposal.materials){
+   try{
+    const compiled=await compileAutoMotion(decoded,sourceModel,cfg);
+    if(compiled){
+     decoded=compiled.objects;
+     autoPlan=compiled.pedagogy;
+    }
+   }catch(error){
+    planWarning=" Se conserva la propuesta local sin plan pedagógico. "+error.message;
+   }
   }
   }
   if(decoded.filter(o=>o.kind==="alumno").length!==students||!hasRealAnimation(decoded))throw Error("La propuesta no contiene el alumnado o movimiento solicitado.");
   if(activeSync)await activeSync;
   const fresh=catalog().find(game=>String(game.id)===id);
-  if(!fresh||JSON.stringify([fresh.title,fresh.description,fresh.rules,fresh.organization,fresh.development,fresh.material,fresh.updatedAt])!==before)throw Error("La ficha cambió durante la generación. No se guardó la escena.");
+  if(!fresh||JSON.stringify([fresh.title,fresh.description,fresh.rules,fresh.organization,fresh.development,fresh.material,fresh.updatedAt,fresh.pedagogy?.model])!==before)throw Error("La ficha cambió durante la generación. No se guardó la escena.");
   // Carrera real: otra pestaña pudo completar la misma regeneración; se
   // conserva la suya. El registro OBSOLETO que estamos sustituyendo no
   // cuenta como concurrente (se reemplaza a continuación).
   const concurrent=records.find(r=>r.id===existingId&&r!==(regenerating?old:null));
   if(concurrent)return {record:concurrent,message:"Se conserva la representación automática existente."};
   if(tombs[existingId])throw Error("La representación fue eliminada durante la generación.");
-  const record={id:existingId,gameId:id,title:g.title,name:("3D automática · revisar · "+g.title).slice(0,120),loop:false,speed:1,objects:decoded,...explanation,updated:new Date().toISOString(),gameStamp:g.updatedAt,motorStamp:motorFor(g)};
+  const record={id:existingId,gameId:id,title:g.title,name:("3D automática · revisar · "+g.title).slice(0,120),loop:false,speed:1,objects:decoded,...explanation,...(autoPlan?{pedagogy:autoPlan}:{}),updated:new Date().toISOString(),gameStamp:g.updatedAt,motorStamp:motorFor(g)};
   if(!validRecord(record))throw Error("No se pudo guardar la representación.");
   // Regeneración de la convención histórica (<id>-studio): el registro
   // antiguo se da de baja (tombstone; el historial del NAS conserva su
@@ -1523,7 +1568,7 @@ window.studioAutoGenerate=(gameId,options={})=>{
   for(const button of document.querySelectorAll("[data-auto3d-game]"))if(button.dataset.auto3dGame===id)button.textContent="Ver 3D automático";
   if(activeSync)await activeSync;
   const synced=await syncNow();
-  return {record:records.find(r=>r.id===existingId)||record,message:synced?"Representación 3D automática guardada en el NAS · revisar.":"Representación 3D guardada localmente · pendiente de confirmar en el NAS."};
+  return {record:records.find(r=>r.id===existingId)||record,message:(synced?"Representación 3D automática guardada en el NAS · revisar.":"Representación 3D guardada localmente · pendiente de confirmar en el NAS.")+(autoPlan?" Plan pedagógico aplicado.":planWarning)};
  });
  autoPending.set(id,task);autoQueue=task;
  task.then(()=>autoPending.delete(id),()=>autoPending.delete(id));

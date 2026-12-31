@@ -1,0 +1,51 @@
+const assert=require("node:assert/strict");
+const fs=require("node:fs"),vm=require("node:vm");
+const {execFileSync}=require("node:child_process");
+process.chdir(require("node:path").resolve(__dirname,".."));
+for(const name of ["engine","contract","actions","state","navigation","materials","sequence"])
+ require("../studio-engine/"+name+".js");
+const src=fs.readFileSync("studio-editor.js","utf8");
+const part=(a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i);assert(i>=0&&j>i);return src.slice(i,j)};
+const python=(code,input)=>execFileSync("python3",["-c",'import sys,json;sys.path.insert(0,"backend");'+code],{input,encoding:"utf8"});
+const board=[0,1].map(id=>({kind:"alumno",id,x:120+140*id,y:240,color:"#38bdf8",path:[],
+ motionCues:[{action:id?"reach_right":"reach_left",from:10,to:30}]}));
+const game={id:"120j-001",title:"Juego",updatedAt:new Date().toISOString()};
+let saved,requests=0,offline=false;
+const ctx={window:{},LudoEngine,structuredClone,AbortSignal,URL,location:{origin:"http://localhost"},
+ PEDAGOGY_SCHEMA:"ludomundo.studio-pedagogy.v1",autoPending:new Map(),autoQueue:Promise.resolve(),
+ catalog:()=>[game],readyAutoRecord:()=>saved,records:[],tombs:{},activeSync:null,
+ getSettings:()=>({token:"test",url:"http://localhost/api"}),syncNow:async()=>true,
+ cardDiagramDefaults:()=>({students:2,counts:{}}),standingHoopRelay:()=>false,isTunnelRelay:()=>false,
+ decodeDiagram:()=>structuredClone(board),checkDiagramCounts:()=>{},decodeAutoPresentation:()=>({duration:30}),
+ modeFromRules:()=>"",swapRule:()=>false,planFreeChase:()=>false,motorFor:()=>"test",
+ validCues:()=>true,validRecord:()=>true,listRecords:()=>{},document:{querySelectorAll:()=>[]},
+ persist:rows=>{saved=rows.at(-1);return true},
+ fetch:async(url,opts)=>{
+  if(url.endsWith("/ai/chat"))return {ok:true,json:()=>({proposal:{actions:[],transports:[]}})};
+  assert(url.endsWith("/studio/compile-pedagogical"));requests++;
+  if(offline)return {ok:false};
+  const data=python("from pedagogical_sequence import compilar_solicitud;print(json.dumps(compilar_solicitud(json.load(sys.stdin))))",opts.body);
+  return {ok:true,json:()=>JSON.parse(data)};
+ }};
+vm.runInNewContext(part("function validPedagogy(","function setPedagogy(")+
+ part("function hasRealAnimation(","function choreographySummary(")+
+ part("async function compileAutoMotion(","window.studioAutoNeedsUpdate="),ctx);
+(async()=>{
+ const run=()=>ctx.window.studioAutoGenerate(game.id);
+ await run();
+ assert.equal(requests,1);
+ assert.equal(saved.pedagogy.plan.ready,true);
+ assert.deepEqual(JSON.parse(JSON.stringify(saved.objects.map(o=>o.motionCues))),board.map(o=>o.motionCues));
+ python("from tests.test_pedagogical_persistence import server;server.validate_scene(json.load(sys.stdin))",JSON.stringify(saved));
+ await run();assert.equal(requests,1);
+ game.pedagogy=structuredClone(saved.pedagogy);saved=null;
+ game.pedagogy.model.coordinacion.steps[0].to=45;
+ await run();assert.equal(saved.objects[0].motionCues[0].to,45);
+ saved=null;game.pedagogy.model.coordinacion.participants[0].sceneId=90;
+ await run();assert(!saved.pedagogy);assert.deepEqual(saved.objects,board);
+ saved=null;offline=true;delete game.pedagogy;
+ assert.match((await run()).message,/sin plan/);assert.deepEqual(saved.objects,board);
+ for(const obj of [{kind:"balon"},{kind:"alumno",motionCues:[{action:"chase"}]}])
+  assert.equal(await ctx.compileAutoMotion([obj],null,{}),null);
+ console.log("OK · Generación, compilación, ejecución, validación del servidor, reutilización y alternativas locales");
+})().catch(e=>{console.error(e);process.exitCode=1});
