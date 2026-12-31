@@ -249,30 +249,31 @@ def _chase_scene(game, students, counts):
     """Persecución: cazadores con recorridos de persecución (chase) y
     fugitivos con evasión (evade), sobre un círculo del planner. La
     trayectoria la define la representación; los roles son rotativos."""
-    count = max(6, min(12, students))
+    count = max(6, students)
     points = ep.circle(cx=400, cy=240, radius=140, count=count)
     items, actions = [], []
     for p in points[:students]:
         items.append({"kind": "blue", **_wire(p["x"], p["y"]), "path": [], "angle": p["angle"]})
-    # Cazadores: el 30% persigue con recorrido cruzado; fugitivos evaden.
-    chasers = max(2, students // 4)
-    evaders = max(2, students // 4)
-    for k in range(chasers):
-        i = k * max(1, students // chasers)
-        if i >= students:
-            break
-        opposite = points[(i + count // 2) % count]
-        items[i]["path"] = [_wire(opposite["x"], opposite["y"])]
-        items[i]["start"], items[i]["end"] = 5, 90
-        actions.append({"player": i, "action": "chase", "from": 5, "to": 90})
-    for k in range(evaders):
-        i = (k + 1) * max(2, students // max(1, evaders + 1))
-        if i >= students or "path" in items[i] and items[i]["path"]:
-            continue
-        near = points[(i + count // 3) % count]
-        items[i]["path"] = [_wire(near["x"], near["y"])]
-        items[i]["start"], items[i]["end"] = 10, 80
-        actions.append({"player": i, "action": "evade", "from": 10, "to": 80})
+    text = _norm(" ".join(str(game.get(k) or "") for k in
+                           ("description","rules","organization","development")))
+    nums = {"un":1,"una":1,"dos":2,"tres":3,"cuatro":4,"cinco":5,"seis":6}
+    matches = re.findall(r"\b(\d+|un|una|dos|tres|cuatro|cinco|seis)\s+(?:perseguidor(?:es|as|a)?|cazador(?:es|as|a)?)\b", text)
+    values = {int(x) if x.isdigit() else nums[x] for x in matches}
+    full = re.search(r"\b(?:el resto|los demas|las demas)\s+(?:huye[n]?|escapa[n]?)\b", text)
+    chasers = min(max(2, students // 4), students // 2)
+    if full and values:
+        if len(values) != 1 or not 0 < min(values) < students:
+            return [], [], []
+        chasers = min(values)
+    leaders = {k * (students // chasers) for k in range(chasers)}
+    runners = set(range(students)) - leaders if full else {i+1 for i in leaders}
+    for i in sorted(leaders | runners):
+        chasing = i in leaders
+        start, end = (5,90) if chasing else (10,80)
+        target = points[(i + count // (2 if chasing else 3)) % count]
+        items[i].update(path=[_wire(target["x"], target["y"])], start=start, end=end)
+        actions.append({"player":i, "action":"chase" if chasing else "evade",
+                        "from":start, "to":end})
     return items, actions, []
 
 
