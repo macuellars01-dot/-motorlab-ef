@@ -273,7 +273,7 @@ let progress=0,playing=false,frame=0,last=null;
 const controls=document.createElement("div");controls.className="studio-tools";controls.innerHTML='<button type="button" data-play>▶ Reproducir</button><button type="button" data-reset>Reiniciar</button><label>Tiempo <input type="range" min="0" max="1000" value="0" data-time></label><label>Segundos <input type="number" min="1" max="180" value="6" data-duration></label><label>Velocidad <select data-speed><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label><label><input type="checkbox" data-loop> Repetir</label>';svg.after(controls);
 const time=controls.querySelector("[data-time]"),play=controls.querySelector("[data-play]");
 // Persecución libre: conservar formaciones, materiales y secuencias ajenas.
-function planFreeChase(list){
+function planFreeChase(list,swap=false){
  const n=list.length;
  if(n<2||n>60||!list.every(o=>o.kind==="alumno"&&o.motionCues?.length===1&&
    ["evade","chase"].includes(o.motionCues[0].action)&&!o.closed&&!o.carryCues?.length))return false;
@@ -283,6 +283,7 @@ function planFreeChase(list){
  const limit=(v,b)=>Math.max(-b,Math.min(b,v));
  const angles=ids.map(i=>i*2*Math.PI/n);
  let p=angles.map(a=>[8*Math.cos(a),4.6*Math.sin(a)]),v=angles.map(a=>[-2*Math.sin(a),2*Math.cos(a)]);
+ const shield=ids.map(()=>0);
  const targets=[],bound=[8.9,4.95];
  const wire=([x,y])=>({x:+(400+x*40).toFixed(2),y:+(240+y*40).toFixed(2)});
  for(const i of ids){
@@ -291,12 +292,24 @@ function planFreeChase(list){
   Object.assign(o.motionCues[0],{from:0,to:100});
  }
  for(let k=0;k<300;k++){
+  if(swap){
+   const taken=new Set();
+   for(const i of H){
+    const dist=j=>Math.hypot(p[i][0]-p[j][0],p[i][1]-p[j][1]);
+    let pool=E.filter(j=>shield[j]<=k&&!taken.has(j));
+    if(!pool.length)pool=E.filter(j=>!taken.has(j));
+    if(!pool.length)pool=E;
+    if(!pool.includes(targets[i])||k%35===0)
+     targets[i]=pool.reduce((a,b)=>dist(a)<=dist(b)?a:b);
+    taken.add(targets[i]);
+   }
+  }
   const next=p.map(([x,y],i)=>{
    const dist=j=>Math.hypot(x-p[j][0],y-p[j][1]);
    const nearest=a=>a.reduce((b,j)=>dist(j)<dist(b)?j:b);
    let [u,w]=unit(...v[i]),speed=2.35+.46*Math.sin(k*.1+i);
    if(H.includes(i)){
-    if(k%35===0||dist(targets[i])<1.12){
+    if(!swap&&(k%35===0||dist(targets[i])<1.12)){
      const choices=E.filter(j=>dist(j)>2&&j!==targets[i]);
      targets[i]=nearest(choices.length?choices:E);
     }
@@ -329,13 +342,57 @@ function planFreeChase(list){
    for(const i of ids)for(let l=0;l<2;l++)next[i][l]=limit(next[i][l]+shift[i][l],bound[l]);
   }
   v=next.map((a,i)=>a.map((b,l)=>(b-p[i][l])*10));p=next;
+  if(swap&&(k+1)%3===0&&k<296){
+   const at=(k+1)/3;
+   for(const i of H.slice()){
+    const j=targets[i];
+    if(!E.includes(j)||shield[i]>k||shield[j]>k)continue;
+    if(Math.hypot(p[i][0]-p[j][0],p[i][1]-p[j][1])>1.01)continue;
+    H[H.indexOf(i)]=j;E[E.indexOf(j)]=i;
+    shield[i]=shield[j]=k+31;
+    for(const id of [i,j]){
+     const cues=list[id].motionCues;
+     cues[cues.length-1].to=at;
+     cues.push({action:id===i?"evade":"chase",from:at,to:100});
+     targets[id]=undefined;
+    }
+   }
+  }
   if((k+1)%3===0)for(const i of ids)list[i].path.push({...wire(p[i]),at:(k+1)/3});
  }
  return true;
 }
-function freeRole(o){
- return o.kind==="alumno"&&o.path?.length===100&&o.path[99].at===100&&o.motionCues?.length===1&&
-  (o.motionCues[0].action==="chase"&&o.color==="#ff210d"?"P":o.motionCues[0].action==="evade"&&o.color==="#007aff"?"E":"");
+function swapRule(g){
+ const t=norm([g.rules,g.description,g.development].flat().join(" "));
+ return !/\b(no|sin|nunca|eliminad\w*|congelad\w*|carcel|salvar|se suma|se une)\b/.test(t)&&
+ /(?:al (?:pillar|tocar|atrapar)|cuando .{0,30}(?:pilla|toca|atrapa))[^.;]{0,80}(?:intercambian (?:los )?(?:roles|papeles)|cambian (?:los |de )?(?:roles|papeles))|(?:pillado|atrapado|tocado) (?:pasa a ser|se convierte en) (?:el |la )?perseguidor/.test(t);
+}
+function freeRole(o,t=progress){
+ if(o.kind!=="alumno"||o.path?.length!==100||o.path[99].at!==100||!["#ff210d","#007aff"].includes(o.color))return "";
+ const c=o.motionCues?.find(c=>c.from<=t*100+1e-8&&t*100+1e-8<c.to+(c.to===100?1:0));
+ return c?.action==="chase"?"P":c?.action==="evade"?"E":"";
+}
+function chaseNumbers(board,t){
+ const map=new Map(),events=new Map();
+ for(const o of board){
+  if(!freeRole(o,0))continue;
+  if(freeRole(o,0)==="P")map.set(o.id,map.size+1);
+  for(const c of o.motionCues.slice(1)){
+   if(c.from>100*t+1e-8)break;
+   if(!events.has(c.from))events.set(c.from,{out:[],into:[]});
+   events.get(c.from)[c.action==="chase"?"into":"out"].push(o);
+  }
+ }
+ for(const [at,e] of [...events].sort((a,b)=>a[0]-b[0])){
+  for(const o of e.out){
+   if(!e.into.length)break;
+   const p=o.path[at-1];if(!p)continue;
+   const dist=b=>Math.hypot(b.path[at-1].x-p.x,b.path[at-1].y-p.y);
+   e.into.sort((a,b)=>dist(a)-dist(b));
+   const b=e.into.shift();map.set(b.id,map.get(o.id));map.delete(o.id);
+  }
+ }
+ return map;
 }
 function pathState(o,t){
  // Posición y distancia recorrida en la trayectoria. Admite puntos
@@ -960,11 +1017,16 @@ const chaseDemoButton=document.createElement("button");
 chaseDemoButton.type="button";chaseDemoButton.className="ghost";
 chaseDemoButton.textContent="Persecución 3D · 25 alumnos · 30 s";
 aiBox.append(chaseDemoButton);
-chaseDemoButton.onclick=()=>{
+const swapDemo=chaseDemoButton.cloneNode(false);
+swapDemo.textContent="Pilla-pilla · cambio de roles · 30 s";
+aiBox.append(swapDemo);
+swapDemo.onclick=()=>showChase(true);
+chaseDemoButton.onclick=()=>showChase(false);
+function showChase(swap){
  if(objects.length&&!confirm("Se abrirá una demostración temporal. Si tienes cambios sin guardar, cancela y guárdalos primero."))return;
  const board=Array.from({length:25},(_,i)=>({kind:"alumno",motionCues:[{action:i===0||i===12?"chase":"evade"}]}));
- if(!planFreeChase(board))return;
- loadDraft("",board,"Persecución libre · prueba");
+ if(!planFreeChase(board,swap))return;
+ loadDraft("",board,swap?"Pilla-pilla · cambio de roles":"Persecución libre · prueba");
  controls.querySelector("[data-duration]").value=30;
  controls.querySelector("[data-speed]").value="1";
  controls.querySelector("[data-loop]").checked=false;
@@ -1326,7 +1388,7 @@ window.studioAutoGenerate=(gameId,options={})=>{
   if(!Array.isArray(data.proposal?.actions)||!Array.isArray(data.proposal?.transports))throw Error("Falta la secuencia 3D.");
   decoded=decodeDiagram(data.proposal,id);checkDiagramCounts(data.proposal.items,counts);
   explanation=decodeAutoPresentation(data.proposal.presentation,g.title);
-  if(planFreeChase(decoded))explanation.duration=30;
+  if(planFreeChase(decoded,swapRule(g)))explanation.duration=30;
   }
   if(decoded.filter(o=>o.kind==="alumno").length!==students||!hasRealAnimation(decoded))throw Error("La propuesta no contiene el alumnado o movimiento solicitado.");
   if(activeSync)await activeSync;
@@ -3316,8 +3378,10 @@ function poseRealistic(m,o,moving,seconds){
   const seconds=Math.max(1,Math.min(180,Number(controls.querySelector('[data-duration]').value)||6));
   for(const o of objects){
    let m=models.get(o.id);
-   if(m&&m.key!==o.kind+'|'+o.color+'|'+JSON.stringify(o.props||{})){disposeModel(m);models.delete(o.id);m=null}
-   if(!m){m=model(o);models.set(o.id,m)}
+   const roleColor=freeRole(o);
+   const tint=roleColor?(roleColor==="P"?"#ff210d":"#007aff"):o.color;
+   if(m&&m.key!==o.kind+'|'+tint+'|'+JSON.stringify(o.props||{})){disposeModel(m);models.delete(o.id);m=null}
+   if(!m){m=model(tint===o.color?o:{...o,color:tint});models.set(o.id,m)}
    const p=positionAt(o,progress),q=toWorld(p),a=positionAt(o,Math.max(0,progress-.001)),b=positionAt(o,Math.min(1,progress+.001));
    const moving=progress>=(o.start??0)/100&&progress<(o.end??100)/100&&(Math.hypot(b.x-a.x,b.y-a.y)>.0001||(o.kind==='alumno'&&!o.path.some(q=>Number.isInteger(q.at))&&points(o).some((p,i,pts)=>i&&Math.hypot(p.x-pts[i-1].x,p.y-pts[i-1].y)>.0001)));
    m.g.position.set(q.x,0,q.z);m.g.scale.setScalar(o.scale||1);
@@ -3577,7 +3641,7 @@ function poseRealistic(m,o,moving,seconds){
   updateVenueVisibility();updateContactShadows();
   renderer.autoClear=true;renderer.render(scene,camera);
   // Las marcas siguen al alumno también al cambiar de cámara.
-  let number=0;
+  const slots=chaseNumbers(objects,progress),placed=[];
   for(const o of objects){
    const m=models.get(o.id),role=freeRole(o);
    if(!m)continue;
@@ -3591,10 +3655,16 @@ function poseRealistic(m,o,moving,seconds){
     el.dataset.role=role;
     el.style.cssText="position:absolute;pointer-events:none;transform:translate(-50%,-100%);border:2px solid white;box-shadow:0 2px 6px #0008;color:white;font:900 14px system-ui;"+(hunter?"z-index:5;background:#dc200b;border-radius:6px;padding:2px 7px":"background:#005fd1;border-radius:50%;width:10px;height:10px");
    }
-   const label=hunter?"▼ P"+(++number):"";
+   const label=hunter?"▼ P"+(slots.get(o.id)??o.id):"";
    if(el.textContent!==label)el.textContent=label;
    const pt=new T.Vector3(m.g.position.x,1.92,m.g.position.z).project(camera);
-   el.style.left=(50+50*pt.x)+"%";el.style.top=(50-50*pt.y)+"%";
+   const left=(.5+.5*pt.x)*panel.clientWidth;
+   let top=(.5-.5*pt.y)*panel.clientHeight;
+   if(hunter){
+    while(placed.some(([x,y])=>Math.abs(x-left)<74&&Math.abs(y-top)<29))top-=30;
+    placed.push([left,top]);
+   }
+   el.style.left=left+"px";el.style.top=top+"px";
   }
 
   panel.dataset.drawCalls=String(renderer.info.render.calls);
