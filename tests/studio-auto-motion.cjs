@@ -28,11 +28,13 @@ const ctx={console,window:{},LudoEngine,structuredClone,AbortSignal,URL,location
   return {ok:true,json:()=>JSON.parse(data)};
  }};
 ctx.points=o=>[o,...o.path];ctx.carryKinds=new Set(["balon"]);
-vm.runInNewContext(part("function validCarryBoard(","function validHoopCaveBoard(")+
+ctx.flyableKind=k=>k==="balon";
+vm.runInNewContext(part("function validPassSequenceBoard(","function sync2DPositions(")+
+ part("function validPossessionChain(","function validHoopCaveBoard(")+
  part("function pathState(","function basePositionAt(")+src.split("\n").find(x=>x.startsWith("function basePositionAt("))+"\n"+
  part("function validPedagogy(","function setPedagogy(")+
  part("function hasRealAnimation(","function choreographySummary(")+
- part("async function compileAutoMotion(","window.studioAutoNeedsUpdate="),ctx);
+ part("async function requestAutoPlan(","window.studioAutoNeedsUpdate="),ctx);
 (async()=>{
  const run=()=>ctx.window.studioAutoGenerate(game.id);
  await run();
@@ -68,6 +70,29 @@ vm.runInNewContext(part("function validCarryBoard(","function validHoopCaveBoard
  delete game.pedagogy;
  for(const extra of [{passSequence:[]},{shotLink:{}},{carryCues:[{player:0,coPlayer:1,from:10,to:65}]}])
   assert.equal(await ctx.compileAutoMotion([...board.slice(0,2),{...ball,...extra}],null,{}),null);
+ ball.x=120;
+ ball.passSequence=[{from:0,to:1,start:20,end:36},{from:1,to:0,start:42,end:58}];
+ board[0].path=[];
+ board[0].motionCues=[{action:"throw",from:15,to:20},{action:"catch",from:53,to:56}];
+ board[1].motionCues=[{action:"catch",from:31,to:34},{action:"throw",from:37,to:42}];
+ saved=null;
+ const passes=await run();
+ assert(saved.pedagogy,passes.message);
+ const output=JSON.parse(JSON.stringify(saved.objects[2]));
+ assert.deepEqual(output.passSequence,ball.passSequence);
+ assert(!output.carryCues);
+ vm.runInNewContext(part("function activePassSegment(","function posePassParticipants("),ctx);
+ for(const [t,state,from,to] of [[10,"before",0,1],[25,"flight",0,1],[39,"after",0,1],
+    [50,"flight",1,0],[70,"after",1,0]]){
+  ctx.progress=t/100;
+  const seg=ctx.activePassSegment(output);
+  assert.deepEqual([seg.state,seg.from,seg.to],[state,from,to]);
+ }
+ assert.equal(saved.pedagogy.plan.steps.filter(s=>s.type==="receive").length,2);
+ python("from tests.test_pedagogical_persistence import server;server.validate_scene(json.load(sys.stdin))",JSON.stringify(saved));
+ ball.passSequence[1]={from:0,to:1,start:42,end:58};
+ saved=null;await run();assert(!saved.pedagogy);assert.deepEqual(saved.objects,board);
+ console.log("OK · Pases encadenados, posesión, tiempos, receptor y rechazo de cadena discontinua");
  console.log("OK · Recogida, transporte, fin de posesión, distancia y protección de pases y cooperativos");
  console.log("OK · Generación, compilación, ejecución, validación del servidor, reutilización y alternativas locales");
 })().catch(e=>{console.error(e);process.exitCode=1});

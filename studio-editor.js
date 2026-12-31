@@ -1422,7 +1422,85 @@ function decodeAutoPresentation(p,title){
  return {duration:p.duration,presentation:result};
 }
 // La propuesta local aporta posiciones y rutas. Compilar una sola vez antes de guardar.
+async function requestAutoPlan(model,cfg){
+ const response=await fetch(cfg.url.replace(/\/$/,"")+"/studio/compile-pedagogical",{
+  method:"POST",headers:{"X-MotorLab-Token":cfg.token,"Content-Type":"application/json"},
+  body:JSON.stringify({model}),signal:AbortSignal.timeout(15000)});
+ if(!response.ok)throw Error("El servicio local no pudo compilar el plan.");
+ const {plan}=await response.json();
+ const pedagogy={schema:PEDAGOGY_SCHEMA,version:1,model,plan};
+ if(!validPedagogy(pedagogy))throw Error("Plan pedagógico incompleto.");
+ return pedagogy;
+}
+// Un solo balón, sin transportes adicionales. El vuelo sigue a cargo de passSequence.
+async function compileAutoPasses(board,cfg){
+ const balls=board.filter(o=>o.kind!=="alumno");
+ const ball=balls[0];
+ if(balls.length!==1||ball.kind!=="balon"||!ball.passSequence?.length||
+    !validPassSequenceBoard(board)||ball.materialId||ball.path?.length||
+    board.some(o=>o.carryCues?.length||o.shotSequence||o.shotLink||o.passLink||
+     o.motionCues?.some(c=>["chase","evade","kick"].includes(c.action))))return null;
+ const people=board.filter(o=>o.kind==="alumno");
+ const participants=people.map(o=>({id:"p"+o.id,sceneId:o.id,role:"alumno"}));
+ const steps=people.flatMap(o=>(o.motionCues||[]).map((c,j)=>({
+  id:"m"+o.id+"_"+j,actor:"p"+o.id,kind:"motion",certainty:"inferido",
+  action:c.action,from:c.from,to:c.to
+ })));
+ const material="obj"+ball.id;
+ const event={kind:"material",material,certainty:"inferido"};
+ const first=ball.passSequence[0];
+ const origin=basePositionAt(people.find(p=>p.id===first.from),.01);
+ if(!(Math.hypot(origin.x-ball.x,origin.y-ball.y)<=45))return null;
+ steps.push({...event,id:"inicio",actor:"p"+first.from,type:"pick",from:0,to:1});
+ let owner=first.from,since=1,previous="inicio";
+ const holds=[];
+ for(const [i,s] of ball.passSequence.entries()){
+  if(s.from!==owner||s.start<=since)return null;
+  holds.push({player:owner,from:since,to:s.start});
+  steps.push({...event,id:"salida"+i,actor:"p"+owner,type:"release",
+   from:s.start-1,to:s.start,after:[previous]});
+  previous="llegada"+i;
+  steps.push({...event,id:previous,actor:"p"+s.to,type:"receive",
+   from:s.end-1,to:s.end,after:["salida"+i]});
+  owner=s.to;since=s.end;
+ }
+ if(since<100)holds.push({player:owner,from:since,to:100});
+ if(steps.length>256)return null;
+ steps.sort((a,b)=>a.from-b.from);
+ const model={schema:"ludomundo.pedagogical.v1",
+  participantes:{numero:{valor:people.length,certeza:"confirmado"}},
+  coordinacion:{schema:"ludomundo.coordination.v1",participants,steps,
+   materials:[{id:material,sceneId:ball.id,kind:"balon",role:"ball",initial:{status:"placed"}}]}};
+ const pedagogy=await requestAutoPlan(model,cfg);
+ const clean=structuredClone(board);
+ for(const o of clean){
+  delete o.motionCues;
+  if(o.id===ball.id)o.materialId=material;
+ }
+ const result=LudoEngine.sequence.execute(pedagogy.plan,clean);
+ const target=result.objects.find(o=>o.id===ball.id);
+ const actual=target?.carryCues||[];
+ if(result.trace.length!==steps.length||result.trace.some(t=>!t.applied)||
+    result.unmatched.length||result.notices.length||result.issues?.length||
+    actual.length!==holds.length||holds.some((h,i)=>h.player!==actual[i].player||
+     h.from!==actual[i].from||h.to!==actual[i].to||actual[i].coPlayer!==undefined)||
+    result.materials[material]?.holder!=="p"+owner||
+    !validCarryBoard(result.objects)||!result.objects.every(validCues))
+  throw Error("No se pudo confirmar la posesión entre pases.");
+ // El reproductor ya sitúa el balón en las manos entre vuelos.
+ delete target.carryCues;
+ target.passSequence=pedagogy.plan.steps.filter(s=>s.type==="release").map((s,i)=>{
+  const receiver=pedagogy.plan.steps.find(t=>t.id==="llegada"+i);
+  const sceneId=id=>participants.find(p=>p.id===id).sceneId;
+  return {from:sceneId(s.actor),to:sceneId(receiver.actor),start:s.to,end:receiver.to};
+ });
+ if(!validPassSequenceBoard(result.objects)||target.passSequence.length!==ball.passSequence.length||
+    target.passSequence.some((s,i)=>Object.keys(s).some(k=>s[k]!==ball.passSequence[i][k])))
+  throw Error("La secuencia de pases cambió al compilar.");
+ return {objects:result.objects,pedagogy};
+}
 async function compileAutoMotion(board,model,cfg){
+ if(!model&&board.some(o=>o.passSequence))return compileAutoPasses(board,cfg);
  const people=board.filter(o=>o.kind==="alumno"),props=board.filter(o=>o.kind!=="alumno");
  if(!people.length||board.some(o=>o.passLink||o.shotLink||o.passSequence||o.shotSequence||
     o.motionCues?.some(c=>["chase","evade"].includes(c.action))))return null;
@@ -1455,12 +1533,7 @@ async function compileAutoMotion(board,model,cfg){
    participantes:{numero:{valor:people.length,certeza:"confirmado"}},
    coordinacion:{schema:"ludomundo.coordination.v1",participants,materials,steps}};
  }
- const response=await fetch(cfg.url.replace(/\/$/,"")+"/studio/compile-pedagogical",{
-  method:"POST",headers:{"X-MotorLab-Token":cfg.token,"Content-Type":"application/json"},
-  body:JSON.stringify({model}),signal:AbortSignal.timeout(15000)});
- if(!response.ok)throw Error("El servicio local no pudo compilar el plan.");
- const {plan}=await response.json();
- const pedagogy={schema:PEDAGOGY_SCHEMA,version:1,model,plan};
+ const pedagogy=await requestAutoPlan(model,cfg),plan=pedagogy.plan;
  if(!validPedagogy(pedagogy)||plan.state||!plan.steps.length||
     plan.steps.some(s=>s.stateEvent||s.coActor||s.toActor||s.target||s.tool||s.targetMaterial||
      !(s.kind==="motion"?!["chase","evade"].includes(s.action):
