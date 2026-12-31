@@ -272,6 +272,71 @@ root.addEventListener("keydown",e=>{if(root.classList.contains("hidden")||e.defa
 let progress=0,playing=false,frame=0,last=null;
 const controls=document.createElement("div");controls.className="studio-tools";controls.innerHTML='<button type="button" data-play>▶ Reproducir</button><button type="button" data-reset>Reiniciar</button><label>Tiempo <input type="range" min="0" max="1000" value="0" data-time></label><label>Segundos <input type="number" min="1" max="180" value="6" data-duration></label><label>Velocidad <select data-speed><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label><label><input type="checkbox" data-loop> Repetir</label>';svg.after(controls);
 const time=controls.querySelector("[data-time]"),play=controls.querySelector("[data-play]");
+// Persecución libre: conservar formaciones, materiales y secuencias ajenas.
+function planFreeChase(list){
+ const n=list.length;
+ if(n<2||n>60||!list.every(o=>o.kind==="alumno"&&o.motionCues?.length===1&&
+   ["evade","chase"].includes(o.motionCues[0].action)&&!o.closed&&!o.carryCues?.length))return false;
+ const ids=list.map((_,i)=>i),H=ids.filter(i=>list[i].motionCues[0].action==="chase"),E=ids.filter(i=>!H.includes(i));
+ if(!H.length||!E.length)return false;
+ const unit=(x,y)=>{const l=Math.max(.0001,Math.hypot(x,y));return [x/l,y/l]};
+ const limit=(v,b)=>Math.max(-b,Math.min(b,v));
+ const angles=ids.map(i=>i*2*Math.PI/n);
+ let p=angles.map(a=>[8*Math.cos(a),4.6*Math.sin(a)]),v=angles.map(a=>[-2*Math.sin(a),2*Math.cos(a)]);
+ const targets=[],bound=[8.9,4.95];
+ const wire=([x,y])=>({x:+(400+x*40).toFixed(2),y:+(240+y*40).toFixed(2)});
+ for(const i of ids){
+  const o=list[i];
+  Object.assign(o,wire(p[i]),{color:H.includes(i)?"#ff210d":"#007aff",start:0,end:100,path:[]});
+  Object.assign(o.motionCues[0],{from:0,to:100});
+ }
+ for(let k=0;k<300;k++){
+  const next=p.map(([x,y],i)=>{
+   const dist=j=>Math.hypot(x-p[j][0],y-p[j][1]);
+   const nearest=a=>a.reduce((b,j)=>dist(j)<dist(b)?j:b);
+   let [u,w]=unit(...v[i]),speed=2.35+.46*Math.sin(k*.1+i);
+   if(H.includes(i)){
+    if(k%35===0||dist(targets[i])<1.12){
+     const choices=E.filter(j=>dist(j)>2&&j!==targets[i]);
+     targets[i]=nearest(choices.length?choices:E);
+    }
+    const j=targets[i];
+    [u,w]=unit(p[j][0]+.32*v[j][0]-x,p[j][1]+.32*v[j][1]-y);
+    u*=4;w*=4;speed=3.15;
+   }else{
+    const j=nearest(H),[a,b]=unit(x-p[j][0],y-p[j][1]),f=2.5*Math.max(0,1-dist(j)/6),side=i%2?-1:1;
+    u=1.6*u+f*(a-side*b)+.65*Math.sin(k*.14+i);
+    w=1.6*w+f*(b+side*a)+.65*Math.cos(k*.11+i);
+   }
+   for(const j of ids){
+    const d=dist(j);
+    if(i===j||d>=1.55)continue;
+    const f=3*(1.55-d)/Math.max(.0001,d);
+    u+=(x-p[j][0])*f;w+=(y-p[j][1])*f;
+   }
+   const edge=(a,b)=>Math.sign(a)*3*Math.max(0,Math.abs(a)-b+1.6)**2;
+   const dir=unit(u-edge(x,8.9),w-edge(y,4.95));
+   return dir.map((a,l)=>p[i][l]+.1*(.69*v[i][l]+.31*speed*a));
+  });
+  for(let r=0;r<8;r++){
+   const shift=ids.map(()=>[0,0]);
+   for(let i=0;i<n;i++)for(let j=0;j<i;j++){
+    const dx=next[i][0]-next[j][0],dy=next[i][1]-next[j][1],dd=dx*dx+dy*dy;
+    if(dd>=.94*.94)continue;
+    const d=Math.sqrt(dd),f=.5*(.94-d)/Math.max(d,.0001);
+    shift[i][0]+=f*dx;shift[j][0]-=f*dx;shift[i][1]+=f*dy;shift[j][1]-=f*dy;
+   }
+   for(const i of ids)for(let l=0;l<2;l++)next[i][l]=limit(next[i][l]+shift[i][l],bound[l]);
+  }
+  v=next.map((a,i)=>a.map((b,l)=>(b-p[i][l])*10));p=next;
+  if((k+1)%3===0)for(const i of ids)list[i].path.push({...wire(p[i]),at:(k+1)/3});
+ }
+ return true;
+}
+function freeRole(o){
+ return o.kind==="alumno"&&o.path?.length===100&&o.path[99].at===100&&o.motionCues?.length===1&&
+  (o.motionCues[0].action==="chase"&&o.color==="#ff210d"?"P":o.motionCues[0].action==="evade"&&o.color==="#007aff"?"E":"");
+}
 function pathState(o,t){
  // Posición y distancia recorrida en la trayectoria. Admite puntos
  // temporizados («at», porcentaje 0–100) para esperas y tramos con ritmo
@@ -891,6 +956,24 @@ refreshQuota();
 const studioGenerationStatus=document.createElement("p");studioGenerationStatus.className="studio-generation-status";studioGenerationStatus.setAttribute("role","status");
 const mirrorDemoButton=document.createElement("button");mirrorDemoButton.type="button";mirrorDemoButton.className="ghost";mirrorDemoButton.textContent="Demostración local de El espejo · sin IA";
 mirrorDemoButton.onclick=()=>openMirrorDemo();aiBox.append(mirrorDemoButton);
+const chaseDemoButton=document.createElement("button");
+chaseDemoButton.type="button";chaseDemoButton.className="ghost";
+chaseDemoButton.textContent="Persecución 3D · 25 alumnos · 30 s";
+aiBox.append(chaseDemoButton);
+chaseDemoButton.onclick=()=>{
+ if(objects.length&&!confirm("Se abrirá una demostración temporal. Si tienes cambios sin guardar, cancela y guárdalos primero."))return;
+ const board=Array.from({length:25},(_,i)=>({kind:"alumno",motionCues:[{action:i===0||i===12?"chase":"evade"}]}));
+ if(!planFreeChase(board))return;
+ loadDraft("",board,"Persecución libre · prueba");
+ controls.querySelector("[data-duration]").value=30;
+ controls.querySelector("[data-speed]").value="1";
+ controls.querySelector("[data-loop]").checked=false;
+ const cam=root.querySelector("[data-camera-3d]");
+ cam.value="group";cam.dispatchEvent(new Event("change"));
+ root.querySelector("[data-render-mode]").value="3d";
+ aiStatus("P1 y P2 persiguen. Los 23 alumnos azules escapan. Prueba sin guardar.");
+ stage.scrollIntoView({block:"start"});play.click();
+};
 function mirrorDemo(){
  const g=catalog().find(game=>String(game.id)==="120j-007");
  if(!g||norm(g.title)!=="el espejo"||!norm(g.description).includes("imitar"))throw Error("La ficha de El espejo no está disponible o ha cambiado.");
@@ -1243,6 +1326,7 @@ window.studioAutoGenerate=(gameId,options={})=>{
   if(!Array.isArray(data.proposal?.actions)||!Array.isArray(data.proposal?.transports))throw Error("Falta la secuencia 3D.");
   decoded=decodeDiagram(data.proposal,id);checkDiagramCounts(data.proposal.items,counts);
   explanation=decodeAutoPresentation(data.proposal.presentation,g.title);
+  if(planFreeChase(decoded))explanation.duration=30;
   }
   if(decoded.filter(o=>o.kind==="alumno").length!==students||!hasRealAnimation(decoded))throw Error("La propuesta no contiene el alumnado o movimiento solicitado.");
   if(activeSync)await activeSync;
@@ -2202,7 +2286,7 @@ function setupStudio3D(){
   scene.add(root);
   return {g:root,pose,spin,ring:hoopRing,batch,key:o.kind+'|'+o.color+'|'+JSON.stringify(props)};
  }
- function disposeModel(model){if(model.real){model.g.traverse(n=>n.userData.studioShirt?.dispose());scene.remove(model.g);return}const materials=new Set(),textures=new Set();model.g.traverse(n=>{if(n.isMesh){n.geometry.dispose();materials.add(n.material);if(n.material.map)textures.add(n.material.map)}});textures.forEach(t=>t.dispose());materials.forEach(m=>m.dispose());scene.remove(model.g)}
+ function disposeModel(model){model.roleTag?.remove();if(model.real){model.g.traverse(n=>n.userData.studioShirt?.dispose());scene.remove(model.g);return}const materials=new Set(),textures=new Set();model.g.traverse(n=>{if(n.isMesh){n.geometry.dispose();materials.add(n.material);if(n.material.map)textures.add(n.material.map)}});textures.forEach(t=>t.dispose());materials.forEach(m=>m.dispose());scene.remove(model.g)}
  // Local, procedural venues: no external assets, downloads or paid API calls.
  function floorTexture(){
   const canvas=document.createElement("canvas");canvas.width=1024;canvas.height=640;
@@ -2556,6 +2640,10 @@ function setupStudio3D(){
  }
  const smooth01=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
  function pathFacing(o,t,seconds){
+  if(freeRole(o)){
+   const a=pathState(o,t-.004),b=pathState(o,t+.005);
+   return Math.atan2(b.x-a.x,b.y-a.y);
+  }
   const pts=points(o),segments=[];let total=0;
   for(let i=1;i<pts.length;i++){
    const dx=pts[i].x-pts[i-1].x,dy=pts[i].y-pts[i-1].y,len=Math.hypot(dx,dy);
@@ -2812,7 +2900,7 @@ function poseRealistic(m,o,moving,seconds){
  const speed=Math.hypot(pb.x-pa.x,pb.y-pa.y)*unit/Math.max(.02,2*step*seconds)/scale;
  const distNow=pathState(o,progress).d*unit/scale;
  const clock=progress*seconds;
- const fast=has('run')||has('approach_hoop')||has('continue_after_hoop')||has('hoop_spin')||has('carry_run')||has('stilts_walk')||has('turn');
+ const fast=!!freeRole(o)||has('run')||has('approach_hoop')||has('continue_after_hoop')||has('hoop_spin')||has('carry_run')||has('stilts_walk')||has('turn');
  let clip='walk',time=0;
  if(hold&&!moving){clip='walk';time=av.actions.walk.getClip().duration*.5}
  else if(moving){
@@ -3488,6 +3576,27 @@ function poseRealistic(m,o,moving,seconds){
   if(["auto","follow","close","pair","orbit","group"].includes(cameraChoice.value))updateCamera();
   updateVenueVisibility();updateContactShadows();
   renderer.autoClear=true;renderer.render(scene,camera);
+  // Las marcas siguen al alumno también al cambiar de cámara.
+  let number=0;
+  for(const o of objects){
+   const m=models.get(o.id),role=freeRole(o);
+   if(!m)continue;
+   if(!role){m.roleTag?.remove();m.roleTag=null;continue}
+   const hunter=role==="P";
+   if(!m.roleTag){
+    m.roleTag=document.createElement("span");panel.append(m.roleTag);
+   }
+   const el=m.roleTag;
+   if(el.dataset.role!==role){
+    el.dataset.role=role;
+    el.style.cssText="position:absolute;pointer-events:none;transform:translate(-50%,-100%);border:2px solid white;box-shadow:0 2px 6px #0008;color:white;font:900 14px system-ui;"+(hunter?"z-index:5;background:#dc200b;border-radius:6px;padding:2px 7px":"background:#005fd1;border-radius:50%;width:10px;height:10px");
+   }
+   const label=hunter?"▼ P"+(++number):"";
+   if(el.textContent!==label)el.textContent=label;
+   const pt=new T.Vector3(m.g.position.x,1.92,m.g.position.z).project(camera);
+   el.style.left=(50+50*pt.x)+"%";el.style.top=(50-50*pt.y)+"%";
+  }
+
   panel.dataset.drawCalls=String(renderer.info.render.calls);
   const heights=[...models.values()].filter(m=>m.pose).map(m=>m.footHeight);
   panel.dataset.minFootHeight=String(heights.length?Math.min(...heights):0);
