@@ -93,6 +93,30 @@ vm.runInNewContext(part("function validPassSequenceBoard(","function sync2DPosit
  ball.passSequence[1]={from:0,to:1,start:42,end:58};
  saved=null;await run();assert(!saved.pedagogy);assert.deepEqual(saved.objects,board);
  console.log("OK · Pases encadenados, posesión, tiempos, receptor y rechazo de cadena discontinua");
+ vm.runInNewContext(part("function carryState(","function positionAt("),ctx);
+ delete ball.passSequence;
+ board[0].motionCues=[];board[1].motionCues=[];
+ board[0].path=[{x:120,y:240,at:10},{x:225,y:240,at:40},{x:225,y:240,at:70}];
+ board[1].path=[{x:260,y:240,at:40},{x:350,y:240,at:55},{x:260,y:240,at:70}];
+ ball.carryCues=[{player:0,from:10,to:40},{player:1,from:40,to:70},{player:0,from:70,to:90}];
+ for(const kind of ["balon","pica","aro"]){
+  ctx.carryKinds.add(kind);ball.kind=kind;saved=null;
+  const reply=await run();
+  assert(saved.pedagogy,kind+" "+reply.message);
+  assert.equal(saved.pedagogy.plan.steps.filter(s=>s.type==="deliver").length,2);
+  assert.deepEqual(JSON.parse(JSON.stringify(saved.objects[2].carryCues)),ball.carryCues);
+  for(const [t,pid] of [[.39,0],[.40,1],[.69,1],[.70,0],[.90,undefined]])
+   assert.equal(ctx.carryState(saved.objects[2],t,saved.objects).held?.player.id,pid);
+  python("from tests.test_pedagogical_persistence import server;server.validate_scene(json.load(sys.stdin))",JSON.stringify(saved));
+ }
+ game.pedagogy=saved.pedagogy;saved=null;delete ball.carryCues;
+ await run();assert.equal(saved.objects[2].carryCues.length,3);
+ board[1].path[0].x=500;saved=null;
+ assert.match((await run()).message,/Entrega fuera de alcance/);assert(!saved.pedagogy);
+ delete game.pedagogy;
+ ball.carryCues=[{player:0,from:10,to:40},{player:1,from:42,to:70}];
+ assert.equal(await ctx.compileAutoMotion(board,null,{}),null);
+ console.log("OK · Relevos con balón, pica y aro, doble entrega, distancia y discontinuidades");
  console.log("OK · Recogida, transporte, fin de posesión, distancia y protección de pases y cooperativos");
  console.log("OK · Generación, compilación, ejecución, validación del servidor, reutilización y alternativas locales");
 })().catch(e=>{console.error(e);process.exitCode=1});

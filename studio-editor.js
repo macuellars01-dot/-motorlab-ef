@@ -1504,7 +1504,7 @@ async function compileAutoMotion(board,model,cfg){
  const people=board.filter(o=>o.kind==="alumno"),props=board.filter(o=>o.kind!=="alumno");
  if(!people.length||board.some(o=>o.passLink||o.shotLink||o.passSequence||o.shotSequence||
     o.motionCues?.some(c=>["chase","evade"].includes(c.action))))return null;
- if(props.some(o=>o.path?.length||o.carryCues?.length>1||o.carryCues?.[0]?.coPlayer!==undefined))return null;
+ if(props.some(o=>o.path?.length||o.underbote||o.carryCues?.some(c=>c.coPlayer!==undefined)))return null;
  if(model?.participantes?.numero?.valor!=null&&Number(model.participantes.numero.valor)!==people.length)
   throw Error("El número de participantes ha cambiado.");
  if(!model){
@@ -1523,9 +1523,17 @@ async function compileAutoMotion(board,model,cfg){
    const id="obj"+o.id;
    materials.push({id,sceneId:o.id,kind:o.kind,role:o.kind==="balon"?"ball":"object",initial:{status:"placed"}});
    const event={actor:"p"+player,material:id,kind:"material",certainty:"inferido"};
-   steps.push({...event,id:id+"p",type:"pick",from:from-1,to:from},
-    {...event,id:id+"c",type:"carry",from,to:to-1,after:[id+"p"]},
-    {...event,id:id+"r",type:"release",from:to-1,to,after:[id+"c"]});
+   let previous=id+"p";
+   steps.push({...event,id:previous,type:"pick",from:from-1,to:from});
+   for(const [i,c] of o.carryCues.entries()){
+    const next=o.carryCues[i+1],actor="p"+c.player;
+    if(c.to-c.from<2||next&&(next.from!==c.to||next.player===c.player))return null;
+    const run=id+"c"+i,end=id+"e"+i;
+    steps.push({...event,actor,id:run,type:"carry",from:c.from,to:c.to-1,after:[previous]},
+     {...event,actor,id:end,from:c.to-1,to:c.to,after:[run],
+      ...(next?{type:"deliver",toActor:"p"+next.player}:{type:"release"})});
+    previous=end;
+   }
   }
   if((props.length&&!materials.length)||!steps.length||steps.length>256)return null;
   steps.sort((a,b)=>a.from-b.from);
@@ -1535,9 +1543,9 @@ async function compileAutoMotion(board,model,cfg){
  }
  const pedagogy=await requestAutoPlan(model,cfg),plan=pedagogy.plan;
  if(!validPedagogy(pedagogy)||plan.state||!plan.steps.length||
-    plan.steps.some(s=>s.stateEvent||s.coActor||s.toActor||s.target||s.tool||s.targetMaterial||
+    plan.steps.some(s=>s.stateEvent||s.coActor||(s.toActor&&s.type!=="deliver")||s.target||s.tool||s.targetMaterial||
      !(s.kind==="motion"?!["chase","evade"].includes(s.action):
-       s.kind==="material"&&["pick","carry","release"].includes(s.type))))
+       s.kind==="material"&&["pick","carry","deliver","release"].includes(s.type))))
   throw Error("Plan incompatible con la generación motriz.");
  const clean=structuredClone(board),used=new Set();
  for(const mat of plan.materials){
@@ -1561,12 +1569,28 @@ async function compileAutoMotion(board,model,cfg){
  if(used.size){
   if(!validCarryBoard(result.objects))throw Error("Transporte incompatible.");
   for(const id of used){
-   const o=result.objects.find(x=>x.id===id),prior=board.find(x=>x.id===id).carryCues?.[0];
-   const spans=o.carryCues;
-   if(!spans?.length||spans.some((c,i)=>c.player!==spans[0].player||c.coPlayer!==undefined||(i&&spans[i-1].to!==c.from)))return null;
-   o.carryCues=[{...spans[0],to:spans.at(-1).to}];
-   const cue=o.carryCues[0];
-   if(prior&&["player","from","to"].some(k=>cue[k]!==prior[k]))return null;
+   const o=result.objects.find(x=>x.id===id),prior=board.find(x=>x.id===id).carryCues;
+   const chain=[];
+   for(const c of o.carryCues||[]){
+    const last=chain.at(-1);
+    if(c.coPlayer!==undefined||last&&last.to!==c.from)return null;
+    if(last?.player===c.player)last.to=c.to;
+    else chain.push({...c});
+   }
+   if(!chain.length||prior?.length&&(chain.length!==prior.length||
+      chain.some((c,i)=>["player","from","to"].some(k=>c[k]!==prior[i][k]))))return null;
+   const deliveries=plan.steps.filter(s=>s.kind==="material"&&s.type==="deliver"&&s.material===o.materialId);
+   if(deliveries.length!==chain.length-1)return null;
+   for(let i=1;i<chain.length;i++){
+    const a=chain[i-1],b=chain[i],step=deliveries[i-1];
+    const actor=id=>plan.participants.find(p=>p.id===id)?.sceneId;
+    if(step.to!==b.from||actor(step.actor)!==a.player||actor(step.toActor)!==b.player)return null;
+    const position=c=>basePositionAt(result.objects.find(p=>p.id===c.player),b.from/100);
+    const u=position(a),v=position(b);
+    if(!(Math.hypot(u.x-v.x,u.y-v.y)<=45))throw Error("Entrega fuera de alcance.");
+   }
+   o.carryCues=chain;
+   const cue=chain[0];
    const player=result.objects.find(x=>x.id===cue.player);
    const pos=basePositionAt(player,cue.from/100);
    if(!(Math.hypot(pos.x-o.x,pos.y-o.y)<=45))throw Error("Recogida fuera de alcance.");
