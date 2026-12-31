@@ -273,12 +273,47 @@ let progress=0,playing=false,frame=0,last=null;
 const controls=document.createElement("div");controls.className="studio-tools";controls.innerHTML='<button type="button" data-play>▶ Reproducir</button><button type="button" data-reset>Reiniciar</button><label>Tiempo <input type="range" min="0" max="1000" value="0" data-time></label><label>Segundos <input type="number" min="1" max="180" value="6" data-duration></label><label>Velocidad <select data-speed><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label><label><input type="checkbox" data-loop> Repetir</label>';svg.after(controls);
 const time=controls.querySelector("[data-time]"),play=controls.querySelector("[data-play]");
 // Persecución libre: conservar formaciones, materiales y secuencias ajenas.
-function planFreeChase(list,swap=false){
+const chaseModes={
+ out:["Eliminación","El tocado sale a la banda y espera hasta el final."],
+ grow:["Acumulativo","Cada tocado se suma a los perseguidores."],
+ ice:["Estatuas","Los tocados se quedan quietos hasta el final."],
+ save:["Salvamento","Un compañero libre puede tocar y liberar a una estatua."],
+ team:["Dos equipos","Rojo persigue a azul. Los tocados se quedan quietos."],
+ home:["Refugio","Corre a la zona verde para ponerte a salvo. Tras unos 2 segundos, vuelve a salir. Los rojos se quedan fuera."]
+};
+function modeFromRules(g){
+ const s=norm([g.rules,g.description,g.development].flat().join(" ")).replace(/\s+/g," ");
+ if(/\b(no se (?:elimina|queda|une|suma|salva)|sin (?:eliminacion|refugio|salvamento)|carcel|cadena)\b/.test(s))return "";
+ const still=/\b(estatuas?|congelad[oa]s?|inmovil(?:es)?|quiet[oa]s?)\b/.test(s);
+ const choices=[];
+ if(/\b(eliminad[oa]s?|se eliminan?|abandona la pista)\b/.test(s))choices.push("out");
+ if(/\b(se (?:unen?|suman?) a (?:los |las |la |el )?(?:perseguidores|cazadores|grupo que pilla)|cada vez hay mas perseguidores)\b/.test(s))choices.push("grow");
+ if(still)choices.push(/(?:salv|liber)\w*.{0,55}(?:toc|compan)|compan\w*.{0,55}(?:salv|liber)/.test(s)?"save":/(dos|2) equipos/.test(s)?"team":"ice");
+ if(/(?:refugio|zona segura).{0,30}central|circulo central.{0,30}(?:refugio|zona segura)/.test(s)&&/intercambian (?:los )?roles/.test(s))choices.push("home");
+ return choices.length===1?choices[0]:"";
+}
+const chasePalette={out:"#0475ec",grow:"#0475ed",ice:"#0475ee",save:"#0475ef",team:"#0475fa",home:"#0475fb"};
+function savedMode(o){return o.path?.length===100&&o.path[99].at===100?Object.keys(chasePalette).find((k,i)=>chasePalette[k]===o.color||o.color==="#ed20"+(10+i)):undefined}
+function exampleBoard(mode){
+ const board=Array.from({length:25},(_,i)=>({kind:"alumno",motionCues:[{action:i===0||i===12?"chase":"evade"}]}));
+ planFreeChase(board,true,mode);
+ return board;
+}
+function planFreeChase(list,swap=false,mode=""){
+ if(mode)swap=true;
  const n=list.length;
  if(n<2||n>60||!list.every(o=>o.kind==="alumno"&&o.motionCues?.length===1&&
    ["evade","chase"].includes(o.motionCues[0].action)&&!o.closed&&!o.carryCues?.length))return false;
  const ids=list.map((_,i)=>i),H=ids.filter(i=>list[i].motionCues[0].action==="chase"),E=ids.filter(i=>!H.includes(i));
  if(!H.length||!E.length)return false;
+ if(mode==="team"){H.splice(0,H.length,...ids.filter(i=>i%2===0&&i<n-1));E.splice(0,E.length,...ids.filter(i=>!H.includes(i)))}
+ const frozen=new Map(),exit=new Map();
+ const safe=q=>mode==="home"&&Math.hypot(...q)<=2.45;
+ const shelter=ids.map(()=>({until:0,next:0,run:false}));
+ function change(i,action,at){
+  const cues=list[i].motionCues,last=cues[cues.length-1];
+  last.to=at;cues.push({action,from:at,to:100});
+ }
  const unit=(x,y)=>{const l=Math.max(.0001,Math.hypot(x,y));return [x/l,y/l]};
  const limit=(v,b)=>Math.max(-b,Math.min(b,v));
  const angles=ids.map(i=>i*2*Math.PI/n);
@@ -288,15 +323,29 @@ function planFreeChase(list,swap=false){
  const wire=([x,y])=>({x:+(400+x*40).toFixed(2),y:+(240+y*40).toFixed(2)});
  for(const i of ids){
   const o=list[i];
-  Object.assign(o,wire(p[i]),{color:H.includes(i)?"#ff210d":"#007aff",start:0,end:100,path:[]});
-  Object.assign(o.motionCues[0],{from:0,to:100});
+  Object.assign(o,wire(p[i]),{color:mode?(H.includes(i)?"#ed20"+(10+Object.keys(chasePalette).indexOf(mode)):chasePalette[mode]):H.includes(i)?"#ff210d":"#007aff",start:0,end:100,path:[]});
+  Object.assign(o.motionCues[0],{action:H.includes(i)?"chase":"evade",from:0,to:100});
  }
  for(let k=0;k<300;k++){
-  if(swap){
+  if(!E.length){
+   for(const i of ids)if(!frozen.has(i)&&!exit.has(i)&&list[i].motionCues.at(-1).action!=="idle")change(i,"idle",k/3+(mode==="grow"?1:0));
+   if(mode!=="out"){
+    for(let at=k/3+1;at<=100;at++)for(const i of ids)list[i].path.push({...wire(p[i]),at});
+    break;
+   }
+  }
+  const rescue=new Map();
+  if(mode==="save")for(const [j,since] of frozen){
+   if(k-since<14)continue;
+   const d=i=>Math.hypot(p[i][0]-p[j][0],p[i][1]-p[j][1]);
+   const pool=E.filter(i=>!rescue.has(i));
+   if(pool.length)rescue.set(pool.reduce((a,b)=>d(a)<d(b)?a:b),j);
+  }
+  if(swap&&E.length){
    const taken=new Set();
    for(const i of H){
     const dist=j=>Math.hypot(p[i][0]-p[j][0],p[i][1]-p[j][1]);
-    let pool=E.filter(j=>shield[j]<=k&&!taken.has(j));
+    let pool=E.filter(j=>shield[j]<=k&&!safe(p[j])&&!taken.has(j));
     if(!pool.length)pool=E.filter(j=>!taken.has(j));
     if(!pool.length)pool=E;
     if(!pool.includes(targets[i])||k%35===0)
@@ -305,6 +354,11 @@ function planFreeChase(list,swap=false){
    }
   }
   const next=p.map(([x,y],i)=>{
+   if(exit.has(i)){
+    const [a,b]=exit.get(i),f=Math.min(1,.32/Math.max(.001,Math.hypot(a-x,b-y)));
+    return [x+f*(a-x),y+f*(b-y)]
+   }
+   if(!E.length||frozen.has(i))return [x,y];
    const dist=j=>Math.hypot(x-p[j][0],y-p[j][1]);
    const nearest=a=>a.reduce((b,j)=>dist(j)<dist(b)?j:b);
    let [u,w]=unit(...v[i]),speed=2.35+.46*Math.sin(k*.1+i);
@@ -321,9 +375,29 @@ function planFreeChase(list,swap=false){
     u=1.6*u+f*(a-side*b)+.65*Math.sin(k*.14+i);
     w=1.6*w+f*(b+side*a)+.65*Math.cos(k*.11+i);
    }
+   if(rescue.has(i)){
+    const q=p[rescue.get(i)];[u,w]=unit(q[0]-x,q[1]-y);u*=4;w*=4;
+   }else if(mode==="home"){
+    const state=shelter[i],r=Math.hypot(x,y),[nx,ny]=unit(x,y);
+    if(E.includes(i)){
+     if(k>=state.next&&!state.run&&(dist(nearest(H))<3.65||safe(p[i]))){state.run=true;state.until=0}
+     if(state.run){
+      if(r<1.78&&!state.until)state.until=k+20;
+      if(state.until&&k>=state.until){state.run=false;state.next=k+58}
+      else if(state.until&&safe(p[i]))return [x,y];
+      else{u=-nx*7;w=-ny*7;speed=3.45}
+     }
+     if(!state.run&&r<3.4){u=nx*7;w=ny*7;speed=3.2}
+    }else{
+     state.run=false;
+     if(r<3.35&&u*nx+w*ny<0){
+      const sign=u*(-ny)+w*nx>=0?1:-1;u=-ny*5*sign;w=nx*5*sign;
+     }
+    }
+   }
    for(const j of ids){
     const d=dist(j);
-    if(i===j||d>=1.55)continue;
+    if(i===j||exit.has(j)||d>=1.55)continue;
     const f=3*(1.55-d)/Math.max(.0001,d);
     u+=(x-p[j][0])*f;w+=(y-p[j][1])*f;
    }
@@ -334,20 +408,39 @@ function planFreeChase(list,swap=false){
   for(let r=0;r<8;r++){
    const shift=ids.map(()=>[0,0]);
    for(let i=0;i<n;i++)for(let j=0;j<i;j++){
+    if(exit.has(i)||exit.has(j))continue;
     const dx=next[i][0]-next[j][0],dy=next[i][1]-next[j][1],dd=dx*dx+dy*dy;
     if(dd>=.94*.94)continue;
     const d=Math.sqrt(dd),f=.5*(.94-d)/Math.max(d,.0001);
     shift[i][0]+=f*dx;shift[j][0]-=f*dx;shift[i][1]+=f*dy;shift[j][1]-=f*dy;
    }
-   for(const i of ids)for(let l=0;l<2;l++)next[i][l]=limit(next[i][l]+shift[i][l],bound[l]);
+   for(const i of ids)for(let l=0;l<2;l++)if(!exit.has(i)&&!frozen.has(i))next[i][l]=limit(next[i][l]+shift[i][l],bound[l]);
+  }
+  if(mode==="home")for(const i of H){
+   const r=Math.hypot(...next[i]);if(r<2.8)next[i]=unit(...next[i]).map(x=>2.8*x);
   }
   v=next.map((a,i)=>a.map((b,l)=>(b-p[i][l])*10));p=next;
   if(swap&&(k+1)%3===0&&k<296){
    const at=(k+1)/3;
+   if(mode==="save")for(const [i,j] of rescue){
+    if(!frozen.has(j)||Math.hypot(p[i][0]-p[j][0],p[i][1]-p[j][1])>1.05)continue;
+    frozen.delete(j);E.push(j);shield[j]=k+31;change(j,"evade",at);
+   }
    for(const i of H.slice()){
     const j=targets[i];
     if(!E.includes(j)||shield[i]>k||shield[j]>k)continue;
     if(Math.hypot(p[i][0]-p[j][0],p[i][1]-p[j][1])>1.01)continue;
+    if(safe(p[j])||(mode==="home"&&Math.hypot(...p[j])<2.8))continue;
+    if(mode&&mode!=="home"){
+     E.splice(E.indexOf(j),1);shield[i]=shield[j]=k+31;
+     if(mode==="grow"){H.push(j);change(j,"chase",at)}
+     else if(mode==="out"){
+      const slot=exit.size;
+      exit.set(j,[-8.75+17.5*(slot%30)/29,slot<30?5.4:-5.4]);
+      change(j,"walk",at);
+     }else{frozen.set(j,k);change(j,"idle",at)}
+     continue;
+    }
     H[H.indexOf(i)]=j;E[E.indexOf(j)]=i;
     shield[i]=shield[j]=k+31;
     for(const id of [i,j]){
@@ -357,6 +450,9 @@ function planFreeChase(list,swap=false){
      targets[id]=undefined;
     }
    }
+  }
+  if(mode==="out"&&(k+1)%3===0&&k<296)for(const [i,q] of exit){
+   if(list[i].motionCues.at(-1).action==="walk"&&Math.hypot(q[0]-p[i][0],q[1]-p[i][1])<.001)change(i,"idle",(k+1)/3);
   }
   if((k+1)%3===0)for(const i of ids)list[i].path.push({...wire(p[i]),at:(k+1)/3});
  }
@@ -368,14 +464,17 @@ function swapRule(g){
  /(?:al (?:pillar|tocar|atrapar)|cuando .{0,30}(?:pilla|toca|atrapa))[^.;]{0,80}(?:intercambian (?:los )?(?:roles|papeles)|cambian (?:los |de )?(?:roles|papeles))|(?:pillado|atrapado|tocado) (?:pasa a ser|se convierte en) (?:el |la )?perseguidor/.test(t);
 }
 function freeRole(o,t=progress){
- if(o.kind!=="alumno"||o.path?.length!==100||o.path[99].at!==100||!["#ff210d","#007aff"].includes(o.color))return "";
+ if(o.kind!=="alumno"||o.path?.length!==100||o.path[99].at!==100||(!savedMode(o)&&!["#ff210d","#007aff"].includes(o.color)))return "";
  const c=o.motionCues?.find(c=>c.from<=t*100+1e-8&&t*100+1e-8<c.to+(c.to===100?1:0));
+ if(savedMode(o)&&c?.action==="walk")return "X";
+ if(savedMode(o)&&c?.action==="idle")return o.motionCues.some(m=>m.action==="chase")?"P":savedMode(o)==="out"?"X":"F";
  return c?.action==="chase"?"P":c?.action==="evade"?"E":"";
 }
 function chaseNumbers(board,t){
  const map=new Map(),events=new Map();
  for(const o of board){
   if(!freeRole(o,0))continue;
+  if(savedMode(o)&&savedMode(o)!=="home"){if(freeRole(o,t)==="P")map.set(o.id,map.size+1);continue}
   if(freeRole(o,0)==="P")map.set(o.id,map.size+1);
   for(const c of o.motionCues.slice(1)){
    if(c.from>100*t+1e-8)break;
@@ -1022,18 +1121,22 @@ swapDemo.textContent="Pilla-pilla · cambio de roles · 30 s";
 aiBox.append(swapDemo);
 swapDemo.onclick=()=>showChase(true);
 chaseDemoButton.onclick=()=>showChase(false);
-function showChase(swap){
+for(const [key,[title]] of Object.entries(chaseModes)){
+ const btn=chaseDemoButton.cloneNode(false);btn.textContent=title;
+ btn.onclick=()=>showChase(true,key);aiBox.append(btn);
+}
+function showChase(swap,mode=""){
  if(objects.length&&!confirm("Se abrirá una demostración temporal. Si tienes cambios sin guardar, cancela y guárdalos primero."))return;
  const board=Array.from({length:25},(_,i)=>({kind:"alumno",motionCues:[{action:i===0||i===12?"chase":"evade"}]}));
- if(!planFreeChase(board,swap))return;
- loadDraft("",board,swap?"Pilla-pilla · cambio de roles":"Persecución libre · prueba");
+ if(!planFreeChase(board,swap,mode))return;
+ loadDraft("",board,mode?chaseModes[mode][0]:swap?"Pilla-pilla · cambio de roles":"Persecución libre · prueba");
  controls.querySelector("[data-duration]").value=30;
  controls.querySelector("[data-speed]").value="1";
  controls.querySelector("[data-loop]").checked=false;
  const cam=root.querySelector("[data-camera-3d]");
  cam.value="group";cam.dispatchEvent(new Event("change"));
  root.querySelector("[data-render-mode]").value="3d";
- aiStatus("P1 y P2 persiguen. Los 23 alumnos azules escapan. Prueba sin guardar.");
+ aiStatus(mode?chaseModes[mode][1]:"P1 y P2 persiguen. Los 23 alumnos azules escapan. Prueba sin guardar.");
  stage.scrollIntoView({block:"start"});play.click();
 };
 function mirrorDemo(){
@@ -1388,7 +1491,11 @@ window.studioAutoGenerate=(gameId,options={})=>{
   if(!Array.isArray(data.proposal?.actions)||!Array.isArray(data.proposal?.transports))throw Error("Falta la secuencia 3D.");
   decoded=decodeDiagram(data.proposal,id);checkDiagramCounts(data.proposal.items,counts);
   explanation=decodeAutoPresentation(data.proposal.presentation,g.title);
-  if(planFreeChase(decoded,swapRule(g)))explanation.duration=30;
+  const mode=modeFromRules(g);
+  if(planFreeChase(decoded,swapRule(g),mode)){
+   explanation.duration=30;
+   if(mode)explanation.presentation.cues=[{at:0,text:chaseModes[mode][1],blue:null,red:null}];
+  }
   }
   if(decoded.filter(o=>o.kind==="alumno").length!==students||!hasRealAnimation(decoded))throw Error("La propuesta no contiene el alumnado o movimiento solicitado.");
   if(activeSync)await activeSync;
@@ -2962,7 +3069,7 @@ function poseRealistic(m,o,moving,seconds){
  const speed=Math.hypot(pb.x-pa.x,pb.y-pa.y)*unit/Math.max(.02,2*step*seconds)/scale;
  const distNow=pathState(o,progress).d*unit/scale;
  const clock=progress*seconds;
- const fast=!!freeRole(o)||has('run')||has('approach_hoop')||has('continue_after_hoop')||has('hoop_spin')||has('carry_run')||has('stilts_walk')||has('turn');
+ const fast=["P","E"].includes(freeRole(o))||has('run')||has('approach_hoop')||has('continue_after_hoop')||has('hoop_spin')||has('carry_run')||has('stilts_walk')||has('turn');
  let clip='walk',time=0;
  if(hold&&!moving){clip='walk';time=av.actions.walk.getClip().duration*.5}
  else if(moving){
@@ -3379,7 +3486,7 @@ function poseRealistic(m,o,moving,seconds){
   for(const o of objects){
    let m=models.get(o.id);
    const roleColor=freeRole(o);
-   const tint=roleColor?(roleColor==="P"?"#ff210d":"#007aff"):o.color;
+   const tint=roleColor==="X"?"#777777":roleColor==="F"?"#ffbb00":roleColor?(roleColor==="P"?"#ff210d":"#007aff"):o.color;
    if(m&&m.key!==o.kind+'|'+tint+'|'+JSON.stringify(o.props||{})){disposeModel(m);models.delete(o.id);m=null}
    if(!m){m=model(tint===o.color?o:{...o,color:tint});models.set(o.id,m)}
    const p=positionAt(o,progress),q=toWorld(p),a=positionAt(o,Math.max(0,progress-.001)),b=positionAt(o,Math.min(1,progress+.001));
@@ -3639,6 +3746,34 @@ function poseRealistic(m,o,moving,seconds){
   }
   if(["auto","follow","close","pair","orbit","group"].includes(cameraChoice.value))updateCamera();
   updateVenueVisibility();updateContactShadows();
+  const home=objects.some(o=>savedMode(o)==="home");
+  let ring=scene.getObjectByName("chase-home-zone");
+  if(home&&!ring){
+   ring=new T.Group();ring.name="chase-home-zone";scene.add(ring);
+   const disk=(geo,color,y)=>{
+    const part=new T.Mesh(geo,new T.MeshBasicMaterial({color,side:T.DoubleSide,toneMapped:false}));
+    part.rotation.x=-Math.PI/2;part.position.y=y;ring.add(part)
+   };
+   disk(new T.CircleGeometry(2.45,96),0x079950,.035);
+   disk(new T.RingGeometry(2.32,2.45,96),0xffffff,.046);
+   disk(new T.RingGeometry(2.17,2.23,96),0xbaff40,.045);
+   for(let j=0;j<8;j++){
+    const a=j*Math.PI/4;
+    const cone=new T.Mesh(new T.ConeGeometry(.15,.43,12),new T.MeshBasicMaterial({color:0xffb400,toneMapped:false}));
+    cone.position.set(2.45*Math.cos(a),.24,2.45*Math.sin(a));ring.add(cone)
+   }
+  }
+  if(ring)ring.visible=home;
+  let tagHome=panel.querySelector(".zoneName");
+  if(home&&!tagHome){
+   tagHome=document.createElement("span");tagHome.className="zoneName";tagHome.textContent="REFUGIO";
+   tagHome.style.cssText="position:absolute;pointer-events:none;transform:translate(-50%,-50%);background:#004d32;color:white;font:900 13px system-ui;letter-spacing:1px;border:2px solid white;padding:4px 9px;border-radius:8px";panel.append(tagHome)
+  }
+  if(tagHome)tagHome.hidden=!home;
+  if(home){
+   const anchor=new T.Vector3(0,.1,2.38).project(camera);
+   tagHome.style.left=(.5+.5*anchor.x)*100+"%";tagHome.style.top=(.5-.5*anchor.y)*100+"%";
+  }
   renderer.autoClear=true;renderer.render(scene,camera);
   // Las marcas siguen al alumno también al cambiar de cámara.
   const slots=chaseNumbers(objects,progress),placed=[];
@@ -3647,15 +3782,18 @@ function poseRealistic(m,o,moving,seconds){
    if(!m)continue;
    if(!role){m.roleTag?.remove();m.roleTag=null;continue}
    const hunter=role==="P";
+   const protectedNow=home&&!hunter&&Math.hypot(m.g.position.x,m.g.position.z)<=2.45;
    if(!m.roleTag){
     m.roleTag=document.createElement("span");panel.append(m.roleTag);
    }
    const el=m.roleTag;
-   if(el.dataset.role!==role){
+   if(el.dataset.role!==role||protectedNow){
     el.dataset.role=role;
     el.style.cssText="position:absolute;pointer-events:none;transform:translate(-50%,-100%);border:2px solid white;box-shadow:0 2px 6px #0008;color:white;font:900 14px system-ui;"+(hunter?"z-index:5;background:#dc200b;border-radius:6px;padding:2px 7px":"background:#005fd1;border-radius:50%;width:10px;height:10px");
    }
-   const label=hunter?"▼ P"+(slots.get(o.id)??o.id):"";
+   if(role==="X"||role==="F")el.style.cssText="position:absolute;pointer-events:none;transform:translate(-50%,-100%);border:2px solid white;padding:2px 6px;border-radius:8px;font:bold 13px system-ui;color:#111;background:"+(role==="F"?"#ffcf40":"#ccc");
+   if(protectedNow){el.dataset.role="safe";el.style.cssText="position:absolute;pointer-events:none;transform:translate(-50%,-100%);background:#baff40;color:#08351c;font:bold 12px system-ui;padding:3px 6px;border-radius:9px;border:1px solid white"}
+   const label=protectedNow?"✓ A salvo":role==="F"?"Ⅱ":role==="X"?"×":hunter?"▼ P"+(slots.get(o.id)??o.id):"";
    if(el.textContent!==label)el.textContent=label;
    const pt=new T.Vector3(m.g.position.x,1.92,m.g.position.z).project(camera);
    const left=(.5+.5*pt.x)*panel.clientWidth;
