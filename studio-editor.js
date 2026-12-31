@@ -655,6 +655,14 @@ function underboteStance(o,t){
  if(o.underbote==='next')return Math.min(ramp(94-t),Math.max(ramp(31-t),ramp(t-37)));
  return o.underbote==='line'?Math.max(ramp(31-t),ramp(t-37)):0;
 }
+function carryCenter(player,cue,t,board){
+ const a=basePositionAt(player,t);
+ if(cue.coPlayer===undefined)return a;
+ const partner=board.find(o=>o.kind==="alumno"&&o.id===cue.coPlayer);
+ if(!partner)return a;
+ const b=basePositionAt(partner,t);
+ return {x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+}
 function carryState(o,t,board=objects){
  const time=Math.max(0,Math.min(1,t))*100;
  let rest={x:o.x,y:o.y},held=null;
@@ -670,7 +678,7 @@ function carryState(o,t,board=objects){
   }
   if(time<cue.from)break;
   if(time<cue.to){held={player,cue,rest};break}
-  const end=basePositionAt(player,cue.to/100);rest={x:end.x,y:end.y};
+  const end=carryCenter(player,cue,cue.to/100,board);rest={x:end.x,y:end.y};
  }
  return {rest,held};
 }
@@ -678,7 +686,7 @@ function positionAt(o,t){
  if(!o.carryCues?.length)return basePositionAt(o,t);
  const {rest,held}=carryState(o,t);
  if(!held)return rest;
- return basePositionAt(held.player,t);
+ return carryCenter(held.player,held.cue,t,objects);
 }
 // Cadena de posesión: un balón puede combinar passSequence (pases aéreos
 // entre jugadores) y carryCues (posesión en las manos) SI se intercalan sin
@@ -1344,7 +1352,7 @@ function decodeChoreography(p,decoded){
   const lastArrival=arrivals.length?Math.max(...arrivals.map(x=>x.end)):null;
   const airPossession=lastArrival!==null&&arrivals.some(x=>x.end===lastArrival&&x.to===cue.player);
   if(airPossession)continue;
-  const before=carryState(o,cue.from/100,board).rest,at=basePositionAt(board[cue.player],cue.from/100);
+  const before=carryState(o,cue.from/100,board).rest,at=carryCenter(board[cue.player],cue,cue.from/100,board);
   if(Math.hypot(before.x-at.x,before.y-at.y)>45)throw Error('El alumno está demasiado lejos del material al recogerlo.');
  }
  return board;
@@ -1504,7 +1512,7 @@ async function compileAutoMotion(board,model,cfg){
  const people=board.filter(o=>o.kind==="alumno"),props=board.filter(o=>o.kind!=="alumno");
  if(!people.length||board.some(o=>o.passLink||o.shotLink||o.passSequence||o.shotSequence||
     o.motionCues?.some(c=>["chase","evade"].includes(c.action))))return null;
- if(props.some(o=>o.path?.length||o.underbote||o.carryCues?.some(c=>c.coPlayer!==undefined)))return null;
+ if(props.some(o=>o.path?.length||o.underbote||o.carryCues?.some(c=>c.coPlayer!==undefined)&&(o.carryCues.length!==1||!LudoCatalog.material(o.kind)?.compatibleActions.includes("group_carry"))))return null;
  if(model?.participantes?.numero?.valor!=null&&Number(model.participantes.numero.valor)!==people.length)
   throw Error("El número de participantes ha cambiado.");
  if(!model){
@@ -1519,10 +1527,15 @@ async function compileAutoMotion(board,model,cfg){
    if(!cue)continue;
    const {player,from,to}=cue;
    // Reservar un intervalo para cada transición sin prolongar la posesión.
-   if(from<1||to-from<2||o.materialId)return null;
+   if((from<1&&cue.coPlayer===undefined)||to-from<2||o.materialId)return null;
    const id="obj"+o.id;
    materials.push({id,sceneId:o.id,kind:o.kind,role:o.kind==="balon"?"ball":"object",initial:{status:"placed"}});
    const event={actor:"p"+player,material:id,kind:"material",certainty:"inferido"};
+   if(cue.coPlayer!==undefined){
+    steps.push({...event,id:id+"pair",type:"co_carry",coActor:"p"+cue.coPlayer,from,to:to-1},
+     {...event,id:id+"end",type:"release",from:to-1,to,after:[id+"pair"]});
+    continue;
+   }
    let previous=id+"p";
    steps.push({...event,id:previous,type:"pick",from:from-1,to:from});
    for(const [i,c] of o.carryCues.entries()){
@@ -1543,9 +1556,9 @@ async function compileAutoMotion(board,model,cfg){
  }
  const pedagogy=await requestAutoPlan(model,cfg),plan=pedagogy.plan;
  if(!validPedagogy(pedagogy)||plan.state||!plan.steps.length||
-    plan.steps.some(s=>s.stateEvent||s.coActor||(s.toActor&&s.type!=="deliver")||s.target||s.tool||s.targetMaterial||
+    plan.steps.some(s=>s.stateEvent||(s.coActor&&s.type!=="co_carry")||(s.toActor&&s.type!=="deliver")||s.target||s.tool||s.targetMaterial||
      !(s.kind==="motion"?!["chase","evade"].includes(s.action):
-       s.kind==="material"&&["pick","carry","deliver","release"].includes(s.type))))
+       s.kind==="material"&&["pick","carry","deliver","release","co_carry"].includes(s.type))))
   throw Error("Plan incompatible con la generación motriz.");
  const clean=structuredClone(board),used=new Set();
  for(const mat of plan.materials){
@@ -1570,6 +1583,28 @@ async function compileAutoMotion(board,model,cfg){
   if(!validCarryBoard(result.objects))throw Error("Transporte incompatible.");
   for(const id of used){
    const o=result.objects.find(x=>x.id===id),prior=board.find(x=>x.id===id).carryCues;
+   const pair=o.carryCues?.[0];
+   if(pair?.coPlayer!==undefined){
+    if(o.carryCues.length!==1||prior?.length&&(prior.length!==1||
+       ["player","coPlayer","from","to"].some(k=>pair[k]!==prior[0][k])))return null;
+    const a=result.objects.find(x=>x.id===pair.player),b=result.objects.find(x=>x.id===pair.coPlayer);
+    const start=carryCenter(a,pair,pair.from/100,result.objects);
+    if(!(Math.hypot(start.x-o.x,start.y-o.y)<=45))throw Error("Carga alejada de la pareja.");
+    const dims=LudoCatalog.material(o.kind).dimensions;
+    const limit=40*Math.max(dims.width,dims.depth)*(o.scale||1)+36;
+    let initial;
+    for(let i=pair.from;i<=pair.to;i++){
+     const u=basePositionAt(a,i/100),v=basePositionAt(b,i/100);
+     const gap=Math.hypot(u.x-v.x,u.y-v.y);
+     initial??=gap;
+     if(!(gap>=24&&gap<=limit&&Math.abs(gap-initial)<=12))
+      throw Error("La pareja pierde la separación de transporte.");
+    }
+    for(const other of result.objects)if(other!==o&&other.carryCues?.some(c=>
+     c.from<pair.to&&pair.from<c.to&&[c.player,c.coPlayer].some(pid=>pid===a.id||pid===b.id)))
+      throw Error("Portador ocupado en otro transporte.");
+    continue;
+   }
    const chain=[];
    for(const c of o.carryCues||[]){
     const last=chain.at(-1);
@@ -3865,7 +3900,7 @@ function poseRealistic(m,o,moving,seconds){
      const mid=hA.add(hB).multiplyScalar(.5);
      const k=(progress*100-held.cue.from)/(held.cue.to-held.cue.from);
      const blend=smooth01(Math.min(1,Math.max(0,(progress*100-held.cue.from)*seconds/100/.40),Math.max(0,(held.cue.to-progress*100)*seconds/100/.40)));
-     const ground=toWorld(k<.5?state.rest:basePositionAt(held.player,held.cue.to/100));
+     const ground=toWorld(k<.5?state.rest:carryCenter(held.player,held.cue,held.cue.to/100,objects));
      m.g.position.set(ground.x+(mid.x-ground.x)*blend,Math.max(0,(mid.y+.115*(o.scale||1))*blend),ground.z+(mid.z-ground.z)*blend);
      m.g.rotation.y=Math.atan2(partner.g.position.x-carrier.g.position.x,partner.g.position.z-carrier.g.position.z);
      continue;
@@ -3892,7 +3927,7 @@ function poseRealistic(m,o,moving,seconds){
     // escalada: colocar el centro en el hueso hundiría la mano en el balón.
    const k=(progress*100-held.cue.from)/(held.cue.to-held.cue.from);
    const blend=smooth01(Math.min(1,Math.max(0,(progress*100-held.cue.from)*seconds/100/.40),Math.max(0,(held.cue.to-progress*100)*seconds/100/.40)));
-   const ground=toWorld(k<.5?state.rest:basePositionAt(held.player,held.cue.to/100));
+   const ground=toWorld(k<.5?state.rest:carryCenter(held.player,held.cue,held.cue.to/100,objects));
    const floor=toWorld(basePositionAt(held.player,progress));
    const base=blend<1?ground:floor;
     m.g.rotation.y=carrier.g.rotation.y;

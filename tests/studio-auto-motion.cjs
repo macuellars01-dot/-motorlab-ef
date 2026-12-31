@@ -27,6 +27,7 @@ const ctx={console,window:{},LudoEngine,structuredClone,AbortSignal,URL,location
   const data=python("from pedagogical_sequence import compilar_solicitud;print(json.dumps(compilar_solicitud(json.load(sys.stdin))))",opts.body);
   return {ok:true,json:()=>JSON.parse(data)};
  }};
+ctx.LudoCatalog={material:id=>require("../catalog-studio.json").materials.find(m=>m.id===id)};
 ctx.points=o=>[o,...o.path];ctx.carryKinds=new Set(["balon"]);
 ctx.flyableKind=k=>k==="balon";
 vm.runInNewContext(part("function validPassSequenceBoard(","function sync2DPositions(")+
@@ -93,7 +94,7 @@ vm.runInNewContext(part("function validPassSequenceBoard(","function sync2DPosit
  ball.passSequence[1]={from:0,to:1,start:42,end:58};
  saved=null;await run();assert(!saved.pedagogy);assert.deepEqual(saved.objects,board);
  console.log("OK · Pases encadenados, posesión, tiempos, receptor y rechazo de cadena discontinua");
- vm.runInNewContext(part("function carryState(","function positionAt("),ctx);
+ vm.runInNewContext(part("function carryCenter(","function positionAt("),ctx);
  delete ball.passSequence;
  board[0].motionCues=[];board[1].motionCues=[];
  board[0].path=[{x:120,y:240,at:10},{x:225,y:240,at:40},{x:225,y:240,at:70}];
@@ -117,6 +118,26 @@ vm.runInNewContext(part("function validPassSequenceBoard(","function sync2DPosit
  ball.carryCues=[{player:0,from:10,to:40},{player:1,from:42,to:70}];
  assert.equal(await ctx.compileAutoMotion(board,null,{}),null);
  console.log("OK · Relevos con balón, pica y aro, doble entrega, distancia y discontinuidades");
+ board[0].path=[{x:120,y:240,at:10},{x:280,y:240,at:80}];
+ board[1].x=120;board[1].y=300;
+ board[1].path=[{x:120,y:300,at:10},{x:280,y:300,at:80}];
+ ball.x=120;ball.y=270;
+ ball.carryCues=[{player:0,coPlayer:1,from:10,to:80}];
+ for(const kind of ["banco","colchoneta","pelota_gigante"]){
+  ctx.carryKinds.add(kind);ball.kind=kind;saved=null;
+  const ans=await run();
+  assert(saved.pedagogy,kind+" "+ans.message);
+  assert.equal(saved.pedagogy.plan.steps[0].type,"co_carry");
+  assert.deepEqual(JSON.parse(JSON.stringify(saved.objects[2].carryCues)),ball.carryCues);
+  const mid=ctx.carryCenter(board[0],ball.carryCues[0],.45,board);
+  assert.equal(mid.x,200);assert.equal(mid.y,270);
+  const end=ctx.carryState(saved.objects[2],.81,saved.objects);
+  assert.equal(end.held,null);assert.equal(end.rest.x,280);assert.equal(end.rest.y,270);
+  python("from tests.test_pedagogical_persistence import server;server.validate_scene(json.load(sys.stdin))",JSON.stringify(saved));
+ }
+ saved=null;board[1].path.splice(1,0,{x:200,y:420,at:45});
+ assert.match((await run()).message,/pierde la separación/);assert(!saved.pedagogy);
+ console.log("OK · Parejas, centro de carga, depósito y separación durante la ruta");
  console.log("OK · Recogida, transporte, fin de posesión, distancia y protección de pases y cooperativos");
  console.log("OK · Generación, compilación, ejecución, validación del servidor, reutilización y alternativas locales");
 })().catch(e=>{console.error(e);process.exitCode=1});

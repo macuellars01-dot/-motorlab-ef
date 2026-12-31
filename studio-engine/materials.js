@@ -211,6 +211,8 @@ api.compatibility=function(program){
   if(!def){gap(ev,"material_no_catalogo","El material «"+ev.material+"» no está en el catálogo.");continue;}
   const A=actSet(def),G=gripSet(def);
   if(["pick","deposit","release","carry"].indexOf(ev.type)>=0){
+   if(ev.type==="release"&&def.carryable&&A.has("group_carry")&&
+      program.events.some(e=>e.type==="co_carry"&&e.material===ev.material&&e.actor===ev.actor&&e.to===ev.from))continue;
    if(!hasAny(A,["pick","grab","grab_both","carry_walk","carry_run","throw","catch","bounce","dribble","roll","wear_bib"]))
     gap(ev,"accion_no_compatible","El material «"+ev.material+"» no permite «"+ev.type+"» según el catálogo.");
   }else if(ev.type==="deliver"){
