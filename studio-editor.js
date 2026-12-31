@@ -3290,6 +3290,37 @@ function hoopGripDistance(ring,point){
  const tube=ring.localToWorld(new T.Vector3(d ? .45*q.x/d : .45,d ? .45*q.y/d : 0,0));
  return tube.distanceTo(point);
 }
+function floorBallStance(ball,player,t,seconds,forward,lateral,scale){
+ const cue=ball.carryCues?.[0];
+ if(!cue)return 0;
+ const edge=Math.abs(t-cue.from)<=Math.abs(t-cue.to)?cue.from:cue.to;
+ if(!floorBallPhase(ball,player,edge,seconds))return 0;
+ const dt=Math.abs(t-edge)*seconds/100;
+ if(dt>=1.15||Math.abs(lateral)>.42*scale||forward<-.20*scale)return 0;
+ const fade=1-smooth01(Math.max(0,(dt-.42)/.73));
+ return Math.max(0,.39*scale-forward)*fade;
+}
+// Corrección radial de la superficie respecto al punto de agarre.
+function floorGripShift(distance,radius,elapsed){
+ if(distance<1e-6||elapsed<=0)return 0;
+ const u=Math.min(1,elapsed/.075);
+ return (distance-radius)*u*u*(3-2*u)/distance;
+}
+function floorContactWeight(ball,player,t,seconds){
+ if(!floorBallPhase(ball,player,t,seconds))return 0;
+ const {from,to}=ball.carryCues[0];
+ const ms=Math.min(Math.abs(t-from),Math.abs(t-to))*seconds*10;
+ return ms>=75?0:1-smooth01(ms/75);
+}
+function floorBallPhase(ball,player,t,seconds){
+ if(ball.kind!=="balon"||ball.underbote||ball.shotLink||ball.passSequence?.length||ball.carryCues?.length!==1)return 0;
+ const c=ball.carryCues[0];
+ if(c.player!==player.id||c.coPlayer!=null||player.underbote||(c.to-c.from)*seconds<100)return 0;
+ const dt=Math.min(Math.abs(t-c.from),Math.abs(t-c.to))*seconds/100;
+ if(dt>=.50)return 0;
+ if(player.motionCues?.some(a=>t>=a.from&&t<=a.to&&!["idle","walk","run","reach_left","reach_right","grab","grab_both","carry","pick","crouch","release"].includes(a.action)))return 0;
+ return 1-smooth01(Math.max(0,(dt-.04)/.46));
+}
 function poseRealistic(m,o,moving,seconds){
  const R=window.StudioRealistic,av=m.avatar;
  const t=progress*100,active=activeCues(o,t);
@@ -3298,7 +3329,8 @@ function poseRealistic(m,o,moving,seconds){
  const passC=active.find(c=>c.action==='pass_through_hoop');
  const bendC=active.find(c=>['duck_hoop','crouch','pick'].includes(c.action));
  const hold=has('hold_hoop_vertical'),spin=has('hoop_spin'),pick=has('pick');
- const pass=envOf(passC),bend=Math.max(pass,envOf(bendC));
+ const floorBend=objects.reduce((w,b)=>Math.max(w,floorBallPhase(b,o,t,seconds)),0);
+ const pass=envOf(passC),bend=Math.max(pass,envOf(bendC),floorBend);
  const start=(o.start??0)/100,end=(o.end??100)/100,scale=o.scale||1;
  // Velocidad y avance reales del instante: con puntos temporizados («at»)
  // la marcha puede detenerse (esperar, sostener) o cambiar de ritmo.
@@ -3314,8 +3346,9 @@ function poseRealistic(m,o,moving,seconds){
   clip=run?'run':'walk';
   const cycle=run?2.15:1.45;
   time=distNow/cycle*av.actions[clip].getClip().duration+(o.id%7)*.027;
-  if(bend)time*=.42;
+  if(bend&&!floorBend)time*=.42;
  }else if(active.length&&!has('idle')){clip='walk';time=has('pass_through_hoop')?.05:.03+(o.id%5)*.004}
+ if(floorBend)time*=1-floorBend;
  const throwCue=active.find(c=>c.action==='throw');
  const tk=throwCue?Math.max(0,Math.min(1,(t-throwCue.from)/Math.max(1,throwCue.to-throwCue.from))):0;
  const catchCue=active.find(x=>x.action==='catch');
@@ -3364,8 +3397,9 @@ function poseRealistic(m,o,moving,seconds){
  }
  if(bend>0){
   const d=bend;
+  const contact=objects.reduce((w,b)=>Math.max(w,floorContactWeight(b,o,t,seconds)),0);
   R.dropHips(av,.5*d);
-  D('Hips','x',.3*d);D('Spine02','x',.34*d);D('Spine01','x',.4*d);D('Spine','x',.3*d);
+  D('Hips','x',.3*d);D('Spine02','x',.34*d);D('Spine01','x',.4*d);D('Spine','x',.3*d+.065*contact);
   D('neck','x',-.34*d);D('Head','x',-.6*d);
   D('LeftUpLeg','x',(-1.3-.12)*d);D('RightUpLeg','x',(-1.3+.12)*d);
   D('LeftLeg','x',2.3*d);D('RightLeg','x',2.3*d);
@@ -3440,6 +3474,12 @@ function poseRealistic(m,o,moving,seconds){
    D(name.replace('UpLeg','Leg'),'z',sign*.45*bend*spread);
    D(name.replace('UpLeg','Foot'),'z',-sign*.55*spread);
   }
+ }
+ if(floorBend&&!spread){
+  m.g.updateMatrixWorld(true);
+  const sole=Math.min(...av.pose.legs.map(l=>l.userData.sole.matrixWorld.elements[13]));
+  m.g.position.y+=(.012*scale-sole)*floorBend;
+  m.g.updateMatrixWorld(true);
  }
  if((spread||o.underbote)&&!moving){
   m.g.updateMatrixWorld(true);
@@ -3732,6 +3772,18 @@ function poseRealistic(m,o,moving,seconds){
    m.g.rotation.set(0,-(o.angle||0)*Math.PI/180,0);if(m.spin)m.spin.rotation.set(0,0,0);if(m.ring&&!o.carryCues?.length)m.ring.rotation.x=-Math.PI/2;
    if(o.kind==='alumno'&&o.path.length)m.g.rotation.y=pathFacing(o,progress,seconds);
    if(o.kind==='alumno'&&!moving&&o.relayFacing)m.g.rotation.y=-o.angle*Math.PI/180;
+   if(m.real&&o.kind==='alumno'){
+    const fx=Math.sin(m.g.rotation.y),fz=Math.cos(m.g.rotation.y);
+    for(const ball of objects){
+     if(ball.kind!=="balon"||ball.carryCues?.length!==1)continue;
+     const c=ball.carryCues[0],t=progress*100;
+     if(c.player!==o.id)continue;
+     const anchor=toWorld(Math.abs(t-c.from)<=Math.abs(t-c.to)?ball:carryCenter(o,c,c.to/100,objects));
+     const dx=anchor.x-q.x,dz=anchor.z-q.z;
+     const back=floorBallStance(ball,o,t,seconds,dx*fx+dz*fz,dx*fz-dz*fx,o.scale||1);
+     if(back){m.g.position.x-=fx*back;m.g.position.z-=fz*back;break}
+    }
+   }
    if(m.pose){if(m.real)poseRealistic(m,o,moving,seconds);else posePupil(m,o,moving,seconds)}
   }
   const players=new Map(objects.filter(o=>o.kind==='alumno').map(o=>[o.id,o]));
@@ -4022,6 +4074,52 @@ function poseRealistic(m,o,moving,seconds){
       if(d>reach*.995)target.lerp(shoulders[i],1-reach*.995/d);
       window.StudioRealistic.aimArm(p.avatar,1,target,w);
      }
+    }
+   }
+  }
+  // Apuntar al balón una vez calculada su posición final en este fotograma.
+  for(const ball of objects){
+   if(ball.kind!=="balon"||ball.carryCues?.length!==1)continue;
+   const player=players.get(ball.carryCues[0].player);
+   const carrier=player&&models.get(player.id),item=models.get(ball.id);
+   if(!carrier?.real||!item||!window.StudioRealistic?.aimArm)continue;
+   const weight=floorBallPhase(ball,player,progress*100,seconds);
+   if(!weight)continue;
+   const cue=ball.carryCues[0];
+   const elapsed=Math.min(progress*100-cue.from,cue.to-progress*100)*seconds/100;
+   const scale=ball.scale||1;
+   const center=item.g.getWorldPosition(new T.Vector3());
+   center.y+=.12*scale;
+   for(const [side,arm] of carrier.pose.arms.entries()){
+    const shoulder=arm.getWorldPosition(new T.Vector3());
+    const elbow=arm.userData.joint.getWorldPosition(new T.Vector3());
+    const tip=arm.userData.tip.getWorldPosition(new T.Vector3());
+    const reach=shoulder.distanceTo(elbow)+elbow.distanceTo(tip);
+    const yaw=carrier.g.rotation.y;
+    const axis=new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+    const sign=shoulder.clone().sub(carrier.g.position).dot(axis)<0?-1:1;
+    const support=side===1&&elapsed>=0;
+    // Acercar las manos por la parte superior, pasando a una sola mano.
+    const normal=shoulder.clone().sub(center).normalize();
+    normal.addScaledVector(axis,sign*.28).normalize();
+    if(support)normal.lerp(new T.Vector3(0,1,0),1-weight).normalize();
+    const target=center.clone().addScaledVector(normal,.115*scale);
+    const distance=target.distanceTo(shoulder);
+    if(distance>reach*.999)target.lerp(shoulder,1-reach*.999/distance);
+    window.StudioRealistic.aimArm(carrier.avatar,side,target,support?1:weight);
+    const contact=floorContactWeight(ball,player,progress*100,seconds);
+    if(contact>0){
+     for(let iteration=0;iteration<3;iteration++){
+      const gap=arm.userData.tip.getWorldPosition(new T.Vector3()).distanceTo(target);
+      if(gap<=.004)break;
+      window.StudioRealistic.aimArm(carrier.avatar,side,target,contact);
+     }
+    }
+    if(support){
+     const delta=arm.userData.tip.getWorldPosition(new T.Vector3()).sub(center);
+     const shift=floorGripShift(delta.length(),.115*scale,elapsed);
+     item.g.position.addScaledVector(delta,shift);
+     item.g.position.y=Math.max(0,item.g.position.y);
     }
    }
   }
