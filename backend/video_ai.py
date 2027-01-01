@@ -1350,8 +1350,9 @@ def motion_details(data):
         with tempfile.TemporaryDirectory(prefix="ludo-detail-") as tmp:
             src=Path(tmp)/"source.mp4"
             src.write_bytes(data)
+            step = max(0.5, duration(src)/48)
             ffmpeg(["-f","mov","-threads","1","-i",str(src),"-map","0:v:0","-an",
-                    "-vf","trim=duration=24,setpts=PTS-STARTPTS,fps=2,"
+                    "-vf",f"setpts=PTS-STARTPTS,fps=1/{step:.8f},"
                     "scale=384:384:force_original_aspect_ratio=decrease:force_divisible_by=2,"
                     "pad=384:384:(ow-iw)/2:(oh-ih)/2,tile=3x4",
                     "-frames:v","4","-threads","1","-q:v","3",str(Path(tmp)/"view%d.jpg")],20)
@@ -1361,7 +1362,7 @@ def motion_details(data):
                 budget-=path.stat().st_size
                 if budget<0:
                     break
-                parts.extend([{"text":f"Detalle desde ~{6*i} s del mismo vídeo, en filas de izquierda a derecha, cada medio segundo. Ignora celdas vacías."},
+                parts.extend([{"text":f"Detalle desde ~{12*i*step:g} s del mismo vídeo, en filas de izquierda a derecha, cada {step:.3g} s. Ignora celdas vacías."},
                               {"inlineData":{"mimeType":"image/jpeg","data":base64.b64encode(path.read_bytes()).decode()}}])
             return parts
     except (ImportError,OSError,AIValidationError):
@@ -1449,6 +1450,22 @@ def contact_plan(result, game, model, students, warnings):
     return None
 
 
+def unsupported_elimination(game, model):
+    for row in model["secuencia"]:
+        action = row.get("accion","")
+        if (row.get("certeza")=="observado"
+                and re.search(r"\b(?:queda|es|resulta|quedan|son) eliminad[oa]s?\b|\babandona el juego tras (?:el|un) impacto",action,re.I)
+                and not re.search(r"\b(?:no|sin|si|puede|quizá|parece)\b",action,re.I)):
+            return False
+    return any(elimination_claim(part) for key in ("title","description","development","rules","type")
+               for part in re.split(r"(?<=[.!?])\s+|\n", game[key]))
+
+
+def elimination_claim(part):
+    return bool(re.search(r"\b(?:eliminaci[oó]n|eliminar|eliminad[oa]s?|pierde un miembro)\b",part,re.I)
+                and not re.search(r"\b(?:sin eliminación|no hay eliminación|no se elimina|no queda eliminado|no determinable|no se observa|por confirmar)\b",part,re.I))
+
+
 def video_issue(doc, students):
     """Check observable support before accepting or caching a video proposal."""
     from pedagogical import limpiar_modelo
@@ -1456,10 +1473,8 @@ def video_issue(doc, students):
     model = limpiar_modelo(doc.get("pedagogical"))
     actions = " ".join(str(s.get("accion","")).lower() for s in model["secuencia"]
                        if s.get("certeza") == "observado")
-    claims = " ".join(game[k].lower() for k in ("title","description","development"))
-    if (re.search(r"juego de eliminación|provocando la eliminación|pierde un miembro", claims)
-            and not re.search(r"eliminad|abandona|sale del (campo|juego)|retira del juego", actions)):
-        return "La secuencia no acredita la eliminación que afirma la ficha."
+    if unsupported_elimination(game, model):
+        return "La secuencia no acredita la eliminación que afirma la ficha. Revisa un turno completo y qué ocurre tras el impacto."
     if contact_plan(doc, game, model, students, []) is not None:
         return ""
     if lateral_plan(game, model, doc.get("plan"), students, []) is not None:
@@ -1686,6 +1701,9 @@ def _proposal(payload,secret,descriptor,data,students):
         "Compara fotogramas antes, durante y después. Si las manos están ocultas indica desconocido. "
         "Si cambia la posesión, anota por separado en secuencia la recogida y el transporte, "
         "nombrando el objeto en ambas acciones. Si no hay interacción ni giro, contactos queda vacío. "
+        " Revisa inicio, parte central y final antes de titular. Si solo ves lanzar y esquivar, "
+        "no atribuyas un juego conocido ni una eliminación. Sigue al participante que esquiva "
+        "hasta el final de su recorrido y comprueba cambios de dirección y de objeto en sus manos. "
         " Sigue al mismo participante durante un turno completo y contrasta otro turno posterior si existe. "
         "Registra en pasos separados salida, desplazamientos, contacto, cambio de posesión y destino final "
         "cuando se vean. Distingue el objeto lanzado del recogido. No deduzcas eliminación de un impacto. "
@@ -1740,6 +1758,14 @@ def _proposal(payload,secret,descriptor,data,students):
         if removed:
             game["rules"]=game["rules"].strip()
             warnings.append("Se retiró una regla de eliminación sin respaldo en la secuencia.")
+    if unsupported_elimination(game, modelo):
+        warnings.append("Eliminación sin confirmar. Revisa el desenlace del turno y la organización antes de guardar.")
+        for field in ("description","development","rules","type"):
+            parts=re.split(r"(?<=[.!?])\s+|\n",game[field])
+            game[field]=" ".join(p for p in parts if not elimination_claim(p)) or "Por confirmar"
+        if elimination_claim(game["title"]) or re.search(r"balón prisionero|dodgeball",game["title"],re.I):
+            game["title"]="Juego pendiente de identificar"
+        result=dict(result,reply="Resumen omitido por atribuir reglas sin respaldo en la secuencia.")
     plan=contact_plan(result, game, modelo, students, warnings)
     if plan is None:
         plan=lateral_plan(game, modelo, result.get("plan"), students, warnings)

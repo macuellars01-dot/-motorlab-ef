@@ -125,3 +125,31 @@ class ContactEvidence(unittest.TestCase):
             self.assertNotEqual(self.proposal(**changes)["plan"]["movement"],"retrieve")
 
 if __name__=='__main__':unittest.main()
+
+class EvidenceGuard(unittest.TestCase):
+    def test_incomplete_turn(self):
+        game=dict.fromkeys(v.FIELDS,"Prueba")
+        game.update(title="Juego de Balón Prisionero",description="Intentan eliminar a los rivales.",
+                    development="Lanzan la pelota. Si un jugador es golpeado, queda eliminado [observado 5-30 s].",
+                    rules="Un impacto resulta en la eliminación [observado].")
+        seq=[dict(actor="A",accion="lanza pelota",certeza="observado"),
+             dict(actor="B",accion="esquiva la trayectoria",certeza="observado")]
+        doc=dict(game=game,pedagogical=dict(secuencia=seq),
+                 plan=dict(layout="rows",movement="dodge",lanes=1,materials=dict(ball=1,cone=3)))
+        self.assertIn("eliminación",v.video_issue(doc,24))
+        from unittest.mock import patch
+        src=dict(kind="youtube",url="https://www.youtube.com/watch?v=abcdefghijk",start=0,end=30)
+        with patch.object(v,"source",return_value=(src,None)),patch("providers.generate",return_value=doc):
+            r=v.analyze(dict(students=24),b"test",[])
+        self.assertNotIn("Prisionero",r["game"]["title"])
+        self.assertEqual(r["game"]["development"],"Lanzan la pelota.")
+        self.assertNotIn("eliminación",r["game"]["rules"])
+        seq.append(dict(actor="B",accion="queda eliminado tras el impacto",certeza="observado"))
+        self.assertEqual(v.video_issue(doc,24),"")
+
+    def test_rules_only(self):
+        game=dict.fromkeys(v.FIELDS,"Prueba")
+        game["rules"]="Un impacto resulta en la eliminación."
+        self.assertTrue(v.unsupported_elimination(game,dict(secuencia=[])))
+        game["rules"]="Sin eliminación."
+        self.assertFalse(v.unsupported_elimination(game,dict(secuencia=[])))

@@ -76,7 +76,7 @@ class MotionDetails(unittest.TestCase):
         def simulate(args,timeout):
             for i in (1,2):
                 Path(args[-1] % i).write_bytes(b"jpeg")
-        with patch.object(v,"ffmpeg",side_effect=simulate):
+        with patch.object(v,"duration",return_value=24), patch.object(v,"ffmpeg",side_effect=simulate):
             parts=v.motion_details(b"video")
             self.assertEqual(len(parts),4)
             self.assertIn("6 s",parts[2]["text"])
