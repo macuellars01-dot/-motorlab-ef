@@ -274,6 +274,11 @@ def generate(provider, body, model, key):
         log_event("Gemini sin configurar: falta clave o modelo válido.")
         return unavailable("Gemini sin configurar.")
     models=gemini_models(model)
+    video_request = any(
+        isinstance(part, dict) and ("videoMetadata" in part or
+        (part.get("inlineData") or {}).get("mimeType", "").startswith("video/"))
+        for part in body["contents"][0]["parts"]
+    )
 
     def quota_reason():
         limit=gemini_limit()
@@ -362,11 +367,14 @@ def generate(provider, body, model, key):
             if exc.code == 503 or exc.code >= 500:
                 if attempts >= GEMINI_MAX_ATTEMPTS:
                     return unavailable(failure_message())
-                if tries[current] >= 2:
+                # Try unused configured models before repeating a busy video model.
+                if video_request and exc.code == 503 and model_index + 1 < len(models):
+                    model_index += 1
+                elif tries[current] >= 2:
                     model_index+=1
                     if model_index >= len(models):
                         return unavailable(failure_message())
-                delay=min(8,2*attempts)
+                delay=(4, 12, 24)[min(attempts-1, 2)] if video_request and exc.code == 503 else min(8,2*attempts)
                 if deadline-time.monotonic() <= delay+2:
                     return unavailable(failure_message())
                 log_event(f"Gemini HTTP {exc.code} en {current}; reintento {attempts+1}/{GEMINI_MAX_ATTEMPTS} en {delay}s.")

@@ -18,12 +18,12 @@
    const yt=e.kind.value==='youtube',file=e.kind.value==='file',commons=e.kind.value==='commons',social=e.kind.value==='social';
    advanced.querySelector('summary').textContent='Origen y grupo · '+e.kind.selectedOptions[0].textContent+' · '+e.students.value+' alumnos'+(yt?' · '+e.start.value+'–'+e.end.value+' s':'');
    for(const node of form.querySelectorAll('[data-time]'))node.hidden=!yt;
-   form.querySelector('[data-url]').hidden=file;form.querySelector('[data-file]').hidden=!(file||social);
+   form.querySelector('[data-url]').hidden=file;form.querySelector('[data-file]').hidden=!file;
    form.querySelector('[data-source]').hidden=!commons;
    for(const node of form.querySelectorAll('[data-rights]'))node.hidden=yt;
    e.url.required=!file;e.file.required=file;e.sourcePage.required=commons;e.attribution.required=file||commons;e.authorized.required=!yt;
    form.querySelector('[data-attribution]').hidden=false;form.querySelector('[data-metadata]').hidden=file;
-   form.querySelector('[data-info]').textContent=social?'El NAS intentará obtener y comprimir automáticamente el vídeo público si está autorizado. Facebook, Instagram y TikTok pueden rechazar algunos enlaces; entonces puedes adjuntar un MP4 autorizado. Se guardarán el vídeo y el enlace original.':yt?'YouTube: se guarda el enlace y no una copia. Fragmento de hasta 180 segundos.':'MP4 de hasta 8 MiB y 3 minutos. Tras la revisión se archiva una copia compatible y una miniatura en el NAS.';
+   form.querySelector('[data-info]').textContent=social?'El NAS obtendrá el vídeo desde el enlace autorizado. Si Gemini se satura, se reintentará automáticamente dentro de la cuota disponible.':yt?'YouTube: se guarda el enlace y no una copia. Fragmento de hasta 180 segundos.':'MP4 de hasta 8 MiB y 3 minutos. Tras la revisión se archiva una copia compatible y una miniatura en el NAS.';
  };
  advanced.addEventListener('input',update);
  advanced.addEventListener('invalid',()=>{advanced.open=true},true);
@@ -85,14 +85,14 @@
    if(ok&&games.some(g=>g.id===existing.id))openGame(existing.id);
  }
  form.onsubmit=async ev=>{
-   ev.preventDefault();if(button.disabled)return;button.disabled=true;out.textContent='Obteniendo y preparando el vídeo autorizado para Gemini… No se guardará nada hasta revisar.';
+   ev.preventDefault();if(button.disabled)return;button.disabled=true;out.textContent='Preparando y analizando el vídeo… Si Gemini está ocupado, se reintentará automáticamente. No se guardará nada hasta revisar.';
+   const version=lookupVersion;
    try{
-     const version=lookupVersion;
      await lookupTask;
      if(version!==lookupVersion)throw Error('El enlace cambió. Confirma los datos del nuevo vídeo y vuelve a pulsar.');
      const req={kind:e.kind.value,url:e.url.value,students:Number(e.students.value),start:Number(e.start.value),end:Number(e.end.value),
-       consent:e.consent.checked,authorized:e.authorized.checked,autoAuthorized:e.kind.value==='social'&&e.authorized.checked&&!e.file.files[0],attribution:e.attribution.value,sourcePage:e.sourcePage.value};
-     if(req.kind==='file'||(req.kind==='social'&&e.file.files[0]))req.file=await fileBase64(e.file.files[0]);
+       consent:e.consent.checked,authorized:e.authorized.checked,autoAuthorized:e.kind.value==='social'&&e.authorized.checked,attribution:e.attribution.value,sourcePage:e.sourcePage.value};
+     if(req.kind==='file')req.file=await fileBase64(e.file.files[0]);
      const result=await api('analyze',req);
      if(version!==lookupVersion)throw Error('El vídeo cambió durante el análisis. Analiza el nuevo enlace.');
      if(result.existing){await showExisting(result.existing);return}
@@ -100,11 +100,14 @@
      out.textContent='Propuesta lista para revisar.';review(result,req);
    }catch(err){
      out.textContent=err.message;
-     if(e.kind.value==='social'&&!e.file.files[0]){
-       const btn=document.createElement('button');btn.type='button';btn.className='ghost';btn.style.marginLeft='8px';
-       btn.textContent='Subir MP4 manualmente';
-       btn.onclick=()=>{e.authorized.checked=true;e.file.click()};
-       out.append(' ',btn);
+     if(version!==lookupVersion){
+       out.textContent='El enlace cambió. Comprueba los datos del nuevo vídeo.';
+     }else if(/Gemini.*HTTP 503/i.test(err.message)){
+       out.textContent='Gemini está temporalmente saturado (HTTP 503). El vídeo llegó a la fase de análisis. No se guardó ninguna ficha. Se agotaron los intentos disponibles. Conservamos los datos en esta pantalla.';
+     }else if(e.kind.value==='social'&&/LUDO_SOCIAL_AUTO/.test(err.message)){
+       out.textContent='La obtención automática está desactivada en el NAS. Revisa LUDO_SOCIAL_AUTO.';
+     }else if(e.kind.value==='social'&&/MP4/i.test(err.message)){
+       out.textContent='No se pudo preparar el vídeo desde el enlace. Comprueba que sea público y que dure como máximo tres minutos.';
      }
    }finally{button.disabled=false}
  };
