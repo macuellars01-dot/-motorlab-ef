@@ -9,8 +9,14 @@
  switchView=function(v){original(v);root.classList.toggle('hidden',v!=='video-ai')};
  tile.onclick=tab.onclick=()=>switchView('video-ai');
  const form=root.querySelector('form'),e=form.elements,out=root.querySelector('[data-video-status]'),button=form.querySelector('button');
+ const advanced=document.createElement('details');
+ advanced.className='full';advanced.innerHTML='<summary>Origen, alumnado y fragmento</summary>';
+ const link=form.querySelector('[data-url]');
+ link.after(advanced);
+ advanced.append(e.kind.closest('label'),e.students.closest('label'),...form.querySelectorAll('[data-time]'));
  const update=()=>{
    const yt=e.kind.value==='youtube',file=e.kind.value==='file',commons=e.kind.value==='commons',social=e.kind.value==='social';
+   advanced.querySelector('summary').textContent='Origen y grupo · '+e.kind.selectedOptions[0].textContent+' · '+e.students.value+' alumnos'+(yt?' · '+e.start.value+'–'+e.end.value+' s':'');
    for(const node of form.querySelectorAll('[data-time]'))node.hidden=!yt;
    form.querySelector('[data-url]').hidden=file;form.querySelector('[data-file]').hidden=!(file||social);
    form.querySelector('[data-source]').hidden=!commons;
@@ -19,6 +25,8 @@
    form.querySelector('[data-attribution]').hidden=false;form.querySelector('[data-metadata]').hidden=file;
    form.querySelector('[data-info]').textContent=social?'El NAS intentará obtener y comprimir automáticamente el vídeo público si está autorizado. Facebook, Instagram y TikTok pueden rechazar algunos enlaces; entonces puedes adjuntar un MP4 autorizado. Se guardarán el vídeo y el enlace original.':yt?'YouTube: se guarda el enlace y no una copia. Fragmento de hasta 180 segundos.':'MP4 de hasta 8 MiB y 3 minutos. Tras la revisión se archiva una copia compatible y una miniatura en el NAS.';
  };
+ advanced.addEventListener('input',update);
+ advanced.addEventListener('invalid',()=>{advanced.open=true},true);
  function detect(){
    try{
      const raw=e.url.value.trim();if(!raw)return;
@@ -86,6 +94,7 @@
        consent:e.consent.checked,authorized:e.authorized.checked,autoAuthorized:e.kind.value==='social'&&e.authorized.checked&&!e.file.files[0],attribution:e.attribution.value,sourcePage:e.sourcePage.value};
      if(req.kind==='file'||(req.kind==='social'&&e.file.files[0]))req.file=await fileBase64(e.file.files[0]);
      const result=await api('analyze',req);
+     if(version!==lookupVersion)throw Error('El vídeo cambió durante el análisis. Analiza el nuevo enlace.');
      if(result.existing){await showExisting(result.existing);return}
      if(!result.game||!result.plan||!result.ticket)throw Error('No se recibió una ficha válida.');
      out.textContent='Propuesta lista para revisar.';review(result,req);
@@ -99,11 +108,32 @@
      }
    }finally{button.disabled=false}
  };
+ function videoEvidence(result){
+   const box=document.createElement('section');
+   function add(parent,tag,text){
+     const n=document.createElement(tag);n.textContent=text;parent.append(n);return n;
+   }
+   const steps=result.pedagogical?.secuencia||[];
+   add(box,'h3','Secuencia del vídeo');
+   const list=add(box,'ol','');
+   for(const step of steps){
+     const label=step.certeza==='observado'?'Observado':step.certeza==='inferido'?'Inferido':'Sin confirmar';
+     add(list,'li',[label,step.nota,step.actor,step.accion,step.material].filter(v=>typeof v==='string'&&v.trim()).join(' · '));
+   }
+   if(!steps.length)add(box,'p','Sin secuencia verificable. Comprueba el desarrollo antes de guardar.');
+   if(result.aclaraciones?.length){
+     add(box,'h3','Comprueba estos puntos en la ficha');
+     for(const q of result.aclaraciones)add(box,'p',q.pregunta);
+   }
+   const more=add(box,'details','');add(more,'summary','Análisis completo y procedencia');
+   add(more,'p',[result.source?.attribution,result.reply].filter(Boolean).join(' · ')).style.whiteSpace='pre-wrap';
+   return box;
+ }
  function review(result,req){
    const dialog=document.createElement('dialog');dialog.className='video-ai-review';
    const heading=document.createElement('h2');heading.textContent='Revisar juego y representación';
    const notice=document.createElement('p');notice.textContent='La ficha permanece pendiente de aprobación pedagógica. La animación es ilustrativa, no una reconstrucción exacta. '+(result.warning||'');
-   const observed=document.createElement('p');observed.textContent=[result.source?.attribution,result.reply].filter(Boolean).join(' · ');
+   const observed=videoEvidence(result);
    const fields={title:'Nombre',description:'Descripción',objectives:'Objetivos',age:'Edad',course:'Curso',material:'Material',space:'Espacio',intensity:'Intensidad',groupings:'Agrupamientos',type:'Tipo',organization:'Organización',development:'Desarrollo',rules:'Reglas',variants:'Variantes',adaptations:'Adaptaciones',safety:'Seguridad'};
    const grid=document.createElement('div');grid.className='form-grid ai-game-review';
    const game=structuredClone(result.game),plan=structuredClone(result.plan);

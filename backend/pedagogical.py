@@ -94,9 +94,14 @@ def limpiar_modelo(data):
     seq = []
     for x in data.get("secuencia") or []:
         if isinstance(x, dict) and x.get("accion"):
-            seq.append({"paso": x.get("paso"),
+            try:
+                order = int(str(x.get("paso")))
+            except (TypeError, ValueError):
+                order = len(seq)+1
+            seq.append({"paso": order,
+                        **({"nota": x["nota"].strip()[:180]} if isinstance(x.get("nota"), str) and x["nota"].strip() else {}),
                         "actor": x.get("actor"),
-                        "accion": str(x["accion"])[:80],
+                        "accion": str(x["accion"])[:320],
                         "material": x.get("material"),
                         "certeza": _certeza(x.get("certeza"))})
     seq.sort(key=lambda s: s.get("paso") or 0)

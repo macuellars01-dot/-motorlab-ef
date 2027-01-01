@@ -626,6 +626,40 @@ def clean_plan(plan,students):
         fail("El pase aéreo necesita una actividad de pases y dos alumnos.")
     return dict(layout=plan["layout"],movement=plan["movement"],materials=materials,lanes=lanes,skill=skill)
 
+def observed_plan(plan, modelo, students, warnings):
+    """Refine a single compatible skill, preserving the layout and inventory."""
+    if plan["skill"] in ("hoop_cave", "hoop_cave_relay", "giant_ball_net"):
+        return plan
+    patterns = {
+        "bounce": r"\b(?:bota[nr]?|botando|bote) (?:el |un |del |la )?(?:balón|balon|pelota) con (?:la |una )?mano\b",
+        "dribble": r"\b(?:conduce[n]?|conducir|conduciendo) (?:el |un |la )?(?:balón|balon|pelota) con (?:el |un )?pie\b",
+        "air_pass": r"\bpase aéreo (?:a|al|entre)\b",
+        "hoop_spin": r"\b(?:gira[nr]?|girando) (?:el |un )?aro (?:alrededor de |en )la cintura\b",
+    }
+    found = set()
+    for row in modelo["secuencia"]:
+        if row.get("certeza") != "observado":
+            continue
+        action = " ".join(str(row.get("accion", "")).lower().split())
+        if re.search(r"\b(no|sin|nunca|evita|parece|quizá|posible|intenta|prohibido)\b|[¿?]", action):
+            continue
+        found.update(key for key, pattern in patterns.items() if re.search(pattern, action))
+    if not found or found == {plan["skill"]}:
+        return plan
+    if len(found) > 1 or plan["skill"] != "none":
+        warnings.append("Hay gestos distintos en la secuencia y el plan. Revisa qué gesto representa la plantilla.")
+        return plan
+    skill = found.pop()
+    if skill == "air_pass" and plan["layout"] != "pairs":
+        warnings.append("Revisa los destinatarios del pase aéreo. La plantilla automática usa parejas.")
+        return plan
+    try:
+        return clean_plan(dict(plan, skill=skill), students)
+    except AIValidationError as exc:
+        warnings.append("No se pudo representar el gesto observado. " + str(exc))
+        return plan
+
+
 def circuit_scene(plan,students):
     """First turn of parallel lanes, with waiting students and linked equipment.
     Deterministic bounded coordinates and exact object counts; not video tracking."""
@@ -690,7 +724,7 @@ def circuit_scene(plan,students):
                     add(kind,color,x+dx,y+dy,[(a+dx,b+dy) for a,b in route])
                 elif key=="hoop":
                     total=split(count,i)
-                    if plan["movement"]=="relay" and k==0 and runner:
+                    if plan["skill"]=="hoop_spin" and k==0 and runner:
                         add(kind,color,x,y)
                         objects[-1]["carryCues"]=[{"player":runner["id"],"from":0,"to":100}]
                         runner.setdefault("motionCues",[]).append({"action":"hoop_spin","from":0,"to":100})
@@ -1209,8 +1243,10 @@ def analyze(payload,secret,existing):
         "acciones [lista de {id, descripcion, certeza}] — acciones motrices observadas; "
         "interacciones [lista de {id, descripcion, certeza}] — entre alumnos: pases, persecuciones, "
         "toques, entregas, turnos; "
-        "secuencia [lista de {paso, actor, accion, material, certeza}] — en ORDEN, con los segundos "
-        "aproximados en la nota; "
+        "secuencia [lista de {paso, actor, accion, material, certeza, nota}] — en ORDEN, con los segundos "
+        "aproximados desde el inicio del fragmento en nota (ejemplo: 4–7 s). Usa paso entero desde 1. "
+        "Describe en accion la postura, dirección y destino observables. Separa cada entrega, giro y cambio de turno. "
+        "No extrapoles la repetición de una ronda si se corta la imagen; "
         "cambios_estado [lista de {evento, efecto, certeza}] — qué cambia tras cada acción: posesión de "
         "un material, eliminación de un participante, cambio de turno, punto anotado; "
         "restricciones [lista de {id, descripcion, certeza}] — reglas VISIBLES de restricción; "
@@ -1220,7 +1256,7 @@ def analyze(payload,secret,existing):
         "Si algo no se ve con claridad, usa certeza:'no_determinable'. "
         "NO uses nombres de juegos conocidos ni compares con otros juegos en esta fase. "
         "FASE 2 · FICHA (constrúyela EXCLUSIVAMENTE desde la fase 1): "
-        "cada afirmación de description y rules debe ir marcada con [observado] si la viste en la fase 1 "
+        "En development enumera los pasos en el orden observado y conserva los tiempos. Cada afirmación de description, organization, development y rules debe ir marcada con [observado] si la viste en la fase 1 "
         "(cita los segundos) o [inferido] si la deduces; usa [no determinable] cuando el vídeo no permita "
         "determinarlo. Las reglas inferidas deben ser las MÍNIMAS coherentes con lo observado; si las reglas "
         "o las condiciones de finalización no son determinables, escribe «No determinable a partir del vídeo» "
@@ -1293,6 +1329,7 @@ def analyze(payload,secret,existing):
     except AIValidationError:
         plan=clean_plan(dict(layout="spread",movement="none",materials={}),students)
         warnings.append("La IA no devolvió una organización válida. Ajusta la distribución y material antes de guardar.")
+    plan=observed_plan(plan, modelo, students, warnings)
     warnings.extend(fidelity_warnings(game, plan))
     warning=" ".join(warnings)
     return dict(game=game,plan=plan,objects=scene(plan,students),students=students,
