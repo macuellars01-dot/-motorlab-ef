@@ -332,6 +332,7 @@ def generate(provider, body, model, key, *, validate_video=None):
             return f"Cuota de Gemini agotada para hoy en este servidor ({used}/{limit} solicitudes locales). El límite local se renueva a medianoche de Los Ángeles."
         return "Cuota de Gemini no disponible: no se pudo reservar el límite local."
 
+    review_draft=None
     last_code=None
     model_index=0
     tries={}
@@ -385,6 +386,10 @@ def generate(provider, body, model, key, *, validate_video=None):
             log_event(f"Gemini HTTP {exc.code} modelo={current} detalle={safe_detail(detail,key)!r}")
             log_provider_error(day[0])
             last_code=exc.code
+            if review_draft is not None and exc.code in (429, 500, 502, 503, 504):
+                review_draft["reviewStatus"]=exc.code
+                log_event(f"Borrador sin validar recuperado tras HTTP {exc.code} en revisión.")
+                return review_draft
             if exc.code == 429:
                 return unavailable("Gemini ha alcanzado su límite de solicitudes.")
             low=detail.lower()
@@ -436,7 +441,9 @@ def generate(provider, body, model, key, *, validate_video=None):
             if issue:
                 if attempts < attempt_limit and model_index + 1 < len(models):
                     model_index += 1
-                    log_event("Revisión visual por incoherencia en la propuesta de vídeo.")
+                    review_draft=attributed(document, "gemini")
+                    review_draft.update(modelUsed=current, reviewIssue=issue)
+                    log_event("Revisión visual por incoherencia en la propuesta de vídeo. " + issue)
                     body = dict(body, systemInstruction={"parts":[{"text":system +
                         " Revisa el vídeo de forma independiente. Comprueba especialmente la evidencia "
                         "de cada regla y la compatibilidad del plan con los materiales y movimientos."}]})

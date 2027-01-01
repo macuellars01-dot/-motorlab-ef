@@ -27,7 +27,13 @@ class VideoRetry(unittest.TestCase):
             try:
                 result = p.generate("gemini", body, "a", "test", validate_video=validator)
                 self.assertTrue(result["ok"])
-                self.assertEqual(codes[len(calls)-1], 0)
+                if validator and codes[len(calls)-1]:
+                    self.assertEqual(result["reviewStatus"],codes[len(calls)-1])
+                    self.assertEqual(result["reviewIssue"],"Plan incompatible")
+                    self.assertEqual(result["modelUsed"],"a")
+                else:
+                    self.assertEqual(codes[len(calls)-1], 0)
+                    self.assertNotIn("reviewStatus",result)
             except p.ProviderNotice as exc:
                 if validator:
                     self.assertIn("descartada",str(exc))
@@ -35,6 +41,27 @@ class VideoRetry(unittest.TestCase):
                 self.assertIn("503" if codes[-1]==503 else "límite", str(exc))
             self.assertEqual(quota.call_count, len(calls))
         return calls
+
+    def test_review_unavailable(self):
+        for code in (503,429,504):
+            self.assertEqual(self.simulate([0,code],{"videoMetadata":{}},
+                             validator=lambda d:"Plan incompatible"),["a","b"])
+
+    def test_draft_warning_and_inventory(self):
+        import video_ai as v
+        source=dict(kind="youtube",url="https://www.youtube.com/watch?v=abcdefghijk",start=0,end=12)
+        response=dict(game=dict.fromkeys(v.FIELDS,"Prueba"),reply="Resumen",
+                      reviewIssue="Plan incompatible",reviewStatus=503,
+                      plan=dict(layout="teams",movement="forward",materials={"ball":1,"cone":4},
+                                lanes=2,skill="bounce"))
+        with patch.object(v,"source",return_value=(source,None)), patch.object(
+                p,"generate",return_value=response):
+            draft=v.analyze(dict(students=24),b"test",[])
+        self.assertIn("BORRADOR SIN VALIDAR. Plan incompatible",draft["warning"])
+        self.assertIn("HTTP 503",draft["warning"])
+        self.assertEqual(draft["plan"]["materials"]["cone"],4)
+        self.assertEqual(draft["plan"]["movement"],"forward")
+        self.assertEqual(draft["plan"]["skill"],"none")
 
     def test_review_once(self):
         issues=iter(["Error",""])

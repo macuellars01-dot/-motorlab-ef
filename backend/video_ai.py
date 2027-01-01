@@ -1585,6 +1585,10 @@ def _proposal(payload,secret,descriptor,data,students):
         fail("Gemini no pudo identificar un juego en el vídeo. No se guardó nada.")
     game,missing_fields=clean_game(result["game"],allow_missing=True)
     warnings=[]
+    if result.get("reviewStatus") and result.get("reviewIssue"):
+        warnings.append("BORRADOR SIN VALIDAR. " + str(result["reviewIssue"]) +
+                        f" La revisión automática falló (HTTP {result['reviewStatus']}). "
+                        "Comprueba y corrige la dinámica antes de aprobar la ficha.")
     if details:
         warnings.append(f"Se enviaron {len(details)//2} láminas de detalle junto con el vídeo.")
     # Modelo pedagógico universal (contrato común con LUDO Studio): se limpia
@@ -1617,8 +1621,15 @@ def _proposal(payload,secret,descriptor,data,students):
         try:
             plan=clean_plan(result.get("plan"),students)
         except AIValidationError:
-            plan=clean_plan(dict(layout="spread",movement="none",materials={}),students)
-            warnings.append("La IA no devolvió una organización válida. Ajusta la distribución y material antes de guardar.")
+            raw=result.get("plan")
+            try:
+                if not isinstance(raw,dict) or raw.get("skill","none")=="none":
+                    raise AIValidationError("Sin habilidad que ajustar.")
+                plan=clean_plan(dict(raw,skill="none"),students)
+                warnings.append("Se omitió una habilidad incompatible. Revisa el movimiento y el material.")
+            except AIValidationError:
+                plan=clean_plan(dict(layout="spread",movement="none",materials={}),students)
+                warnings.append("Vista genérica sin organización válida. Ajusta la distribución y material antes de guardar.")
         plan=observed_plan(plan, modelo, students, warnings)
     warnings.extend(fidelity_warnings(game, plan))
     warning=" ".join(warnings)
