@@ -764,6 +764,36 @@ function validHoopCaveBoard(board){
  }
  return true;
 }
+// Ensayo 3 contra 1. Resolver antes de reproducir conserva la misma
+// posesión al pausar, retroceder o guardar una secuencia de cuatro campos.
+function planRondo(board,defenderId){
+ const ball=board.find(o=>o.kind==='balon');
+ const people=new Map(board.filter(o=>o.kind==='alumno').map(p=>[p.id,p]));
+ const defender=people.get(defenderId);
+ if(!defender||people.size!==4||!ball?.passSequence?.length||!validPassSequenceBoard(board))
+  throw Error('Rondo incompatible');
+ const sequence=[];
+ for(const s of ball.passSequence){
+  if(s.from===defenderId||s.to===defenderId||(sequence.length&&sequence.at(-1).to!==s.from))
+   throw Error('Cadena de posesión no válida');
+  const a=basePositionAt(people.get(s.from),s.start/100);
+  const b=basePositionAt(people.get(s.to),s.end/100);
+  let best=null;
+  for(let t=s.start+1;t<s.end;t++){
+   const k=(t-s.start)/(s.end-s.start);
+   if(k<.2||k>.8)continue;
+   const d=basePositionAt(defender,t/100);
+   const gap=Math.hypot(a.x+(b.x-a.x)*k-d.x,a.y+(b.y-a.y)*k-d.y);
+   if(gap<=16&&(!best||gap<best.gap))best={gap,t};
+  }
+  if(best){
+   sequence.push({...s,to:defenderId,end:best.t});
+   break;
+  }
+  sequence.push({...s});
+ }
+ return sequence;
+}
 function validPassSequenceBoard(board){
  const players=new Set(board.filter(o=>o?.kind==='alumno').map(o=>o.id));
  for(const o of board){
@@ -3685,7 +3715,7 @@ function poseRealistic(m,o,moving,seconds){
  function chestPass(ball,players){
   if(ball.kind!=='balon'||!ball.passSequence?.length||ball.carryCues?.length||ball.shotLink||ball.shotSequence?.length)return false;
   const seq=ball.passSequence,ids=[...new Set(seq.flatMap(s=>[s.from,s.to]))];
-  if(ids.length<2||ids.length>3||ids.some(id=>!players.has(id)||!models.get(id)?.real))return false;
+  if(ids.length<2||ids.length>4||ids.some(id=>!players.has(id)||!models.get(id)?.real))return false;
   if(seq.some((s,i)=>s.from===s.to||!(s.start>=0&&s.end>s.start&&s.end<=100)||
    (i&&(seq[i-1].to!==s.from||seq[i-1].end>s.start||
     (seq[i-1].from!==s.to&&seq[i-1].end===s.start)))))return false;

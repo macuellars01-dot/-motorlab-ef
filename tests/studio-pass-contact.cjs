@@ -159,3 +159,14 @@ for(const bad of [{from:0,to:2,start:48,end:64},{from:1,to:2,start:34,end:50}]){
 trio.get(2).path[0]={x:300,y:380};
 assert(!eligible({kind:'balon',passSequence:chain},trio));
 console.log('OK · tres corredores, cambio de lado, separación y posesión continua');
+const plan=Function('basePositionAt','flyableKind',src.slice(src.indexOf('function planRondo('),src.indexOf('function sync2DPositions('))+';return planRondo')(position,k=>k==='balon');
+const four=[[300,80,320],[400,160,400],[500,80,320],[400,40,340]].map(([x,y,end],id)=>({id,kind:'alumno',x,y,path:[{x,y:end}]}));
+const planned={kind:'balon',passSequence:[[0,1,10,24],[1,2,34,48],[2,0,60,80]].map(([from,to,start,end])=>({from,to,start,end}))};
+const board=[...four,planned];
+const cut=plan(board,3);
+assert.deepEqual(cut,[...planned.passSequence.slice(0,2),{from:2,to:3,start:60,end:70}]);
+models.set(3,{real:true});
+assert(eligible({...planned,passSequence:cut},new Map(four.map(p=>[p.id,p]))));
+four[3].x=four[3].path[0].x=600;
+assert.deepEqual(plan(board,3),planned.passSequence);
+console.log('OK · rondo 3 contra 1, dos pases limpios, corte y control sin oposición');

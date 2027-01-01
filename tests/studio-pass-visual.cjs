@@ -152,5 +152,50 @@ if(process.argv.includes('--trio')){
  window.gap=[a,b]`);
  if(!code.includes('window.trio=['))throw Error('Medición de trío incompatible');
 }
+if(process.argv.includes('--rondo')){
+ if(!process.argv.includes('--video')||process.argv.includes('--carrera'))throw Error('Usa --video --rondo');
+ const first=code.indexOf(' const shoes=['),last=code.indexOf(" fs.writeFileSync(path.join(out,'Pases.html')",first);
+ if(first<0||last<0)throw Error('Plantilla de rondo incompatible');
+ code=(code.slice(0,first)+`
+ const third=structuredClone(data[0]);
+ third.id=Math.max(...data.map(p=>Number(p.id)||0))+1;
+ third.color=data[0].color;
+ const defender=structuredClone(third);defender.id=third.id+1;defender.color='#ef442b';
+ data.push(third,defender);
+ const group=[data[0],data[1],third,defender];
+ const routes=[[300,80,300,320],[400,160,400,400],[500,80,500,320],[400,40,400,340]];
+ group.forEach((p,i)=>{
+  const [x,y,u,v]=routes[i];
+  Object.assign(p,{x,y,path:[{x:u,y:v}],start:0,end:100,closed:false,motionCues:[]});
+ });
+ data[2].passSequence=[[0,1,10,24],[1,2,34,48],[2,0,60,80]].map(([i,j,start,end])=>({from:group[i].id,to:group[j].id,start,end}));
+ const seq=await page.evaluate(data=>window.resolveRondo(data,data[4].id),data);
+ if(seq.length!==3||seq[2].to!==defender.id||seq[2].end!==70)throw Error('Intercepción inesperada');
+ data[2].passSequence=seq;
+ const shots=[],rows=['ms,poseedor,A0,A1,B0,B1,C0,C1,D0,D1,Ax,Az,Bx,Bz,Cx,Cz,Dx,Dz,balonX,balonY,balonZ'];
+ let maxGap=0,previous,minStep=Infinity;
+ for(let i=0;i<90;i++){
+  const [frame,v]=await page.evaluate(async args=>[await window.foto(...args),window.rondo],[data,i,0]);
+  if(!frame.startsWith('data:image/jpeg')||v.length!==19||!v.every(Number.isFinite))throw Error('Fotograma inválido '+i);
+  const owner=i<=10?0:i<24?-1:i<=34?1:i<48?-1:i<=60?2:i<70?-1:3;
+  if(owner>=0)maxGap=Math.max(maxGap,Math.abs(v[2*owner]),Math.abs(v[2*owner+1]));
+  if(previous)for(const j of [8,10,12,14])minStep=Math.min(minStep,Math.hypot(v[j]-previous[j],v[j+1]-previous[j+1]));
+  previous=v;shots.push(frame);rows.push([i*40,owner<0?'vuelo':'ABCD'[owner],...v].join(','));
+ }
+ fs.writeFileSync(path.join(out,'rondo.csv'),rows.join('\\n'));
+ console.log('Rondo · contacto máximo (mm)',maxGap,'avance mínimo en 40 ms (mm)',minStep.toFixed(1),maxGap<10&&minStep>=59?'OK':'REVISAR');
+ `+code.slice(last))
+ .replace('window.foto=async','window.resolveRondo=planRondo;window.foto=async')
+ .replace('max=79','max=89').replace('%80','%90')
+ .replace('const target=a.g.position.clone().lerp(b.g.position,.5);','const target=a.g.position.clone().lerp(b.g.position,.5);target.x=0;')
+ .replace('-2.6,2.6,1.625,-1.625','-4.5,4.5,2.8125,-2.8125')
+ .replace('side?5:0,side?3:1.2,side?2:6','1,5,6')
+ .replace('window.gap=[a,b]',`
+ const runners=[a,b,models.get(objects[3].id),models.get(objects[4].id)];
+ window.rondo=[...runners.flatMap(p=>p.pose.arms.map(arm=>arm.userData.tip.getWorldPosition(new T.Vector3()).distanceTo(center)-.115*s)),
+ ...runners.flatMap(p=>[p.g.position.x,p.g.position.z]),...center.toArray()].map(v=>Math.round(v*1000));
+ window.gap=[a,b]`);
+ if(!code.includes('window.rondo=['))throw Error('Medición de rondo incompatible');
+}
 const run=new Function('require','__dirname','__filename','module',code);
 if(!process.argv.includes('--check'))run(require,path.dirname(src),src,module);
