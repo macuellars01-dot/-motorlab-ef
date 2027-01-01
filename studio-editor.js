@@ -1447,12 +1447,12 @@ const autoPreferenceKey="ludomundo_studio_auto_3d_v1";
 let autoQueue=Promise.resolve();
 const autoPending=new Map();
 function autoPreference(){
- try{const p=JSON.parse(localStorage.getItem(autoPreferenceKey)||"{}");return {enabled:p.enabled===true,students:Number.isInteger(p.students)&&p.students>=1&&p.students<=60?p.students:25}}catch{return {enabled:false,students:25}}
+ try{const p=JSON.parse(localStorage.getItem(autoPreferenceKey)||"{}");return {enabled:p.enabled!==false,students:Number.isInteger(p.students)&&p.students>=1&&p.students<=60?p.students:25}}catch{return {enabled:false,students:25}}
 }
 function saveAutoPreference(p){localStorage.setItem(autoPreferenceKey,JSON.stringify(p))}
 window.studioAutoControls=()=>{
  const panel=document.createElement("fieldset");panel.className="full";
- panel.innerHTML='<legend>Representación 3D automática</legend><label><input type="checkbox" data-auto3d-enabled> Crear una animación 3D al guardar una ficha nueva</label><label>Alumnos habituales <input type="number" min="1" max="60" data-auto3d-students></label><p>Se usa el número explícito de la ficha si existe; en caso contrario, el número habitual. La representación automática utiliza el motor local de LUDOMUNDO, sin consumir créditos de IA. Si el motor no admite alguna acción, se informará de la limitación. La escena se guarda como propuesta para revisar, sin sustituir el editor ni las representaciones previas. Mantén abierta la aplicación mientras se genera.</p>';
+ panel.innerHTML='<legend>Representación 3D automática</legend><label><input type="checkbox" data-auto3d-enabled> Generar o actualizar la propuesta 3D al guardar una ficha revisada</label><label>Alumnos habituales <input type="number" min="1" max="60" data-auto3d-students></label><p>Se usa el número explícito de la ficha si existe; en caso contrario, el número habitual. La representación automática utiliza el motor local de LUDOMUNDO, sin consumir créditos de IA. Si el motor no admite alguna acción, se informará de la limitación. La escena se guarda como propuesta para revisar, sin sustituir el editor ni las representaciones previas. Mantén abierta la aplicación mientras se genera.</p>';
  const enabled=panel.querySelector("[data-auto3d-enabled]"),students=panel.querySelector("[data-auto3d-students]"),pref=autoPreference();
  enabled.checked=pref.enabled;students.value=String(pref.students);
  const update=()=>{if(!students.checkValidity()||!students.value)return;try{saveAutoPreference({enabled:enabled.checked,students:students.valueAsNumber})}catch{enabled.checked=false;alert("No se pudo guardar la preferencia en este navegador.")}};

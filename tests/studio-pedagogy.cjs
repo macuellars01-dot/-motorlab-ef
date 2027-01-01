@@ -34,9 +34,9 @@ server.validate_scene(json.load(sys.stdin))
 (async () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
     .replace(/<script\b[\s\S]*?<\/script>/gi, '');
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.LUDO_CHROMIUM || undefined });
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage(process.argv.includes("--tablet") ? {viewport:{width:1024,height:1366},hasTouch:true,isMobile:true} : {});
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('dialog', dialog => dialog.accept());
@@ -74,7 +74,7 @@ print(json.dumps(compilar_solicitud(json.load(sys.stdin)), ensure_ascii=False))
       const cut = source.lastIndexOf('})();');
       assert.ok(cut > 0, 'cierre de studio-editor.js no encontrado');
       await page.addScriptTag({ content: source.slice(0, cut)
-        + 'window.demo={openRecord,q,save};})();' });
+        + 'window.demo={openRecord,q,save,controls,play,get progress(){return progress}};})();' });
       assert.deepEqual(errors, []);
     };
     const edit = data => page.locator('[data-pedagogical-model]').evaluate((field, value) => {
@@ -84,9 +84,33 @@ print(json.dumps(compilar_solicitud(json.load(sys.stdin)), ensure_ascii=False))
     const collect = () => page.evaluate(() => studioSync.collect());
 
     await load();
+    await page.evaluate(async () => {
+      const original=window.studioAutoGenerate, calls=[], out=document.createElement('p');
+      window.studioAutoGenerate=async id=>{calls.push(id);return {message:"Lista"}};
+      const g={id:"120j-007",title:"El espejo"};
+      try {
+        if(!window.studioAutoEnabled())throw Error("3D desactivado por defecto");
+        await window.studioAutoAfterSave([g],out);
+        if(out.textContent!=="El espejo: Lista")throw Error("Estado incorrecto");
+        await window.studioAutoAfterSave([{...g,needsReview:true}],out);
+        const box=document.querySelector('[data-auto3d-enabled]');
+        box.click();
+        await window.studioAutoAfterSave([g],out);
+        if(calls.length!==1||calls[0]!==g.id||window.studioAutoEnabled())throw Error("Preferencias o revisión");
+        box.click();
+      } finally {window.studioAutoGenerate=original}
+    });
     const legacy = fixtures.record;
     const model = fixtures.model;
     await page.evaluate(record => demo.openRecord(record), legacy);
+    await page.evaluate(()=>{document.querySelector('[data-render-mode]').value='2d';demo.play.click()});
+    await page.waitForFunction(()=>demo.progress>0,null,{timeout:5000});
+    await page.evaluate(()=>demo.play.click());
+    const paused=await page.evaluate(()=>demo.progress);
+    await page.waitForTimeout(100);
+    assert.equal(await page.evaluate(()=>demo.progress),paused);
+    await page.evaluate(()=>demo.controls.querySelector('[data-reset]').click());
+    assert.equal(await page.evaluate(()=>demo.progress),0);
     const field = page.locator('[data-pedagogical-model]');
     await edit(model);
     await page.evaluate(() => demo.q('[data-pedagogical-compile]').onclick());
