@@ -329,7 +329,14 @@ sessionForm.onsubmit=async e=>{
  importBtn.hidden=false;sessionStatus.textContent='Validación correcta. Revisa la propuesta antes de importar.';
  }catch(err){sessionStatus.textContent=String(err.message||err)}finally{sessionButton.disabled=chatButton.disabled=false}
 };
-form.onsubmit=async e=>{e.preventDefault();const prompt=input.value.trim();if(!prompt)return;const settings=getAiSettings();if(!settings.url||!settings.token){line('Sistema','Configura primero la sincronización con el NAS.');return}const button=form.querySelector('button');if(button.disabled||sessionButton.disabled)return;button.disabled=true;proposal=null;importBtn.hidden=true;line('Tú',prompt);
+form.onsubmit=async e=>{e.preventDefault();const prompt=input.value.trim();if(!prompt||chatButton.disabled||sessionButton.disabled)return;
+const req=focus||panel.querySelector('#ludoAiContext').checked?{}:gameRequest(prompt);
+if(req.mode){
+ proposal=null;lastDraft=null;history=[];importBtn.hidden=true;log.replaceChildren();
+ if(req.n<1||req.n>(req.mode==='new'?10:100)){line('Sistema','Puedes pedir de 1 a 10 juegos nuevos o hasta 100 de la biblioteca.');return}
+ if(req.mode==='local'){line('Tú',prompt);showLibrary(req);input.value='';return}
+}
+const settings=getAiSettings();if(!settings.token)advanced.open=true;if(!settings.url||!settings.token){line('Sistema','Configura primero la sincronización con el NAS.');return}const button=form.querySelector('button');if(button.disabled||sessionButton.disabled)return;button.disabled=true;proposal=null;importBtn.hidden=true;line('Tú',prompt);
 try{const catalog=candidates([focus?.title,prompt].join(' '));
 const pinned=new Set([focus?.gameId,...(focus?.sessions||[]).flatMap(s=>s.games),...(lastDraft?.sessions||[]).flatMap(s=>s.games.map(g=>g.id)),lastDraft?.gameId]);
 if(panel.querySelector('#ludoAiContext').checked)session.forEach(g=>pinned.add(g.id));
@@ -337,7 +344,13 @@ for(const id of [...pinned].filter(id=>id!=null).map(String).slice(0,24)){
  const g=games.find(x=>String(x.id)===id&&!['page-review','fragment-review'].includes(x.kind)&&!['review','reference'].includes(x.visibility));
  if(g&&!catalog.some(x=>String(x.id)===id))catalog.unshift({id:g.id,title:g.title,description:String(g.description).slice(0,900),material:g.material,age:g.age});
 }
-catalog.length=Math.min(48,catalog.length);const response=await fetch(settings.url.replace(/\/$/,'')+'/ai/chat',{method:'POST',headers:{'Content-Type':'application/json','X-MotorLab-Token':settings.token},body:JSON.stringify({provider:provider(),prompt,history:history.slice(-6),catalog,sourceUrl:prompt.startsWith('Prepara una ficha a partir de estas reglas aportadas por el usuario.')?panel.querySelector('#ludoSourceUrl').value.trim():null,context:{focus,lastDraft,session:panel.querySelector('#ludoAiContext').checked?{games:session,name:document.querySelector('#sessionName').value}:null}})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Error del servidor');if(data.capabilityGaps?.length)line('Sistema','Capacidades del motor no soportadas todavía: '+data.capabilityGaps.map(g=>g.message).join(' '));if(data.fallbackReason)line('Sistema',data.fallbackReason);line(aiProviderLabel(data),data.reply);history.push({role:'user',content:prompt},{role:'assistant',content:data.reply});if(data.proposal){lastDraft=data.proposal;if(data.proposal.format==="ludomundo-diagram-v1"){window.reviewStudioDiagram(data.proposal);return}if(data.proposal.format==="ludomundo-games-import-v1"){const result=validateGamesImport(data.proposal);proposal=data.proposal;line("Juegos propuestos",result.games.map(g=>g.title+" — "+g.description+"\nFuente: "+g.source).join("\n\n"));for(const g of result.games){const matches=similarGames(g);if(matches.length)line("Posibles coincidencias de "+g.title,matches.map(m=>m.game.title+" — similitud orientativa "+Math.round(m.score*100)+"%").join("\n"))}line("Revisión",result.skipped+" duplicados exactos omitidos. Comprueba las reglas y fuentes antes de importar.");importBtn.hidden=false;return}const valid=validateChatImport(data.proposal);proposal=data.proposal;line('Propuesta',valid.sessions.map(s=>s.name+' — '+s.games.map(g=>games.find(x=>String(x.id)===String(g.id))?.title+' ('+g.minutes+' min)').join(', ')).join('\n'));importBtn.hidden=false}input.value=''}catch(err){line('Sistema',String(err.message||err))}finally{button.disabled=false;usage()}};
+catalog.length=Math.min(48,catalog.length);const response=await fetch(settings.url.replace(/\/$/,'')+'/ai/chat',{method:'POST',headers:{'Content-Type':'application/json','X-MotorLab-Token':settings.token},body:JSON.stringify({provider:provider(),...(req.mode==='new'?{operation:'generate_games',prompt:'Entrega exactamente '+req.n+' fichas de juegos originales diferentes entre sí y de los ejemplos del catálogo. Respeta las cantidades, materiales y reglas solicitadas. Petición: '+prompt}:{prompt}),history:history.slice(-6),catalog,sourceUrl:prompt.startsWith('Prepara una ficha a partir de estas reglas aportadas por el usuario.')?panel.querySelector('#ludoSourceUrl').value.trim():null,context:{focus,lastDraft,session:panel.querySelector('#ludoAiContext').checked?{games:session,name:document.querySelector('#sessionName').value}:null}})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Error del servidor');if(data.capabilityGaps?.length)line('Sistema','Capacidades del motor no soportadas todavía: '+data.capabilityGaps.map(g=>g.message).join(' '));if(data.fallbackReason)line('Sistema',data.fallbackReason);line(aiProviderLabel(data),data.reply);history.push({role:'user',content:prompt},{role:'assistant',content:data.reply});if(data.proposal){lastDraft=data.proposal;if(data.proposal.format==="ludomundo-diagram-v1"){window.reviewStudioDiagram(data.proposal);return}if(data.proposal.format==="ludomundo-games-import-v1"){const result=validateGamesImport(data.proposal);
+if(req.mode==='new'){
+ if(result.games.length!==req.n)line('Sistema','Fichas disponibles tras la revisión de duplicados: '+result.games.length+' de '+req.n+' solicitadas.');
+ if(!result.games.length)return;
+ input.value='';
+}
+proposal=data.proposal;line("Juegos propuestos",result.games.map(g=>g.title+" — "+g.description+"\nFuente: "+g.source).join("\n\n"));for(const g of result.games){const matches=similarGames(g);if(matches.length)line("Posibles coincidencias de "+g.title,matches.map(m=>m.game.title+" — similitud orientativa "+Math.round(m.score*100)+"%").join("\n"))}line("Revisión",result.skipped+" duplicados exactos omitidos. Comprueba las reglas y fuentes antes de importar.");importBtn.hidden=false;return}const valid=validateChatImport(data.proposal);proposal=data.proposal;line('Propuesta',valid.sessions.map(s=>s.name+' — '+s.games.map(g=>games.find(x=>String(x.id)===String(g.id))?.title+' ('+g.minutes+' min)').join(', ')).join('\n'));importBtn.hidden=false}input.value=''}catch(err){line('Sistema',String(err.message||err))}finally{button.disabled=false;usage()}};
 function reviewPlan(draft,onSaved){
  const plan=validateChatImport(draft);
  const limits=sessionLimits.get(draft);
@@ -673,6 +686,50 @@ function setupChatGPT(){
  };
 }
 setupChatGPT();
+const advanced=document.createElement('details');
+advanced.id='ludoAdvanced';
+advanced.innerHTML='<summary>Opciones avanzadas · sesiones, fuentes y configuración</summary>';
+advanced.append(navigation,controls,connect,panel.querySelector('#chatgptText'),panel.querySelector('#ludoAiContext').closest('label'),discovery,sessionForm);
+panel.querySelector('h2').after(focusBox,focusClear,form,log,importBtn,advanced);
+input.placeholder='Búscame cinco juegos de cooperación de mi biblioteca o invéntame tres juegos con balón para 5.º de Primaria.';
+input.style.fontSize='16px';
+function gameRequest(prompt){
+ const q=normalize(prompt).replace(/[^a-z0-9]+/g,' ').trim();
+ if(/\b(sesiones?|sesion|unidad|unidades|diagrama|adapta|adaptame|explica|explicame)\b/.test(q)||q.startsWith('prepara una ficha a partir'))return {};
+ const numbers=['cero','un','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez'];
+ const m=q.match(/\b(\d+|un|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez) juegos?\b/);
+ const n=m?(Number.isNaN(+m[1])?numbers.indexOf(m[1]):+m[1]):/\bjuego\b/.test(q)?1:3;
+ const create=/\b(inventa\w*|crea\w*|genera\w*|disena\w*|original|originales|nuevos?|ineditos?|fuera de (?:mi |la )?(?:biblioteca|ludoteca)|no (?:este|esten|exista|existan|tenga|se encuentre|se encuentren|haya))\b/.test(q);
+ const local=/\b(biblioteca|ludoteca|catalogo|busca\w*|encuentra\w*|existentes?)\b/.test(q);
+ return {q,n,mode:/\bno (?:inventes|crees)\b/.test(q)?'local':create?'new':local?'local':/\bjuegos?\b/.test(q)?'new':''};
+}
+function libraryGames({q,n}){
+ const grade=Number(q.match(/\b([1-6])(?:o|er)? (?:de )?(?:primaria|curso)\b/)?.[1]);
+ const ignored=new Set('busca buscar buscame encuentra encuentrame dame quiero necesito muestra muestrame recomienda recomiendame ensename biblioteca ludoteca catalogo juegos juego mis una unos unas dos tres cuatro cinco seis siete ocho nueve diez para con del por que sean sea donde utilice utilicen tengan tenga primaria curso alumnos alumnas participantes educacion fisica hay existen existentes trabajar utilizar pueda puedan usando'.split(' '));
+ const stem=w=>w.replace(/^balones$/,'balon').replace(/^pelotas?$/,'balon').replace(/^coopera.*/,'cooper').replace(/s$/,'');
+ const terms=[...new Set(q.split(' ').filter(w=>w.length>2&&!ignored.has(w)&&!/\d/.test(w)).map(stem))];
+ const seen=new Set(),rows=[];
+ for(const g of games){
+  if(g.needsReview||!g.title||!g.id||['fragment-review','page-review'].includes(g.kind)||['review','reference'].includes(g.visibility))continue;
+  if(grade&&!['Primaria',grade<=2?'1.º-2.º Primaria':grade<=4?'3.º-4.º Primaria':'5.º-6.º Primaria'].includes(ageBucket(g)))continue;
+  const title=normalize(g.title),text=normalize([title,g.description,g.material,g.objectives,g.space,g.type,g.intensity,g.groupings,g.organization].join(' '));
+  const words=new Set(text.split(/[^a-z0-9]+/).map(stem));
+  if(!terms.every(t=>words.has(t)))continue;
+  rows.push({g,title,score:terms.filter(t=>title.includes(t)).length});
+ }
+ return rows.sort((a,b)=>b.score-a.score).filter(({title})=>!seen.has(title)&&seen.add(title)).slice(0,n).map(x=>x.g);
+}
+function showLibrary(req){
+ const rows=libraryGames(req);
+ line('Biblioteca',rows.length+' de '+req.n+' juegos encontrados. '+(rows.length<req.n?'Prueba con menos palabras clave.':''));
+ for(const g of rows){
+  const b=document.createElement('button');b.type='button';b.textContent=g.title+' · Abrir ficha';
+  b.onclick=()=>openGame(g.id);log.append(b);
+  line(g.material||'Material sin especificar',g.description||g.development||'Consulta la ficha.');
+ }
+ log.scrollTop=0;
+}
+
 
 importBtn.onclick=()=>{
  if(!proposal)return;
