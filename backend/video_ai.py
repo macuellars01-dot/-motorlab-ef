@@ -1349,6 +1349,28 @@ def motion_details(data):
         return []
 
 
+def video_issue(doc, students):
+    """Check observable support before accepting or caching a video proposal."""
+    from pedagogical import limpiar_modelo
+    game, _ = clean_game(doc.get("game"), allow_missing=True)
+    model = limpiar_modelo(doc.get("pedagogical"))
+    actions = " ".join(str(s.get("accion","")).lower() for s in model["secuencia"]
+                       if s.get("certeza") == "observado")
+    claims = " ".join(game[k].lower() for k in ("title","description","development"))
+    if (re.search(r"juego de eliminación|provocando la eliminación|pierde un miembro", claims)
+            and not re.search(r"eliminad|abandona|sale del (campo|juego)|retira del juego", actions)):
+        return "La secuencia no acredita la eliminación que afirma la ficha."
+    if lateral_plan(game, model, doc.get("plan"), students, []) is not None:
+        return ""
+    try:
+        plan = clean_plan(doc.get("plan"), students)
+    except AIValidationError as exc:
+        return "Organización incompatible. " + str(exc)
+    if not any(plan["materials"].values()) and re.search(r"\b(bal[oó]n|pelota|aro|chino|cono)s?\b", actions):
+        return "La secuencia usa material que falta en la representación."
+    return ""
+
+
 def video_response_schema():
     """Contrato de salida de Gemini exclusivo del análisis de vídeo."""
     string = {"type": "string"}
@@ -1379,7 +1401,8 @@ def video_response_schema():
                   lanes={"type": "integer", "minimum": 1, "maximum": 6},
                   materials={"type": "object", "properties": {
                       key: {"type": "integer", "minimum": 0} for key in MATERIALS}},
-                  skill=string)
+                  skill={"type":"string","enum":["none","bounce","dribble","air_pass",
+                         "hoop_spin","hoop_cave","hoop_cave_relay","giant_ball_net"]})
     return record(pedagogical=observations, game=record(**dict.fromkeys(FIELDS, string)),
                   plan=plan, reply=string)
 
@@ -1549,7 +1572,15 @@ def _proposal(payload,secret,descriptor,data,students):
             "en el suelo antes y después del contacto y las manos durante el regreso. Diferencia rodear, "
             "tocar y transportar. No des por observado un gesto oculto. Incluye la evidencia en secuencia "
             "y refleja la misma acción en development. No cuentes los detalles como turnos adicionales."})
-    result=generate("gemini",body,os.getenv("GEMINI_MODEL",""),os.getenv("GEMINI_API_KEY"))
+    body["systemInstruction"]["parts"][0]["text"] += (
+        " Sigue al mismo participante durante un turno completo y contrasta otro turno posterior si existe. "
+        "Registra en pasos separados salida, desplazamientos, contacto, cambio de posesión y destino final "
+        "cuando se vean. Distingue el objeto lanzado del recogido. No deduzcas eliminación de un impacto. "
+        "Si hay lanzamientos laterales y esquiva con ida y vuelta usa rows, lanes 1, skill none y "
+        "movement dodge con ball y cone si hay giro, o retrieve con ball y disc si se transporta un chino. "
+        "No impongas estas opciones a otras dinámicas.")
+    result=generate("gemini",body,os.getenv("GEMINI_MODEL",""),os.getenv("GEMINI_API_KEY"),
+                    validate_video=lambda doc: video_issue(doc, students))
     if not isinstance(result.get("game"),dict):
         fail("Gemini no pudo identificar un juego en el vídeo. No se guardó nada.")
     game,missing_fields=clean_game(result["game"],allow_missing=True)

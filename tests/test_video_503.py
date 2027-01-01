@@ -10,7 +10,7 @@ import providers as p
 
 
 class VideoRetry(unittest.TestCase):
-    def simulate(self, codes, media, models=("a", "b", "c")):
+    def simulate(self, codes, media, models=("a", "b", "c"), validator=None):
         calls = []
         def send(req, timeout):
             calls.append(req.full_url.split("/models/")[1].split(":")[0])
@@ -25,13 +25,48 @@ class VideoRetry(unittest.TestCase):
              patch.object(p, "log_free"), patch.object(p, "parse_text", return_value={"ok": True}), \
              patch.object(p, "log_event"), patch.object(p.time, "sleep"), patch.object(p.urllib.request, "urlopen", send):
             try:
-                result = p.generate("gemini", body, "a", "test")
+                result = p.generate("gemini", body, "a", "test", validate_video=validator)
                 self.assertTrue(result["ok"])
                 self.assertEqual(codes[len(calls)-1], 0)
             except p.ProviderNotice as exc:
+                if validator:
+                    self.assertIn("descartada",str(exc))
+                    return calls
                 self.assertIn("503" if codes[-1]==503 else "límite", str(exc))
             self.assertEqual(quota.call_count, len(calls))
         return calls
+
+    def test_review_once(self):
+        issues=iter(["Error",""])
+        self.assertEqual(self.simulate([0,0],{"videoMetadata":{}},validator=lambda d: next(issues)),["a","b"])
+
+    def test_review_limit(self):
+        self.assertEqual(self.simulate([0,0,0],{"videoMetadata":{}},validator=lambda d:"Error"),["a","b"])
+
+    def test_review_pass(self):
+        self.assertEqual(self.simulate([0,0],{"videoMetadata":{}},validator=lambda d:""),["a"])
+
+    def test_inconsistent_draft(self):
+        import video_ai as v
+        seq=[dict(accion=a,certeza="observado") for a in
+             ("lanzar balón hacia los conos","esquivar y recoger balón")]
+        doc=dict(game=dict(title="Juego de eliminación con conos",description="Lanzar un balón"),
+                 pedagogical=dict(secuencia=seq),plan={})
+        self.assertIn("eliminación",v.video_issue(doc,24))
+        doc["game"]["title"]="Lanzamientos"
+        self.assertIn("Organización",v.video_issue(doc,24))
+        doc["plan"]=dict(layout="teams",movement="none",materials={})
+        self.assertIn("material",v.video_issue(doc,24))
+        doc["plan"]["materials"]={"ball":1,"cone":4}
+        self.assertEqual(v.video_issue(doc,24),"")
+
+    def test_retrieve_evidence(self):
+        import video_ai as v
+        seq=[dict(accion=a,certeza="observado") for a in
+             ("Lanzan pelotas","Recoge un chino","Regresa con el chino en la mano")]
+        doc=dict(game=dict(title="Recogida",description="Lanzadores laterales y corredores"),
+                 pedagogical=dict(secuencia=seq),plan={})
+        self.assertEqual(v.video_issue(doc,24),"")
 
     def test_video_budget(self):
         self.assertEqual(self.simulate([503,503,503,503], {"videoMetadata":{}}), ["a","b"])

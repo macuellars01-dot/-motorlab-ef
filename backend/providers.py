@@ -274,7 +274,7 @@ def gpt(system, content):
     return parse_text(result, "gpt")
 
 
-def generate(provider, body, model, key):
+def generate(provider, body, model, key, *, validate_video=None):
     if provider not in ("auto","gemini","gpt"):
         raise ProviderNotice("Proveedor no válido")
     system = body["systemInstruction"]["parts"][0]["text"]
@@ -431,6 +431,17 @@ def generate(provider, body, model, key):
             log_provider_error(day[0])
             raise
         log_event(f"Gemini OK modelo={current} intento={attempts}.")
+        if video_request and validate_video:
+            issue = validate_video(document)
+            if issue:
+                if attempts < attempt_limit and model_index + 1 < len(models):
+                    model_index += 1
+                    log_event("Revisión visual por incoherencia en la propuesta de vídeo.")
+                    body = dict(body, systemInstruction={"parts":[{"text":system +
+                        " Revisa el vídeo de forma independiente. Comprueba especialmente la evidencia "
+                        "de cada regla y la compatibilidad del plan con los materiales y movimientos."}]})
+                    continue
+                raise ProviderNotice("Propuesta de vídeo descartada. " + issue)
         output=attributed(document, "gemini")
         output["modelUsed"]=current
         return output
