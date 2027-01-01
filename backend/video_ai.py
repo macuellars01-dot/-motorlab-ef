@@ -12,6 +12,8 @@ import re
 import stat
 import subprocess
 import tempfile
+import threading
+from copy import deepcopy
 import time
 from datetime import datetime, timezone
 from threading import BoundedSemaphore
@@ -38,6 +40,9 @@ MOVEMENTS = ("none","short","forward","circle","relay","pass","slalom","dodge","
 LOCK = BoundedSemaphore(1)
 # Temporary compressed proposals, never persisted before review. Max 24 MiB.
 PENDING = {}
+_RECENT = {}
+_BUSY = set()
+_RECENT_LOCK = threading.Lock()
 CACHE_TTL = 7200
 CACHE_MAX_FILES = 3
 CACHE_MAX_BYTES = 24 * 1024 * 1024
@@ -1359,6 +1364,36 @@ def analyze(payload,secret,existing):
     prior=duplicate(descriptor,existing)
     if prior:
         return dict(existing=dict(id=prior["id"],title=prior["title"]))
+    if descriptor.get("kind")!="social" or not data or descriptor.get("uploaded"):
+        return _proposal(payload,secret,descriptor,data,students)
+    key=(descriptor["sha"],descriptor["sourcePage"],students)
+    with _RECENT_LOCK:
+        now=time.monotonic()
+        for old,(stamp,_) in list(_RECENT.items()):
+            if now-stamp>=CACHE_TTL:
+                del _RECENT[old]
+        if key in _RECENT and payload.get("refreshAnalysis") is not True:
+            draft=deepcopy(_RECENT[key][1])
+            draft.update(source=descriptor,ticket=sign(descriptor,students,secret))
+            draft["warning"]="Análisis anterior reutilizado sin consultar a Gemini. "+draft["warning"]
+            return draft
+        if key in _BUSY:
+            fail("Este vídeo ya se está analizando. Espera a que termine.")
+        _BUSY.add(key)
+    try:
+        draft=_proposal(payload,secret,descriptor,data,students)
+        with _RECENT_LOCK:
+            _RECENT.pop(key,None)
+            while len(_RECENT)>=3:
+                del _RECENT[next(iter(_RECENT))]
+            _RECENT[key]=(time.monotonic(),deepcopy({k:v for k,v in draft.items() if k not in ("source","ticket")}))
+        return draft
+    finally:
+        with _RECENT_LOCK:
+            _BUSY.discard(key)
+
+
+def _proposal(payload,secret,descriptor,data,students):
     from providers import generate
     part={"fileData":{"fileUri":descriptor["url"]},
           "videoMetadata":{"startOffset":str(descriptor["start"])+"s","endOffset":str(descriptor["end"])+"s"}} if data is None else {

@@ -33,8 +33,33 @@ class VideoRetry(unittest.TestCase):
             self.assertEqual(quota.call_count, len(calls))
         return calls
 
+    def test_video_budget(self):
+        self.assertEqual(self.simulate([503,503,503,503], {"videoMetadata":{}}), ["a","b"])
+
+    def test_recent(self):
+        import video_ai as v
+        source=dict(kind="social",sha="example",sourcePage="example")
+        req=dict(students=24,kind="social")
+        with patch.object(v,"_RECENT",{}),patch.object(v,"source",return_value=(source,b"abc")),patch.object(v,"_proposal",return_value=dict(game={"title":"Original"},warning="")) as generate:
+            def run():
+                return v.analyze(req,b"test",[])
+            run()["game"]["title"]="Editado"
+            cached=run()
+            self.assertEqual(cached["game"]["title"],"Original")
+            self.assertIn("reutilizado",cached["warning"])
+            self.assertEqual(generate.call_count,1)
+            req["refreshAnalysis"]=True
+            run()
+            self.assertEqual(generate.call_count,2)
+            req.update(refreshAnalysis=False,students=20)
+            run()
+            self.assertEqual(generate.call_count,3)
+            with patch.object(v.time,"monotonic",return_value=v.time.monotonic()+7300):
+                run()
+            self.assertEqual(generate.call_count,4)
+
     def test_mp4(self):
-        self.assertEqual(self.simulate([503,503,0], {"inlineData":{"mimeType":"video/mp4"}}), ["a","b","c"])
+        self.assertEqual(self.simulate([503,0], {"inlineData":{"mimeType":"video/mp4"}}), ["a","b"])
 
     def test_youtube(self):
         self.assertEqual(self.simulate([503,0], {"videoMetadata":{}}), ["a","b"])

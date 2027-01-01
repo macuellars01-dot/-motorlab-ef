@@ -84,6 +84,10 @@
    out.textContent='Este vídeo ya tiene una ficha: '+existing.title+(ok?' · NAS confirmado.':' · Revisa la sincronización.');
    if(ok&&games.some(g=>g.id===existing.id))openGame(existing.id);
  }
+ const refresh=document.createElement('input');refresh.type='checkbox';
+ const refreshLabel=document.createElement('label');
+ refreshLabel.append(refresh,' Repetir el análisis aunque haya una propuesta reciente (consume cuota de Gemini)');
+ advanced.append(refreshLabel);
  form.onsubmit=async ev=>{
    ev.preventDefault();if(button.disabled)return;button.disabled=true;out.textContent='Preparando y analizando el vídeo… Si Gemini está ocupado, se reintentará automáticamente. No se guardará nada hasta revisar.';
    const version=lookupVersion;
@@ -93,6 +97,7 @@
      const req={kind:e.kind.value,url:e.url.value,students:Number(e.students.value),start:Number(e.start.value),end:Number(e.end.value),
        consent:e.consent.checked,authorized:e.authorized.checked,autoAuthorized:e.kind.value==='social'&&e.authorized.checked,attribution:e.attribution.value,sourcePage:e.sourcePage.value};
      if(req.kind==='file')req.file=await fileBase64(e.file.files[0]);
+     req.refreshAnalysis=refresh.checked;refresh.checked=false;
      const result=await api('analyze',req);
      if(version!==lookupVersion)throw Error('El vídeo cambió durante el análisis. Analiza el nuevo enlace.');
      if(result.existing){await showExisting(result.existing);return}

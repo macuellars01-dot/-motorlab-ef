@@ -297,7 +297,7 @@ def generate(provider, body, model, key):
         except Exception:
             pass
         if used is not None and used >= limit:
-            return f"Cuota de Gemini agotada para hoy en este servidor ({used}/{limit} solicitudes locales). No se ha enviado ninguna solicitud nueva; se restablece mañana."
+            return f"Cuota de Gemini agotada para hoy en este servidor ({used}/{limit} solicitudes locales). El límite local se renueva a medianoche de Los Ángeles."
         return "Cuota de Gemini no disponible: no se pudo reservar el límite local."
 
     last_code=None
@@ -311,13 +311,14 @@ def generate(provider, body, model, key):
             return "Gemini no está disponible temporalmente tras varios reintentos (HTTP 503). No se ha completado la solicitud."
         return "Gemini no está disponible temporalmente tras varios reintentos. No se ha completado la solicitud."
 
-    while attempts < GEMINI_MAX_ATTEMPTS:
+    attempt_limit=min(2,GEMINI_MAX_ATTEMPTS) if video_request else GEMINI_MAX_ATTEMPTS
+    while attempts < attempt_limit:
         current=models[model_index]
         if time.monotonic() >= deadline-2:
             return unavailable(failure_message())
         day=reserve_free()
         if not day:
-            reason=quota_reason()
+            reason=quota_reason() + f" Intentos enviados en esta operación: {attempts}."
             log_event("Gemini no llamado: "+reason)
             return unavailable(reason)
         attempts+=1
@@ -360,12 +361,12 @@ def generate(provider, body, model, key):
                                          "unknown model","invalid model"))))
             if model_problem:
                 model_index+=1
-                if model_index < len(models) and attempts < GEMINI_MAX_ATTEMPTS:
+                if model_index < len(models) and attempts < attempt_limit:
                     log_event(f"Gemini cambia de modelo: {current} no disponible.")
                     continue
                 return unavailable("Gemini rechazó la petición. Revisa la configuración y el contenido.")
             if exc.code == 503 or exc.code >= 500:
-                if attempts >= GEMINI_MAX_ATTEMPTS:
+                if attempts >= attempt_limit:
                     return unavailable(failure_message())
                 # Try unused configured models before repeating a busy video model.
                 if video_request and exc.code == 503 and model_index + 1 < len(models):
@@ -377,7 +378,7 @@ def generate(provider, body, model, key):
                 delay=(4, 12, 24)[min(attempts-1, 2)] if video_request and exc.code == 503 else min(8,2*attempts)
                 if deadline-time.monotonic() <= delay+2:
                     return unavailable(failure_message())
-                log_event(f"Gemini HTTP {exc.code} en {current}; reintento {attempts+1}/{GEMINI_MAX_ATTEMPTS} en {delay}s.")
+                log_event(f"Gemini HTTP {exc.code} en {current}; reintento {attempts+1}/{attempt_limit} en {delay}s.")
                 time.sleep(delay)
                 continue
             raise ProviderNotice("Gemini rechazó la petición. Revisa la configuración y el contenido.") from None
