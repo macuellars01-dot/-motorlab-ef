@@ -103,7 +103,7 @@ pair.forEach((p,i)=>players.set(i,p));
 assert(eligible(ball,players));
 assert(!eligible({...ball,carryCues:[{}]},players));
 pair[1].path[0].x++;
-assert(!eligible(ball,players));
+assert(eligible(ball,players));
 pair[1].path[0].x--;
 const snippet=name=>src.slice(src.indexOf('function '+name+'(')).split('\n')[0];
 const [position,heading]=Function('freeRole',[
@@ -144,3 +144,18 @@ for(let mm=0;mm<=60;mm++){
 }
 assert(worstLanding<.003);
 console.log('OK · deriva horizontal teórica en los últimos 60 mm de avance:',(1000*worstLanding).toFixed(2),'mm');
+const paths=[[300,60,340,380],[400,110,425,390],[500,70,540,370]];
+const trio=new Map(paths.map(([x,y,u,v],id)=>[id,{id,x,y,path:[{x:u,y:v}]}]));
+models.set(2,{real:true});
+const chain=[{from:0,to:1,start:20,end:36},{from:1,to:2,start:48,end:64}];
+assert(eligible({kind:'balon',passSequence:chain},trio));
+const turn=Function('basePositionAt',src.slice(src.indexOf('function runChestYaw('),src.indexOf('function activePassSegment('))+src.slice(src.indexOf('function relayYaw('),src.indexOf('function passTiming('))+';return relayYaw')(position);
+const angles=Array.from({length:121},(_,i)=>turn(chain,1,36+i/10,0,trio,4));
+assert(angles[0]<0&&angles.at(-1)>0);
+assert(angles.every((a,i)=>!i||Math.abs(a-angles[i-1])<.02));
+for(const bad of [{from:0,to:2,start:48,end:64},{from:1,to:2,start:34,end:50}]){
+ assert(!eligible({kind:'balon',passSequence:[chain[0],bad]},trio));
+}
+trio.get(2).path[0]={x:300,y:380};
+assert(!eligible({kind:'balon',passSequence:chain},trio));
+console.log('OK · tres corredores, cambio de lado, separación y posesión continua');

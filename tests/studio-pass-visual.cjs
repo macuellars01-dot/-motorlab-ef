@@ -112,5 +112,45 @@ if(process.argv.includes('--carrera')){
  .replace('side?5:0,side?3:1.2,side?2:6','2.3,2.1,6');
  if(!code.includes('window.track=')||!code.includes('carrera.csv')||!code.includes('track.push('))throw Error('Prueba de carrera incompatible');
 }
+if(process.argv.includes('--trio')){
+ if(!process.argv.includes('--video')||process.argv.includes('--carrera'))throw Error('Usa --video --trio');
+ const first=code.indexOf(' const shoes=['),last=code.indexOf(" fs.writeFileSync(path.join(out,'Pases.html')",first);
+ if(first<0||last<0)throw Error('Plantilla de trío incompatible');
+ code=(code.slice(0,first)+`
+ const third=structuredClone(data[0]);
+ third.id=Math.max(...data.map(p=>Number(p.id)||0))+1;
+ third.color='#f97316';
+ data.push(third);
+ const group=[data[0],data[1],third];
+ const routes=[[300,60,340,380],[400,110,425,390],[500,70,540,370]];
+ group.forEach((p,i)=>{
+  const [x,y,u,v]=routes[i];
+  Object.assign(p,{x,y,path:[{x:u,y:v}],start:0,end:100,closed:false,motionCues:[]});
+ });
+ const seq=data[2].passSequence;
+ Object.assign(seq[1],{from:group[1].id,to:third.id,start:48,end:64});
+ const shots=[],rows=['ms,poseedor,A0,A1,B0,B1,C0,C1,Ax,Az,Bx,Bz,Cx,Cz,balonX,balonY,balonZ'];
+ let maxGap=0,previous,minStep=Infinity;
+ for(let i=0;i<80;i++){
+  const [frame,v]=await page.evaluate(async args=>[await window.foto(...args),window.trio],[data,i,0]);
+  if(!frame.startsWith('data:image/jpeg')||v.length!==15||!v.every(Number.isFinite))throw Error('Fotograma inválido '+i);
+  const owner=i<=20?0:i<36?-1:i<=48?1:i<64?-1:2;
+  if(owner>=0)maxGap=Math.max(maxGap,Math.abs(v[2*owner]),Math.abs(v[2*owner+1]));
+  if(previous)for(const j of [6,8,10])minStep=Math.min(minStep,Math.hypot(v[j]-previous[j],v[j+1]-previous[j+1]));
+  previous=v;shots.push(frame);rows.push([i*40,owner<0?'vuelo':'ABC'[owner],...v].join(','));
+ }
+ fs.writeFileSync(path.join(out,'trio.csv'),rows.join('\\n'));
+ console.log('Trío · contacto máximo (mm)',maxGap,'avance mínimo en 40 ms (mm)',minStep.toFixed(1),maxGap<10&&minStep>60?'OK':'REVISAR');
+ `+code.slice(last))
+ .replace('const target=a.g.position.clone().lerp(b.g.position,.5);','const target=b.g.position.clone();')
+ .replace('-2.6,2.6,1.625,-1.625','-4,4,2.5,-2.5')
+ .replace('side?5:0,side?3:1.2,side?2:6','1,3,6')
+ .replace('window.gap=[a,b]',`
+ const runners=[a,b,models.get(objects[3].id)];
+ window.trio=[...runners.flatMap(p=>p.pose.arms.map(arm=>arm.userData.tip.getWorldPosition(new T.Vector3()).distanceTo(center)-.115*s)),
+ ...runners.flatMap(p=>[p.g.position.x,p.g.position.z]),...center.toArray()].map(v=>Math.round(v*1000));
+ window.gap=[a,b]`);
+ if(!code.includes('window.trio=['))throw Error('Medición de trío incompatible');
+}
 const run=new Function('require','__dirname','__filename','module',code);
 if(!process.argv.includes('--check'))run(require,path.dirname(src),src,module);

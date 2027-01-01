@@ -3684,22 +3684,33 @@ function poseRealistic(m,o,moving,seconds){
  }
  function chestPass(ball,players){
   if(ball.kind!=='balon'||!ball.passSequence?.length||ball.carryCues?.length||ball.shotLink||ball.shotSequence?.length)return false;
-  if(new Set(ball.passSequence.flatMap(s=>[s.from,s.to])).size!==2)return false;
-  return ball.passSequence.every(s=>[s.from,s.to].every(id=>{
-   const player=players.get(id);
-   if(!player||!models.get(id)?.real)return false;
-   if(!player.path?.length)return true;
-   // Primera variante en carrera: dos rectas paralelas, sin paradas ni giros.
-   const mate=players.get(id===s.from?s.to:s.from);
-   const straight=p=>p?.path?.length===1&&!p.closed&&p.path[0].at==null&&
-    (p.start??0)===0&&(p.end??100)===100;
-   if(!straight(player)||!straight(mate))return false;
-   const dx=player.path[0].x-player.x,dy=player.path[0].y-player.y;
-   const x=mate.x-player.x,y=mate.y-player.y;
-   return Math.hypot(dx,dy)>1&&Math.hypot(x,y)>40&&
-    Math.hypot(mate.path[0].x-mate.x-dx,mate.path[0].y-mate.y-dy)<.001&&
-    Math.abs(dx*x+dy*y)<.01;
+  const seq=ball.passSequence,ids=[...new Set(seq.flatMap(s=>[s.from,s.to]))];
+  if(ids.length<2||ids.length>3||ids.some(id=>!players.has(id)||!models.get(id)?.real))return false;
+  if(seq.some((s,i)=>s.from===s.to||!(s.start>=0&&s.end>s.start&&s.end<=100)||
+   (i&&(seq[i-1].to!==s.from||seq[i-1].end>s.start||
+    (seq[i-1].from!==s.to&&seq[i-1].end===s.start)))))return false;
+  const group=ids.map(id=>players.get(id));
+  if(group.every(p=>!p.path?.length))return ids.length===2;
+  if(!group.every(p=>p.path?.length===1&&!p.closed&&p.path[0].at==null&&
+   (p.start??0)===0&&(p.end??100)===100&&Math.hypot(p.path[0].x-p.x,p.path[0].y-p.y)>1))return false;
+  // Separación mínima en todo el recorrido, incluidas las diagonales.
+  return group.every((p,i)=>group.slice(i+1).every(q=>{
+   const x=q.x-p.x,y=q.y-p.y,dx=q.path[0].x-p.path[0].x-x,dy=q.path[0].y-p.path[0].y-y;
+   const t=Math.max(0,Math.min(1,-(x*dx+y*dy)/(dx*dx+dy*dy||1)));
+   return Math.hypot(x+t*dx,y+t*dy)>40;
   }));
+ }
+ function relayYaw(seq,id,t,course,players,seconds){
+  const events=seq.filter(s=>s.from===id||s.to===id);
+  const next=events.find(s=>t<=s.end)||events.at(-1),prev=events[events.indexOf(next)-1];
+  const pos=basePositionAt(players.get(id),t/100);
+  const angle=s=>{
+   const q=basePositionAt(players.get(s.from===id?s.to:s.from),t/100);
+   return runChestYaw(course,Math.atan2(q.x-pos.x,q.y-pos.y));
+  };
+  if(!prev||t>=next.start||next.start<=prev.end)return angle(next);
+  const f=(t-prev.end)/(next.start-prev.end);
+  return angle(prev)+(angle(next)-angle(prev))*f*f*(3-2*f);
  }
  function passTiming(t,start,end,seconds){
   const elapsed=(t-start)*seconds/100,left=(end-t)*seconds/100;
@@ -3868,14 +3879,17 @@ function poseRealistic(m,o,moving,seconds){
   const a=models.get(seg.from),b=models.get(seg.to);
   const scale=ball.scale||1;
   const center=item.g.getWorldPosition(new T.Vector3());center.y+=.12*scale;
-  for(const [actor,other,w] of [[a,b,timing.release],[b,a,timing.receive]]){
+  const ids=[...new Set(ball.passSequence.flatMap(s=>[s.from,s.to]))];
+  for(const id of ids){
+   const actor=models.get(id),other=actor===a?b:a;
+   const w=actor===a?timing.release:actor===b?timing.receive:0;
    const dir=other.g.position.clone().sub(actor.g.position);
    if(dir.lengthSq()<.001)continue;
-   const player=players.get(actor===a?seg.from:seg.to);
+   const player=players.get(id);
    const running=player.path?.length>0;
    const facing=Math.atan2(dir.x,dir.z);
    const course=running?pathFacing(player,progress,seconds):facing;
-   const yaw=running?runChestYaw(course,facing):facing;
+   const yaw=running?relayYaw(ball.passSequence,id,progress*100,course,players,seconds):facing;
    actor.g.rotation.y=course;
    if(running){
     const twist=yaw-course;
@@ -3944,6 +3958,12 @@ function poseRealistic(m,o,moving,seconds){
    const pos=passAnchor(holder,other,progress,seconds,bScale,chest);
    if(chest){
     const base=toWorld(basePositionAt(holder,progress));
+    if(holder.path?.length){
+     const course=pathFacing(holder,progress,seconds);
+     const yaw=relayYaw(ball.passSequence,holder.id,progress*100,course,players,seconds);
+     const radius=Math.hypot(pos.x-base.x,pos.z-base.z);
+     pos.x=base.x+radius*Math.sin(yaw);pos.z=base.z+radius*Math.cos(yaw);
+    }
     const dx=pos.x-base.x,dz=pos.z-base.z;
     const pull=chestDraw(ball.passSequence,progress*100,seconds)*(holder.scale||1);
     const f=Math.min(.25,pull/Math.max(.001,Math.hypot(dx,dz)));
@@ -4180,7 +4200,7 @@ function poseRealistic(m,o,moving,seconds){
    // trayectoria sin acumularse en el punto de caída.
    if(landing){
     for(const [pid,player] of players){
-     if(pid===seg.from||pid===seg.to)continue;
+     if(pid===seg.from||pid===seg.to||ball.passSequence?.some(s=>s.from===pid||s.to===pid)&&chestPass(ball,players))continue;
      const model=models.get(pid);
      if(!model?.pose)continue;
      const px=model.g.position.x,pz=model.g.position.z;
