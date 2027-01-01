@@ -71,4 +71,38 @@ class RunnerRoles(unittest.TestCase):
     def test_pass(self):
         self.assertNotEqual(self.simulate(throw="pase al corredor")["plan"]["movement"],"dodge")
 
+class ContactEvidence(unittest.TestCase):
+    def proposal(self, **changes):
+        from unittest.mock import patch
+        contact=dict(instante="0:09-0:10",actor="Participante 1",certeza="observado",
+                     manos_antes="sin posesión",manos_despues="posesión tras recogida",
+                     objeto_en_suelo_despues="pelota de foam")
+        contact.update(changes)
+        seq=[dict(actor="corredor",certeza="observado",accion=a,nota=t) for a,t in [
+            ("corre hacia el fondo","0-9s"),("recoge la pelota situada cerca de los conos","9-10s"),
+            ("retorna al punto de partida esquivando los lanzamientos laterales","10-20s")]]
+        game=dict.fromkeys(v.FIELDS,"Prueba")
+        game.update(development="lo rodea y regresa",rules="si el balón toca al corredor este queda eliminado")
+        doc=dict(game=game,contactos=[contact],pedagogical=dict(secuencia=seq),
+                 plan=dict(layout="rows",movement="relay",lanes=2,materials={"pelota_foam":6}))
+        src=dict(kind="youtube",url="https://www.youtube.com/watch?v=abcdefghijk",start=0,end=30)
+        with patch.object(v,"source",return_value=(src,None)),patch("providers.generate",return_value=doc):
+            return v.analyze(dict(students=24),b"test",[])
+
+    def test_uncertain_item(self):
+        r=self.proposal()
+        self.assertIn("sin identificar",r["warning"])
+        self.assertNotIn("eliminado",r["game"]["rules"])
+        self.assertEqual(r["plan"]["movement"],"retrieve")
+        self.assertEqual(sum(bool(o.get("carryCues")) for o in r["objects"]),1)
+        self.assertEqual(sum(o["kind"]=="alumno" for o in r["objects"]),24)
+
+    def test_disc(self):
+        self.assertIn("un chino",self.proposal(objeto_en_mano="chino")["game"]["description"])
+
+    def test_no_assumption(self):
+        for changes in (dict(objeto_en_mano="pelota"),dict(instante="0:46-0:47"),
+                        dict(manos_despues="sin posesión"),dict(certeza="inferido")):
+            self.assertNotEqual(self.proposal(**changes)["plan"]["movement"],"retrieve")
+
 if __name__=='__main__':unittest.main()

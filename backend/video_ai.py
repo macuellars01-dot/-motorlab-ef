@@ -1368,6 +1368,74 @@ def motion_details(data):
         return []
 
 
+def contact_plan(result, game, model, students, warnings):
+    """Match a runner's pickup to hand evidence at the same instant."""
+    if students < 3 or not isinstance(result.get("contactos"), list):
+        return None
+
+    def second(value):
+        m = re.match(r"\s*(?:(\d+):)?(\d+)(?=\s*(?:s|[-–]|$))", str(value))
+        return 60*int(m[1] or 0)+int(m[2]) if m else None
+
+    rows = model["secuencia"]
+    for i, step in enumerate(rows):
+        if step["certeza"] != "observado" or "corredor" not in str(step.get("actor")).lower():
+            continue
+        action = step["accion"].lower()
+        if not re.search(r"\b(recoge|coge|toma|roba)\b", action) or re.search(
+                r"\b(no|sin|parece|intenta|quizá)\b", action):
+            continue
+        instant = second(step.get("nota"))
+        if instant is None:
+            continue
+        back = next((r for r in rows[i+1:] if r.get("actor")==step.get("actor")
+                     and r["certeza"]=="observado" and re.search(
+                         r"^(retorna|regresa|vuelve)\b.*esquiv.*lanzamientos? laterales?",
+                         r["accion"], re.I)), None)
+        if not back or not re.search(r"cono|chino|seta", action):
+            continue
+        matches = [c for c in result["contactos"] if isinstance(c,dict)
+                   and c.get("certeza")=="observado" and second(c.get("instante"))==instant]
+        if len(matches)!=1:
+            continue
+        c=matches[0]
+        if not re.search(r"sin posesión|vacías|sin objeto",str(c.get("manos_antes")),re.I):
+            continue
+        after=str(c.get("manos_despues","")).lower()
+        if not re.search(r"posesión|sostiene|lleva|sujeta",after) or re.search(
+                r"\b(no|sin|vacías|parece|quizá)\b",after):
+            continue
+        held=str(c.get("objeto_en_mano","desconocido")).lower()
+        if held not in ("desconocido","chino") or re.search(r"pelota|balón|aro|pica",after):
+            continue
+        if held=="desconocido" and not (re.search(r"pelota|balón",action) and
+                re.search(r"pelota|balón",str(c.get("objeto_en_suelo_despues")),re.I)
+                and re.search(r"rodea|rodear",game["development"],re.I)):
+            continue
+        item = "un chino" if held=="chino" else "un objeto por identificar"
+        warnings.append("Se propone el regreso con material en la mano. Verifica el transporte y las cantidades.")
+        if held=="desconocido":
+            warnings.append("Objeto sin identificar. El chino es una propuesta gráfica, no una identificación visual.")
+        step.update(accion="Recoge "+item+" al fondo",material=item,certeza="inferido")
+        back.update(accion="Regresa con "+item+" esquivando los lanzamientos laterales",
+                    material=item,certeza="inferido")
+        game.update(description="El corredor esquiva los lanzamientos laterales, recoge "+item+
+                    " al fondo y vuelve al punto de partida con él [inferido].",
+                    development="1. Sale hacia el fondo de la pista.\\n2. Recoge "+item+
+                    " ("+str(step.get("nota"))+").\\n3. Vuelve con el material en la mano esquivando los lanzamientos [inferido].",
+                    material="Pelotas para los lanzadores y "+item+" para recoger.",
+                    type="Carrera de ida y vuelta con esquiva y recogida")
+        if re.search(r"eliminad|rodear",game["rules"],re.I):
+            game["rules"]="Revisar las reglas de giro y la consecuencia de un impacto antes de guardar."
+        raw=result.get("plan")
+        counts=raw.get("materials") if isinstance(raw,dict) else {}
+        def number(*keys):
+            return next((counts[k] for k in keys if isinstance(counts,dict)
+                         and type(counts.get(k)) is int and 1<=counts[k]<=12),4)
+        return retrieval_plan(students, number("ball","pelota_foam"),number("disc"))
+    return None
+
+
 def video_issue(doc, students):
     """Check observable support before accepting or caching a video proposal."""
     from pedagogical import limpiar_modelo
@@ -1379,6 +1447,8 @@ def video_issue(doc, students):
     if (re.search(r"juego de eliminación|provocando la eliminación|pierde un miembro", claims)
             and not re.search(r"eliminad|abandona|sale del (campo|juego)|retira del juego", actions)):
         return "La secuencia no acredita la eliminación que afirma la ficha."
+    if contact_plan(doc, game, model, students, []) is not None:
+        return ""
     if lateral_plan(game, model, doc.get("plan"), students, []) is not None:
         return ""
     try:
@@ -1423,6 +1493,7 @@ def video_response_schema():
                   skill={"type":"string","enum":["none","bounce","dribble","air_pass",
                          "hoop_spin","hoop_cave","hoop_cave_relay","giant_ball_net"]})
     contact = record(instante=string, actor=string, manos_antes=string,
+                     objeto_en_mano={"type":"string","enum":["chino","pelota","otro","ninguno","desconocido"]},
                      objeto_en_suelo_despues=string, manos_despues=string, certeza=string)
     return record(contactos={"type":"array","items":contact}, pedagogical=observations, game=record(**dict.fromkeys(FIELDS, string)),
                   plan=plan, reply=string)
@@ -1595,6 +1666,7 @@ def _proposal(payload,secret,descriptor,data,students):
             "y refleja la misma acción en development. No cuentes los detalles como turnos adicionales."})
     body["systemInstruction"]["parts"][0]["text"] += (
         " Antes de redactar la ficha, completa contactos para los giros o contactos con material. "
+        " En objeto_en_mano identifica solo lo visible en la mano después del contacto. Usa desconocido si no se ve la forma. Usa el mismo instante inicial que en la secuencia. "
         "Compara fotogramas antes, durante y después. Si las manos están ocultas indica desconocido. "
         "Si cambia la posesión, anota por separado en secuencia la recogida y el transporte, "
         "nombrando el objeto en ambas acciones. Si no hay interacción ni giro, contactos queda vacío. "
@@ -1652,7 +1724,9 @@ def _proposal(payload,secret,descriptor,data,students):
         if removed:
             game["rules"]=game["rules"].strip()
             warnings.append("Se retiró una regla de eliminación sin respaldo en la secuencia.")
-    plan=lateral_plan(game, modelo, result.get("plan"), students, warnings)
+    plan=contact_plan(result, game, modelo, students, warnings)
+    if plan is None:
+        plan=lateral_plan(game, modelo, result.get("plan"), students, warnings)
     if plan is None:
         try:
             plan=clean_plan(result.get("plan"),students)
@@ -1677,7 +1751,7 @@ def _proposal(payload,secret,descriptor,data,students):
                 notes.append(" · ".join(label+str(row.get(k,""))[:90] for k,label in (
                     ("instante",""),("actor",""),("manos_antes","Manos antes: "),
                     ("objeto_en_suelo_despues","Suelo después: "),("manos_despues","Manos después: "),
-                    ("certeza",""))))
+                    ("objeto_en_mano","Objeto en mano: "),("certeza",""))))
     summary="\n".join(notes+[str(result.get("reply",""))])
     return dict(game=game,plan=plan,objects=scene(plan,students),students=students,
                 reply=summary[:3000],warning=warning,source=descriptor,
