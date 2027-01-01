@@ -3709,13 +3709,66 @@ function poseRealistic(m,o,moving,seconds){
   }
   return {drop:.026+.032*load,shift:.032*drive-.012*load};
  }
+ const passSoles=new WeakMap();
+ function soleFit(points){
+  if(points.length<8)return null;
+  let lo=Infinity,hi=-Infinity;
+  for(const {z} of points){lo=Math.min(lo,z);hi=Math.max(hi,z)}
+  if(!(hi-lo>.08&&hi-lo<.40))return null;
+  const mid=(lo+hi)/2;
+  const sample=angle=>{
+   const c=Math.cos(angle),s=Math.sin(angle);
+   let heel=Infinity,toe=Infinity;
+   for(const v of points){
+    const y=v.y*c-v.z*s;
+    if(v.z<mid)heel=Math.min(heel,y);else toe=Math.min(toe,y);
+   }
+   return {angle,height:-Math.min(heel,toe),gap:toe-heel};
+  };
+  let a=-.95,b=.95;
+  for(let i=0;i<14;i++){
+   const m=(a+b)/2;
+   if(sample(m).gap>0)a=m;else b=m;
+  }
+  const fit=sample((a+b)/2);
+  return Math.abs(fit.gap)<.003&&fit.height>.012&&fit.height<.18?fit:null;
+ }
+ function shoeProfile(p,foot,ankle,orientation,front,scale){
+  if(passSoles.has(foot))return passSoles.get(foot);
+  const points=[],turn=orientation.clone().multiply(foot.getWorldQuaternion(new T.Quaternion()).invert());
+  p.g.updateMatrixWorld(true);
+  p.g.traverse(mesh=>{
+   if(!mesh.isSkinnedMesh||!mesh.getVertexPosition)return;
+   const {skinIndex:ids,skinWeight:weights}=mesh.geometry.attributes;
+   if(!ids||!weights)return;
+   const selected=mesh.skeleton.bones.map(b=>b===foot||b.parent===foot);
+   if(!selected.some(Boolean))return;
+   const v=new T.Vector3();
+   for(let i=0;i<ids.count;i++){
+    let weight=0;
+    for(const key of ['getX','getY','getZ','getW'])if(selected[ids[key](i)])weight+=weights[key](i);
+    if(weight<.7)continue;
+    mesh.getVertexPosition(i,v);
+    v.applyMatrix4(mesh.matrixWorld).sub(ankle).applyQuaternion(turn).divideScalar(scale);
+    if(v.y<.10)points.push({mesh,i,y:v.y,z:v.dot(front)});
+   }
+  });
+  const fit=soleFit(points);
+  if(fit)passSoles.set(foot,fit);
+  return fit;
+ }
+ function legClearance(vertical,horizontal,length){
+  const limit=length*.985;
+  return Math.max(0,vertical-Math.sqrt(Math.max(0,limit*limit-horizontal*horizontal)));
+ }
  function passFeet(p,front,stance){
   const rig=p.avatar.bones,scale=p.g.scale.x;
   const pos=b=>b.getWorldPosition(new T.Vector3()),rot=b=>b.getWorldQuaternion(new T.Quaternion());
   const side=new T.Vector3(front.z,0,-front.x),down=new T.Vector3(0,-1,0);
   const move=front.clone().multiplyScalar(stance.shift*scale);
   move.y=-stance.drop*scale;
-  const plans=[];
+  const plans=[],legs=[];
+  let extra=0;
   for(const name of ['Left','Right']){
    const hip=rig[name+'UpLeg'],knee=rig[name+'Leg'],foot=rig[name+'Foot'];
    const sole=p.pose.legs.map(l=>l.userData.sole).find(n=>n&&n.parent===foot);
@@ -3726,8 +3779,18 @@ function poseRealistic(m,o,moving,seconds){
    const orientation=new T.Quaternion().setFromUnitVectors(axis.normalize(),down).multiply(rot(foot));
    const sign=h.clone().sub(p.g.position).dot(side)<0?-1:1;
    const f=p.g.position.clone().addScaledVector(side,sign*.135*scale).addScaledVector(front,sign*.065*scale);
-   f.y=height;
+   const fit=shoeProfile(p,foot,ankle,orientation,front,scale);
+   if(fit)orientation.premultiply(new T.Quaternion().setFromAxisAngle(side,fit.angle));
+   f.y=fit?fit.height*scale:height;
    h.add(move);
+   extra=Math.max(extra,legClearance(h.y-f.y,Math.hypot(h.x-f.x,h.z-f.z),a+b));
+   legs.push({hip,knee,foot,h,f,a,b,orientation});
+  }
+  // Ambas piernas deben alcanzar sus apoyos con la misma altura de pelvis.
+  if(extra>.12*scale)return;
+  move.y-=extra;
+  for(const {hip,knee,foot,h,f,a,b,orientation} of legs){
+   h.y-=extra;
    const line=f.clone().sub(h),d=line.length();
    if(d>=a+b||d<=Math.abs(a-b))return;
    line.normalize();

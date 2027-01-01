@@ -71,3 +71,30 @@ for(const reach of [.32,.45,.6]){
  }
 }
 console.log('OK · espera y anticipación en 303 combinaciones de alcance y fase');
+const fitSole=Function(src.slice(src.indexOf('function soleFit('),src.indexOf('function shoeProfile('))+';return soleFit')();
+assert.equal(fitSole([]),null);
+for(let n=-20;n<=20;n++){
+ const a=n*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+ const pts=Array.from({length:21},(_,i)=>{
+  const z=i*.01-.06;
+  return {z:z*c-.08*s,y:-.08*c-z*s};
+ });
+ const fit=fitSole(pts);
+ assert(fit&&Math.abs(fit.angle+a)<.0001&&Math.abs(fit.height-.08)<.0001);
+}
+console.log('OK · nivelación de suela en 41 inclinaciones simuladas');
+const clearance=Function(src.slice(src.indexOf('function legClearance('),src.indexOf('function passFeet('))+';return legClearance')();
+for(const y of [.65,.70,.74,.77]){
+ for(const x of [.05,.10,.15]){
+  const drop=clearance(y,x,.75);
+  assert(drop>=0&&Math.hypot(y-drop,x)<=.75*.985+1e-9);
+ }
+}
+for(const angle of [-.68,.68]){
+ const pts=Array.from({length:21},(_,i)=>{
+  const z=i*.01-.06;
+  return {z:z*Math.cos(angle)-.08*Math.sin(angle),y:-.08*Math.cos(angle)-z*Math.sin(angle)};
+ });
+ assert(Math.abs(fitSole(pts).angle+angle)<.0002);
+}
+console.log('OK · margen de flexión y suelas con inclinación elevada');
