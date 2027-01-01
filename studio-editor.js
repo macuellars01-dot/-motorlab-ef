@@ -3420,7 +3420,10 @@ function poseRealistic(m,o,moving,seconds){
  else if(moving){
   const run=(speed>1.35||fast)&&!bend;
   clip=run?'run':'walk';
-  const cycle=run?2.15:1.45;
+  const pairedRun=run&&speed>=1.35&&speed<=2.65&&objects.some(ball=>
+   ball.passSequence?.some(seg=>seg.from===o.id||seg.to===o.id)&&
+   chestPass(ball,new Map(objects.filter(v=>v.kind==='alumno').map(v=>[v.id,v]))));
+  const cycle=pairedRun?1.48:run?2.15:1.45;
   time=distNow/cycle*av.actions[clip].getClip().duration+(o.id%7)*.027;
   if(bend&&!floorBend)time*=.42;
  }else if(active.length&&!has('idle')){clip='walk';time=has('pass_through_hoop')?.05:.03+(o.id%5)*.004}
@@ -3778,6 +3781,19 @@ function poseRealistic(m,o,moving,seconds){
   const limit=length*.985;
   return Math.max(0,vertical-Math.sqrt(Math.max(0,limit*limit-horizontal*horizontal)));
  }
+ function passStride(distance,opposite){
+  const period=1.48,contact=.34;
+  const phase=((distance/period+(opposite ? .5:0))%1+1)%1;
+  const u=Math.max(0,(phase-contact)/(1-contact));
+  // En apoyo, compensar exactamente el avance del cuerpo. En vuelo
+  // recuperar toda la zancada sin discontinuidad de velocidad.
+  // La recuperación horizontal termina con velocidad y aceleración nulas en el suelo.
+  const recovery=u*u*u*(10+u*(-15+6*u)-1.5*(1-u)**3*(1-2*u));
+  const forward=period*(contact/2-phase+recovery);
+  const wave=Math.sin(Math.PI*u)**2;
+  return {forward,lift:wave*(.235+.095*Math.sin(2*Math.PI*u)),
+   pitch:.58*wave*(1-u),planted:phase<=contact};
+ }
  function passFeet(p,front,stance){
   const rig=p.avatar.bones,scale=p.g.scale.x;
   const pos=b=>b.getWorldPosition(new T.Vector3()),rot=b=>b.getWorldQuaternion(new T.Quaternion());
@@ -3795,10 +3811,16 @@ function poseRealistic(m,o,moving,seconds){
    if(height<.001)return;
    const orientation=new T.Quaternion().setFromUnitVectors(axis.normalize(),down).multiply(rot(foot));
    const sign=h.clone().sub(p.g.position).dot(side)<0?-1:1;
-   const f=p.g.position.clone().addScaledVector(side,sign*.135*scale).addScaledVector(front,sign*.065*scale);
+   const step=stance.stride!=null?passStride(stance.stride,name==='Right'):null;
+   const f=p.g.position.clone().addScaledVector(side,sign*(step ? .09 : .135)*scale)
+    .addScaledVector(front,(step?step.forward:sign*.065)*scale);
    const fit=shoeProfile(p,foot,ankle,orientation,front,scale);
    if(fit)orientation.premultiply(new T.Quaternion().setFromAxisAngle(side,fit.angle));
    f.y=fit?fit.height*scale:height;
+   if(step){
+    orientation.premultiply(new T.Quaternion().setFromAxisAngle(side,step.pitch));
+    f.y+=step.lift*scale;
+   }
    h.add(move);
    extra=Math.max(extra,legClearance(h.y-f.y,Math.hypot(h.x-f.x,h.z-f.z),a+b));
    legs.push({hip,knee,foot,h,f,a,b,orientation});
@@ -3868,7 +3890,15 @@ function poseRealistic(m,o,moving,seconds){
     const pitch=Math.atan2(-delta.y,Math.hypot(delta.x,delta.z));
     window.StudioRealistic.delta(actor.avatar,'Head','x',Math.max(-.32,Math.min(.4,pitch))*timing.look);
    }
-   if(!running)passFeet(actor,new T.Vector3(Math.sin(yaw),0,Math.cos(yaw)),passLoad(ball.passSequence,actor===a?seg.from:seg.to,progress*100,seconds));
+   if(running){
+    const scale=actor.g.scale.x;
+    const stride=pathState(player,progress).d*unit/scale+((Number(player.id)||0)%7)*.027*1.48;
+    const speed=pathState(player,1).d*unit/(scale*seconds);
+    if(speed>=1.35&&speed<=2.65){
+     const drop=.045+.022*Math.cos(4*Math.PI*(stride/1.48-.17));
+     passFeet(actor,new T.Vector3(Math.sin(course),0,Math.cos(course)),{stride,drop,shift:0});
+    }
+   }else passFeet(actor,new T.Vector3(Math.sin(yaw),0,Math.cos(yaw)),passLoad(ball.passSequence,actor===a?seg.from:seg.to,progress*100,seconds));
    const tangent=new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
    const front=new T.Vector3(Math.sin(yaw),0,Math.cos(yaw));
    const shoulders=actor.pose.arms.map(arm=>arm.getWorldPosition(new T.Vector3()));

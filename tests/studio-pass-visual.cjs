@@ -87,6 +87,7 @@ if(process.argv.includes('--carrera')){
   Object.assign(p,{x,y:80,start:0,end:100,closed:false,path:[{x,y:400}]});
  }
  const track=['ms,Ax_mm,Az_mm,Bx_mm,Bz_mm'];
+ const contacts=['ms,pie,min_mm,deriva_mm'],starts=Array(4).fill(null);
  let previous,minStep=Infinity;
  const shoes=[`)
  .replace('window.hands=[a,b]', 'window.track=[a,b].flatMap(p=>[p.g.position.x,p.g.position.z].map(v=>Math.round(v*1000)));window.hands=[a,b]')
@@ -95,12 +96,19 @@ if(process.argv.includes('--carrera')){
  .replace("  if(shoe.some(v=>!Number.isFinite(v)))console.warn('Suela sin calibrar en fotograma',i);",`
   if(coords.length!==4||!coords.every(Number.isFinite))throw Error('Posiciones inválidas');
   if(previous)minStep=Math.min(minStep,coords[1]-previous[1],coords[3]-previous[3]);
+  for(let n=0;n<4;n++){
+   const h=Math.min(shoe[3*n],shoe[3*n+1]);
+   if(!Number.isFinite(h)||h>5){starts[n]=null;continue}
+   const x=xyz[n*3],z=xyz[n*3+2];
+   if(!starts[n])starts[n]=[x,z];
+   contacts.push([i*40,n,h,Math.hypot(x-starts[n][0],z-starts[n][1]).toFixed(1)].join(','));
+  }
   previous=coords;
   track.push([i*40,...coords].join(','));`)
  .replace("console.log('Pies en mm · altura absoluta',vertical,'deslizamiento',slide);",`
  console.log('Avance mínimo por 40 ms (mm)',minStep,minStep>=78?'OK':'REVISAR');
+ fs.writeFileSync(path.join(out,'apoyos.csv'),contacts.join('\\n'));
  fs.writeFileSync(path.join(out,'carrera.csv'),track.join('\\n'));`)
- .replace("fs.writeFileSync(path.join(out,'suelas.csv'),shoes.join('\\n'));",'')
  .replace('side?5:0,side?3:1.2,side?2:6','2.3,2.1,6');
  if(!code.includes('window.track=')||!code.includes('carrera.csv')||!code.includes('track.push('))throw Error('Prueba de carrera incompatible');
 }

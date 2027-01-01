@@ -120,3 +120,27 @@ for(const {from,to,start,end} of seq){
  assert(Math.abs(b.x-a.x)<3.5);
 }
 console.log('OK · carrera paralela, anticipación de 1,28 m y continuidad de recepción');
+const step=Function(src.slice(src.indexOf('function passStride('),src.indexOf('function passFeet('))+';return passStride')();
+let airborne=0;
+for(let i=0;i<1480;i++){
+ const d=i/1000,l=step(d,false),r=step(d,true);
+ assert(!(l.planted&&r.planted));
+ if(!l.planted&&!r.planted)airborne++;
+ for(const right of [false,true]){
+  const f=step(d,right),next=step(d+.001,right);
+  assert(f.lift>=0&&f.lift<.29);
+  assert(Math.abs(f.forward-next.forward)<.002);
+  if(f.planted&&next.planted)assert(Math.abs(f.forward-next.forward-.001)<1e-8);
+ }
+}
+assert(airborne>465&&airborne<485);
+console.log('OK · 1480 muestras de zancada, apoyo alterno y fase aérea');
+let worstLanding=0;
+for(let mm=0;mm<=60;mm++){
+ const d=1.48-mm/1000;
+ const landing=step(d,false);
+ const drift=Math.abs(d+landing.forward-1.48-step(1.48,false).forward);
+ worstLanding=Math.max(worstLanding,drift);
+}
+assert(worstLanding<.003);
+console.log('OK · deriva horizontal teórica en los últimos 60 mm de avance:',(1000*worstLanding).toFixed(2),'mm');
