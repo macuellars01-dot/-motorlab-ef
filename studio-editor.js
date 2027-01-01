@@ -3290,6 +3290,63 @@ function hoopGripDistance(ring,point){
  const tube=ring.localToWorld(new T.Vector3(d ? .45*q.x/d : .45,d ? .45*q.y/d : 0,0));
  return tube.distanceTo(point);
 }
+function pairPhase(tool,id,t,seconds){
+ if(!["banco","colchoneta","pelota_gigante"].includes(tool.kind)||tool.carryCues?.length!==1)return null;
+ const c=tool.carryCues[0];
+ if(c.coPlayer==null||c.player===c.coPlayer||![c.player,c.coPlayer].includes(id)||c.to<=c.from)return null;
+ const dt=Math.min(t-c.from,c.to-t)*seconds/100;
+ if(dt<=-.6)return null;
+ const lift=smooth01(Math.min(1,Math.max(0,dt/Math.min(.62,(c.to-c.from)*seconds/200))));
+ return {lift,weight:smooth01(Math.min(1,1+dt/.6))};
+}
+function pairPoint(kind,side,edge){
+ if(kind==="pelota_gigante")return [.17*side,.375,edge*Math.sqrt(.375**2-.17**2)];
+ return kind==="banco"?[.21*side,.305,.175*edge]:[.18*side,.05,.325*edge];
+}
+function pairBend(kind,phase){
+ const down=1-phase.lift;
+ const depth=kind==="pelota_gigante"?.83:1;
+ return phase.weight*depth*down*(1+.68*phase.lift);
+}
+function pairStance(kind,scale,body,lift){
+ const width=kind==="banco"?.175:kind==="colchoneta"?.325:.375;
+ return width*scale+(.36-.07*lift)*body;
+}
+function pairMatDrop(vertical,horizontal,reach){
+ if(vertical<=0||reach<=0)return 0;
+ const clearance=Math.sqrt(Math.max(0,(reach*.96)**2-horizontal**2));
+ return Math.max(0,Math.min(.075,vertical-clearance));
+}
+function pairMatBlend(kind,height,scale){
+ if(kind!=="colchoneta")return 0;
+ const u=Math.max(0,Math.min(1,(.22-height/scale)/.16));
+ return u*u*(3-2*u);
+}
+function pairLean(arms,extra=0){
+ // Elegir la flexión mínima que permita alcanzar los dos apoyos.
+ const excess=t=>{
+  const c=Math.cos(t),s=Math.sin(t);
+  let worst=0;
+  for(const a of arms){
+   const x=a.x*c+a.y*s-a.tx,y=a.y*c-a.x*s-a.ty;
+   worst=Math.max(worst,Math.hypot(x,y,a.cross)-a.reach*.96);
+  }
+  return worst;
+ };
+ let best=0,error=excess(0);
+ for(let i=1;i<=48+Math.ceil(extra/.02)&&error>0;i++){
+  const t=Math.min(.96+extra,i*.02),e=excess(t);
+  if(e<error){best=t;error=e}
+ }
+ if(error===0&&best>0){
+  let low=best-.02;
+  for(let i=0;i<8;i++){
+   const mid=(low+best)/2;
+   if(excess(mid)>0)low=mid;else best=mid;
+  }
+ }
+ return best;
+}
 function floorReachExtra(base,span,reach,angle,gap){
  if(gap<=0)return 0;
  return Math.min(.34,floorReachAngle(base,span,reach*.97,angle))*Math.min(1,gap/.012);
@@ -3345,7 +3402,10 @@ function poseRealistic(m,o,moving,seconds){
  const passC=active.find(c=>c.action==='pass_through_hoop');
  const bendC=active.find(c=>['duck_hoop','crouch','pick'].includes(c.action));
  const hold=has('hold_hoop_vertical'),spin=has('hoop_spin'),pick=has('pick');
- const floorBend=objects.reduce((w,b)=>Math.max(w,floorBallPhase(b,o,t,seconds)),0);
+ const floorBend=objects.reduce((w,b)=>{
+  const phase=pairPhase(b,o.id,t,seconds);
+  return Math.max(w,phase?pairBend(b.kind,phase):floorBallPhase(b,o,t,seconds));
+ },0);
  const pass=envOf(passC),bend=Math.max(pass,envOf(bendC),floorBend);
  const start=(o.start??0)/100,end=(o.end??100)/100,scale=o.scale||1;
  // Velocidad y avance reales del instante: con puntos temporizados («at»)
@@ -3364,7 +3424,14 @@ function poseRealistic(m,o,moving,seconds){
   time=distNow/cycle*av.actions[clip].getClip().duration+(o.id%7)*.027;
   if(bend&&!floorBend)time*=.42;
  }else if(active.length&&!has('idle')){clip='walk';time=has('pass_through_hoop')?.05:.03+(o.id%5)*.004}
- if(floorBend)time*=1-floorBend;
+ if(floorBend){
+  const paired=objects.some(b=>pairPhase(b,o.id,t,seconds));
+  if(paired){
+   const period=av.actions[clip].getClip().duration;
+   time-=Math.round(time/period)*period;
+   time=(time*(1-smooth01(Math.min(1,floorBend*1.6)))+period)%period;
+  }else time*=1-floorBend;
+ }
  const throwCue=active.find(c=>c.action==='throw');
  const tk=throwCue?Math.max(0,Math.min(1,(t-throwCue.from)/Math.max(1,throwCue.to-throwCue.from))):0;
  const catchCue=active.find(x=>x.action==='catch');
@@ -3962,6 +4029,7 @@ function poseRealistic(m,o,moving,seconds){
    }
    if(held.cue.coPlayer!==undefined){
     const partner=models.get(held.cue.coPlayer);
+    if(partner?.real&&carrier.real&&window.StudioRealistic?.aimArm&&pairPhase(o,held.player.id,progress*100,seconds))continue;
     if(partner?.pose){
      const w=smooth01(Math.min((progress*100-held.cue.from)*seconds/100/.24,(held.cue.to-progress*100)*seconds/100/.24));
      // Agarre cooperativo: los dos brazos de ambos compañeros se dirigen a
@@ -4221,6 +4289,165 @@ function poseRealistic(m,o,moving,seconds){
     item.g.position.addScaledVector(new T.Vector3(Math.cos(rotation),0,-Math.sin(rotation)),-along*(1-lift));
    }
    item.g.position.y=Math.max(0,grip.y-height-tube)+radius*Math.sin(tilt);
+  }
+  // Una misma transformación para la carga y los cuatro puntos de contacto.
+  for(const tool of objects){
+   const c=tool.carryCues?.[0];
+   if(!c)continue;
+   const phase=pairPhase(tool,c.player,progress*100,seconds);
+   if(!phase)continue;
+   const pair=[models.get(c.player),models.get(c.coPlayer)],item=models.get(tool.id);
+   if(!item||!pair.every(p=>p?.real)||!window.StudioRealistic?.aimArm)continue;
+   const axis=pair[1].g.position.clone().sub(pair[0].g.position);
+   axis.y=0;
+   if(axis.lengthSq()<1e-6)continue;
+   axis.normalize();
+   const yaw=Math.atan2(axis.x,axis.z),{lift,weight}=phase;
+   const center=pair[0].g.position.clone().lerp(pair[1].g.position,.5);
+   const height=pairPoint(tool.kind,1,1)[1]*(tool.scale||1);
+   const ground=toWorld(positionAt(tool,progress));
+   item.g.position.set(ground.x,0,ground.z);
+   item.g.position.x+=(center.x-ground.x)*lift;
+   item.g.position.z+=(center.z-ground.z)*lift;
+   item.g.position.y=Math.max(0,.92*Math.min(...pair.map(p=>p.g.scale.x))-height)*lift;
+   const angle=-(tool.angle||0)*Math.PI/180;
+   item.g.rotation.y=angle+weight*Math.atan2(Math.sin(yaw-angle),Math.cos(yaw-angle));
+   item.g.updateMatrixWorld(true);
+   for(const [i,p] of pair.entries()){
+    const edge=i?1:-1,delta=yaw+i*Math.PI-p.g.rotation.y;
+    p.g.rotation.y+=weight*Math.atan2(Math.sin(delta),Math.cos(delta));
+    const forward=axis.clone().multiplyScalar(-edge);
+    const stance=pairStance(tool.kind,tool.scale||1,p.g.scale.x,lift);
+    const desired=item.g.position.clone().addScaledVector(forward,-stance);
+    desired.y=p.g.position.y;
+    p.g.position.lerp(desired,weight);
+    p.g.updateMatrixWorld(true);
+    const shoulders=p.pose.arms.map(arm=>arm.getWorldPosition(new T.Vector3()));
+    const tangent=new T.Vector3(Math.cos(item.g.rotation.y),0,-Math.sin(item.g.rotation.y));
+    const first=shoulders[0].clone().sub(shoulders[1]).dot(tangent)<0?-1:1;
+    const targets=[first,-first].map(side=>item.g.localToWorld(new T.Vector3(...pairPoint(tool.kind,side,edge))));
+    if(lift<1){
+     const near=weight*smooth01(Math.min(1,(1-lift)*3));
+     for(const target of targets){
+      if(tool.kind==="colchoneta")target.y+=.038*(tool.scale||1)*near;
+      if(tool.kind==="pelota_gigante"){
+       const local=item.g.worldToLocal(target);
+       local.y=.375+.17*near;
+       local.z=edge*Math.sqrt(.375**2-local.x**2-(local.y-.375)**2);
+       item.g.localToWorld(local);
+      }
+     }
+    }
+    const mat=pairMatBlend(tool.kind,item.g.position.y,tool.scale||1);
+    if(mat>0){
+     // Mantener las dos manos sobre el canto, alineadas con los hombros.
+     for(const [k,target] of targets.entries()){
+      const x=item.g.worldToLocal(shoulders[k].clone()).x;
+      const local=item.g.worldToLocal(target);
+      local.x+=(Math.sign(local.x)*Math.max(.115,Math.min(.31,Math.abs(x)))-local.x)*mat;
+      local.y+=(.09-local.y)*mat;
+      item.g.localToWorld(local);
+     }
+    }
+    const spine=p.avatar.bones.Spine;
+    if(spine){
+     const pivot=spine.getWorldPosition(new T.Vector3());
+     const arms=p.pose.arms.map((arm,k)=>{
+      const elbow=arm.userData.joint.getWorldPosition(new T.Vector3());
+      const reach=elbow.distanceTo(shoulders[k])+elbow.distanceTo(arm.userData.tip.getWorldPosition(new T.Vector3()));
+      const a=shoulders[k].clone().sub(pivot),b=targets[k].clone().sub(pivot);
+      return {x:a.dot(forward),y:a.y,tx:b.dot(forward),ty:b.y,cross:a.sub(b).dot(tangent),reach};
+     });
+     const turn=pairLean(arms,.32*mat)*weight;
+     if(turn>0){
+      const normal=new T.Vector3(forward.z,0,-forward.x);
+      normal.applyQuaternion(spine.parent.getWorldQuaternion(new T.Quaternion()).invert());
+      if(!p.avatar.deltaBases)p.avatar.deltaBases=new Map();
+      if(!p.avatar.deltaBases.has(spine))p.avatar.deltaBases.set(spine,spine.quaternion.clone());
+      spine.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(normal,turn)).normalize();
+      p.g.updateMatrixWorld(true);
+     }
+    }
+    // Afinar el alcance con los hombros reales una vez aplicada la flexión.
+    const upper=p.avatar.bones.Spine01;
+    if(upper&&lift<1){
+     const pivot=upper.getWorldPosition(new T.Vector3());
+     const constraints=p.pose.arms.map((arm,k)=>{
+      const a=arm.getWorldPosition(new T.Vector3()),elbow=arm.userData.joint.getWorldPosition(new T.Vector3());
+      const reach=a.distanceTo(elbow)+elbow.distanceTo(arm.userData.tip.getWorldPosition(new T.Vector3()));
+      const b=targets[k].clone().sub(pivot);
+      a.sub(pivot);
+      return {x:a.dot(forward),y:a.y,tx:b.dot(forward),ty:b.y,cross:a.sub(b).dot(tangent),reach};
+     });
+     const turn=Math.min(.38+.12*mat,pairLean(constraints))*weight*smooth01(Math.min(1,(1-lift)*3));
+     if(turn>0){
+      const normal=new T.Vector3(forward.z,0,-forward.x);
+      normal.applyQuaternion(upper.parent.getWorldQuaternion(new T.Quaternion()).invert());
+      if(!p.avatar.deltaBases)p.avatar.deltaBases=new Map();
+      if(!p.avatar.deltaBases.has(upper))p.avatar.deltaBases.set(upper,upper.quaternion.clone());
+      upper.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(normal,turn)).normalize();
+      p.g.updateMatrixWorld(true);
+     }
+    }
+    // Descender la pelvis manteniendo los tobillos y la orientación de los pies.
+    if(mat>0){
+     const rig=p.avatar.bones;
+     const pos=b=>b.getWorldPosition(new T.Vector3());
+     const rot=b=>b.getWorldQuaternion(new T.Quaternion());
+     const legs=['Left','Right'].map(side=>[rig[side+'UpLeg'],rig[side+'Leg'],rig[side+'Foot']]);
+     const lower=Math.max(...p.pose.arms.map((arm,k)=>{
+      const shoulder=pos(arm),elbow=pos(arm.userData.joint);
+      const reach=shoulder.distanceTo(elbow)+elbow.distanceTo(pos(arm.userData.tip));
+      return pairMatDrop(shoulder.y-targets[k].y,Math.hypot(shoulder.x-targets[k].x,shoulder.z-targets[k].z),reach);
+     }))*mat*weight;
+     if(lower>0&&legs.every(chain=>chain.every(Boolean))){
+      const plans=legs.map(([hip,knee,foot])=>{
+       const h=pos(hip),k=pos(knee),f=pos(foot);
+       const a=h.distanceTo(k),b=k.distanceTo(f);
+       h.y-=lower;k.y-=lower;
+       const axis=f.clone().sub(h),length=axis.length();
+       if(length<=Math.abs(a-b)+.001||length>=a+b)return null;
+       axis.normalize();
+       const along=(a*a-b*b+length*length)/(2*length);
+       const plane=k.sub(h);
+       plane.addScaledVector(axis,-plane.dot(axis));
+       if(plane.lengthSq()<1e-8)return null;
+       const joint=h.addScaledVector(axis,along).addScaledVector(plane.normalize(),Math.sqrt(Math.max(0,a*a-along*along)));
+       return {hip,knee,foot,joint,f,orientation:rot(foot)};
+      });
+      if(plans.every(Boolean)){
+       const orient=(bone,q)=>{
+        if(!p.avatar.deltaBases)p.avatar.deltaBases=new Map();
+        if(!p.avatar.deltaBases.has(bone))p.avatar.deltaBases.set(bone,bone.quaternion.clone());
+        bone.quaternion.copy(rot(bone.parent).invert().multiply(q)).normalize();
+        bone.updateMatrixWorld(true);
+       };
+       const aim=(bone,child,goal)=>{
+        const origin=pos(bone);
+        const turn=new T.Quaternion().setFromUnitVectors(pos(child).sub(origin).normalize(),goal.clone().sub(origin).normalize());
+        orient(bone,turn.multiply(rot(bone)));
+       };
+       p.g.position.y-=lower;
+       p.g.updateMatrixWorld(true);
+       for(const plan of plans){
+        aim(plan.hip,plan.knee,plan.joint);
+        aim(plan.knee,plan.foot,plan.f);
+        orient(plan.foot,plan.orientation);
+       }
+      }
+     }
+    }
+    for(const [k,arm] of p.pose.arms.entries()){
+     const shoulder=arm.getWorldPosition(new T.Vector3()),elbow=arm.userData.joint.getWorldPosition(new T.Vector3());
+     const reach=shoulder.distanceTo(elbow)+elbow.distanceTo(arm.userData.tip.getWorldPosition(new T.Vector3()));
+     const target=targets[k],d=shoulder.distanceTo(target);
+     if(d>reach*.999)target.lerp(shoulder,1-reach*.999/d);
+     for(let iteration=0;iteration<6;iteration++){
+      const hit=window.StudioRealistic.aimArm(p.avatar,k,target,weight);
+      if(weight<.99||!hit?.ok||hit.distance<.003)break;
+     }
+    }
+   }
   }
   // Ensayo optativo de IK: inactivo en la aplicación normal. Los objetivos
   // son puntos reales de la malla, no desplazamientos fijados por juego.
