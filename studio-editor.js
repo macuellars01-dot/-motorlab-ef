@@ -3699,6 +3699,61 @@ function poseRealistic(m,o,moving,seconds){
   if(left+elapsed<.68)return pulse(elapsed/(left+elapsed))*Math.min(1,(left+elapsed)/.32);
   return pulse(left/.36)+pulse(elapsed/.32);
  }
+ function passLoad(sequence,id,t,seconds){
+  let load=0,drive=0;
+  const pulse=(dt,width)=>Math.abs(dt)>=width?0:Math.cos(dt*Math.PI/(2*width))**2;
+  for(const seg of sequence){
+   const out=(t-seg.start)*seconds/100,inc=(t-seg.end)*seconds/100;
+   if(seg.from===id){load=Math.max(load,pulse(out+.18,.18));drive=Math.max(drive,pulse(out,.25))}
+   if(seg.to===id)load=Math.max(load,pulse(inc-.09,.15));
+  }
+  return {drop:.026+.032*load,shift:.032*drive-.012*load};
+ }
+ function passFeet(p,front,stance){
+  const rig=p.avatar.bones,scale=p.g.scale.x;
+  const pos=b=>b.getWorldPosition(new T.Vector3()),rot=b=>b.getWorldQuaternion(new T.Quaternion());
+  const side=new T.Vector3(front.z,0,-front.x),down=new T.Vector3(0,-1,0);
+  const move=front.clone().multiplyScalar(stance.shift*scale);
+  move.y=-stance.drop*scale;
+  const plans=[];
+  for(const name of ['Left','Right']){
+   const hip=rig[name+'UpLeg'],knee=rig[name+'Leg'],foot=rig[name+'Foot'];
+   const sole=p.pose.legs.map(l=>l.userData.sole).find(n=>n&&n.parent===foot);
+   if(!hip||!knee||!foot||!sole)return;
+   const h=pos(hip),k=pos(knee),ankle=pos(foot),axis=pos(sole).sub(ankle);
+   const a=h.distanceTo(k),b=k.distanceTo(ankle),height=axis.length();
+   if(height<.001)return;
+   const orientation=new T.Quaternion().setFromUnitVectors(axis.normalize(),down).multiply(rot(foot));
+   const sign=h.clone().sub(p.g.position).dot(side)<0?-1:1;
+   const f=p.g.position.clone().addScaledVector(side,sign*.135*scale).addScaledVector(front,sign*.065*scale);
+   f.y=height;
+   h.add(move);
+   const line=f.clone().sub(h),d=line.length();
+   if(d>=a+b||d<=Math.abs(a-b))return;
+   line.normalize();
+   const along=(a*a-b*b+d*d)/(2*d);
+   const bend=front.clone().addScaledVector(line,-front.dot(line)).normalize();
+   const joint=h.addScaledVector(line,along).addScaledVector(bend,Math.sqrt(Math.max(0,a*a-along*along)));
+   plans.push({hip,knee,foot,joint,f,orientation});
+  }
+       const orient=(bone,q)=>{
+        if(!p.avatar.deltaBases)p.avatar.deltaBases=new Map();
+        if(!p.avatar.deltaBases.has(bone))p.avatar.deltaBases.set(bone,bone.quaternion.clone());
+        bone.quaternion.copy(rot(bone.parent).invert().multiply(q)).normalize();
+        bone.updateMatrixWorld(true);
+       };
+       const aim=(bone,child,goal)=>{
+        const origin=pos(bone);
+        const turn=new T.Quaternion().setFromUnitVectors(pos(child).sub(origin).normalize(),goal.clone().sub(origin).normalize());
+        orient(bone,turn.multiply(rot(bone)));
+       };
+  p.g.position.add(move);p.g.updateMatrixWorld(true);
+  for(const leg of plans){
+   aim(leg.hip,leg.knee,leg.joint);
+   aim(leg.knee,leg.foot,leg.f);
+   orient(leg.foot,leg.orientation);
+  }
+ }
  function chestPose(ball,players,seconds){
   if(!chestPass(ball,players))return;
   const seg=activePassSegment(ball),item=models.get(ball.id);
@@ -3719,6 +3774,7 @@ function poseRealistic(m,o,moving,seconds){
     const pitch=Math.atan2(-delta.y,Math.hypot(delta.x,delta.z));
     window.StudioRealistic.delta(actor.avatar,'Head','x',Math.max(-.32,Math.min(.4,pitch))*timing.look);
    }
+   passFeet(actor,new T.Vector3(Math.sin(yaw),0,Math.cos(yaw)),passLoad(ball.passSequence,actor===a?seg.from:seg.to,progress*100,seconds));
    if(w<=0)continue;
    const tangent=new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
    const front=new T.Vector3(Math.sin(yaw),0,Math.cos(yaw));

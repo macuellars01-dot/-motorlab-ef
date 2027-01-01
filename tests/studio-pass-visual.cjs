@@ -25,20 +25,31 @@ code=(code.slice(0,a)+`
  window.gap.push(...center.toArray().map(n=>Math.round(n*1000)));
  return renderer.domElement.toDataURL`);
 if(process.argv.includes('--video')){
+ code=code.replace('window.gap.push(...center', 'window.feet=[a,b].flatMap(p=>p.pose.legs.flatMap(l=>l.userData.sole.getWorldPosition(new T.Vector3()).toArray().map(v=>Math.round(v*1000))));window.gap.push(...center');
  const begin=code.indexOf('const rows='),end=code.indexOf("require('child_process').execFileSync('ditto'",begin);
  if(begin<0||end<0||!code.includes("value='30'"))throw Error('Plantilla de vídeo incompatible');
  code=(code.slice(0,begin)+`
  const data=structuredClone(cases[1][1]);
  if(data[2].passSequence.map(s=>[s.start,s.end]).flat().join()!=='20,36,42,58')throw Error('Tiempos de pase distintos');
+ const feet=['ms,A0x,A0y,A0z,A1x,A1y,A1z,B0x,B0y,B0z,B1x,B1y,B1z'];let baseline,vertical=0,slide=0;
  const shots=[],rows=['ms,A0_mm,A1_mm,B0_mm,B1_mm,x_mm,y_mm,z_mm'];
  let maxGap=0;
  for(let i=0;i<80;i++){
-  const [frame,gap]=await page.evaluate(async args=>[await window.foto(...args),window.gap],[data,i,0]);
+  const [frame,gap,xyz]=await page.evaluate(async args=>[await window.foto(...args),window.gap,window.feet],[data,i,0]);
+  if(xyz.length!==12||!xyz.every(Number.isFinite))throw Error('Faltan apoyos');
+  baseline??=xyz;
+  for(let n=0;n<12;n+=3){
+   vertical=Math.max(vertical,Math.abs(xyz[n+1]));
+   slide=Math.max(slide,Math.hypot(xyz[n]-baseline[n],xyz[n+2]-baseline[n+2]));
+  }
+  feet.push([i*40,...xyz].join(','));
   if(!frame.startsWith('data:image/jpeg')||gap.length!==7||!gap.every(Number.isFinite))throw Error('Fotograma inválido '+i);
   shots.push(frame);rows.push([i*40,...gap].join(','));
   const hand=i<=20||i>=58?0:i>=36&&i<=42?2:null;
   if(hand!==null)maxGap=Math.max(maxGap,Math.abs(gap[hand]),Math.abs(gap[hand+1]));
  }
+ console.log('Pies en mm · altura absoluta',vertical,'deslizamiento',slide);
+ fs.writeFileSync(path.join(out,'pies.csv'),feet.join('\\n'));
  fs.writeFileSync(path.join(out,'movimiento.csv'),rows.join('\\n'));
  console.log('Máximo en posesión (mm)',maxGap,maxGap<10?'OK':'REVISAR');
  fs.writeFileSync(path.join(out,'Pases.html'),'<meta charset=utf-8><title>Pases · Studio 3D</title><body style="background:#152536;color:white;text-align:center"><img id="foto" style="width:min(100%,960px)"><br><button onclick="speed=1">Normal</button> <button onclick="speed=.25">Cámara lenta</button> <button onclick="speed=0">Pausa</button> <input type=range min=0 max=79 id="barra" oninput="speed=0;t=+this.value"><script>const frames='+JSON.stringify(shots)+';let t=0,speed=1;setInterval(()=>{foto.src=frames[Math.floor(t)];barra.value=Math.floor(t);t=(t+speed)%80},40)</script>');

@@ -54,3 +54,9 @@ for(let i=1;i<=4000;i++){
  assert(a>=0&&a<=.065&&Math.abs(a-pull(seq,(i-1)/40,4))<.00065);
 }
 console.log('OK · preparación, amortiguación y continuidad en 4000 intervalos');
+const load=Function(src.slice(src.indexOf('function passLoad('),src.indexOf('function passFeet('))+';return passLoad')();
+assert(load(seq,0,15.5,4).drop>load(seq,0,20,4).drop);
+assert(load(seq,0,20,4).shift>0);
+assert(load(seq,1,38.25,4).shift<0);
+assert.deepEqual(load(seq,1,42,4),load(seq,0,20,4));
+console.log('OK · carga, impulso y amortiguación en ambos sentidos');
