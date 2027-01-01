@@ -1,0 +1,47 @@
+const assert=require('node:assert/strict');
+const src=require('node:fs').readFileSync('studio-editor.js','utf8');
+const models=new Map([[0,{real:true}],[1,{real:true}]]);
+const players=new Map([[0,{path:[]}],[1,{path:[]}]]);
+const [eligible,timing]=Function('models','smooth01',src.slice(src.indexOf('function chestPass('),src.indexOf('function chestPose('))+';return [chestPass,passTiming]')(models,x=>x*x*(3-2*x));
+const ball={kind:'balon',passSequence:[{from:0,to:1,start:20,end:36},{from:1,to:0,start:42,end:58}]};
+assert(eligible(ball,players));
+for(const spec of [{carryCues:[{}]},{kind:'pelota_gigante'},{shotLink:{}},{passSequence:[]}])assert(!eligible({...ball,...spec},players));
+players.get(1).path.push({x:1,y:2});
+assert(!eligible(ball,players));
+for(const {start,end} of ball.passSequence){
+ assert.equal(timing(start,start,end,30).release,1);
+ assert.equal(timing(end,start,end,30).receive,1);
+ assert.deepEqual(timing((start+end)/2,start,end,30),{release:0,receive:0,look:1});
+}
+assert(Math.abs(Math.hypot(.092,.069)-.115)<1e-8);
+console.log('OK · tiempos de ida y vuelta, radio del balón y exclusiones');
+const anchor=Function('toWorld','basePositionAt',src.slice(src.indexOf('function passAnchor('),src.indexOf('function activePassSegment('))+';return passAnchor')(p=>p,p=>p);
+for(const [x,z] of [[1,0],[-1,0],[0,1],[3,4]]){
+ const args=[{x:0,z:0},{x,z},.2,30,1];
+ for(const [enabled,r] of [[true,.39],[false,.45]]){
+  const pos=anchor(...args,enabled);
+  assert(Math.abs(Math.hypot(pos.x,pos.z)-r)<1e-8);
+  assert(pos.x*x+pos.z*z>0);
+ }
+}
+console.log('OK · anclajes de pecho y convencionales en cuatro direcciones');
+if(process.argv[2]==='--csv'){
+ const rows=require('node:fs').readFileSync(0,'utf8').trim().split(/\r?\n/).slice(1).map(l=>l.split(','));
+ assert.equal(rows.length,24);
+ const gaps=[];
+ for(const [phase,times,col] of [
+  ['Salida ida',[19,19.75,20],2],['Recepcion ida',[36,36.25,37],4],
+  ['Salida vuelta',[41,41.75,42],4],['Recepcion vuelta',[58,58.25,59],2]
+ ]){
+  for(const time of times){
+   const row=rows.find(r=>r[0]===phase&&Number(r[1])===time);
+   assert(row&&row.length===9,phase+' '+time);
+   for(const v of row.slice(col,col+2)){
+    assert(v.trim()&&Number.isFinite(Number(v)));
+    gaps.push(Math.abs(Number(v)));
+   }
+  }
+ }
+ console.log('Contacto en posesión · máximo absoluto',Math.max(...gaps),'mm · fuera del objetivo',gaps.filter(v=>v>=10).length,'de',gaps.length);
+ if(gaps.some(v=>v>=10))process.exitCode=1;
+}

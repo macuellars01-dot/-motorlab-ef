@@ -3597,13 +3597,14 @@ function poseRealistic(m,o,moving,seconds){
 // Passes reuse the saved path and timing. Their airborne endpoints are in
  // front of the participants at chest height, instead of at floor level.
  // The trajectory is an illustrative arc rather than a physics simulation.
- function passAnchor(player,other,t,seconds,ballScale=1){
+ function passAnchor(player,other,t,seconds,ballScale=1,chest=false){
   const pos=toWorld(basePositionAt(player,t)),target=toWorld(basePositionAt(other,t)),s=player.scale||1;
   const dx=target.x-pos.x,dz=target.z-pos.z,dist=Math.hypot(dx,dz);
   const yaw=dist>.001?Math.atan2(dx,dz):pathFacing(player,t,seconds);
   // El balón sale y llega por delante del cuerpo: la separación crece con el
   // tamaño del balón para que un balón gigante no atraviese al alumno.
-  const reach=.27*s+.30*(ballScale-1)+.18;
+  // Reservar flexión de codo en los pases de pecho, incluso durante la respiración.
+  const reach=(chest ? .21 : .27)*s+.30*(ballScale-1)+.18;
   return {x:pos.x+Math.sin(yaw)*reach,z:pos.z+Math.cos(yaw)*reach,y:.84*s};
  }
  function activePassSegment(ball){
@@ -3672,6 +3673,58 @@ function poseRealistic(m,o,moving,seconds){
    }else model.pose.head.rotation.y+=turn;
   }
  }
+ function chestPass(ball,players){
+  if(ball.kind!=='balon'||!ball.passSequence?.length||ball.carryCues?.length||ball.shotLink||ball.shotSequence?.length)return false;
+  if(new Set(ball.passSequence.flatMap(s=>[s.from,s.to])).size!==2)return false;
+  return ball.passSequence.every(s=>[s.from,s.to].every(id=>{
+   const player=players.get(id);
+   return player&&!player.path?.length&&models.get(id)?.real;
+  }));
+ }
+ function passTiming(t,start,end,seconds){
+  const elapsed=(t-start)*seconds/100,left=(end-t)*seconds/100;
+  const fade=x=>smooth01(Math.max(0,Math.min(1,x)));
+  return {release:1-fade(elapsed/.34),receive:1-fade(left/.48),
+   look:fade((elapsed+.5)/.5)*fade((left+.5)/.5)};
+ }
+ function chestPose(ball,players,seconds){
+  if(!chestPass(ball,players))return;
+  const seg=activePassSegment(ball),item=models.get(ball.id);
+  if(!seg||!item)return;
+  const timing=passTiming(progress*100,seg.start,seg.end,seconds);
+  const a=models.get(seg.from),b=models.get(seg.to);
+  const scale=ball.scale||1;
+  const center=item.g.getWorldPosition(new T.Vector3());center.y+=.12*scale;
+  for(const [actor,other,w] of [[a,b,timing.release],[b,a,timing.receive]]){
+   const dir=other.g.position.clone().sub(actor.g.position);
+   if(dir.lengthSq()<.001)continue;
+   const yaw=Math.atan2(dir.x,dir.z);
+   actor.g.rotation.y=yaw;
+   actor.g.updateMatrixWorld(true);
+   const head=actor.avatar.bones.Head;
+   if(head&&timing.look){
+    const delta=center.clone().sub(head.getWorldPosition(new T.Vector3()));
+    const pitch=Math.atan2(-delta.y,Math.hypot(delta.x,delta.z));
+    window.StudioRealistic.delta(actor.avatar,'Head','x',Math.max(-.32,Math.min(.4,pitch))*timing.look);
+   }
+   if(w<=0)continue;
+   const tangent=new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+   const front=new T.Vector3(Math.sin(yaw),0,Math.cos(yaw));
+   const shoulders=actor.pose.arms.map(arm=>arm.getWorldPosition(new T.Vector3()));
+   const first=shoulders[0].clone().sub(shoulders[1]).dot(tangent)<0?-1:1;
+   for(const [k,arm] of actor.pose.arms.entries()){
+    const origin=shoulders[k],elbow=arm.userData.joint.getWorldPosition(new T.Vector3());
+    const reach=origin.distanceTo(elbow)+elbow.distanceTo(arm.userData.tip.getWorldPosition(new T.Vector3()));
+    const goal=center.clone().addScaledVector(tangent,(k?-first:first)*.092*scale).addScaledVector(front,-.069*scale);
+    const d=origin.distanceTo(goal);
+    if(d>reach*.995)goal.lerp(origin,1-reach*.995/d);
+    for(let n=0;n<6;n++){
+     const hit=window.StudioRealistic.aimArm(actor.avatar,k,goal,w);
+     if(!hit?.ok||hit.distance<.003||w<.999)break;
+    }
+   }
+  }
+ }
  function passPose(ball,m,seconds,players){
   const seg=activePassSegment(ball);if(!seg)return;
   const source=players.get(seg.from),target=players.get(seg.to);
@@ -3688,7 +3741,7 @@ function poseRealistic(m,o,moving,seconds){
   const height=flyableRadius(ball);
   // Arco proporcional al tamaño del balón y a la distancia: un balón gigante
   // necesita volar alto para no atravesar cuerpos ni obstáculos bajos.
-  const bScale=ball.scale||1;
+  const bScale=ball.scale||1,chest=chestPass(ball,players);
   if(seg.state==='before'||(seg.state==='single'&&progress<=start)){
    // Antes de la primera recogida el balón descansa en el suelo en su
    // posición (no flota junto al pasador).
@@ -3699,14 +3752,14 @@ function poseRealistic(m,o,moving,seconds){
      m.g.position.set(rest.x,0,rest.z);return;
     }
    }
-   const anchor=passAnchor(source,target,progress,seconds,bScale);
-   m.g.position.set(anchor.x,Math.max(height*.4,anchor.y+height*.12),anchor.z);return;
+   const anchor=passAnchor(source,target,progress,seconds,bScale,chest);
+   m.g.position.set(anchor.x,Math.max(height*.4,anchor.y+(chest?0:height*.12)),anchor.z);return;
   }
   if(seg.state==='after'||(seg.state==='single'&&progress>=end)){
-   const anchor=passAnchor(target,source,progress,seconds,bScale);
-   m.g.position.set(anchor.x,Math.max(height*.4,anchor.y+height*.12),anchor.z);return;
+   const anchor=passAnchor(target,source,progress,seconds,bScale,chest);
+   m.g.position.set(anchor.x,Math.max(height*.4,anchor.y+(chest?0:height*.12)),anchor.z);return;
   }
-  const a=passAnchor(source,target,start,seconds,bScale),b=passAnchor(target,source,end,seconds,bScale);
+  const a=passAnchor(source,target,start,seconds,bScale,chest),b=passAnchor(target,source,end,seconds,bScale,chest);
   const arc=Math.min(1.6,Math.max(.35+height*1.1,Math.hypot(b.x-a.x,b.z-a.z)*.11));
   if(seg.state==='flight'){
    m.g.position.set(a.x*(1-k)+b.x*k,Math.max(height*.4,a.y*(1-k)+b.y*k+4*arc*k*(1-k)),a.z*(1-k)+b.z*k);
@@ -3902,7 +3955,7 @@ function poseRealistic(m,o,moving,seconds){
    const anchor=passAnchor(target,source,end,seconds,ball.scale||1);
    const k=seg.state==='flight'?Math.max(0,Math.min(1,(progress-seg.start/100)/Math.max(.001,end-seg.start/100))):0;
    const receiver=models.get(target.id);
-   if(receiver?.pose&&receiver.g.position){
+   if(receiver?.pose&&receiver.g.position&&!chestPass(ball,players)){
     const dx=anchor.x-receiver.g.position.x,dz=anchor.z-receiver.g.position.z,d=Math.hypot(dx,dz);
     if(d>.05){
      const step=Math.min(.5,d*.55)*k;
@@ -4449,6 +4502,7 @@ function poseRealistic(m,o,moving,seconds){
     }
    }
   }
+  for(const ball of objects)if(ball.passSequence?.length)chestPose(ball,players,seconds);
   // Ensayo optativo de IK: inactivo en la aplicación normal. Los objetivos
   // son puntos reales de la malla, no desplazamientos fijados por juego.
   if(panel.dataset.experimentalReach==='1'){
