@@ -208,8 +208,23 @@ def parse_text(result, provider, video=False):
                 raise ProviderNotice(f"Gemini devolvió JSON de vídeo ilegible en la posición {err.pos}.") from None
             if isinstance(doc, list) and len(doc)==1:
                 doc = doc[0]
-            if not isinstance(doc, dict) or not isinstance(doc.get("game"), dict) or not doc["game"]:
-                raise ProviderNotice("Gemini no devolvió una ficha de vídeo identificable (game).")
+            if not isinstance(doc, dict):
+                raise ProviderNotice("Gemini devolvió una estructura de vídeo distinta de un objeto.")
+            if "game" not in doc:
+                candidates = [doc[k] for k in ("juego", "ficha") if k in doc]
+                if "title" in doc or "description" in doc:
+                    candidates.append({k: v for k, v in doc.items()
+                                       if k not in ("plan", "pedagogical", "reply")})
+                if len(candidates) != 1 or not isinstance(candidates[0], dict) or not all(
+                    isinstance(candidates[0].get(k), str) and candidates[0][k].strip()
+                    for k in ("title", "description")
+                ):
+                    raise ProviderNotice("Falta game en la respuesta de vídeo y no hay una ficha inequívoca.")
+                doc["game"] = candidates[0]
+            if not isinstance(doc["game"], dict):
+                raise ProviderNotice("El campo game del vídeo tiene un formato incorrecto.")
+            if not doc["game"]:
+                raise ProviderNotice("El campo game del vídeo está vacío.")
             if not isinstance(doc.get("reply"), str) or not doc["reply"].strip():
                 doc["reply"] = "Resumen textual no disponible. Revisa la ficha y la secuencia."
             return doc

@@ -100,5 +100,41 @@ class VideoFormat(unittest.TestCase):
                 self.decode('{"game":{"title":"X"}}',finish=reason)
 
 
+    def test_video_alias(self):
+        for key in ("juego", "ficha"):
+            doc=self.decode('{"%s":{"title":"X","description":"Y"},"plan":{"lanes":2}}' % key)
+            self.assertEqual(doc["game"]["title"],"X")
+            self.assertEqual(doc["plan"]["lanes"],2)
+
+    def test_flat_video(self):
+        doc=self.decode('{"title":"X","description":"Y","pedagogical":{"roles":[]}}')
+        self.assertEqual(doc["game"],dict(title="X",description="Y"))
+        self.assertIn("roles",doc["pedagogical"])
+
+    def test_ambiguous_video(self):
+        for text in ('{"ficha":{"title":"X","description":"Y"},"juego":{}}',
+                     '{"title":"X"}','{"game":"X"}'):
+            with self.assertRaises(p.ProviderNotice):
+                self.decode(text)
+
+    def test_video_request_schema(self):
+        import video_ai as v
+        source=dict(kind="youtube",url="https://www.youtube.com/watch?v=abcdefghijk",start=0,end=12)
+        response=dict(game=dict.fromkeys(v.FIELDS,"Prueba"),reply="Resumen",
+                      pedagogical=dict(secuencia=[dict(paso=1,actor="Alumno",accion="Corre",
+                                                       certeza="observado",material="",nota="1 s")]),
+                      plan=dict(layout="rows",movement="forward",materials={"ball":1},lanes=2,skill="none"))
+        with patch.object(v,"source",return_value=(source,None)), patch.object(
+                p,"generate",return_value=response) as gen:
+            result=v.analyze(dict(students=24),b"test",[])
+        self.assertEqual(gen.call_count,1)
+        schema=gen.call_args[0][1]["generationConfig"]["responseJsonSchema"]
+        self.assertEqual(set(schema["required"]),{"game","plan","pedagogical","reply"})
+        self.assertEqual(set(schema["properties"]["game"]["required"]),set(v.FIELDS))
+        self.assertEqual(result["pedagogical"]["secuencia"][0]["accion"],"Corre")
+        self.assertEqual(result["plan"]["materials"]["ball"],1)
+        self.assertEqual(result["game"]["title"],"Prueba")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1349,6 +1349,41 @@ def motion_details(data):
         return []
 
 
+def video_response_schema():
+    """Contrato de salida de Gemini exclusivo del análisis de vídeo."""
+    string = {"type": "string"}
+    integer = {"type": "integer"}
+    count = {"type": ["integer", "null"]}
+
+    def record(**fields):
+        return {"type": "object", "properties": fields, "required": list(fields)}
+
+    def rows(**fields):
+        return {"type": "array", "items": record(**fields, certeza=string)}
+
+    fact = record(valor=string, certeza=string, nota=string)
+    actions = rows(id=string, descripcion=string)
+    observations = record(
+        participantes=record(numero=record(valor=count, certeza=string, nota=string),
+                             organizacion=fact),
+        roles=rows(id=string, numero=count, accion_principal=string),
+        materiales=rows(id=string, cantidad=count, funcion=fact,
+                        relaciones={"type": "array", "items": string}),
+        organizacion_espacial=record(topologia=fact, recorridos_permitidos=fact),
+        acciones=actions, interacciones=actions,
+        secuencia=rows(paso=integer, actor=string, accion=string, material=string, nota=string),
+        cambios_estado=rows(evento=string, efecto=string), restricciones=actions,
+        victoria=fact, finalizacion=fact)
+    plan = record(layout={"type": "string", "enum": list(LAYOUTS)},
+                  movement={"type": "string", "enum": list(MOVEMENTS)},
+                  lanes={"type": "integer", "minimum": 1, "maximum": 6},
+                  materials={"type": "object", "properties": {
+                      key: {"type": "integer", "minimum": 0} for key in MATERIALS}},
+                  skill=string)
+    return record(pedagogical=observations, game=record(**dict.fromkeys(FIELDS, string)),
+                  plan=plan, reply=string)
+
+
 def analyze(payload,secret,existing):
     students=payload.get("students")
     if type(students)!=int or not 1<=students<=60:
@@ -1501,6 +1536,11 @@ def _proposal(payload,secret,descriptor,data,students):
     body={"systemInstruction":{"parts":[{"text":instruction}]},
           "contents":[{"role":"user","parts":[{"text":"Analiza este vídeo y prepara ficha y organización revisables."},part]}],
           "generationConfig":{"responseMimeType":"application/json","maxOutputTokens":8192}}
+    body["generationConfig"]["responseJsonSchema"]=video_response_schema()
+    body["systemInstruction"]["parts"][0]["text"] += (
+        " Devuelve un único objeto con pedagogical, game, plan y reply. "
+        "Usa null para cantidades observadas desconocidas y listas vacías si faltan evidencias. "
+        "En plan.materials incluye solo el material usado en la representación.")
     details=motion_details(data) if payload.get("kind")=="social" else []
     if details:
         body["contents"][0]["parts"].extend(details)
