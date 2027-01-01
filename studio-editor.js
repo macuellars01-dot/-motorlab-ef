@@ -3600,12 +3600,18 @@ function poseRealistic(m,o,moving,seconds){
  function passAnchor(player,other,t,seconds,ballScale=1,chest=false){
   const pos=toWorld(basePositionAt(player,t)),target=toWorld(basePositionAt(other,t)),s=player.scale||1;
   const dx=target.x-pos.x,dz=target.z-pos.z,dist=Math.hypot(dx,dz);
-  const yaw=dist>.001?Math.atan2(dx,dz):pathFacing(player,t,seconds);
+  const facing=dist>.001?Math.atan2(dx,dz):pathFacing(player,t,seconds);
+  const running=chest&&player.path?.length;
+  const yaw=running?runChestYaw(pathFacing(player,t,seconds),facing):facing;
   // El balón sale y llega por delante del cuerpo: la separación crece con el
   // tamaño del balón para que un balón gigante no atraviese al alumno.
   // Reservar flexión de codo en los pases de pecho, incluso durante la respiración.
-  const reach=(chest ? .21 : .27)*s+.30*(ballScale-1)+.18;
+  const reach=(running ? .145 : chest ? .21 : .27)*s+.30*(ballScale-1)+.18;
   return {x:pos.x+Math.sin(yaw)*reach,z:pos.z+Math.cos(yaw)*reach,y:.84*s};
+ }
+ function runChestYaw(course,target){
+  const turn=Math.atan2(Math.sin(target-course),Math.cos(target-course));
+  return course+Math.max(-.72,Math.min(.72,turn*.55));
  }
  function activePassSegment(ball){
   if(ball.passSequence?.length){
@@ -3678,7 +3684,18 @@ function poseRealistic(m,o,moving,seconds){
   if(new Set(ball.passSequence.flatMap(s=>[s.from,s.to])).size!==2)return false;
   return ball.passSequence.every(s=>[s.from,s.to].every(id=>{
    const player=players.get(id);
-   return player&&!player.path?.length&&models.get(id)?.real;
+   if(!player||!models.get(id)?.real)return false;
+   if(!player.path?.length)return true;
+   // Primera variante en carrera: dos rectas paralelas, sin paradas ni giros.
+   const mate=players.get(id===s.from?s.to:s.from);
+   const straight=p=>p?.path?.length===1&&!p.closed&&p.path[0].at==null&&
+    (p.start??0)===0&&(p.end??100)===100;
+   if(!straight(player)||!straight(mate))return false;
+   const dx=player.path[0].x-player.x,dy=player.path[0].y-player.y;
+   const x=mate.x-player.x,y=mate.y-player.y;
+   return Math.hypot(dx,dy)>1&&Math.hypot(x,y)>40&&
+    Math.hypot(mate.path[0].x-mate.x-dx,mate.path[0].y-mate.y-dy)<.001&&
+    Math.abs(dx*x+dy*y)<.01;
   }));
  }
  function passTiming(t,start,end,seconds){
@@ -3832,8 +3849,18 @@ function poseRealistic(m,o,moving,seconds){
   for(const [actor,other,w] of [[a,b,timing.release],[b,a,timing.receive]]){
    const dir=other.g.position.clone().sub(actor.g.position);
    if(dir.lengthSq()<.001)continue;
-   const yaw=Math.atan2(dir.x,dir.z);
-   actor.g.rotation.y=yaw;
+   const player=players.get(actor===a?seg.from:seg.to);
+   const running=player.path?.length>0;
+   const facing=Math.atan2(dir.x,dir.z);
+   const course=running?pathFacing(player,progress,seconds):facing;
+   const yaw=running?runChestYaw(course,facing):facing;
+   actor.g.rotation.y=course;
+   if(running){
+    const twist=yaw-course;
+    for(const bone of ['Spine02','Spine01','Spine'])window.StudioRealistic.delta(actor.avatar,bone,'y',twist/3);
+    const gaze=Math.atan2(center.x-actor.g.position.x,center.z-actor.g.position.z)-yaw;
+    window.StudioRealistic.delta(actor.avatar,'Head','y',Math.max(-.65,Math.min(.65,Math.atan2(Math.sin(gaze),Math.cos(gaze))))*timing.look);
+   }
    actor.g.updateMatrixWorld(true);
    const head=actor.avatar.bones.Head;
    if(head&&timing.look){
@@ -3841,7 +3868,7 @@ function poseRealistic(m,o,moving,seconds){
     const pitch=Math.atan2(-delta.y,Math.hypot(delta.x,delta.z));
     window.StudioRealistic.delta(actor.avatar,'Head','x',Math.max(-.32,Math.min(.4,pitch))*timing.look);
    }
-   passFeet(actor,new T.Vector3(Math.sin(yaw),0,Math.cos(yaw)),passLoad(ball.passSequence,actor===a?seg.from:seg.to,progress*100,seconds));
+   if(!running)passFeet(actor,new T.Vector3(Math.sin(yaw),0,Math.cos(yaw)),passLoad(ball.passSequence,actor===a?seg.from:seg.to,progress*100,seconds));
    const tangent=new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
    const front=new T.Vector3(Math.sin(yaw),0,Math.cos(yaw));
    const shoulders=actor.pose.arms.map(arm=>arm.getWorldPosition(new T.Vector3()));

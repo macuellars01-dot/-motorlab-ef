@@ -98,3 +98,25 @@ for(const angle of [-.68,.68]){
  assert(Math.abs(fitSole(pts).angle+angle)<.0002);
 }
 console.log('OK · margen de flexión y suelas con inclinación elevada');
+const pair=[330,470].map(x=>({x,y:80,path:[{x,y:400}],start:0,end:100}));
+pair.forEach((p,i)=>players.set(i,p));
+assert(eligible(ball,players));
+assert(!eligible({...ball,carryCues:[{}]},players));
+pair[1].path[0].x++;
+assert(!eligible(ball,players));
+pair[1].path[0].x--;
+const snippet=name=>src.slice(src.indexOf('function '+name+'(')).split('\n')[0];
+const [position,heading]=Function('freeRole',[
+ snippet('points'),src.slice(src.indexOf('function pathState('),src.indexOf('function basePositionAt(')),
+ snippet('basePositionAt'),src.slice(src.indexOf('function pathFacing('),src.indexOf('function posePupil(')),
+ 'return [basePositionAt,pathFacing]'
+].join('\n'))(()=>false);
+const runningAnchor=Function('toWorld','basePositionAt','pathFacing',src.slice(src.indexOf('function passAnchor('),src.indexOf('function activePassSegment('))+';return passAnchor')(p=>({x:p.x/40,z:p.y/40}),position,heading);
+for(const {from,to,start,end} of seq){
+ const at=(i,t)=>runningAnchor(pair[i],pair[1-i],t/100,4,1,true);
+ const a=at(from,start),b=at(to,end);
+ assert(Math.abs(b.z-a.z-1.28)<1e-8);
+ assert(Math.abs(at(to,end+1).z-b.z-.08)<1e-8);
+ assert(Math.abs(b.x-a.x)<3.5);
+}
+console.log('OK · carrera paralela, anticipación de 1,28 m y continuidad de recepción');

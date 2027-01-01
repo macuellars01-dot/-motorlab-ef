@@ -79,5 +79,30 @@ if(process.argv.includes('--video')){
  fs.writeFileSync(path.join(out,'Pases.html'),'<meta charset=utf-8><title>Pases · Studio 3D</title><body style="background:#152536;color:white;text-align:center"><img id="foto" style="width:min(100%,960px)"><br><button onclick="speed=1">Normal</button> <button onclick="speed=.25">Cámara lenta</button> <button onclick="speed=0">Pausa</button> <input type=range min=0 max=79 id="barra" oninput="speed=0;t=+this.value"><script>const frames='+JSON.stringify(shots)+';let t=0,speed=1;setInterval(()=>{foto.src=frames[Math.floor(t)];barra.value=Math.floor(t);t=(t+speed)%80},40)</script>');
  `+code.slice(end)).replace("value='30'","value='4'").replace('const target=item.g.getWorldPosition(new T.Vector3());','const target=a.g.position.clone().lerp(b.g.position,.5);').replace('-2.2,2.2,1.375,-1.375','-2.6,2.6,1.625,-1.625');
 }
+if(process.argv.includes('--carrera')){
+ if(!process.argv.includes('--video'))throw Error('Usa --video --carrera');
+ code=code.replace('const shoes=[',`
+ for(const [i,p] of data.slice(0,2).entries()){
+  const x=330+i*140;
+  Object.assign(p,{x,y:80,start:0,end:100,closed:false,path:[{x,y:400}]});
+ }
+ const track=['ms,Ax_mm,Az_mm,Bx_mm,Bz_mm'];
+ let previous,minStep=Infinity;
+ const shoes=[`)
+ .replace('window.hands=[a,b]', 'window.track=[a,b].flatMap(p=>[p.g.position.x,p.g.position.z].map(v=>Math.round(v*1000)));window.hands=[a,b]')
+ .replace('xyz,arms,shoe]','xyz,arms,shoe,coords]')
+ .replace('window.hands,window.shoes]','window.hands,window.shoes,window.track]')
+ .replace("  if(shoe.some(v=>!Number.isFinite(v)))console.warn('Suela sin calibrar en fotograma',i);",`
+  if(coords.length!==4||!coords.every(Number.isFinite))throw Error('Posiciones inválidas');
+  if(previous)minStep=Math.min(minStep,coords[1]-previous[1],coords[3]-previous[3]);
+  previous=coords;
+  track.push([i*40,...coords].join(','));`)
+ .replace("console.log('Pies en mm · altura absoluta',vertical,'deslizamiento',slide);",`
+ console.log('Avance mínimo por 40 ms (mm)',minStep,minStep>=78?'OK':'REVISAR');
+ fs.writeFileSync(path.join(out,'carrera.csv'),track.join('\\n'));`)
+ .replace("fs.writeFileSync(path.join(out,'suelas.csv'),shoes.join('\\n'));",'')
+ .replace('side?5:0,side?3:1.2,side?2:6','2.3,2.1,6');
+ if(!code.includes('window.track=')||!code.includes('carrera.csv')||!code.includes('track.push('))throw Error('Prueba de carrera incompatible');
+}
 const run=new Function('require','__dirname','__filename','module',code);
 if(!process.argv.includes('--check'))run(require,path.dirname(src),src,module);
