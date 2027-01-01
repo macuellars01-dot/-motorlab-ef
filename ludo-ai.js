@@ -88,7 +88,7 @@ function reviewGames(draft,onSaved){
      requestAnimationFrame(resize);
    }
    const matches=document.createElement('details');
-   matches.open=true;
+   matches.open=false;
    const refresh=()=>{
      const summary=document.createElement('summary');
      const found=similarGames(game);
@@ -168,6 +168,53 @@ panel.querySelector('#ludoDiscoverSearch').onclick=()=>{const q=discover.value.t
 panel.querySelector('#ludoDiscoverCreate').onclick=()=>{input.value='Crea un juego original de Educación Física, con ficha completa y revisión obligatoria. Requisitos: '+discover.value.trim();input.focus()};
 panel.querySelector('#ludoDiscoverPrepare').onclick=()=>{const url=panel.querySelector('#ludoSourceUrl').value.trim(),rules=panel.querySelector('#ludoSourceRules').value.trim();try{const u=new URL(url);if(!['http:','https:'].includes(u.protocol)||!rules)throw Error();input.value='Prepara una ficha a partir de estas reglas aportadas por el usuario. No afirmes haber verificado la fuente. URL aportada: '+url+'\nReglas: '+rules;input.focus()}catch{line('Sistema','Introduce una URL web válida y las reglas de la fuente.')}};
 function line(who,message){const p=document.createElement('p');p.style.whiteSpace='pre-wrap';p.textContent=who+': '+message;log.append(p);log.scrollTop=log.scrollHeight}
+function showGameCards(result,draft){
+ const group=document.createElement('section');
+ group.setAttribute('aria-label','Juegos propuestos');
+ const choices=[];
+ const add=(parent,tag,value)=>{
+  const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;
+ };
+ const review=document.createElement('button');
+ review.type='button';review.className='primary';
+ const selected=()=>choices.filter(x=>x.box.checked).map(x=>x.g);
+ function update(){
+  const n=selected().length;
+  review.disabled=!n;
+  review.textContent=n?'Revisar e importar ('+n+')':'Selecciona algún juego';
+ }
+ for(const g of result.games){
+  const card=add(group,'article','');
+  card.style.cssText='padding:14px 0;border-top:1px solid #ccd6e2;overflow-wrap:anywhere';
+  const label=add(card,'label','');
+  const box=document.createElement('input');box.type='checkbox';box.checked=true;
+  label.append(box);add(label,'strong',' '+g.title);
+  choices.push({box,g});box.onchange=update;
+  add(card,'p',g.description);
+  add(card,'p',[g.material,g.groupings,g.age].filter(Boolean).join(' · '));
+  const body=add(card,'details','');add(body,'summary','Cómo se juega');
+  for(const [key,name] of Object.entries({organization:'Organización',development:'Desarrollo',rules:'Reglas',safety:'Seguridad',variants:'Variantes',adaptations:'Adaptaciones',objectives:'Objetivos',space:'Espacio',intensity:'Intensidad',source:'Fuente'})){
+   if(!g[key])continue;
+   add(body,'strong',name);add(body,'p',g[key]).style.whiteSpace='pre-wrap';
+  }
+  const matches=similarGames(g);
+  if(matches.length){
+   const info=add(card,'details','');
+   add(info,'summary','Comparar con la biblioteca ('+matches.length+')');
+   for(const m of matches)add(info,'p',m.game.title+' · similitud orientativa '+Math.round(m.score*100)+' %');
+  }
+ }
+ if(result.skipped)add(group,'p','Duplicados exactos omitidos · '+result.skipped);
+ review.onclick=()=>{
+  const games=selected();if(!games.length)return;
+  reviewGames({...draft,games},()=>{
+   review.disabled=true;review.textContent='Importación realizada';
+   for(const {box} of choices)box.disabled=true;
+   if(proposal===draft){proposal=null;lastDraft=null}
+  });
+ };
+ update();group.append(review);log.append(group);log.scrollTop=0;
+}
 function similarGames(candidate){
 const normalize=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,' ');
 const stop=new Set('el la los las un una unos unas de del en con por para que se y o al a su sus es son como cada juego jugadores alumnos participantes'.split(' '));
@@ -350,7 +397,7 @@ if(req.mode==='new'){
  if(!result.games.length)return;
  input.value='';
 }
-proposal=data.proposal;line("Juegos propuestos",result.games.map(g=>g.title+" — "+g.description+"\nFuente: "+g.source).join("\n\n"));for(const g of result.games){const matches=similarGames(g);if(matches.length)line("Posibles coincidencias de "+g.title,matches.map(m=>m.game.title+" — similitud orientativa "+Math.round(m.score*100)+"%").join("\n"))}line("Revisión",result.skipped+" duplicados exactos omitidos. Comprueba las reglas y fuentes antes de importar.");importBtn.hidden=false;return}const valid=validateChatImport(data.proposal);proposal=data.proposal;line('Propuesta',valid.sessions.map(s=>s.name+' — '+s.games.map(g=>games.find(x=>String(x.id)===String(g.id))?.title+' ('+g.minutes+' min)').join(', ')).join('\n'));importBtn.hidden=false}input.value=''}catch(err){line('Sistema',String(err.message||err))}finally{button.disabled=false;usage()}};
+proposal=data.proposal;importBtn.hidden=true;showGameCards(result,proposal);return}const valid=validateChatImport(data.proposal);proposal=data.proposal;line('Propuesta',valid.sessions.map(s=>s.name+' — '+s.games.map(g=>games.find(x=>String(x.id)===String(g.id))?.title+' ('+g.minutes+' min)').join(', ')).join('\n'));importBtn.hidden=false}input.value=''}catch(err){line('Sistema',String(err.message||err))}finally{button.disabled=false;usage()}};
 function reviewPlan(draft,onSaved){
  const plan=validateChatImport(draft);
  const limits=sessionLimits.get(draft);
