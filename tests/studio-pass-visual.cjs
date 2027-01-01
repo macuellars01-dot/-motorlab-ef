@@ -24,5 +24,25 @@ code=(code.slice(0,a)+`
  window.gap=[a,b].flatMap(p=>p.pose.arms.map(arm=>Math.round(1000*(arm.userData.tip.getWorldPosition(new T.Vector3()).distanceTo(center)-.115*s))));
  window.gap.push(...center.toArray().map(n=>Math.round(n*1000)));
  return renderer.domElement.toDataURL`);
+if(process.argv.includes('--video')){
+ const begin=code.indexOf('const rows='),end=code.indexOf("require('child_process').execFileSync('ditto'",begin);
+ if(begin<0||end<0||!code.includes("value='30'"))throw Error('Plantilla de vídeo incompatible');
+ code=(code.slice(0,begin)+`
+ const data=structuredClone(cases[1][1]);
+ if(data[2].passSequence.map(s=>[s.start,s.end]).flat().join()!=='20,36,42,58')throw Error('Tiempos de pase distintos');
+ const shots=[],rows=['ms,A0_mm,A1_mm,B0_mm,B1_mm,x_mm,y_mm,z_mm'];
+ let maxGap=0;
+ for(let i=0;i<80;i++){
+  const [frame,gap]=await page.evaluate(async args=>[await window.foto(...args),window.gap],[data,i,0]);
+  if(!frame.startsWith('data:image/jpeg')||gap.length!==7||!gap.every(Number.isFinite))throw Error('Fotograma inválido '+i);
+  shots.push(frame);rows.push([i*40,...gap].join(','));
+  const hand=i<=20||i>=58?0:i>=36&&i<=42?2:null;
+  if(hand!==null)maxGap=Math.max(maxGap,Math.abs(gap[hand]),Math.abs(gap[hand+1]));
+ }
+ fs.writeFileSync(path.join(out,'movimiento.csv'),rows.join('\\n'));
+ console.log('Máximo en posesión (mm)',maxGap,maxGap<10?'OK':'REVISAR');
+ fs.writeFileSync(path.join(out,'Pases.html'),'<meta charset=utf-8><title>Pases · Studio 3D</title><body style="background:#152536;color:white;text-align:center"><img id="foto" style="width:min(100%,960px)"><br><button onclick="speed=1">Normal</button> <button onclick="speed=.25">Cámara lenta</button> <button onclick="speed=0">Pausa</button> <input type=range min=0 max=79 id="barra" oninput="speed=0;t=+this.value"><script>const frames='+JSON.stringify(shots)+';let t=0,speed=1;setInterval(()=>{foto.src=frames[Math.floor(t)];barra.value=Math.floor(t);t=(t+speed)%80},40)</script>');
+ `+code.slice(end)).replace("value='30'","value='4'").replace('const target=item.g.getWorldPosition(new T.Vector3());','const target=a.g.position.clone().lerp(b.g.position,.5);').replace('-2.2,2.2,1.375,-1.375','-2.6,2.6,1.625,-1.625');
+}
 const run=new Function('require','__dirname','__filename','module',code);
 if(!process.argv.includes('--check'))run(require,path.dirname(src),src,module);

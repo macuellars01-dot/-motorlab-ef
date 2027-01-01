@@ -3687,6 +3687,18 @@ function poseRealistic(m,o,moving,seconds){
   return {release:1-fade(elapsed/.34),receive:1-fade(left/.48),
    look:fade((elapsed+.5)/.5)*fade((left+.5)/.5)};
  }
+ // Retroceso al pecho al recibir y preparación antes de soltar.
+ // Se conservan los instantes y puntos de contacto del plan original.
+ function chestDraw(sequence,t,seconds){
+  const last=sequence.filter(s=>s.end<=t).at(-1);
+  const next=sequence.find(s=>s.start>=t);
+  if(sequence.some(s=>s.start<=t&&t<=s.end))return 0;
+  const left=next?(next.start-t)*seconds/100:Infinity;
+  const elapsed=last?(t-last.end)*seconds/100:Infinity;
+  const pulse=x=>x>=1?0:.065*Math.sin(Math.PI*x)**2;
+  if(left+elapsed<.68)return pulse(elapsed/(left+elapsed))*Math.min(1,(left+elapsed)/.32);
+  return pulse(left/.36)+pulse(elapsed/.32);
+ }
  function chestPose(ball,players,seconds){
   if(!chestPass(ball,players))return;
   const seg=activePassSegment(ball),item=models.get(ball.id);
@@ -3742,6 +3754,17 @@ function poseRealistic(m,o,moving,seconds){
   // Arco proporcional al tamaño del balón y a la distancia: un balón gigante
   // necesita volar alto para no atravesar cuerpos ni obstáculos bajos.
   const bScale=ball.scale||1,chest=chestPass(ball,players);
+  function heldAnchor(holder,other){
+   const pos=passAnchor(holder,other,progress,seconds,bScale,chest);
+   if(chest){
+    const base=toWorld(basePositionAt(holder,progress));
+    const dx=pos.x-base.x,dz=pos.z-base.z;
+    const pull=chestDraw(ball.passSequence,progress*100,seconds)*(holder.scale||1);
+    const f=Math.min(.25,pull/Math.max(.001,Math.hypot(dx,dz)));
+    pos.x-=dx*f;pos.z-=dz*f;pos.y-=pull*.28;
+   }
+   return pos;
+  }
   if(seg.state==='before'||(seg.state==='single'&&progress<=start)){
    // Antes de la primera recogida el balón descansa en el suelo en su
    // posición (no flota junto al pasador).
@@ -3752,11 +3775,11 @@ function poseRealistic(m,o,moving,seconds){
      m.g.position.set(rest.x,0,rest.z);return;
     }
    }
-   const anchor=passAnchor(source,target,progress,seconds,bScale,chest);
+   const anchor=heldAnchor(source,target);
    m.g.position.set(anchor.x,Math.max(height*.4,anchor.y+(chest?0:height*.12)),anchor.z);return;
   }
   if(seg.state==='after'||(seg.state==='single'&&progress>=end)){
-   const anchor=passAnchor(target,source,progress,seconds,bScale,chest);
+   const anchor=heldAnchor(target,source);
    m.g.position.set(anchor.x,Math.max(height*.4,anchor.y+(chest?0:height*.12)),anchor.z);return;
   }
   const a=passAnchor(source,target,start,seconds,bScale,chest),b=passAnchor(target,source,end,seconds,bScale,chest);

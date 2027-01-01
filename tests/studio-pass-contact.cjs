@@ -45,3 +45,12 @@ if(process.argv[2]==='--csv'){
  console.log('Contacto en posesión · máximo absoluto',Math.max(...gaps),'mm · fuera del objetivo',gaps.filter(v=>v>=10).length,'de',gaps.length);
  if(gaps.some(v=>v>=10))process.exitCode=1;
 }
+const pull=Function(src.slice(src.indexOf('function chestDraw('),src.indexOf('function chestPose('))+';return chestDraw')();
+const seq=ball.passSequence;
+for(const t of [20,28,36,42,50,58])assert.equal(pull(seq,t,4),0);
+for(const t of [15.5,62])assert(Math.abs(pull(seq,t,4)-.065)<1e-8);
+for(let i=1;i<=4000;i++){
+ const a=pull(seq,i/40,4);
+ assert(a>=0&&a<=.065&&Math.abs(a-pull(seq,(i-1)/40,4))<.00065);
+}
+console.log('OK · preparación, amortiguación y continuidad en 4000 intervalos');
