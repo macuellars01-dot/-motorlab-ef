@@ -34,7 +34,7 @@ for _material in CATALOG_MATERIALS.values():
     if _material["id"] not in {kind for kind, _ in MATERIALS.values()}:
         MATERIALS[_material["id"]] = (_material["id"], _material["colors"][0])
 LAYOUTS = ("circle","pairs","rows","teams","spread")
-MOVEMENTS = ("none","short","forward","circle","relay","pass","slalom")
+MOVEMENTS = ("none","short","forward","circle","relay","pass","slalom","dodge")
 LOCK = BoundedSemaphore(1)
 # Temporary compressed proposals, never persisted before review. Max 24 MiB.
 PENDING = {}
@@ -590,6 +590,12 @@ def clean_plan(plan,students):
     skill=plan.get("skill","none")
     if skill not in ("none","bounce","dribble","air_pass","hoop_spin","hoop_cave","hoop_cave_relay","giant_ball_net"):
         fail("Selecciona una habilidad válida.")
+    if plan["movement"] == "dodge":
+        if (skill != "none" or lanes != 1 or plan["layout"] != "rows"
+                or not 1 <= materials["ball"] <= min(12, students-2)
+                or not 1 <= materials["cone"] <= 12
+                or any(n for k,n in materials.items() if k not in ("ball","cone"))):
+            fail("Esquiva lateral: una fila, una calle, sin habilidad adicional, 1–12 conos y 1–12 balones. Reserva dos corredores.")
     if skill in ("bounce","dribble","air_pass") and not materials["ball"]:
         fail("La habilidad seleccionada necesita al menos un balón.")
     if skill=="hoop_spin":
@@ -625,6 +631,77 @@ def clean_plan(plan,students):
     if skill=="air_pass" and (plan["movement"]!="pass" or students<2):
         fail("El pase aéreo necesita una actividad de pases y dos alumnos.")
     return dict(layout=plan["layout"],movement=plan["movement"],materials=materials,lanes=lanes,skill=skill)
+
+def lateral_plan(game, model, raw, students, warnings):
+    """First turn, only when runner, turn and side throws are described."""
+    text = " ".join(game[k] for k in ("organization", "groupings", "description")).lower()
+    actions = [step["accion"].lower() for step in model["secuencia"]
+               if step["certeza"] == "observado"]
+    if not (re.search(r"\bfila\b", text) and "lateral" in text and "lanzador" in text
+            and "cono" in text and "corredor" in text
+            and any(re.search(r"\b(?:lanza[nr]?|arroja[nr]?)\b", a)
+                    and re.search(r"pelota|bal[oó]n", a) and "corredor" in a
+                    and not re.search(r"\b(no|sin|evita|quizá)\b", a) for a in actions)
+            and re.search(r"regres|vuelta|vuelve|retorn", " ".join(actions))
+            and 3 <= students <= 60):
+        return None
+    raw = raw if isinstance(raw, dict) else {}
+    materials = raw.get("materials")
+    if not isinstance(materials, dict):
+        materials = {}
+    if raw.get("skill") in ("giant_ball_net", "hoop_cave", "hoop_cave_relay"):
+        return None
+    if any(v and k not in ("cone","ball","cono","balon","pelota","conos","pelotas","balones")
+           for k, v in materials.items()):
+        return None
+    def count(keys, noun, default):
+        match = re.search(r"\b(\d+|cuatro|dos|tres)\s+" + noun + r"\b", text)
+        if match:
+            n = match[1]
+            return int(n) if n.isdigit() else {"cuatro":4,"dos":2,"tres":3}[n]
+        return next((materials[k] for k in keys if type(materials.get(k)) is int
+                     and materials[k] > 0), default)
+    cones = count(("cone","cono","conos"), "conos?", 2)
+    balls = count(("ball","balon","pelota","pelotas","balones"), "pelotas?|balones|balón", min(4, students//2))
+    try:
+        plan = clean_plan(dict(layout="rows", movement="dodge", lanes=1,
+                               materials=dict(ball=balls, cone=cones)), students)
+    except AIValidationError:
+        return None
+    warnings.append(f"Primer turno ilustrativo para {students} alumnos. Se proponen {balls} lanzadores "
+                    f"laterales con una pelota cada uno y {cones} conos. Revisa las cantidades y los tiempos. "
+                    "No se representa un impacto ni se decide la puntuación.")
+    return plan
+
+
+def lateral_scene(plan, students):
+    balls, cones = plan["materials"]["ball"], plan["materials"]["cone"]
+    objects = []
+    def add(kind, color, x, y, **kw):
+        objects.append(dict(id=len(objects)+1, kind=kind, color=color, x=x, y=y, **kw))
+        objects[-1].setdefault("path", [])
+    blue, red = "#38bdf8", "#fb7185"
+    waiting = students-balls-1
+    start = 80+min(18,waiting)*17
+    add("alumno", blue, start, 240, start=5, end=95,
+        path=[dict(x=680,y=218),dict(x=715,y=240),dict(x=680,y=262),dict(x=start,y=270)])
+    for i in range(waiting):
+        # Long queues fold behind the starting line.
+        row, col = divmod(i, 18)
+        add("alumno", blue, start-20-(17-col if row%2 else col)*17, 240-22*row)
+    for i in range(cones):
+        add("cono", "#fb923c", 736, 240+26*(i-(cones-1)/2))
+    for i in range(balls):
+        x = round(start+60+(600-start)*((i//2)+1)/((balls+1)//2+1))
+        y = 65 if i%2==0 else 415
+        add("alumno", red, x, y)
+        t = round(5+44*(x-start)/(700-start))
+        if i%2:
+            t = 100-t
+        add("balon", "#ffffff", x, y+(18 if y==65 else -18),
+            path=[dict(x=x+18,y=370 if y==65 else 110)], start=t-6, end=t+6)
+    return objects
+
 
 def observed_plan(plan, modelo, students, warnings):
     """Refine a single compatible skill, preserving the layout and inventory."""
@@ -1050,6 +1127,8 @@ def scene(plan,students):
     """Illustrative templates; never accept model-generated coordinates."""
     plan=clean_plan(plan,students)
     layout,movement=plan["layout"],plan["movement"]
+    if movement=="dodge":
+        return lateral_scene(plan, students)
     if plan["skill"]=="hoop_cave":
         return hoop_cave_scene(plan,students)
     if plan["skill"]=="hoop_cave_relay":
@@ -1134,7 +1213,11 @@ def video_presentation(plan,title,objects):
     This is not a transcript or a frame-by-frame reconstruction of the source.
     """
     skill=plan["skill"]
-    if skill in ("bounce","dribble"):
+    if plan["movement"]=="dodge":
+        cues=[(0,"Sale el primer corredor de la fila."),(20,"Los lanzadores laterales lanzan hacia el recorrido."),
+              (50,"El corredor gira junto a los conos."),(70,"Regresa a la salida mientras esquiva las pelotas.")]
+        seconds=16
+    elif skill in ("bounce","dribble"):
         active=sum(any(c["action"]==skill for c in o.get("motionCues",[])) for o in objects)
         if not active:
             return None
@@ -1305,6 +1388,9 @@ def analyze(payload,secret,existing):
         "Catálogo compartido de sinónimos de material (úsalos para reconocer el material observado): "
         + catalog_reference() + ". "
         "No inventes material observado; si las cantidades no son visibles, propón cantidades y acláralo.")
+    instruction += (" Un impacto visible no demuestra eliminación ni puntuación. Si se desconocen, "
+                    "omite esas consecuencias del desarrollo y anota la duda en reglas. "
+                    "Ordena los pasos por inicio, incluidos los que se solapan.")
     body={"systemInstruction":{"parts":[{"text":instruction}]},
           "contents":[{"role":"user","parts":[{"text":"Analiza este vídeo y prepara ficha y organización revisables."},part]}],
           "generationConfig":{"responseMimeType":"application/json","maxOutputTokens":8192}}
@@ -1318,18 +1404,34 @@ def analyze(payload,secret,existing):
     # determinable se convierte en preguntas concretas para el docente.
     from pedagogical import limpiar_modelo, preguntas_aclaracion
     modelo=limpiar_modelo(result.get("pedagogical"))
+    def timestamp(step):
+        m = re.search(r"(?<![\d:])(\d{1,2}):([0-5]\d)\b", step.get("nota",""))
+        return 60*int(m[1])+int(m[2]) if m else None
+    if all(timestamp(step) is not None for step in modelo["secuencia"]):
+        modelo["secuencia"].sort(key=timestamp)
+        for i, step in enumerate(modelo["secuencia"], 1):
+            step["paso"] = i
     aclaraciones=preguntas_aclaracion(modelo)
     if aclaraciones:
         warnings.append("El vídeo no permite determinar %d dato(s) esencial(es); "
             "responde las aclaraciones antes de guardar." % len(aclaraciones))
     if missing_fields:
         warnings.append("Campos por completar tras revisión: "+", ".join(missing_fields)+".")
-    try:
-        plan=clean_plan(result.get("plan"),students)
-    except AIValidationError:
-        plan=clean_plan(dict(layout="spread",movement="none",materials={}),students)
-        warnings.append("La IA no devolvió una organización válida. Ajusta la distribución y material antes de guardar.")
-    plan=observed_plan(plan, modelo, students, warnings)
+    if re.search(r"no (?:determinable|se (?:observa|puede determinar|conoce))[^.\n]*(?:puntuación|eliminación)", game["rules"], re.I):
+        game["development"], changed = re.subn(
+            r"\bSi (?:es alcanzad[oa]|recibe un impacto|le alcanza la pelota|es golpead[oa])\b[^.\n]{0,80}?"
+            r"\b(?:queda eliminad[oa]|pierde un punto|suma un punto en contra)\b[^.\n]{0,180}(?:\.|(?=\n|$))",
+            "La consecuencia de un impacto queda sin confirmar.", game["development"], flags=re.I)
+        if changed:
+            warnings.append("Se ha retirado una penalización que las reglas no confirman.")
+    plan=lateral_plan(game, modelo, result.get("plan"), students, warnings)
+    if plan is None:
+        try:
+            plan=clean_plan(result.get("plan"),students)
+        except AIValidationError:
+            plan=clean_plan(dict(layout="spread",movement="none",materials={}),students)
+            warnings.append("La IA no devolvió una organización válida. Ajusta la distribución y material antes de guardar.")
+        plan=observed_plan(plan, modelo, students, warnings)
     warnings.extend(fidelity_warnings(game, plan))
     warning=" ".join(warnings)
     return dict(game=game,plan=plan,objects=scene(plan,students),students=students,
@@ -1392,6 +1494,10 @@ def commit(payload,secret,existing,sync):
         fail("Revisa y confirma la ficha y la representación.")
     game=clean_game(payload.get("game"))
     plan=clean_plan(payload.get("plan"),students)
+    if (plan["movement"]=="none" and not any(plan["materials"].values())
+            and re.search(r"corredor|carrera", game["development"], re.I)
+            and re.search(r"conos?|pelotas?", game["material"], re.I)):
+        fail("La escena está inmóvil y sin material. Revisa el recorrido y el material antes de guardar.")
     objects=scene(plan,students)
     key=identity(descriptor)
     stamp=datetime.now(timezone.utc).isoformat()
