@@ -56,5 +56,18 @@ class Lateral(unittest.TestCase):
                 self.assertTrue(20<o["x"]<780 and 20<o["y"]<460)
                 self.assertTrue(0<=o.get("start",0)<o.get("end",100)<=100)
 
-if __name__=="__main__":
-    unittest.main()
+
+class TimedInstructions(unittest.TestCase):
+    def test_side_throws_in_development(self):
+        game=dict(organization="Lanzadores alineados en las bandas laterales del campo. Corredores en fila detrás de la línea de salida en un extremo.",
+                  material="Pelotas de foam o goma blanda, 4 conos altos",
+                  development="2. Los lanzadores tiran pelotas intentando tocar al corredor en movimiento [observado, 0:03-0:09].\n3. El corredor llega al fondo, rodea los conos y regresa a la meta esquivando de nuevo [observado, 0:10-0:16].")
+        def detect():
+            return v.lateral_plan(game, dict(secuencia=[]), {}, 24, [])
+        plan=detect()
+        self.assertEqual(plan['movement'], 'dodge')
+        self.assertEqual(plan['materials']['cone'], 4)
+        self.assertTrue(any(o['kind']=='balon' and o['path'] for o in v.scene(plan,24)))
+        game['development']=game['development'].replace('observado','inferido',1)
+        self.assertIsNone(detect())
+if __name__=='__main__': unittest.main()

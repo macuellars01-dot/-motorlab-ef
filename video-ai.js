@@ -253,6 +253,8 @@
        }catch(err){explain.textContent=err.message}
        finally{correct.disabled=save.disabled=preview.disabled=cancel.disabled=false}
      };
+     fix.open=['none','dodge'].includes(plan.movement) &&
+       /lateral/i.test([game.organization,game.description,game.groupings].join(' '));
      fix.append(summary,explain,correct);heading.after(fix);
    }
    if(window.studioAutoControls)dialog.append(window.studioAutoControls());

@@ -645,13 +645,19 @@ def retrieval_plan(students, balls=4, discs=4):
 
 def lateral_plan(game, model, raw, students, warnings):
     """First turn, only when runner, turn and side throws are described."""
-    text = " ".join(game[k] for k in ("organization", "groupings", "description")).lower()
+    text = " ".join(game.get(k, "") for k in ("organization", "groupings", "description", "material")).lower()
     actions = [step["accion"].lower() for step in model["secuencia"]
                if step["certeza"] == "observado"]
-    # Recognise the combination without relying on the title or the URL.
-    positive = " ".join(a for a in actions if not re.search(r"\b(no|sin confirmar|quizá|parece)\b", a))
+    # Some responses include timed observations only in the numbered instructions.
+    for step in re.split(r"\n|(?:^|\s)\d+[.)]\s+", game.get("development", "").lower()):
+        if re.fullmatch(r"[^\[\]]+\[observado[, ]+\d+:\d{2}[^\]]*\]\s*\.?", step.strip()):
+            actions.append(step)
+    actions = [a for a in actions if not re.search(
+        r"\b(no|sin confirmar|quizá|parece|inferido|posiblemente|sin lanzar|sin tirar)\b", a)]
+    positive = " ".join(actions)
+    throw = r"\b(?:lanza[nr]?|arroja[nr]?|tira[nr]?)\b"
     if (students >= 3 and "lateral" in text and "lanzador" in text
-            and re.search(r"lanz\w*[^.]{0,40}(pelota|bal[oó]n)", positive)
+            and any(re.search(throw + r"[^.]{0,40}(pelota|bal[oó]n)", a) for a in actions)
             and re.search(r"(recog|rob|cog|toma)\w*[^.]{0,25}(chino|cono bajo|cono plano)", positive)
             and re.search(r"(regres|vuelv|retorn)\w*[^.]{0,55}(chino|cono bajo|cono plano)", positive)):
         counts = raw.get("materials") if isinstance(raw,dict) else None
@@ -664,7 +670,7 @@ def lateral_plan(game, model, raw, students, warnings):
         return plan
     if not (re.search(r"\bfila\b", text) and "lateral" in text and "lanzador" in text
             and "cono" in text and "corredor" in text
-            and any(re.search(r"\b(?:lanza[nr]?|arroja[nr]?)\b", a)
+            and any(re.search(throw, a)
                     and re.search(r"pelota|bal[oó]n", a) and "corredor" in a
                     and not re.search(r"\b(no|sin|evita|quizá)\b", a) for a in actions)
             and re.search(r"regres|vuelta|vuelve|retorn", " ".join(actions))
@@ -695,7 +701,7 @@ def lateral_plan(game, model, raw, students, warnings):
         return None
     warnings.append(f"Primer turno ilustrativo para {students} alumnos. Se proponen {balls} lanzadores "
                     f"laterales con una pelota cada uno y {cones} conos. Revisa las cantidades y los tiempos. "
-                    "No se representa un impacto ni se decide la puntuación.")
+                    "No se ha confirmado si se recoge material al fondo. Revisa la dinámica antes de guardar.")
     return plan
 
 
@@ -1375,7 +1381,7 @@ def analyze(payload,secret,existing):
         "Si algo no se ve con claridad, usa certeza:'no_determinable'. "
         "NO uses nombres de juegos conocidos ni compares con otros juegos en esta fase. "
         "FASE 2 · FICHA (constrúyela EXCLUSIVAMENTE desde la fase 1): "
-        "En development enumera los pasos en el orden observado y conserva los tiempos. Cada afirmación de description, organization, development y rules debe ir marcada con [observado] si la viste en la fase 1 "
+        "Compara las manos del corredor antes del giro, en el giro y al volver. Identifica si algún objeto cambia de lugar y quién lo transporta. Si no se distingue, indica la duda. En development enumera los pasos en el orden observado y conserva los tiempos. Cada afirmación de description, organization, development y rules debe ir marcada con [observado] si la viste en la fase 1 "
         "(cita los segundos) o [inferido] si la deduces; usa [no determinable] cuando el vídeo no permita "
         "determinarlo. Las reglas inferidas deben ser las MÍNIMAS coherentes con lo observado; si las reglas "
         "o las condiciones de finalización no son determinables, escribe «No determinable a partir del vídeo» "
