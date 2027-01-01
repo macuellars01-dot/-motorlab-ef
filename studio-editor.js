@@ -3290,13 +3290,29 @@ function hoopGripDistance(ring,point){
  const tube=ring.localToWorld(new T.Vector3(d ? .45*q.x/d : .45,d ? .45*q.y/d : 0,0));
  return tube.distanceTo(point);
 }
+function floorReachExtra(base,span,reach,angle,gap){
+ if(gap<=0)return 0;
+ return Math.min(.34,floorReachAngle(base,span,reach*.97,angle))*Math.min(1,gap/.012);
+}
+function floorReachAngle(base,span,reach,angle){
+ if(base<=0||span<=0||angle<=0)return 0;
+ const limit=(base*base+span*span-reach*reach)/(2*base*span);
+ return Math.max(0,Math.min(.62,angle-Math.acos(Math.max(-1,Math.min(1,limit)))));
+}
+function floorTool(o){
+ const shapes={pica:[0,.035,.045],aro:[.45,.02,.05],aro_grande:[.475,.025,.05],aro_pequeno:[.25,.015,.04]};
+ if(!Object.hasOwn(shapes,o.kind)||o.carryCues?.length!==1||o.carryCues[0].coPlayer!=null||
+    o.passSequence?.length||o.underbote||o.shotLink)return null;
+ const [r,t,h]=shapes[o.kind],s=o.scale||1;
+ return {radius:r*s,tube:t*s,height:h*s};
+}
 function floorBallStance(ball,player,t,seconds,forward,lateral,scale){
  const cue=ball.carryCues?.[0];
  if(!cue)return 0;
  const edge=Math.abs(t-cue.from)<=Math.abs(t-cue.to)?cue.from:cue.to;
  if(!floorBallPhase(ball,player,edge,seconds))return 0;
  const dt=Math.abs(t-edge)*seconds/100;
- if(dt>=1.15||Math.abs(lateral)>.42*scale||forward<-.20*scale)return 0;
+ if(dt>=1.15||Math.abs(lateral)>.42*scale||forward<-.20*scale-(floorTool(ball)?.radius||0))return 0;
  const fade=1-smooth01(Math.max(0,(dt-.42)/.73));
  return Math.max(0,.39*scale-forward)*fade;
 }
@@ -3313,7 +3329,7 @@ function floorContactWeight(ball,player,t,seconds){
  return ms>=75?0:1-smooth01(ms/75);
 }
 function floorBallPhase(ball,player,t,seconds){
- if(ball.kind!=="balon"||ball.underbote||ball.shotLink||ball.passSequence?.length||ball.carryCues?.length!==1)return 0;
+ if((ball.kind!=="balon"&&!floorTool(ball))||ball.underbote||ball.shotLink||ball.passSequence?.length||ball.carryCues?.length!==1)return 0;
  const c=ball.carryCues[0];
  if(c.player!==player.id||c.coPlayer!=null||player.underbote||(c.to-c.from)*seconds<100)return 0;
  const dt=Math.min(Math.abs(t-c.from),Math.abs(t-c.to))*seconds/100;
@@ -3775,12 +3791,12 @@ function poseRealistic(m,o,moving,seconds){
    if(m.real&&o.kind==='alumno'){
     const fx=Math.sin(m.g.rotation.y),fz=Math.cos(m.g.rotation.y);
     for(const ball of objects){
-     if(ball.kind!=="balon"||ball.carryCues?.length!==1)continue;
+     if((ball.kind!=="balon"&&!floorTool(ball))||ball.carryCues?.length!==1)continue;
      const c=ball.carryCues[0],t=progress*100;
      if(c.player!==o.id)continue;
      const anchor=toWorld(Math.abs(t-c.from)<=Math.abs(t-c.to)?ball:carryCenter(o,c,c.to/100,objects));
      const dx=anchor.x-q.x,dz=anchor.z-q.z;
-     const back=floorBallStance(ball,o,t,seconds,dx*fx+dz*fz,dx*fz-dz*fx,o.scale||1);
+     const back=floorBallStance(ball,o,t,seconds,dx*fx+dz*fz-(floorTool(ball)?.radius||0),dx*fz-dz*fx,o.scale||1);
      if(back){m.g.position.x-=fx*back;m.g.position.z-=fz*back;break}
     }
    }
@@ -4122,6 +4138,89 @@ function poseRealistic(m,o,moving,seconds){
      item.g.position.y=Math.max(0,item.g.position.y);
     }
    }
+  }
+  // El agarre del aro está en el borde próximo, el de la pica en el centro.
+  for(const tool of objects){
+   const shape=floorTool(tool);
+   if(!shape)continue;
+   const c=tool.carryCues[0],player=players.get(c.player),carrier=models.get(c.player),item=models.get(tool.id);
+   if(!player||!carrier?.real||!item||!window.StudioRealistic?.aimArm||!floorBallPhase(tool,player,c.from,seconds)||!floorBallPhase(tool,player,c.to,seconds))continue;
+   const t=progress*100,elapsed=Math.min(t-c.from,c.to-t)*seconds/100;
+   if(elapsed<=0&&item.ring)item.ring.rotation.x=-Math.PI/2;
+   if(elapsed<-.5)continue;
+   const w=floorBallPhase(tool,player,t,seconds);
+   if(!w&&elapsed<0)continue;
+   const {radius,tube,height}=shape;
+   const anchor=toWorld(t-c.from<c.to-t?tool:carryCenter(player,c,c.to/100,objects));
+   const yaw=carrier.g.rotation.y,forward=new T.Vector3(Math.sin(yaw),0,Math.cos(yaw));
+   const arm=carrier.pose.arms[1],tip=arm.userData.tip;
+   const angle=-(tool.angle||0)*Math.PI/180;
+   const axis=new T.Vector3(Math.cos(angle),0,-Math.sin(angle));
+   const ground=new T.Vector3(anchor.x,height+tube,anchor.z);
+   const shoulder=arm.getWorldPosition(new T.Vector3());
+   const offset=shoulder.clone().sub(ground);offset.y=0;
+   const radial=offset.lengthSq()>1e-8?offset.normalize():forward.clone().negate();
+   if(radius)ground.addScaledVector(radial,radius);
+   else ground.addScaledVector(axis,Math.max(-.35,Math.min(.35,shoulder.clone().sub(ground).dot(axis))));
+   if(w){
+    const elbow=arm.userData.joint.getWorldPosition(new T.Vector3());
+    const reach=shoulder.distanceTo(elbow)+elbow.distanceTo(tip.getWorldPosition(new T.Vector3()));
+    // Inclinar desde la columna manteniendo los pies en el suelo.
+    const spine=carrier.avatar.bones.Spine;
+    if(spine){
+     const pivot=spine.getWorldPosition(new T.Vector3());
+     const a=shoulder.clone().sub(pivot),b=ground.clone().sub(pivot);
+     const turn=floorReachAngle(b.length(),a.length(),reach*.96,a.angleTo(b))*w;
+     const normal=a.cross(b);
+     if(turn>0&&normal.lengthSq()>1e-9){
+      normal.normalize().applyQuaternion(spine.parent.getWorldQuaternion(new T.Quaternion()).invert());
+      spine.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(normal,turn)).normalize();
+      carrier.g.updateMatrixWorld(true);
+      arm.getWorldPosition(shoulder);
+     }
+    }
+    // Repartir el alcance restante sin alargar los brazos ni mover el suelo.
+    const upper=carrier.avatar.bones.Spine01;
+    const gap=shoulder.distanceTo(ground)-reach*.985;
+    if(upper&&gap>0){
+     const pivot=upper.getWorldPosition(new T.Vector3());
+     const a=shoulder.clone().sub(pivot),b=ground.clone().sub(pivot);
+     const turn=floorReachExtra(b.length(),a.length(),reach,a.angleTo(b),gap)*w*w;
+     const normal=a.cross(b);
+     if(turn>0&&normal.lengthSq()>1e-9){
+      normal.normalize().applyQuaternion(upper.parent.getWorldQuaternion(new T.Quaternion()).invert());
+      upper.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(normal,turn)).normalize();
+      carrier.g.updateMatrixWorld(true);
+      arm.getWorldPosition(shoulder);
+     }
+    }
+    const d=shoulder.distanceTo(ground),target=ground.clone();
+    if(d>reach*.999)target.lerp(shoulder,1-reach*.999/d);
+    for(let n=0;n<8;n++){
+     const result=window.StudioRealistic.aimArm(carrier.avatar,1,target,w);
+     if(!result?.ok||result.distance<.003||w<.98)break;
+    }
+   }
+   if(elapsed<=0){
+    item.g.rotation.y=angle;
+    continue;
+   }
+   const lift=smooth01(Math.min(1,elapsed/.4));
+   const hand=tip.getWorldPosition(new T.Vector3());
+   const grip=ground.clone().lerp(hand,smooth01(Math.min(1,elapsed/.075)));
+   const initial=radius?Math.atan2(-radial.x,-radial.z):angle;
+   const final=radius?yaw:yaw-Math.PI/2;
+   const rotation=initial+lift*Math.atan2(Math.sin(final-initial),Math.cos(final-initial));
+   item.g.rotation.y=rotation;
+   const tilt=radius?lift*Math.PI*.27:0;
+   if(item.ring)item.ring.rotation.x=-Math.PI/2-tilt;
+   item.g.position.copy(grip);
+   if(radius)item.g.position.addScaledVector(new T.Vector3(Math.sin(rotation),0,Math.cos(rotation)),radius*Math.cos(tilt));
+   else{
+    const along=(ground.x-anchor.x)*axis.x+(ground.z-anchor.z)*axis.z;
+    item.g.position.addScaledVector(new T.Vector3(Math.cos(rotation),0,-Math.sin(rotation)),-along*(1-lift));
+   }
+   item.g.position.y=Math.max(0,grip.y-height-tube)+radius*Math.sin(tilt);
   }
   // Ensayo optativo de IK: inactivo en la aplicación normal. Los objetivos
   // son puntos reales de la malla, no desplazamientos fijados por juego.
