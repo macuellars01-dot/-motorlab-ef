@@ -661,6 +661,25 @@ def lateral_plan(game, model, raw, students, warnings):
         r"\b(no|sin confirmar|quizá|parece|inferido|posiblemente|sin lanzar|sin tirar)\b", a)]
     positive = " ".join(actions)
     throw = r"\b(?:lanza[nr]?|arroja[nr]?|tira[nr]?)\b"
+    # A relay plan can contradict a timed throw at the runner. Infer only
+    # the illustrative placement. Never infer possession from a turn.
+    steps = [s for s in model["secuencia"] if s.get("certeza")=="observado"
+             and s.get("accion","").lower() in actions]
+    targeted = any("lanzador" in str(s.get("actor","")).lower()
+                   and re.search(r"\blanza\w* (?:la |una |el |un )?(?:pelota|bal[oó]n) (?:al|hacia el|contra el) corredor\b",
+                                 s["accion"].lower()) for s in steps)
+    runner = " ".join(s["accion"].lower() for s in steps if "corredor" in str(s.get("actor","")).lower())
+    if (targeted and re.search(r"regres|vuelv|retorn",runner) and "cono" in runner
+            and 3<=students<=60 and isinstance(raw,dict) and raw.get("movement")=="relay"
+            and not re.search(r"entrega|pase|relevo|recibe|por delante|desde el fondo",positive)):
+        text += " corredor en fila con lanzadores laterales y conos"
+        warnings.append("Se propone situar los lanzadores en los laterales para ilustrar la esquiva. "
+                        "Comprueba su ubicación. La secuencia no justifica dos calles de relevos.")
+        counts = raw.get("materials")
+        if isinstance(counts,dict):
+            raw = dict(raw, materials={k:v for k,v in counts.items() if k!="pelota_foam"})
+            if not raw["materials"].get("ball") and counts.get("pelota_foam"):
+                raw["materials"]["ball"]=counts["pelota_foam"]
     if (students >= 3 and "lateral" in text and "lanzador" in text
             and any(re.search(throw + r"[^.]{0,40}(pelota|bal[oó]n)", a) for a in actions)
             and re.search(r"(recog|rob|cog|toma)\w*[^.]{0,25}(chino|cono bajo|cono plano)", positive)
@@ -1403,7 +1422,9 @@ def video_response_schema():
                       key: {"type": "integer", "minimum": 0} for key in MATERIALS}},
                   skill={"type":"string","enum":["none","bounce","dribble","air_pass",
                          "hoop_spin","hoop_cave","hoop_cave_relay","giant_ball_net"]})
-    return record(pedagogical=observations, game=record(**dict.fromkeys(FIELDS, string)),
+    contact = record(instante=string, actor=string, manos_antes=string,
+                     objeto_en_suelo_despues=string, manos_despues=string, certeza=string)
+    return record(contactos={"type":"array","items":contact}, pedagogical=observations, game=record(**dict.fromkeys(FIELDS, string)),
                   plan=plan, reply=string)
 
 
@@ -1573,6 +1594,10 @@ def _proposal(payload,secret,descriptor,data,students):
             "tocar y transportar. No des por observado un gesto oculto. Incluye la evidencia en secuencia "
             "y refleja la misma acción en development. No cuentes los detalles como turnos adicionales."})
     body["systemInstruction"]["parts"][0]["text"] += (
+        " Antes de redactar la ficha, completa contactos para los giros o contactos con material. "
+        "Compara fotogramas antes, durante y después. Si las manos están ocultas indica desconocido. "
+        "Si cambia la posesión, anota por separado en secuencia la recogida y el transporte, "
+        "nombrando el objeto en ambas acciones. Si no hay interacción ni giro, contactos queda vacío. "
         " Sigue al mismo participante durante un turno completo y contrasta otro turno posterior si existe. "
         "Registra en pasos separados salida, desplazamientos, contacto, cambio de posesión y destino final "
         "cuando se vean. Distingue el objeto lanzado del recogido. No deduzcas eliminación de un impacto. "
@@ -1616,6 +1641,17 @@ def _proposal(payload,secret,descriptor,data,students):
             "La consecuencia de un impacto queda sin confirmar.", game["development"], flags=re.I)
         if changed:
             warnings.append("Se ha retirado una penalización que las reglas no confirman.")
+    if not any(s.get("certeza")=="observado" and re.search(
+            r"\b(?:queda eliminad[oa]|es eliminad[oa]|abandona el juego)\b",s["accion"],re.I)
+            and not re.search(r"\b(?:no|quizá|puede)\b",s["accion"],re.I)
+            for s in modelo["secuencia"]):
+        game["rules"], removed = re.subn(
+            r"(?i)(?:^|(?<=\.))\s*(?:el |la )?(?:corredor[a]?|jugador[a]?|participante) "
+            r"(?:es|queda|será) eliminad[oa] si [^.\n]*(?:pelota|balón|impacto)[^.\n]*(?:\.|$)",
+            " Consecuencia del impacto pendiente de confirmar.", game["rules"])
+        if removed:
+            game["rules"]=game["rules"].strip()
+            warnings.append("Se retiró una regla de eliminación sin respaldo en la secuencia.")
     plan=lateral_plan(game, modelo, result.get("plan"), students, warnings)
     if plan is None:
         try:
@@ -1633,8 +1669,18 @@ def _proposal(payload,secret,descriptor,data,students):
         plan=observed_plan(plan, modelo, students, warnings)
     warnings.extend(fidelity_warnings(game, plan))
     warning=" ".join(warnings)
+    notes=[]
+    contacts=result.get("contactos")
+    if isinstance(contacts,list):
+        for row in contacts[:4]:
+            if isinstance(row,dict):
+                notes.append(" · ".join(label+str(row.get(k,""))[:90] for k,label in (
+                    ("instante",""),("actor",""),("manos_antes","Manos antes: "),
+                    ("objeto_en_suelo_despues","Suelo después: "),("manos_despues","Manos después: "),
+                    ("certeza",""))))
+    summary="\n".join(notes+[str(result.get("reply",""))])
     return dict(game=game,plan=plan,objects=scene(plan,students),students=students,
-                reply=str(result.get("reply",""))[:3000],warning=warning,source=descriptor,
+                reply=summary[:3000],warning=warning,source=descriptor,
                 ticket=sign(descriptor,students,secret),providerUsed="gemini",
                 pedagogical=modelo,aclaraciones=aclaraciones)
 

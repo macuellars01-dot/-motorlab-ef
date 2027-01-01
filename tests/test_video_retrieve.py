@@ -37,4 +37,38 @@ class Retrieve(unittest.TestCase):
         self.assertEqual(rows[1]['data']['objects'],v.scene(plan,24))
         self.assertIn('presentation',rows[1]['data'])
 
+
+
+class RunnerRoles(unittest.TestCase):
+    def simulate(self, pickup=False, throw="lanza la pelota al corredor"):
+        from unittest.mock import patch
+        actions=[("corredor","corre hacia los conos"),("lanzador",throw)]
+        actions += ([("corredor","recoge un chino"),("corredor","regresa con el chino")]
+                    if pickup else [("corredor","rodea los conos y retorna")])
+        seq=[dict(actor=a,accion=b,certeza="observado") for a,b in actions]
+        game=dict.fromkeys(v.FIELDS,"Prueba")
+        game.update(description="Rodeando unos conos",organization="Dos equipos en filas",
+                    rules="El corredor es eliminado si es golpeado por la pelota. Otra regla.")
+        raw=dict(layout="rows",movement="relay",lanes=2,materials={"pelota_foam":1})
+        src=dict(kind="youtube",url="https://www.youtube.com/watch?v=abcdefghijk",start=0,end=12)
+        with patch.object(v,"source",return_value=(src,None)),patch("providers.generate",
+                return_value=dict(game=game,pedagogical=dict(secuencia=seq),plan=raw)):
+            return v.analyze(dict(students=24),b"test",[])
+
+    def test_screenshot(self):
+        r=self.simulate()
+        self.assertEqual(r["plan"]["movement"],"dodge")
+        self.assertNotIn("eliminado",r["game"]["rules"])
+        self.assertIn("Otra regla",r["game"]["rules"])
+        self.assertTrue(any(o["kind"]=="balon" and o["path"] for o in r["objects"]))
+        self.assertFalse(any(o.get("carryCues") for o in r["objects"]))
+
+    def test_confirmed_pickup(self):
+        r=self.simulate(True)
+        self.assertEqual(r["plan"]["movement"],"retrieve")
+        self.assertTrue(any(o.get("carryCues") for o in r["objects"]))
+
+    def test_pass(self):
+        self.assertNotEqual(self.simulate(throw="pase al corredor")["plan"]["movement"],"dodge")
+
 if __name__=='__main__':unittest.main()

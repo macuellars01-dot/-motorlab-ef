@@ -191,7 +191,7 @@ class VideoFormat(unittest.TestCase):
             result=v.analyze(dict(students=24),b"test",[])
         self.assertEqual(gen.call_count,1)
         schema=gen.call_args[0][1]["generationConfig"]["responseJsonSchema"]
-        self.assertEqual(set(schema["required"]),{"game","plan","pedagogical","reply"})
+        self.assertEqual(set(schema["required"]),{"game","plan","pedagogical","reply","contactos"})
         self.assertEqual(set(schema["properties"]["game"]["required"]),set(v.FIELDS))
         self.assertEqual(result["pedagogical"]["secuencia"][0]["accion"],"Corre")
         self.assertEqual(result["plan"]["materials"]["ball"],1)
