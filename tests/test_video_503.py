@@ -77,5 +77,28 @@ class VideoRetry(unittest.TestCase):
         self.assertEqual(self.simulate([503,0], {"videoMetadata":{}}, ["a"]), ["a","a"])
 
 
+class VideoFormat(unittest.TestCase):
+    def decode(self, text, video=True, finish="STOP"):
+        result={"candidates":[{"finishReason":finish,"content":{"parts":[{"text":text}]}}]}
+        return p.parse_text(result,"gemini",video=video)
+
+    def test_summary_optional_only_for_video(self):
+        text='{"game":{"title":"Prueba"}}'
+        self.assertIn("no disponible",self.decode(text)["reply"])
+        with self.assertRaises(p.ProviderNotice):
+            self.decode(text,False)
+
+    def test_wrapper(self):
+        self.assertEqual(self.decode('```json\n[{"game":{"title":"X"},"reply":"Texto"}]\n```')["reply"],"Texto")
+
+    def test_partial(self):
+        for text in ('','{"game":','{"reply":"X"}','{"game":{}}','[{},{}]'):
+            with self.assertRaises(p.ProviderNotice):
+                self.decode(text)
+        for reason in ("SAFETY","MAX_TOKENS"):
+            with self.assertRaises(p.ProviderNotice):
+                self.decode('{"game":{"title":"X"}}',finish=reason)
+
+
 if __name__ == "__main__":
     unittest.main()

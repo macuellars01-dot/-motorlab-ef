@@ -184,7 +184,7 @@ def reserve(rates):
                           (rates[0], maximum)).fetchone()[0]
 
 
-def parse_text(result, provider):
+def parse_text(result, provider, video=False):
     # A refused, partial or malformed response never triggers a second provider.
     try:
         if provider == "gemini":
@@ -198,11 +198,28 @@ def parse_text(result, provider):
             if choice.get("finish_reason", "stop") != "stop" or choice["message"].get("refusal"):
                 raise ProviderNotice("GPT no completó la propuesta. Consulta el consumo antes de volver a intentarlo.")
             text = choice["message"]["content"]
+        if video and provider == "gemini":
+            if not text.strip():
+                raise ProviderNotice("Gemini devolvió una respuesta de vídeo sin texto.")
+            fenced = re.fullmatch(r"\s*```(?:json)?\s*(.*?)\s*```\s*", text, re.S | re.I)
+            try:
+                doc = json.loads(fenced[1] if fenced else text)
+            except json.JSONDecodeError as err:
+                raise ProviderNotice(f"Gemini devolvió JSON de vídeo ilegible en la posición {err.pos}.") from None
+            if isinstance(doc, list) and len(doc)==1:
+                doc = doc[0]
+            if not isinstance(doc, dict) or not isinstance(doc.get("game"), dict) or not doc["game"]:
+                raise ProviderNotice("Gemini no devolvió una ficha de vídeo identificable (game).")
+            if not isinstance(doc.get("reply"), str) or not doc["reply"].strip():
+                doc["reply"] = "Resumen textual no disponible. Revisa la ficha y la secuencia."
+            return doc
         document = json.loads(text)
         if not isinstance(document, dict) or not isinstance(document.get("reply"), str):
             raise TypeError
         return document
     except (AttributeError, IndexError, KeyError, TypeError, json.JSONDecodeError):
+        if video and provider == "gemini":
+            raise ProviderNotice("Gemini no devolvió contenido de vídeo procesable. Revisa el estado de la respuesta.") from None
         name = "Gemini" if provider == "gemini" else "GPT"
         raise ProviderNotice(name + " no devolvió una respuesta válida. No se guardó ninguna propuesta.") from None
 
@@ -389,7 +406,7 @@ def generate(provider, body, model, key):
         try:
             if not isinstance(result, dict):
                 raise ProviderNotice("Gemini devolvió una respuesta vacía o incorrecta.")
-            document=parse_text(result, "gemini")
+            document=parse_text(result, "gemini", video=video_request)
         except ProviderNotice:
             log_provider_error(day[0])
             raise
