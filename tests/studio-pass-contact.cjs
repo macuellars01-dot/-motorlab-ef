@@ -60,3 +60,14 @@ assert(load(seq,0,20,4).shift>0);
 assert(load(seq,1,38.25,4).shift<0);
 assert.deepEqual(load(seq,1,42,4),load(seq,0,20,4));
 console.log('OK · carga, impulso y amortiguación en ambos sentidos');
+const ready=Function(src.slice(src.indexOf('function readyOffset('),src.indexOf('function chestPose('))+';return readyOffset')();
+for(const reach of [.32,.45,.6]){
+ for(let i=0;i<=100;i++){
+  const w=i/100,{forward,down}=ready(reach,w);
+  assert(forward>=0&&down>=0);
+  assert(Math.hypot(forward,down)+w*reach*.995<reach);
+  if(!i)assert(forward>reach*.5&&down>0);
+  if(i===100)assert.equal(forward+down,0);
+ }
+}
+console.log('OK · espera y anticipación en 303 combinaciones de alcance y fase');

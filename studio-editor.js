@@ -3754,6 +3754,10 @@ function poseRealistic(m,o,moving,seconds){
    orient(leg.foot,leg.orientation);
   }
  }
+ function readyOffset(reach,w){
+  const rest=1-Math.max(0,Math.min(1,w));
+  return {forward:.56*reach*rest,down:.34*reach*rest};
+ }
  function chestPose(ball,players,seconds){
   if(!chestPass(ball,players))return;
   const seg=activePassSegment(ball),item=models.get(ball.id);
@@ -3775,7 +3779,6 @@ function poseRealistic(m,o,moving,seconds){
     window.StudioRealistic.delta(actor.avatar,'Head','x',Math.max(-.32,Math.min(.4,pitch))*timing.look);
    }
    passFeet(actor,new T.Vector3(Math.sin(yaw),0,Math.cos(yaw)),passLoad(ball.passSequence,actor===a?seg.from:seg.to,progress*100,seconds));
-   if(w<=0)continue;
    const tangent=new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
    const front=new T.Vector3(Math.sin(yaw),0,Math.cos(yaw));
    const shoulders=actor.pose.arms.map(arm=>arm.getWorldPosition(new T.Vector3()));
@@ -3786,9 +3789,16 @@ function poseRealistic(m,o,moving,seconds){
     const goal=center.clone().addScaledVector(tangent,(k?-first:first)*.092*scale).addScaledVector(front,-.069*scale);
     const d=origin.distanceTo(goal);
     if(d>reach*.995)goal.lerp(origin,1-reach*.995/d);
+    // Mezclar después de limitar el alcance para que el balón lejano
+    // no arrastre los brazos al empezar la anticipación.
+    if(w<1){
+     const offset=readyOffset(reach,w);
+     goal.lerp(origin,1-w).addScaledVector(front,offset.forward);
+     goal.y-=offset.down;
+    }
     for(let n=0;n<6;n++){
-     const hit=window.StudioRealistic.aimArm(actor.avatar,k,goal,w);
-     if(!hit?.ok||hit.distance<.003||w<.999)break;
+     const hit=window.StudioRealistic.aimArm(actor.avatar,k,goal,1);
+     if(!hit?.ok||hit.distance<.003)break;
     }
    }
   }
