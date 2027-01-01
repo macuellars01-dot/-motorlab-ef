@@ -1373,9 +1373,16 @@ def contact_plan(result, game, model, students, warnings):
     if students < 3 or not isinstance(result.get("contactos"), list):
         return None
 
-    def second(value):
-        m = re.match(r"\s*(?:(\d+):)?(\d+)(?=\s*(?:s|[-–]|$))", str(value))
-        return 60*int(m[1] or 0)+int(m[2]) if m else None
+    def interval(value):
+        m = re.fullmatch(r"\s*(?:(\d+):)?(\d+)\s*s?(?:\s*[-–]\s*(?:(\d+):)?(\d+)\s*s?)?\s*", str(value))
+        if not m:
+            return None
+        start = 60*int(m[1] or 0)+int(m[2])
+        end = 60*int(m[3] or 0)+int(m[4]) if m[4] else start
+        return (start, end) if start <= end else None
+
+    def overlaps(a, b):
+        return b and (a[0] == b[0] or max(a[0], b[0]) < min(a[1], b[1]))
 
     rows = model["secuencia"]
     for i, step in enumerate(rows):
@@ -1385,30 +1392,36 @@ def contact_plan(result, game, model, students, warnings):
         if not re.search(r"\b(recoge|coge|toma|roba)\b", action) or re.search(
                 r"\b(no|sin|parece|intenta|quizá)\b", action):
             continue
-        instant = second(step.get("nota"))
+        instant = interval(step.get("nota"))
         if instant is None:
             continue
         back = next((r for r in rows[i+1:] if r.get("actor")==step.get("actor")
                      and r["certeza"]=="observado" and re.search(
-                         r"^(retorna|regresa|vuelve)\b.*esquiv.*lanzamientos? laterales?",
-                         r["accion"], re.I)), None)
-        if not back or not re.search(r"cono|chino|seta", action):
+                         r"\b(retorna|regresa|vuelve|corre de vuelta|vuelve corriendo)\b",
+                         r["accion"], re.I) and not re.search(
+                         r"\b(no|intenta|quizá)\b", r["accion"], re.I)), None)
+        if not back:
+            continue
+        context = " ".join((back["accion"], game["description"], game["development"]))
+        if not re.search(r"(?:esquiv|evit)\w*.{0,55}lanzamientos? laterales?", context, re.I):
             continue
         matches = [c for c in result["contactos"] if isinstance(c,dict)
-                   and c.get("certeza")=="observado" and second(c.get("instante"))==instant]
+                   and c.get("certeza")=="observado" and overlaps(instant, interval(c.get("instante")))]
         if len(matches)!=1:
             continue
         c=matches[0]
         if not re.search(r"sin posesión|vacías|sin objeto",str(c.get("manos_antes")),re.I):
             continue
         after=str(c.get("manos_despues","")).lower()
+        held=str(c.get("objeto_en_mano","desconocido")).lower()
+        if held=="chino" and after.strip() in ("chino","un chino","cono bajo"):
+            after="sostiene un chino"
         if not re.search(r"posesión|sostiene|lleva|sujeta",after) or re.search(
                 r"\b(no|sin|vacías|parece|quizá)\b",after):
             continue
-        held=str(c.get("objeto_en_mano","desconocido")).lower()
         if held not in ("desconocido","chino") or re.search(r"pelota|balón|aro|pica",after):
             continue
-        if held=="desconocido" and not (re.search(r"pelota|balón",action) and
+        if held=="desconocido" and not (re.search(r"cono|chino|seta", action) and re.search(r"pelota|balón",action) and
                 re.search(r"pelota|balón",str(c.get("objeto_en_suelo_despues")),re.I)
                 and re.search(r"rodea|rodear",game["development"],re.I)):
             continue
@@ -1666,6 +1679,9 @@ def _proposal(payload,secret,descriptor,data,students):
             "y refleja la misma acción en development. No cuentes los detalles como turnos adicionales."})
     body["systemInstruction"]["parts"][0]["text"] += (
         " Antes de redactar la ficha, completa contactos para los giros o contactos con material. "
+        " Compara la silueta en el suelo, al levantar y durante la vuelta. Un chino es un marcador bajo "
+        "con base ancha y perfil aplanado. Busca curvatura esférica para una pelota. Si la mano oculta "
+        "el objeto, no copies el nombre del proyectil lateral. Contrasta otro turno sin asumir que coinciden. "
         " En objeto_en_mano identifica solo lo visible en la mano después del contacto. Usa desconocido si no se ve la forma. Usa el mismo instante inicial que en la secuencia. "
         "Compara fotogramas antes, durante y después. Si las manos están ocultas indica desconocido. "
         "Si cambia la posesión, anota por separado en secuencia la recogida y el transporte, "
@@ -1738,8 +1754,25 @@ def _proposal(payload,secret,descriptor,data,students):
                 plan=clean_plan(dict(raw,skill="none"),students)
                 warnings.append("Se omitió una habilidad incompatible. Revisa el movimiento y el material.")
             except AIValidationError:
-                plan=clean_plan(dict(layout="spread",movement="none",materials={}),students)
-                warnings.append("Vista genérica sin organización válida. Ajusta la distribución y material antes de guardar.")
+                seq = modelo["secuencia"]
+                observed = [r for r in seq if r.get("certeza")=="observado"]
+                partial = any(
+                    "corredor" in str(r.get("actor")).lower()
+                    and re.search(r"\brecoge (?:la |una )?pelota\b", r["accion"], re.I)
+                    and not re.search(r"\b(no|sin|intenta)\b", r["accion"], re.I)
+                    and any(t.get("actor")==r.get("actor") and re.search(
+                        r"^(corre de vuelta|regresa|retorna|vuelve)\b", t["accion"], re.I)
+                        for t in observed[i+1:])
+                    for i,r in enumerate(observed))
+                if (students>=3 and partial and isinstance(raw,dict) and raw.get("movement")=="retrieve"
+                        and re.search(r"conos?", game["material"], re.I)
+                        and re.search(r"(evit|esquiv).{0,55}lanzamientos? laterales?", game["development"], re.I)):
+                    plan=clean_plan(dict(layout="rows",movement="dodge",lanes=1,
+                                         materials=dict(ball=min(4,students-2),cone=1)),students)
+                    warnings.append("Vista parcial de esquiva. Cantidades ilustrativas. Falta confirmar el objeto recogido. La vista omite el transporte.")
+                else:
+                    plan=clean_plan(dict(layout="spread",movement="none",materials={}),students)
+                    warnings.append("Vista genérica sin organización válida. Ajusta la distribución y material antes de guardar.")
         plan=observed_plan(plan, modelo, students, warnings)
     warnings.extend(fidelity_warnings(game, plan))
     warning=" ".join(warnings)

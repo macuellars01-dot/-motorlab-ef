@@ -72,7 +72,7 @@ class RunnerRoles(unittest.TestCase):
         self.assertNotEqual(self.simulate(throw="pase al corredor")["plan"]["movement"],"dodge")
 
 class ContactEvidence(unittest.TestCase):
-    def proposal(self, **changes):
+    def proposal(self, replay=False, **changes):
         from unittest.mock import patch
         contact=dict(instante="0:09-0:10",actor="Participante 1",certeza="observado",
                      manos_antes="sin posesión",manos_despues="posesión tras recogida",
@@ -86,8 +86,27 @@ class ContactEvidence(unittest.TestCase):
         doc=dict(game=game,contactos=[contact],pedagogical=dict(secuencia=seq),
                  plan=dict(layout="rows",movement="relay",lanes=2,materials={"pelota_foam":6}))
         src=dict(kind="youtube",url="https://www.youtube.com/watch?v=abcdefghijk",start=0,end=30)
+        if replay:
+            seq[1].update(accion="se agacha y recoge la pelota de la pista",nota="10-11 s")
+            seq[2].update(accion="corre de vuelta a su zona inicial",nota="12-15 s")
+            game.update(material="pelotas de foam, conos de señalización",
+                        development="recoge una pelota y regresa evitando ser golpeado por lanzamientos laterales")
+            doc["plan"]["movement"]="retrieve"
         with patch.object(v,"source",return_value=(src,None)),patch("providers.generate",return_value=doc):
             return v.analyze(dict(students=24),b"test",[])
+
+    def test_overlapping_contact(self):
+        r=self.proposal(True, instante="0:09-0:11", manos_despues="chino", objeto_en_mano="chino")
+        self.assertEqual(r["plan"]["movement"],"retrieve")
+        self.assertTrue(any(o.get("carryCues") for o in r["objects"]))
+        self.assertNotEqual(self.proposal(True, instante="0:09-0:10", objeto_en_mano="chino")["plan"]["movement"],"retrieve")
+
+    def test_partial_preview(self):
+        r=self.proposal(True, instante="0:09-0:11", manos_despues="pelota", objeto_en_mano="pelota")
+        self.assertEqual(r["plan"]["movement"],"dodge")
+        self.assertIn("Vista parcial",r["warning"])
+        self.assertFalse(any(o.get("carryCues") for o in r["objects"]))
+        self.assertEqual(sum(o["kind"]=="alumno" for o in r["objects"]),24)
 
     def test_uncertain_item(self):
         r=self.proposal()
