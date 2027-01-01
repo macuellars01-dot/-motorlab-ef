@@ -120,7 +120,7 @@
    add(box,'h3','Secuencia del vídeo');
    const list=add(box,'ol','');
    for(const step of steps){
-     const label=step.certeza==='observado'?'Observado':step.certeza==='inferido'?'Inferido':'Sin confirmar';
+     const label=step.certeza==="docente"?"Confirmado por el docente":step.certeza==='observado'?'Observado':step.certeza==='inferido'?'Inferido':'Sin confirmar';
      add(list,'li',[label,step.nota,step.actor,step.accion,step.material].filter(v=>typeof v==='string'&&v.trim()).join(' · '));
    }
    if(!steps.length)add(box,'p','Sin secuencia verificable. Comprueba el desarrollo antes de guardar.');
@@ -150,7 +150,7 @@
    const matches=document.createElement('p');
    const suggestions=games.filter(g=>String(g.title||'').trim().toLowerCase()===game.title.trim().toLowerCase()).slice(0,5);
    matches.textContent=suggestions.length?'Posibles coincidencias por título: '+suggestions.map(g=>g.title).join(', ')+'. Comprueba antes de guardar.':'Sin coincidencias exactas de título en la biblioteca local.';
-   const settings=document.createElement('fieldset');settings.className='form-grid';settings.innerHTML='<legend>Representación ilustrativa · '+result.students+' alumnos</legend><label>Distribución<select data-layout><option value="circle">Círculo</option><option value="pairs">Parejas</option><option value="rows">Filas</option><option value="teams">Equipos</option><option value="spread">Dispersos</option></select></label><label>Movimiento<select data-move><option value="none">Sin desplazamiento</option><option value="short">Desplazamientos cortos</option><option value="forward">Ida y vuelta</option><option value="circle">Giro / recorrido circular</option><option value="relay">Relevos por calles · primer turno</option><option value="slalom">Circuito de slalom · primer turno</option><option value="dodge">Ida y vuelta con lanzamientos laterales</option><option value="pass">Pases de balón</option></select></label><label>Habilidad o dinámica observada<select data-skill><option value="none">Sin especificar</option><option value="bounce">Bote con la mano</option><option value="dribble">Conducción con el pie</option><option value="air_pass">Pase aéreo entre alumnos</option><option value="hoop_spin">Giro de aro en la cintura (relevos/circuitos)</option><option value="hoop_cave">Aros verticales tipo cueva: agacharse y atravesarlos</option><option value="hoop_cave_relay">Relevo de aro vertical: buscarlo al otro extremo, sostenerlo y atravesarlo</option></select></label><label>Número de calles para circuitos<input data-lanes type="number" min="1" max="6" value="2"></label><p class="full">En slalom y relevos: se muestra el primer turno de cada fila, con el resto esperando. La animación es editable en LUDO Studio.</p><p class="full" data-unavailable-materials role="status"></p>';
+   const settings=document.createElement('fieldset');settings.className='form-grid';settings.innerHTML='<legend>Representación ilustrativa · '+result.students+' alumnos</legend><label>Distribución<select data-layout><option value="circle">Círculo</option><option value="pairs">Parejas</option><option value="rows">Filas</option><option value="teams">Equipos</option><option value="spread">Dispersos</option></select></label><label>Movimiento<select data-move><option value="none">Sin desplazamiento</option><option value="short">Desplazamientos cortos</option><option value="forward">Ida y vuelta</option><option value="circle">Giro / recorrido circular</option><option value="relay">Relevos por calles · primer turno</option><option value="slalom">Circuito de slalom · primer turno</option><option value="retrieve">Esquiva y regreso con chino en mano</option><option value="dodge">Ida y vuelta con lanzamientos laterales</option><option value="pass">Pases de balón</option></select></label><label>Habilidad o dinámica observada<select data-skill><option value="none">Sin especificar</option><option value="bounce">Bote con la mano</option><option value="dribble">Conducción con el pie</option><option value="air_pass">Pase aéreo entre alumnos</option><option value="hoop_spin">Giro de aro en la cintura (relevos/circuitos)</option><option value="hoop_cave">Aros verticales tipo cueva: agacharse y atravesarlos</option><option value="hoop_cave_relay">Relevo de aro vertical: buscarlo al otro extremo, sostenerlo y atravesarlo</option></select></label><label>Número de calles para circuitos<input data-lanes type="number" min="1" max="6" value="2"></label><p class="full">En slalom y relevos: se muestra el primer turno de cada fila, con el resto esperando. La animación es editable en LUDO Studio.</p><p class="full" data-unavailable-materials role="status"></p>';
    settings.querySelector('[data-layout]').value=plan.layout;settings.querySelector('[data-move]').value=plan.movement;settings.querySelector('[data-skill]').value=plan.skill||'none';settings.querySelector('[data-lanes]').value=plan.lanes||Math.max(2,Math.ceil(result.students/12));
    const names={ball:'Balones',hoop:'Aros',cone:'Conos',disc:'Chinos (conos bajos)',stick:'Picas',rope:'Cuerdas',bench:'Bancos',mat:'Colchonetas',racket:'Raquetas',goal:'Porterías',scarf:'Pañuelos',peto:'Petos'};
    const coreIds={balon:'ball',aro:'hoop',cono:'cone',chino:'disc',pica:'stick',cuerda:'rope',banco:'bench',colchoneta:'mat',raqueta:'racket',porteria:'goal',panuelo:'scarf',peto:'peto'};
@@ -184,7 +184,8 @@
    const approveLabel=document.createElement('label');approveLabel.append(approval,' He revisado la propuesta y quiero guardar el juego y la representación en el NAS.');
    const save=document.createElement('button');save.type='button';save.className='primary';save.textContent='Guardar juego, vídeo y representación';
    const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cerrar';cancel.onclick=()=>dialog.close();
-   let previewFresh=!result.warning||plan.movement==='dodge';
+   let previewFresh=!result.warning||['dodge','retrieve'].includes(plan.movement);
+   if(plan.movement==='retrieve')status.textContent='Azul: corredores. Rojo: lanzadores. Amarillo: chinos. La recogida se anima en Studio 3D.';
    if(plan.movement==='dodge')status.textContent='Vista previa del primer turno. Azul para corredores y rojo para lanzadores. Las líneas indican recorridos aproximados.';
    const updatePlan=()=>{plan.layout=settings.querySelector('[data-layout]').value;plan.movement=settings.querySelector('[data-move]').value;plan.skill=settings.querySelector('[data-skill]').value;const lanes=settings.querySelector('[data-lanes]');if(!lanes.checkValidity()||!lanes.value)throw Error('Revisa el número de calles.');plan.lanes=Number(lanes.value);for(const n of settings.querySelectorAll('[data-material]')){if(!n.checkValidity()||n.value==='')throw Error('Revisa las cantidades.');plan.materials[n.dataset.material]=Number(n.value)}};
    settings.oninput=()=>{previewFresh=false;approval.checked=false;status.textContent='Actualiza la vista previa después de cambiar la organización.'};
@@ -213,6 +214,47 @@
    dialog.addEventListener('cancel',ev=>{if(save.disabled)ev.preventDefault()});
    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
    dialog.append(heading,notice,observed,matches,grid,settings,svg,preview,approveLabel);
+   if(result.students>=3 && !result.teacherCorrection){
+     const fix=document.createElement('details');
+     const summary=document.createElement('summary');summary.textContent='Corregir la dinámica si la IA se ha equivocado';
+     const correct=document.createElement('button');correct.type='button';
+     correct.textContent='Confirmo que se esquivan pelotas laterales y se vuelve con un chino';
+     const explain=document.createElement('p');
+     explain.textContent='Sustituye el borrador por una ficha editable basada en esta indicación. No consume otra consulta de IA ni guarda el juego.';
+     correct.onclick=async()=>{
+       if(save.disabled||preview.disabled)return;
+       correct.disabled=save.disabled=preview.disabled=cancel.disabled=true;
+       try{
+         const balls=Math.min(4,result.students-2);
+         const next={layout:'rows',movement:'retrieve',skill:'none',lanes:1,materials:{ball:balls,disc:4}};
+         const updated=await api('preview',{ticket:result.ticket,plan:next});
+         if(!dialog.open)return;
+         const seq=[
+           ['Corredor','Sale sin balón hacia los chinos del extremo opuesto.'],
+           ['Rivales','Lanzan pelotas desde los laterales mientras el corredor las esquiva.'],
+           ['Corredor','Recoge un chino en el extremo opuesto.'],
+           ['Corredor','Vuelve con el chino en la mano al punto de partida mientras esquiva las pelotas.']
+         ].map(([actor,accion],i)=>({actor,accion,paso:i+1,certeza:'docente'}));
+         const corrected={title:'Robo de chinos con esquiva lateral',
+           description:'El corredor intenta recuperar un chino y regresar a la salida esquivando pelotas.',
+           material:'Chinos (conos bajos) y pelotas.',age:'Por confirmar',course:'Por confirmar',
+           space:'Zona de carrera entre la salida y los chinos, con espacio a los lados.',
+           intensity:'Por confirmar',objectives:'Practicar la esquiva, la recogida y el transporte.',
+           groupings:'Corredores y lanzadores rivales.',type:'Esquiva, lanzamiento y transporte',
+           organization:'Los corredores parten de un extremo. Los chinos están en el extremo opuesto. Los rivales tienen las pelotas en los laterales.',
+           development:seq.map(s=>s.paso+'. '+s.actor+' · '+s.accion).join('\n'),
+           rules:'Se vuelve con un chino en la mano. Sin confirmar la consecuencia de un impacto, la puntuación y el final del juego.',
+           variants:'Por confirmar',adaptations:'Por confirmar',safety:'Propuesta docente: usar pelotas de espuma y evitar lanzamientos a la cabeza.'};
+         review({...result,teacherCorrection:true,game:corrected,plan:next,objects:updated.objects,
+           pedagogical:{secuencia:seq},aclaraciones:[],fidelityWarnings:[],
+           reply:'Dinámica confirmada por el docente. Se conserva el enlace de origen.',
+           warning:'Corrección docente. Se proponen '+balls+' lanzadores y 4 chinos. Cantidades y tiempos ilustrativos.'},req);
+         dialog.close();
+       }catch(err){explain.textContent=err.message}
+       finally{correct.disabled=save.disabled=preview.disabled=cancel.disabled=false}
+     };
+     fix.append(summary,explain,correct);heading.after(fix);
+   }
    if(window.studioAutoControls)dialog.append(window.studioAutoControls());
    dialog.append(save,cancel,status);
    document.body.append(dialog);dialog.showModal();

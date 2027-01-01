@@ -34,7 +34,7 @@ for _material in CATALOG_MATERIALS.values():
     if _material["id"] not in {kind for kind, _ in MATERIALS.values()}:
         MATERIALS[_material["id"]] = (_material["id"], _material["colors"][0])
 LAYOUTS = ("circle","pairs","rows","teams","spread")
-MOVEMENTS = ("none","short","forward","circle","relay","pass","slalom","dodge")
+MOVEMENTS = ("none","short","forward","circle","relay","pass","slalom","dodge","retrieve")
 LOCK = BoundedSemaphore(1)
 # Temporary compressed proposals, never persisted before review. Max 24 MiB.
 PENDING = {}
@@ -590,6 +590,12 @@ def clean_plan(plan,students):
     skill=plan.get("skill","none")
     if skill not in ("none","bounce","dribble","air_pass","hoop_spin","hoop_cave","hoop_cave_relay","giant_ball_net"):
         fail("Selecciona una habilidad válida.")
+    if plan["movement"] == "retrieve":
+        if (skill != "none" or lanes != 1 or plan["layout"] != "rows"
+                or not 1 <= materials["ball"] <= min(12, students-2)
+                or not 1 <= materials["disc"] <= 12
+                or any(n for k,n in materials.items() if k not in ("ball","disc"))):
+            fail("Recogida con esquiva: una fila, una calle, sin habilidad adicional, 1–12 chinos y 1–12 balones. Reserva dos corredores.")
     if plan["movement"] == "dodge":
         if (skill != "none" or lanes != 1 or plan["layout"] != "rows"
                 or not 1 <= materials["ball"] <= min(12, students-2)
@@ -632,11 +638,30 @@ def clean_plan(plan,students):
         fail("El pase aéreo necesita una actividad de pases y dos alumnos.")
     return dict(layout=plan["layout"],movement=plan["movement"],materials=materials,lanes=lanes,skill=skill)
 
+def retrieval_plan(students, balls=4, discs=4):
+    return clean_plan(dict(layout="rows", movement="retrieve", lanes=1,
+                           materials=dict(disc=discs, ball=min(balls, students-2))), students)
+
+
 def lateral_plan(game, model, raw, students, warnings):
     """First turn, only when runner, turn and side throws are described."""
     text = " ".join(game[k] for k in ("organization", "groupings", "description")).lower()
     actions = [step["accion"].lower() for step in model["secuencia"]
                if step["certeza"] == "observado"]
+    # Recognise the combination without relying on the title or the URL.
+    positive = " ".join(a for a in actions if not re.search(r"\b(no|sin confirmar|quizá|parece)\b", a))
+    if (students >= 3 and "lateral" in text and "lanzador" in text
+            and re.search(r"lanz\w*[^.]{0,40}(pelota|bal[oó]n)", positive)
+            and re.search(r"(recog|rob|cog|toma)\w*[^.]{0,25}(chino|cono bajo|cono plano)", positive)
+            and re.search(r"(regres|vuelv|retorn)\w*[^.]{0,55}(chino|cono bajo|cono plano)", positive)):
+        counts = raw.get("materials") if isinstance(raw,dict) else None
+        counts = counts if isinstance(counts,dict) else {}
+        def quantity(key):
+            n = counts.get(key)
+            return n if type(n) is int and 1 <= n <= 12 else 4
+        plan = retrieval_plan(students, quantity("ball"), quantity("disc"))
+        warnings.append("Se representa el primer turno con recogida y regreso. Revisa las cantidades y los tiempos propuestos.")
+        return plan
     if not (re.search(r"\bfila\b", text) and "lateral" in text and "lanzador" in text
             and "cono" in text and "corredor" in text
             and any(re.search(r"\b(?:lanza[nr]?|arroja[nr]?)\b", a)
@@ -685,6 +710,13 @@ def lateral_scene(plan, students):
     start = 80+min(18,waiting)*17
     add("alumno", blue, start, 240, start=5, end=95,
         path=[dict(x=680,y=218),dict(x=715,y=240),dict(x=680,y=262),dict(x=start,y=270)])
+    if plan["movement"] == "retrieve":
+        # Equal distances on both legs put the pickup at exactly 50%.
+        objects[0]["path"] = [dict(x=700,y=240),dict(x=start,y=240)]
+        for i in range(plan["materials"]["disc"]):
+            extra = dict(carryCues=[dict(player=1, **{"from":50,"to":100})]) if i==0 else {}
+            add("chino","#facc15",700 if not i else 735,
+                240 if not i else 240+26*((i+1)//2)*(1 if i%2 else -1),**extra)
     for i in range(waiting):
         # Long queues fold behind the starting line.
         row, col = divmod(i, 18)
@@ -1127,7 +1159,7 @@ def scene(plan,students):
     """Illustrative templates; never accept model-generated coordinates."""
     plan=clean_plan(plan,students)
     layout,movement=plan["layout"],plan["movement"]
-    if movement=="dodge":
+    if movement in ("dodge","retrieve"):
         return lateral_scene(plan, students)
     if plan["skill"]=="hoop_cave":
         return hoop_cave_scene(plan,students)
@@ -1213,7 +1245,11 @@ def video_presentation(plan,title,objects):
     This is not a transcript or a frame-by-frame reconstruction of the source.
     """
     skill=plan["skill"]
-    if plan["movement"]=="dodge":
+    if plan["movement"]=="retrieve":
+        cues=[(0,"El corredor sale sin balón."),(20,"Los rivales lanzan desde los laterales."),
+              (50,"Recoge un chino."),(65,"Vuelve con el chino en la mano hasta la salida.")]
+        seconds=16
+    elif plan["movement"]=="dodge":
         cues=[(0,"Sale el primer corredor de la fila."),(20,"Los lanzadores laterales lanzan hacia el recorrido."),
               (50,"El corredor gira junto a los conos."),(70,"Regresa a la salida mientras esquiva las pelotas.")]
         seconds=16
@@ -1388,7 +1424,11 @@ def analyze(payload,secret,existing):
         "Catálogo compartido de sinónimos de material (úsalos para reconocer el material observado): "
         + catalog_reference() + ". "
         "No inventes material observado; si las cantidades no son visibles, propón cantidades y acláralo.")
-    instruction += (" Un impacto visible no demuestra eliminación ni puntuación. Si se desconocen, "
+    instruction += (" Distingue quién lleva cada objeto en la salida, giro y regreso. Verifica si el corredor "
+                    "sale sin pelota, si otros lanzan desde los laterales y qué recoge. Distingue chinos "
+                    "(conos bajos) de conos altos. No deduzcas un relevo por ver una fila. Describe actor, "
+                    "verbo y objeto en cada acción. Si no se distingue el gesto, indica no_determinable. "
+                    "course es el curso escolar, nunca el recorrido. Un impacto visible no demuestra eliminación ni puntuación. Si se desconocen, "
                     "omite esas consecuencias del desarrollo y anota la duda en reglas. "
                     "Ordena los pasos por inicio, incluidos los que se solapan.")
     body={"systemInstruction":{"parts":[{"text":instruction}]},
