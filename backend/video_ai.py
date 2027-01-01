@@ -1318,6 +1318,32 @@ def duplicate(descriptor,existing):
             return game
     return None
 
+def motion_details(data):
+    """Provide consecutive views of short interactions without a second model call."""
+    if not data or len(data)>MAX_VIDEO:
+        return []
+    try:
+        with tempfile.TemporaryDirectory(prefix="ludo-detail-") as tmp:
+            src=Path(tmp)/"source.mp4"
+            src.write_bytes(data)
+            ffmpeg(["-f","mov","-threads","1","-i",str(src),"-map","0:v:0","-an",
+                    "-vf","trim=duration=24,setpts=PTS-STARTPTS,fps=2,"
+                    "scale=384:384:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+                    "pad=384:384:(ow-iw)/2:(oh-ih)/2,tile=3x4",
+                    "-frames:v","4","-threads","1","-q:v","3",str(Path(tmp)/"view%d.jpg")],20)
+            parts=[]
+            budget=2*1024*1024
+            for i,path in enumerate(sorted(Path(tmp).glob("view*.jpg"))):
+                budget-=path.stat().st_size
+                if budget<0:
+                    break
+                parts.extend([{"text":f"Detalle desde ~{6*i} s del mismo vídeo, en filas de izquierda a derecha, cada medio segundo. Ignora celdas vacías."},
+                              {"inlineData":{"mimeType":"image/jpeg","data":base64.b64encode(path.read_bytes()).decode()}}])
+            return parts
+    except (ImportError,OSError,AIValidationError):
+        return []
+
+
 def analyze(payload,secret,existing):
     students=payload.get("students")
     if type(students)!=int or not 1<=students<=60:
@@ -1440,11 +1466,21 @@ def analyze(payload,secret,existing):
     body={"systemInstruction":{"parts":[{"text":instruction}]},
           "contents":[{"role":"user","parts":[{"text":"Analiza este vídeo y prepara ficha y organización revisables."},part]}],
           "generationConfig":{"responseMimeType":"application/json","maxOutputTokens":8192}}
+    details=motion_details(data) if payload.get("kind")=="social" else []
+    if details:
+        body["contents"][0]["parts"].extend(details)
+        body["contents"][0]["parts"].append({"text":
+            "Contrasta el vídeo completo con los detalles del inicio. Para cada objeto compara su posición "
+            "en el suelo antes y después del contacto y las manos durante el regreso. Diferencia rodear, "
+            "tocar y transportar. No des por observado un gesto oculto. Incluye la evidencia en secuencia "
+            "y refleja la misma acción en development. No cuentes los detalles como turnos adicionales."})
     result=generate("gemini",body,os.getenv("GEMINI_MODEL",""),os.getenv("GEMINI_API_KEY"))
     if not isinstance(result.get("game"),dict):
         fail("Gemini no pudo identificar un juego en el vídeo. No se guardó nada.")
     game,missing_fields=clean_game(result["game"],allow_missing=True)
     warnings=[]
+    if details:
+        warnings.append(f"Se enviaron {len(details)//2} láminas de detalle junto con el vídeo.")
     # Modelo pedagógico universal (contrato común con LUDO Studio): se limpia
     # con tolerancia (lo que falte queda no_determinable) y lo esencial no
     # determinable se convierte en preguntas concretas para el docente.

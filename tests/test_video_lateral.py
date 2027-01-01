@@ -70,4 +70,20 @@ class TimedInstructions(unittest.TestCase):
         self.assertTrue(any(o['kind']=='balon' and o['path'] for o in v.scene(plan,24)))
         game['development']=game['development'].replace('observado','inferido',1)
         self.assertIsNone(detect())
+
+class MotionDetails(unittest.TestCase):
+    def test_details(self):
+        def simulate(args,timeout):
+            for i in (1,2):
+                Path(args[-1] % i).write_bytes(b"jpeg")
+        with patch.object(v,"ffmpeg",side_effect=simulate):
+            parts=v.motion_details(b"video")
+            self.assertEqual(len(parts),4)
+            self.assertIn("6 s",parts[2]["text"])
+            self.assertEqual(parts[1]["inlineData"]["mimeType"],"image/jpeg")
+
+    def test_optional(self):
+        with patch.object(v,"ffmpeg",side_effect=v.AIValidationError("error")):
+            self.assertEqual(v.motion_details(b"video"),[])
+            self.assertEqual(v.motion_details(None),[])
 if __name__=='__main__': unittest.main()
