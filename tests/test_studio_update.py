@@ -16,7 +16,7 @@ class UpdateTest(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        base=Path(self.temp.name)
+        base=Path(self.temp.name).resolve(strict=True)
         self.root=base/"studio3d-prueba.test"/u.PROJECT
         self.root.mkdir(parents=True)
         for name in u.FILES:

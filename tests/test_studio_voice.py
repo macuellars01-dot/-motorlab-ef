@@ -1,3 +1,4 @@
+import shutil
 import io
 import sys
 import unittest
@@ -20,6 +21,8 @@ class VoiceTests(unittest.TestCase):
     def test_reject_bad_intervals(self):
         with self.assertRaises(VoiceError):
             build({"duration":10,"cues":[{"at":50,"text":"Uno"},{"at":10,"text":"Dos"}]})
+    @unittest.skipIf(sys.platform == "darwin" and not shutil.which("espeak-ng"),
+                     "Mac sin espeak-ng. Pendiente comprobar la voz real en el contenedor.")
     def test_real_engine(self):
         audio=build({"duration":6,"cues":[{"at":0,"text":"Comienza el juego"},{"at":50,"text":"Entrega el material"}]})
         with wave.open(io.BytesIO(audio),"rb") as wav:
