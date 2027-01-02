@@ -119,3 +119,24 @@ for(const record of cases){
  assert.equal(boot(store).studioSync.collect()[0].deleted,true);
  console.log('Studio OK · lote inválido, duplicado, fallo de escritura y baja');
 }
+async function checkApproval(){
+ const client=boot(),scene=cases[2];
+ const original={id:scene.gameId,title:scene.title,needsReview:true,material:'2 balones, 3 chinos',
+   development:'Recoge un chino y regresa.',updatedAt:scene.updated};
+ const approved={...original,needsReview:false,updatedAt:new Date(Date.parse(scene.updated)+5000).toISOString()};
+ client.games.push(approved);
+ client.studioSync.apply([{type:'studio-representation',id:'studio:'+scene.id,deleted:false,updatedAt:scene.updated,data:scene}]);
+ client.studioAutoEnabled=()=>true;
+ let calls=0;
+ client.studioAutoGenerate=async()=>{calls++;return {message:'generado'}};
+ const output={};
+ await client.studioAutoAfterSave([approved],output,{previousGame:original});
+ assert.equal(calls,0,'Aprobar sin cambiar la dinámica solicitó otra escena');
+ assert.match(output.textContent,/conserva/);
+ await client.studioAutoAfterSave([{...approved,material:'3 balones'}],output,{previousGame:original});
+ assert.equal(calls,1);
+ await client.studioAutoAfterSave([{...approved,development:'Sale botando'}],output,{previousGame:original});
+ assert.equal(calls,2);
+ console.log('Aprobación sin regenerar y cambios de dinámica OK');
+}
+checkApproval().catch(err=>{console.error(err);process.exitCode=1});

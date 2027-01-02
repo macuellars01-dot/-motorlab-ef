@@ -1807,11 +1807,25 @@ window.studioAutoNeedsUpdate=gameId=>{
  // generación anterior del motor.
  return (!!g&&(!rec.gameStamp||Date.parse(g.updatedAt||"")>Date.parse(rec.gameStamp)))||rec.motorStamp!==motorFor(g);
 };
+function keepReviewedPickup(game,previous,options){
+ if(!previous?.needsReview||game.needsReview||previous.id!==game.id||
+    !String(game.id).startsWith("video-")||options.standingRelay||options.reviewedVideo)return false;
+ const record=readyAutoRecord(String(game.id));
+ if(!record?.presentation||!record.objects.some(o=>o.kind==="chino"&&o.carryCues?.length))return false;
+ const normalize=value=>String(value??"").replace(/\s+/g," ").trim();
+ return ["title","description","material","space","type","organization","development","rules",
+         "groupings","students","videoUrl","variants","adaptations"].every(
+          key=>normalize(previous[key])===normalize(game[key]));
+}
 window.studioAutoAfterSave=async(games,output,options={})=>{
  if(!window.studioAutoEnabled())return;
  const reports=[];
  for(const g of games){
   if(g.needsReview&&!(options.reviewedVideo===true&&String(g.id).startsWith("video-"))){reports.push(g.title+": pendiente de revisar ficha");continue}
+  if(keepReviewedPickup(g,options.previousGame,options)){
+   reports.push(g.title+": se conserva la recogida revisada en Vídeo.");
+   continue;
+  }
   output.textContent="Ficha guardada. Generando 3D · "+g.title+"…";
   try{const result=await window.studioAutoGenerate(g.id,options);reports.push(g.title+": "+result.message)}catch(e){reports.push(g.title+": "+e.message+" Puedes usar Generar 3D automáticamente desde la ficha.")}
  }
