@@ -195,12 +195,31 @@
    const approveLabel=document.createElement('label');approveLabel.append(approval,' He revisado la propuesta y quiero guardar el juego y la representación en el NAS.');
    const save=document.createElement('button');save.type='button';save.className='primary';save.textContent='Guardar juego, vídeo y representación';
    const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cerrar';cancel.onclick=()=>dialog.close();
-   let previewFresh=!result.warning||['dodge','retrieve'].includes(plan.movement);
+   let previewFresh=!result.incomplete && result.objects.length>0 && (!result.warning||['dodge','retrieve'].includes(plan.movement));
    if(plan.movement==='retrieve')status.textContent='Azul: corredores. Rojo: lanzadores. Amarillo: chinos. La recogida se anima en Studio 3D.';
    if(plan.movement==='dodge')status.textContent='Vista previa del primer turno. Azul para corredores y rojo para lanzadores. Las líneas indican recorridos aproximados.';
    const updatePlan=()=>{plan.layout=settings.querySelector('[data-layout]').value;plan.movement=settings.querySelector('[data-move]').value;plan.skill=settings.querySelector('[data-skill]').value;const lanes=settings.querySelector('[data-lanes]');if(!lanes.checkValidity()||!lanes.value)throw Error('Revisa el número de calles.');plan.lanes=Number(lanes.value);for(const n of settings.querySelectorAll('[data-material]')){if(!n.checkValidity()||n.value==='')throw Error('Revisa las cantidades.');plan.materials[n.dataset.material]=Number(n.value)}};
    settings.oninput=()=>{previewFresh=false;approval.checked=false;status.textContent='Actualiza la vista previa después de cambiar la organización.'};
-   preview.onclick=async()=>{preview.disabled=true;const snapshot=()=>JSON.stringify([settings.querySelector('[data-layout]').value,settings.querySelector('[data-move]').value,settings.querySelector('[data-skill]').value,settings.querySelector('[data-lanes]').value,...[...settings.querySelectorAll('[data-material]')].map(n=>n.value)]);try{const before=snapshot();updatePlan();if(result.incomplete&&plan.movement==='none')throw Error('Indica el movimiento antes de generar la escena.');const updated=await api('preview',{ticket:result.ticket,plan});if(before!==snapshot()){previewFresh=false;status.textContent='La organización cambió. Actualiza de nuevo.';return}draw(updated.objects);previewFresh=true;approval.checked=false;status.textContent='Vista previa actualizada.'}catch(err){status.textContent=err.message}finally{preview.disabled=false}};
+   preview.onclick=async()=>{
+     if(preview.disabled||save.disabled)return;
+     preview.disabled=true;
+     previewFresh=false;
+     approval.checked=false;
+     const snapshot=()=>JSON.stringify(['layout','move','skill','lanes'].map(key=>settings.querySelector('[data-'+key+']').value)
+       .concat([...settings.querySelectorAll('[data-material]')].map(n=>n.value)));
+     try{
+       const before=snapshot();
+       updatePlan();
+       if(result.incomplete&&plan.movement==='none')throw Error('Indica el movimiento antes de generar la escena.');
+       const updated=await api('preview',{ticket:result.ticket,plan});
+       if(before!==snapshot()){status.textContent='La organización cambió. Actualiza de nuevo.';return}
+       if(!Array.isArray(updated?.objects)||!updated.objects.length)throw Error('La vista previa está vacía. Revisa la organización.');
+       draw(updated.objects);
+       previewFresh=true;
+       status.textContent='Vista previa actualizada.';
+     }catch(err){status.textContent=err.message}
+     finally{approval.checked=false;preview.disabled=false}
+   };
    save.onclick=async()=>{
      if(save.disabled||preview.disabled)return;
      if(!approval.checked||!previewFresh){status.textContent='Revisa la ficha y la vista previa antes de guardar.';return}
