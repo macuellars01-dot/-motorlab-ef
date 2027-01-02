@@ -1984,6 +1984,12 @@ def archive(data,descriptor):
     return ("/media/videos/ludo-importados/"+video.name,
             "/media/images/ludo-importados/"+poster.name)
 
+def review_plan(ticket, raw):
+    plan=clean_plan(raw, ticket["students"])
+    if ticket.get("incomplete") and plan["movement"]=="none":
+        fail("Vista incompleta. La escena está inmóvil. Revisa el movimiento antes de guardar la representación.")
+    return plan
+
 def commit(payload,secret,existing,sync):
     value=verify(payload.get("ticket"),secret)
     descriptor,students=value["source"],value["students"]
@@ -1993,9 +1999,7 @@ def commit(payload,secret,existing,sync):
     if payload.get("reviewed") is not True:
         fail("Revisa y confirma la ficha y la representación.")
     game=clean_game(payload.get("game"))
-    plan=clean_plan(payload.get("plan"),students)
-    if value.get("incomplete") and plan["movement"]=="none":
-        fail("Vista incompleta. La escena está inmóvil. Revisa el movimiento antes de guardar la representación.")
+    plan=review_plan(value,payload.get("plan"))
     if (plan["movement"]=="none" and not any(plan["materials"].values())
             and re.search(r"corredor|carrera", game["development"], re.I)
             and re.search(r"conos?|pelotas?", game["material"], re.I)):

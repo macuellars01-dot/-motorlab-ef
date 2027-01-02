@@ -562,7 +562,8 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     if path.endswith("/preview"):
                         ticket=video_ai.verify(payload.get("ticket"),TOKEN)
-                        result={"objects":video_ai.scene(payload.get("plan"),ticket["students"])}
+                        plan=video_ai.review_plan(ticket,payload.get("plan"))
+                        result={"objects":video_ai.scene(plan,ticket["students"])}
                     else:
                         from catalog_bridge import full_catalog
                         with psycopg.connect() as db:
