@@ -1353,6 +1353,7 @@ def motion_details(data):
             step = max(0.5, duration(src)/48)
             ffmpeg(["-f","mov","-threads","1","-i",str(src),"-map","0:v:0","-an",
                     "-vf",f"setpts=PTS-STARTPTS,fps=1/{step:.8f},"
+                    "crop=iw:'min(ih,max(iw,ih*0.60))':0:'(ih-oh)*0.60',"
                     "scale=384:384:force_original_aspect_ratio=decrease:force_divisible_by=2,"
                     "pad=384:384:(ow-iw)/2:(oh-ih)/2,tile=3x4",
                     "-frames:v","4","-threads","1","-q:v","3",str(Path(tmp)/"view%d.jpg")],20)
@@ -1688,13 +1689,13 @@ def _proposal(payload,secret,descriptor,data,students):
     if details:
         body["contents"][0]["parts"].extend(details)
         body["contents"][0]["parts"].append({"text":
-            "Contrasta el vídeo completo con los detalles del inicio. Para cada objeto compara su posición "
+            "Contrasta el vídeo completo con las láminas cronológicas de todo el clip. En vertical son recortes de detalle. Usa el vídeo original para lo que quede fuera. Ignora marcas de agua y dibujos superpuestos. No unas participantes distintos al cambiar de plano. Para cada objeto compara su posición "
             "en el suelo antes y después del contacto y las manos durante el regreso. Diferencia rodear, "
             "tocar y transportar. No des por observado un gesto oculto. Incluye la evidencia en secuencia "
             "y refleja la misma acción en development. No cuentes los detalles como turnos adicionales."})
     body["systemInstruction"]["parts"][0]["text"] += (
         " Antes de redactar la ficha, completa contactos para los giros o contactos con material. "
-        " Compara la silueta en el suelo, al levantar y durante la vuelta. Un chino es un marcador bajo "
+        " Compara la silueta en el suelo, al levantar y durante la vuelta. Distingue un cono alto de un chino. Un chino es un marcador bajo "
         "con base ancha y perfil aplanado. Busca curvatura esférica para una pelota. Si la mano oculta "
         "el objeto, no copies el nombre del proyectil lateral. Contrasta otro turno sin asumir que coinciden. "
         " En objeto_en_mano identifica solo lo visible en la mano después del contacto. Usa desconocido si no se ve la forma. Usa el mismo instante inicial que en la secuencia. "
