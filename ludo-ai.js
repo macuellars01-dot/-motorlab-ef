@@ -144,8 +144,9 @@ function reviewGames(draft,onSaved){
      }
      renderHome();
      out.textContent='Copia local. Comprobando sincronización…';
-     out.textContent=getSettings().token&&await syncNow()?'Confirmado por el NAS':'Copia local. Pendiente del NAS.';
-     await window.studioAutoAfterSave?.(created,out);
+     const synced=getSettings().token&&await syncNow();
+     out.textContent=synced?'Confirmado por el NAS':'Copia local. Pendiente del NAS.';
+     if(synced)await window.studioAutoAfterSave?.(created,out);
    }catch(err){out.textContent=err.message}
  };
  if(window.studioAutoControls)proposalForm.append(window.studioAutoControls());
@@ -382,6 +383,7 @@ if(req.mode){
  proposal=null;lastDraft=null;history=[];importBtn.hidden=true;log.replaceChildren();
  if(req.n<1||req.n>(req.mode==='new'?10:100)){line('Sistema','Puedes pedir de 1 a 10 juegos nuevos o hasta 100 de la biblioteca.');return}
  if(req.mode==='local'){line('Tú',prompt);showLibrary(req);input.value='';return}
+ try{if(offerLocalGame(prompt,req))return}catch(err){line('Sistema',err.message);return}
 }
 const settings=getAiSettings();if(!settings.token)advanced.open=true;if(!settings.url||!settings.token){line('Sistema','Configura primero la sincronización con el NAS.');return}const button=form.querySelector('button');if(button.disabled||sessionButton.disabled)return;button.disabled=true;proposal=null;importBtn.hidden=true;line('Tú',prompt);
 try{const catalog=candidates([focus?.title,prompt].join(' '));
@@ -740,6 +742,44 @@ advanced.append(navigation,controls,connect,panel.querySelector('#chatgptText'),
 panel.querySelector('h2').after(focusBox,focusClear,form,log,importBtn,advanced);
 input.placeholder='Búscame cinco juegos de cooperación de mi biblioteca o invéntame tres juegos con balón para 5.º de Primaria.';
 input.style.fontSize='16px';
+function localTeamCard(prompt){
+ const req=gameRequest(prompt),q=req.q||'';
+ if(req.mode!=='new'||req.n!==1||!/\bequipos\b/.test(q)||!/\b(?:un|1) (?:balon|pelota)\b/.test(q)
+    ||!/\b(?:dos|2) porterias\b/.test(q)||!/\bpetos\b/.test(q))return null;
+ // No sustituir restricciones adicionales por una plantilla genérica.
+ const allowed=new Set('quiero necesito dame propon proponme inventa inventame crea creame genera generame disena disename prepara preparame un 1 juego original nuevo que no este exista dentro de mi la biblioteca ludoteca fuera del en el con se utilice utilicen use usen utilizar usando equipos dos 2 las los balon pelota porterias y petos para diferenciar a por favor donde haya tenga sea'.split(' '));
+ if(/\b(?:un|1) equipo\b|\b(?:dos|2) petos\b/.test(q)||q.split(' ').some(w=>!allowed.has(w))||/\bno (?!este |exista |haya )/.test(q))return null;
+ if((q.match(/\b(?:balon|pelota)\b/g)||[]).length!==1||/\b(?:no haya|no exista|no este) (?!dentro|en)/.test(q))return null;
+ const card={title:'Triángulo con cambio de banda',material:'1 balón, 2 porterías y petos de dos colores',
+ description:'Dos equipos encadenan tres pases con las manos antes de tirar a la portería rival. El segundo pase debe cambiar de banda.',
+ objectives:'Buscar líneas de pase y ocupar espacios libres.',age:'10-12 años',groupings:'Dos equipos con petos de distinto color',space:'Pista polideportiva',intensity:'Media',type:'Cooperación y oposición',
+ organization:'Cada equipo defiende una portería. Se distinguen dos bandas usando las líneas de la pista.',
+ development:'El primer equipo inicia en su mitad. Tras recibir, se puede pivotar. El segundo pase cruza de una banda a la otra. Tras el tercero se habilita el tiro. La defensa intercepta sin contacto.',
+ rules:'Un gol válido suma un punto. Tras gol, pérdida o pase de banda omitido cambia la posesión y se reinicia la cuenta. Gana quien más puntos tenga en cinco minutos.',
+ safety:'Sin contacto ni lanzamientos a compañeros. Usar porterías fijadas y balón blando.',variants:'Alternar la banda de inicio.',adaptations:'Permitir un bote antes de recibir.',source:'Propuesta local por plantilla · revisar coincidencias',needsReview:true};
+ return card;
+}
+function offerLocalGame(prompt,req){
+ const mode=provider();
+ if(req.mode!=='new'||!['auto','simulated'].includes(mode))return false;
+ const g=localTeamCard(prompt);
+ if(!g){
+   if(mode==='auto')return false;
+   line('Sistema','El motor local todavía no cubre esta petición. No se ha consultado ningún proveedor externo.');
+   return true;
+ }
+ line('Tú',prompt);
+ if(games.some(x=>normalizeGameImportTitle(x.title)===normalizeGameImportTitle(g.title))||similarGames(g).some(x=>x.score>=0.65)){
+   line('Sistema','Ya existe una propuesta igual o muy similar. No se ha generado otra ni se ha consultado ningún proveedor externo.');
+   return true;
+ }
+ const draft={format:'ludomundo-games-import-v1',games:[g]};
+ const result=validateGamesImport(draft);
+ line('Motor local','Propuesta por plantilla. Revisa las coincidencias antes de importar. Sin consulta externa.');
+ showGameCards(result,draft);
+ input.value='';
+ return true;
+}
 function gameRequest(prompt){
  const q=normalize(prompt).replace(/[^a-z0-9]+/g,' ').trim();
  if(/\b(sesiones?|sesion|unidad|unidades|diagrama|adapta|adaptame|explica|explicame)\b/.test(q)||q.startsWith('prepara una ficha a partir'))return {};

@@ -2130,7 +2130,37 @@ function validRecord(r){return r&&typeof r.id==="string"&&r.id.length<=150&&type
 function validPoint(p){return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=20&&p.x<=780&&p.y>=20&&p.y<=460&&(!("at"in p)||Number.isInteger(p.at)&&p.at>=0&&p.at<=100)}
 function validProps(p){if(p===undefined)return true;if(!p||typeof p!=="object"||Array.isArray(p)||!Object.keys(p).length)return false;const limits={width:[.05,5],height:[.05,5],depth:[.05,5],weightKg:[0,100],friction:[0,1],restitution:[0,1]};for(const [k,v] of Object.entries(p)){if(k==="soft"){if(typeof v!=="boolean")return false;continue}if(!Object.hasOwn(limits,k)||typeof v!=="number"||!Number.isFinite(v)||v<limits[k][0]||v>limits[k][1])return false}return true}
 function writeTombs(next){try{localStorage.setItem(tombKey,JSON.stringify(next));tombs=next;return true}catch(e){msg("No se pudo registrar la eliminación.");return false}}
-function mergeStudio(items){if(!items.some(r=>r.type==="studio-representation"))return;const map=new Map(records.map(r=>[r.id,r])),deleted={...tombs};for(const item of items){if(item.type!=="studio-representation"||typeof item.id!=="string"||!item.id.startsWith("studio:")||!Number.isFinite(Date.parse(item.updatedAt)))continue;const id=item.id.slice(7),remote=Date.parse(item.updatedAt),local=Date.parse(map.get(id)?.updated||"")||0,tomb=Date.parse(deleted[id]||"")||0;if(item.deleted){map.delete(id);deleted[id]=item.updatedAt}else if(validRecord(item.data)&&item.data.id===id){map.set(id,{...item.data,updated:item.updatedAt});delete deleted[id]}}if(!writeTombs(deleted)||!persist([...map.values()]))throw Error("No se pudo guardar la sincronización local.");if(opened&&!records.some(r=>r.id===opened)){opened=null;q("[data-update]").disabled=true}listRecords()}
+function mergeStudio(items){
+ const batch=items.filter(r=>r.type==="studio-representation");
+ if(!batch.length)return;
+ if(!storageOK)throw Error("La biblioteca local de Studio no se pudo leer.");
+ const map=new Map(records.map(r=>[r.id,r])),deleted={...tombs},seen=new Set();
+ for(const item of batch){
+  if(typeof item.id!=="string"||!item.id.startsWith("studio:")||!Number.isFinite(Date.parse(item.updatedAt)))
+   throw Error("Referencia de Studio no válida. No se aplicó el lote.");
+  const id=item.id.slice(7);
+  if(!id||seen.has(id))throw Error("Identificador de Studio vacío o duplicado. No se aplicó el lote.");
+  seen.add(id);
+  if(item.deleted===true){
+   map.delete(id);deleted[id]=item.updatedAt;
+  }else{
+   if(!validRecord(item.data)||item.data.id!==id)
+    throw Error("Representación de Studio incompatible ("+id+"). No se aplicó el lote.");
+   map.set(id,{...item.data,updated:item.updatedAt});delete deleted[id];
+  }
+ }
+ const previous=tombs;
+ if(!writeTombs(deleted))throw Error("No se pudieron guardar las bajas de Studio.");
+ if(!persist([...map.values()])){
+  if(!writeTombs(previous)){
+   storageOK=false;
+   throw Error("No se pudieron restaurar las bajas. Sincronización de Studio detenida.");
+  }
+  throw Error("No se pudo guardar la sincronización local de Studio.");
+ }
+ if(opened&&!records.some(r=>r.id===opened)){opened=null;q("[data-update]").disabled=true}
+ listRecords();
+}
 window.studioSync={
  collect(){
    if(!storageOK||!records.every(validRecord))throw Error('Revisa la biblioteca Studio');
@@ -3387,7 +3417,7 @@ function floorReachAngle(base,span,reach,angle){
  return Math.max(0,Math.min(.62,angle-Math.acos(Math.max(-1,Math.min(1,limit)))));
 }
 function floorTool(o){
- const shapes={pica:[0,.035,.045],aro:[.45,.02,.05],aro_grande:[.475,.025,.05],aro_pequeno:[.25,.015,.04]};
+ const shapes={chino:[0,.02,.13],pica:[0,.035,.045],aro:[.45,.02,.05],aro_grande:[.475,.025,.05],aro_pequeno:[.25,.015,.04]};
  if(!Object.hasOwn(shapes,o.kind)||o.carryCues?.length!==1||o.carryCues[0].coPlayer!=null||
     o.passSequence?.length||o.underbote||o.shotLink)return null;
  const [r,t,h]=shapes[o.kind],s=o.scale||1;
@@ -4536,12 +4566,14 @@ function poseRealistic(m,o,moving,seconds){
    const arm=carrier.pose.arms[1],tip=arm.userData.tip;
    const angle=-(tool.angle||0)*Math.PI/180;
    const axis=new T.Vector3(Math.cos(angle),0,-Math.sin(angle));
-   const ground=new T.Vector3(anchor.x,height+tube,anchor.z);
+   // Altura de la muñeca sobre la palma del avatar v0.8.
+   const palm=tool.kind==="chino" ? .042*(player.scale||1) : 0;
+   const ground=new T.Vector3(anchor.x,height+tube+palm,anchor.z);
    const shoulder=arm.getWorldPosition(new T.Vector3());
    const offset=shoulder.clone().sub(ground);offset.y=0;
    const radial=offset.lengthSq()>1e-8?offset.normalize():forward.clone().negate();
    if(radius)ground.addScaledVector(radial,radius);
-   else ground.addScaledVector(axis,Math.max(-.35,Math.min(.35,shoulder.clone().sub(ground).dot(axis))));
+   else if(tool.kind!=="chino")ground.addScaledVector(axis,Math.max(-.35,Math.min(.35,shoulder.clone().sub(ground).dot(axis))));
    if(w){
     const elbow=arm.userData.joint.getWorldPosition(new T.Vector3());
     const reach=shoulder.distanceTo(elbow)+elbow.distanceTo(tip.getWorldPosition(new T.Vector3()));
@@ -4574,12 +4606,24 @@ function poseRealistic(m,o,moving,seconds){
       arm.getWorldPosition(shoulder);
      }
     }
-    const d=shoulder.distanceTo(ground),target=ground.clone();
-    if(d>reach*.999)target.lerp(shoulder,1-reach*.999/d);
+    const target=ground.clone();
+    if(palm&&elapsed>0)target.y+=.045*smooth01(Math.min(1,elapsed/.1));
+    const targetDistance=target.distanceTo(shoulder);
+    if(targetDistance>reach*.999)target.lerp(shoulder,1-reach*.999/targetDistance);
     for(let n=0;n<8;n++){
      const result=window.StudioRealistic.aimArm(carrier.avatar,1,target,w);
      if(!result?.ok||result.distance<.003||w<.98)break;
     }
+   }
+   if(palm&&(elapsed>=0||w)){
+    const up=new T.Vector3(0,1,0);
+    const side=forward.clone().cross(up);
+    const orientation=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(side,forward,up));
+    const local=tip.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(orientation);
+    const bases=carrier.avatar.deltaBases??=new Map();
+    if(!bases.has(tip))bases.set(tip,tip.quaternion.clone());
+    tip.quaternion.slerp(local,elapsed>=0?1:w);
+    tip.updateMatrixWorld(true);
    }
    if(elapsed<=0){
     item.g.rotation.y=angle;
@@ -4587,7 +4631,8 @@ function poseRealistic(m,o,moving,seconds){
    }
    const lift=smooth01(Math.min(1,elapsed/.4));
    const hand=tip.getWorldPosition(new T.Vector3());
-   const grip=ground.clone().lerp(hand,smooth01(Math.min(1,elapsed/.075)));
+   const gripTime=tool.kind==="chino"? 0.04 : 0.075;
+   const grip=ground.clone().lerp(hand,smooth01(Math.min(1,elapsed/gripTime)));
    const initial=radius?Math.atan2(-radial.x,-radial.z):angle;
    const final=radius?yaw:yaw-Math.PI/2;
    const rotation=initial+lift*Math.atan2(Math.sin(final-initial),Math.cos(final-initial));
@@ -4600,7 +4645,7 @@ function poseRealistic(m,o,moving,seconds){
     const along=(ground.x-anchor.x)*axis.x+(ground.z-anchor.z)*axis.z;
     item.g.position.addScaledVector(new T.Vector3(Math.cos(rotation),0,-Math.sin(rotation)),-along*(1-lift));
    }
-   item.g.position.y=Math.max(0,grip.y-height-tube)+radius*Math.sin(tilt);
+   item.g.position.y=Math.max(0,grip.y-height-tube-palm)+radius*Math.sin(tilt);
   }
   // Una misma transformación para la carga y los cuatro puntos de contacto.
   for(const tool of objects){

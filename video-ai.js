@@ -164,7 +164,7 @@
    for(const [kind,name] of Object.entries(names)){const l=document.createElement('label'),n=document.createElement('input');l.textContent=name;n.type='number';n.min=0;n.max=100;n.value=plan.materials[kind]||0;n.dataset.material=kind;l.append(n);settings.append(l)}
    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 800 480');svg.setAttribute('aria-label','Vista previa ilustrativa de la representación');svg.style.cssText='width:100%;background:#17684e;border-radius:8px;display:block';
    function draw(objects){
-     svg.replaceChildren();
+     svg.style.display='';svg.pendingMessage?.remove();svg.replaceChildren();
      const add=(tag,attrs)=>{const node=document.createElementNS(svg.namespaceURI,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);svg.append(node)};
      add('rect',{x:20,y:20,width:760,height:440,fill:'none',stroke:'#c7f2db'});
      for(const o of objects){
@@ -182,7 +182,13 @@
      const unavailable=[...new Set(objects.map(o=>o.kind).filter(k=>k!=="alumno"&&window.LudoCatalog&&!window.LudoCatalog.material(k)))];
      const materialStatus=settings.querySelector('[data-unavailable-materials]');if(materialStatus)materialStatus.textContent=unavailable.length?'Material no disponible en el catálogo central: '+unavailable.join(', ')+'. Se conserva la vista previa básica.':'';
    }
-   draw(result.objects);
+   if(result.incomplete){
+     svg.style.display='none';
+     const missing=document.createElement('p');
+     missing.textContent='Vista pendiente. No hay información suficiente para representar el movimiento. Se mantienen los datos disponibles de la ficha.';
+
+     svg.pendingMessage=missing;
+   }else draw(result.objects);
    const preview=document.createElement('button');preview.textContent='Actualizar vista previa';preview.type='button';
    const status=document.createElement('p');status.setAttribute('role','status');
    const approval=document.createElement('input');approval.type='checkbox';
@@ -194,7 +200,7 @@
    if(plan.movement==='dodge')status.textContent='Vista previa del primer turno. Azul para corredores y rojo para lanzadores. Las líneas indican recorridos aproximados.';
    const updatePlan=()=>{plan.layout=settings.querySelector('[data-layout]').value;plan.movement=settings.querySelector('[data-move]').value;plan.skill=settings.querySelector('[data-skill]').value;const lanes=settings.querySelector('[data-lanes]');if(!lanes.checkValidity()||!lanes.value)throw Error('Revisa el número de calles.');plan.lanes=Number(lanes.value);for(const n of settings.querySelectorAll('[data-material]')){if(!n.checkValidity()||n.value==='')throw Error('Revisa las cantidades.');plan.materials[n.dataset.material]=Number(n.value)}};
    settings.oninput=()=>{previewFresh=false;approval.checked=false;status.textContent='Actualiza la vista previa después de cambiar la organización.'};
-   preview.onclick=async()=>{preview.disabled=true;const snapshot=()=>JSON.stringify([settings.querySelector('[data-layout]').value,settings.querySelector('[data-move]').value,settings.querySelector('[data-skill]').value,settings.querySelector('[data-lanes]').value,...[...settings.querySelectorAll('[data-material]')].map(n=>n.value)]);try{const before=snapshot();updatePlan();const updated=await api('preview',{ticket:result.ticket,plan});if(before!==snapshot()){previewFresh=false;status.textContent='La organización cambió. Actualiza de nuevo.';return}draw(updated.objects);previewFresh=true;approval.checked=false;status.textContent='Vista previa actualizada.'}catch(err){status.textContent=err.message}finally{preview.disabled=false}};
+   preview.onclick=async()=>{preview.disabled=true;const snapshot=()=>JSON.stringify([settings.querySelector('[data-layout]').value,settings.querySelector('[data-move]').value,settings.querySelector('[data-skill]').value,settings.querySelector('[data-lanes]').value,...[...settings.querySelectorAll('[data-material]')].map(n=>n.value)]);try{const before=snapshot();updatePlan();if(result.incomplete&&plan.movement==='none')throw Error('Indica el movimiento antes de generar la escena.');const updated=await api('preview',{ticket:result.ticket,plan});if(before!==snapshot()){previewFresh=false;status.textContent='La organización cambió. Actualiza de nuevo.';return}draw(updated.objects);previewFresh=true;approval.checked=false;status.textContent='Vista previa actualizada.'}catch(err){status.textContent=err.message}finally{preview.disabled=false}};
    save.onclick=async()=>{
      if(!approval.checked||!previewFresh){status.textContent='Revisa la ficha y la vista previa antes de guardar.';return}
      save.disabled=cancel.disabled=preview.disabled=true;status.textContent='Guardando en el NAS…';
@@ -219,6 +225,7 @@
    dialog.addEventListener('cancel',ev=>{if(save.disabled)ev.preventDefault()});
    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
    dialog.append(heading,notice,observed,matches,grid,settings,svg,preview,approveLabel);
+   if(svg.pendingMessage)svg.before(svg.pendingMessage);
    if(result.students>=3 && !result.teacherCorrection){
      const fix=document.createElement('details');
      const summary=document.createElement('summary');summary.textContent='Corregir la dinámica si la IA se ha equivocado';
@@ -250,7 +257,7 @@
            development:seq.map(s=>s.paso+'. '+s.actor+' · '+s.accion).join('\n'),
            rules:'Se vuelve con un chino en la mano. Sin confirmar la consecuencia de un impacto, la puntuación y el final del juego.',
            variants:'Por confirmar',adaptations:'Por confirmar',safety:'Propuesta docente: usar pelotas de espuma y evitar lanzamientos a la cabeza.'};
-         review({...result,teacherCorrection:true,game:corrected,plan:next,objects:updated.objects,
+         review({...result,incomplete:false,teacherCorrection:true,game:corrected,plan:next,objects:updated.objects,
            pedagogical:{secuencia:seq},aclaraciones:[],fidelityWarnings:[],
            reply:'Dinámica confirmada por el docente. Se conserva el enlace de origen.',
            warning:'Corrección docente. Se proponen '+balls+' lanzadores y 4 chinos. Cantidades y tiempos ilustrativos.'},req);

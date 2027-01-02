@@ -680,15 +680,36 @@ def lateral_plan(game, model, raw, students, warnings):
             raw = dict(raw, materials={k:v for k,v in counts.items() if k!="pelota_foam"})
             if not raw["materials"].get("ball") and counts.get("pelota_foam"):
                 raw["materials"]["ball"]=counts["pelota_foam"]
+    # Una recogida y una vuelta de personas distintas no forman un turno.
+    pickup=r"\b(?:recog|rob|cog|toma)\w*[^.]{0,25}\b(?:chinos?|conos? bajos?|conos? planos?)\b"
+    returning=r"\b(?:regres|vuelv|retorn)\w*[^.]{0,55}\b(?:chinos?|conos? bajos?|conos? planos?)\b"
+    def recorded_return():
+        carrying=set()
+        for row in steps:
+            actor=str(row.get("actor") or "").strip().casefold()
+            action=row["accion"].casefold()
+            if re.search(r"\b(?:intenta|quizá|podría|sin|no|parece|suelta|deja|pierde)\b",action):
+                carrying.discard(actor)
+                continue
+            match=re.search(pickup,action)
+            if match:
+                carrying.add(actor)
+                action=action[match.end():]
+            if actor in carrying and re.search(returning,action):
+                return True
+        return False
     if (students >= 3 and "lateral" in text and "lanzador" in text
             and any(re.search(throw + r"[^.]{0,40}(pelota|bal[oó]n)", a) for a in actions)
-            and re.search(r"(recog|rob|cog|toma)\w*[^.]{0,25}(chino|cono bajo|cono plano)", positive)
-            and re.search(r"(regres|vuelv|retorn)\w*[^.]{0,55}(chino|cono bajo|cono plano)", positive)):
+            and recorded_return()):
         counts = raw.get("materials") if isinstance(raw,dict) else None
         counts = counts if isinstance(counts,dict) else {}
+        inventory=partial_inventory(game.get("material",""),students)
         def quantity(key):
             n = counts.get(key)
-            return n if type(n) is int and 1 <= n <= 12 else 4
+            if type(n) is int and 1 <= n <= 12:
+                return n
+            explicit=inventory.get(key,0)
+            return explicit if 1<=explicit<=12 else 4
         plan = retrieval_plan(students, quantity("ball"), quantity("disc"))
         warnings.append("Se representa el primer turno con recogida y regreso. Revisa las cantidades y los tiempos propuestos.")
         return plan
@@ -1309,8 +1330,10 @@ def identity(descriptor):
     key=descriptor.get("sha") or youtube_id(descriptor.get("url"))
     return "video-"+str(key)
 
-def sign(descriptor,students,secret):
+def sign(descriptor,students,secret,*,incomplete=False):
     value=dict(source=descriptor,students=students,issued=int(time.time()))
+    if incomplete:
+        value["incomplete"]=True
     raw=json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=False).encode()
     return base64.urlsafe_b64encode(raw).decode()+"."+hmac.digest(secret,raw,"sha256").hex()
 
@@ -1342,6 +1365,17 @@ def duplicate(descriptor,existing):
             return game
     return None
 
+def partial_inventory(material,students):
+    """Solo cantidades explícitas sin alternativas ni inferencias de transporte."""
+    counts={}
+    for token in re.split(r"[,;+]|\s+y\s+",material.lower()):
+        m=re.fullmatch(r"\s*(\d{1,2})\s+(pelotas?(?: de foam)?|bal[oó]n(?:es)?|conos? bajos?|chinos?|conos?)\s*\.?\s*",token)
+        if not m:
+            return {}
+        kind="ball" if m[2].startswith(("pelota","bal")) else "disc" if "bajo" in m[2] or "chino" in m[2] else "cone"
+        counts[kind]=counts.get(kind,0)+int(m[1])
+    return counts if students+sum(counts.values())<=100 else {}
+
 def motion_details(data):
     """Provide consecutive views of short interactions without a second model call."""
     if not data or len(data)>MAX_VIDEO:
@@ -1350,20 +1384,29 @@ def motion_details(data):
         with tempfile.TemporaryDirectory(prefix="ludo-detail-") as tmp:
             src=Path(tmp)/"source.mp4"
             src.write_bytes(data)
-            step = max(0.5, duration(src)/48)
-            ffmpeg(["-f","mov","-threads","1","-i",str(src),"-map","0:v:0","-an",
-                    "-vf",f"setpts=PTS-STARTPTS,fps=1/{step:.8f},"
-                    "crop=iw:'min(ih,max(iw,ih*0.60))':0:'(ih-oh)*0.60',"
-                    "scale=384:384:force_original_aspect_ratio=decrease:force_divisible_by=2,"
-                    "pad=384:384:(ow-iw)/2:(oh-ih)/2,tile=3x4",
-                    "-frames:v","4","-threads","1","-q:v","3",str(Path(tmp)/"view%d.jpg")],20)
+            length=duration(src)
+            # Dos láminas densas para el primer turno y dos para el resto.
+            split=min(24.0,length/2)
+            spans=[(0,length)] if length<=24 else [(0,split),(split,length-split)]
+            views=[]
+            for batch,(start,span) in enumerate(spans):
+                step=max(0.5,span/(48 if length<=24 else 24))
+                ffmpeg(["-f","mov","-threads","1","-ss",str(start),"-i",str(src),
+                        "-map","0:v:0","-an","-vf",
+                        f"setpts=PTS-STARTPTS,trim=duration={span:.8f},fps=1/{step:.8f}:round=up,"
+                        "crop=iw:'min(ih,max(iw,ih*0.60))':0:'(ih-oh)*0.60',"
+                        "scale=384:384:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+                        "pad=384:384:(ow-iw)/2:(oh-ih)/2,tile=3x4",
+                        "-frames:v","4" if length<=24 else "2","-threads","1","-q:v","3",str(Path(tmp)/f"view{batch}-%d.jpg")],20)
+                views.extend((path,start+i*12*step,step) for i,path in
+                             enumerate(sorted(Path(tmp).glob(f"view{batch}-*.jpg"))))
             parts=[]
             budget=2*1024*1024
-            for i,path in enumerate(sorted(Path(tmp).glob("view*.jpg"))):
+            for path,offset,step in views:
                 budget-=path.stat().st_size
                 if budget<0:
                     break
-                parts.extend([{"text":f"Detalle desde ~{12*i*step:g} s del mismo vídeo, en filas de izquierda a derecha, cada {step:.3g} s. Ignora celdas vacías."},
+                parts.extend([{"text":f"Detalle desde ~{offset:g} s del mismo vídeo, en filas de izquierda a derecha, cada {step:.3g} s. Ignora celdas vacías."},
                               {"inlineData":{"mimeType":"image/jpeg","data":base64.b64encode(path.read_bytes()).decode()}}])
             return parts
     except (ImportError,OSError,AIValidationError):
@@ -1376,15 +1419,22 @@ def contact_plan(result, game, model, students, warnings):
         return None
 
     def interval(value):
-        m = re.fullmatch(r"\s*(?:(\d+):)?(\d+)\s*s?(?:\s*[-–]\s*(?:(\d+):)?(\d+)\s*s?)?\s*", str(value))
+        m = re.fullmatch(r"\s*(?:(\d+):)?(\d+(?:[.,]\d+)?)\s*s?(?:\s*[-–]\s*(?:(\d+):)?(\d+(?:[.,]\d+)?)\s*s?)?\s*", str(value))
         if not m:
             return None
-        start = 60*int(m[1] or 0)+int(m[2])
-        end = 60*int(m[3] or 0)+int(m[4]) if m[4] else start
+        start = 60*int(m[1] or 0)+float(m[2].replace(",", "."))
+        end = 60*int(m[3] or 0)+float(m[4].replace(",", ".")) if m[4] else start
         return (start, end) if start <= end else None
 
     def overlaps(a, b):
-        return b and (a[0] == b[0] or max(a[0], b[0]) < min(a[1], b[1]))
+        if not b:
+            return False
+        # Un instante pertenece al turno que empieza en él, no al anterior.
+        if a[0] == a[1]:
+            return a[0] == b[0] or b[0] < a[0] < b[1]
+        if b[0] == b[1]:
+            return a[0] <= b[0] < a[1]
+        return max(a[0], b[0]) < min(a[1], b[1])
 
     rows = model["secuencia"]
     for i, step in enumerate(rows):
@@ -1395,6 +1445,13 @@ def contact_plan(result, game, model, students, warnings):
                 r"\b(no|sin|parece|intenta|quizá)\b", action):
             continue
         instant = interval(step.get("nota"))
+        # Algunos proveedores añaden el intervalo al final de la acción.
+        embedded = re.search(r"(?:^|[,;(]\s*|\[)(\d{1,3}(?::\d\d)?\s*[-–]\s*\d{1,3}(?::\d\d)?\s*s)\s*[\]).]?\s*$", action)
+        if embedded:
+            timing = interval(embedded[1])
+            if not timing or (instant and not overlaps(instant,timing)):
+                continue
+            instant = timing
         if instant is None:
             continue
         back = next((r for r in rows[i+1:] if r.get("actor")==step.get("actor")
@@ -1402,7 +1459,9 @@ def contact_plan(result, game, model, students, warnings):
                          r"\b(retorna|regresa|vuelve|corre de vuelta|vuelve corriendo)\b",
                          r["accion"], re.I) and not re.search(
                          r"\b(no|intenta|quizá)\b", r["accion"], re.I)), None)
-        if not back:
+        if not back or re.search(
+                r"\b(?:manos? vacías?|sin (?:el |un |ningún )?(?:chino|cono|material|objeto|llevar|nada))\b",
+                back["accion"], re.I):
             continue
         context = " ".join((back["accion"], game["description"], game["development"]))
         if not re.search(r"(?:esquiv|evit)\w*.{0,55}lanzamientos? laterales?", context, re.I):
@@ -1412,11 +1471,21 @@ def contact_plan(result, game, model, students, warnings):
         if len(matches)!=1:
             continue
         c=matches[0]
+        actor=str(c.get("actor","")).casefold()
+        if re.search(r"lanzador|defensor|oponente", actor):
+            continue
+        def identifier(value):
+            return re.sub(r"^(?:corredor[a]?|participante|jugador[a]?)[ _-]*", "",str(value).strip().casefold())
+        left,right=identifier(step.get("actor")),identifier(actor)
+        if left and right and left!=right:
+            continue
         if not re.search(r"sin posesión|vacías|sin objeto",str(c.get("manos_antes")),re.I):
             continue
         after=str(c.get("manos_despues","")).lower()
         held=str(c.get("objeto_en_mano","desconocido")).lower()
-        if held=="chino" and after.strip() in ("chino","un chino","cono bajo"):
+        if held.strip() in ("cono bajo","cono plano","chino","un chino"):
+            held="chino"
+        if held=="chino" and after.strip() in ("chino","un chino","cono bajo","cono plano"):
             after="sostiene un chino"
         if not re.search(r"posesión|sostiene|lleva|sujeta",after) or re.search(
                 r"\b(no|sin|vacías|parece|quizá)\b",after):
@@ -1434,6 +1503,8 @@ def contact_plan(result, game, model, students, warnings):
         step.update(accion="Recoge "+item+" al fondo",material=item,certeza="inferido")
         back.update(accion="Regresa con "+item+" esquivando los lanzamientos laterales",
                     material=item,certeza="inferido")
+        inventory=partial_inventory(game["material"], students)
+        original_material=game["material"]
         game.update(description="El corredor esquiva los lanzamientos laterales, recoge "+item+
                     " al fondo y vuelve al punto de partida con él [inferido].",
                     development="1. Sale hacia el fondo de la pista.\\n2. Recoge "+item+
@@ -1444,10 +1515,19 @@ def contact_plan(result, game, model, students, warnings):
             game["rules"]="Revisar las reglas de giro y la consecuencia de un impacto antes de guardar."
         raw=result.get("plan")
         counts=raw.get("materials") if isinstance(raw,dict) else {}
-        def number(*keys):
-            return next((counts[k] for k in keys if isinstance(counts,dict)
-                         and type(counts.get(k)) is int and 1<=counts[k]<=12),4)
-        return retrieval_plan(students, number("ball","pelota_foam"),number("disc"))
+        if inventory.get("disc") and inventory.get("ball") and held=="chino":
+            game["material"]=original_material
+        def quantity(kind,*aliases):
+            explicit=inventory.get(kind,0)
+            fallback=explicit if 1<=explicit<=12 else 4
+            return next((counts[k] for k in (kind,*aliases) if isinstance(counts,dict)
+                         and type(counts.get(k)) is int and 1<=counts[k]<=12),fallback)
+        balls=quantity("ball","pelota_foam")
+        discs=quantity("disc")
+        if (inventory.get("ball",balls)!=min(balls,students-2)
+                or inventory.get("disc",discs)!=discs):
+            warnings.append("Las cantidades de la escena difieren de la ficha. Revisa el material.")
+        return retrieval_plan(students,balls,discs)
     return None
 
 
@@ -1467,11 +1547,44 @@ def elimination_claim(part):
                 and not re.search(r"\b(?:sin eliminación|no hay eliminación|no se elimina|no queda eliminado|no determinable|no se observa|por confirmar)\b",part,re.I))
 
 
+def order_video_steps(model):
+    """Conservar el orden recibido si algún instante es ambiguo."""
+    rows=model["secuencia"]
+    times=[]
+    stamp=r"(?:\d{1,2}:[0-5]\d|\d{1,4})(?:[.,]\d+)?"
+    pattern=rf"({stamp})\s*s?(?:\s*[-–]\s*{stamp}\s*s?)?"
+    for row in rows:
+        note=re.fullmatch(pattern,row.get("nota","").strip())
+        action=re.search(rf"[,;(]\s*{pattern}\s*[).]?\s*$",row["accion"])
+        if not (note or action) or (note and action and note[1]!=action[1]):
+            return
+        minutes,_,seconds=(note or action)[1].rpartition(":")
+        times.append(int(minutes or 0)*60+float(seconds.replace(",",".")))
+    rows[:]=[row for _,row in sorted(zip(times,rows),key=lambda pair:pair[0])]
+    for i,row in enumerate(rows,1):
+        row["paso"]=i
+
+
+def missing_video_motion(plan,model):
+    if (plan["layout"],plan["movement"],plan["skill"])!=("spread","none","none"):
+        return False
+    for row in model["secuencia"]:
+        if row["certeza"]!="observado":
+            continue
+        for clause in re.split(r"[,.;]|\bpero\b",row["accion"].casefold()):
+            if re.search(r"\b(?:no|nunca|tampoco|parece|intenta|quizá)\b",clause):
+                continue
+            if re.search(r"\b(?:corre|regresa|vuelve|esquiva|lanza|recoge|se desplaza)n?\b",clause):
+                return True
+    return False
+
+
 def video_issue(doc, students):
     """Check observable support before accepting or caching a video proposal."""
     from pedagogical import limpiar_modelo
     game, _ = clean_game(doc.get("game"), allow_missing=True)
     model = limpiar_modelo(doc.get("pedagogical"))
+    order_video_steps(model)
     actions = " ".join(str(s.get("accion","")).lower() for s in model["secuencia"]
                        if s.get("certeza") == "observado")
     if unsupported_elimination(game, model):
@@ -1484,6 +1597,10 @@ def video_issue(doc, students):
         plan = clean_plan(doc.get("plan"), students)
     except AIValidationError as exc:
         return "Organización incompatible. " + str(exc)
+    if missing_video_motion(plan,model):
+        return "La escena estática omite el movimiento observado."
+    if plan["movement"]=="retrieve":
+        return "Falta acreditar la recogida y el regreso con material en el mismo turno."
     if not any(plan["materials"].values()) and re.search(r"\b(bal[oó]n|pelota|aro|chino|cono)s?\b", actions):
         return "La secuencia usa material que falta en la representación."
     return ""
@@ -1553,7 +1670,7 @@ def analyze(payload,secret,existing):
                 del _RECENT[old]
         if key in _RECENT and payload.get("refreshAnalysis") is not True:
             draft=deepcopy(_RECENT[key][1])
-            draft.update(source=descriptor,ticket=sign(descriptor,students,secret))
+            draft.update(source=descriptor,ticket=sign(descriptor,students,secret,incomplete=draft.get("incomplete",False)))
             draft["warning"]="Análisis anterior reutilizado sin consultar a Gemini. "+draft["warning"]
             return draft
         if key in _BUSY:
@@ -1728,13 +1845,7 @@ def _proposal(payload,secret,descriptor,data,students):
     # determinable se convierte en preguntas concretas para el docente.
     from pedagogical import limpiar_modelo, preguntas_aclaracion
     modelo=limpiar_modelo(result.get("pedagogical"))
-    def timestamp(step):
-        m = re.search(r"(?<![\d:])(\d{1,2}):([0-5]\d)\b", step.get("nota",""))
-        return 60*int(m[1])+int(m[2]) if m else None
-    if all(timestamp(step) is not None for step in modelo["secuencia"]):
-        modelo["secuencia"].sort(key=timestamp)
-        for i, step in enumerate(modelo["secuencia"], 1):
-            step["paso"] = i
+    order_video_steps(modelo)
     aclaraciones=preguntas_aclaracion(modelo)
     if aclaraciones:
         warnings.append("El vídeo no permite determinar %d dato(s) esencial(es); "
@@ -1800,7 +1911,17 @@ def _proposal(payload,secret,descriptor,data,students):
                 else:
                     plan=clean_plan(dict(layout="spread",movement="none",materials={}),students)
                     warnings.append("Vista genérica sin organización válida. Ajusta la distribución y material antes de guardar.")
+        if plan["movement"]=="retrieve":
+            warnings.append("Se omitió el transporte porque la secuencia no acredita el turno completo.")
+            plan=clean_plan(dict(layout="spread",movement="none",materials={}),students)
         plan=observed_plan(plan, modelo, students, warnings)
+    incomplete = plan["movement"]=="none" and plan["layout"]=="spread" and not any(plan["materials"].values())
+    incomplete = incomplete or missing_video_motion(plan,modelo)
+    if incomplete:
+        stock=partial_inventory(game["material"],students)
+        if stock and not any(plan["materials"].values()):
+            plan=clean_plan(dict(plan,materials=stock),students)
+        warnings.append("Sin escena verificada. El inventario por sí solo no confirma acciones.")
     warnings.extend(fidelity_warnings(game, plan))
     warning=" ".join(warnings)
     notes=[]
@@ -1813,9 +1934,9 @@ def _proposal(payload,secret,descriptor,data,students):
                     ("objeto_en_suelo_despues","Suelo después: "),("manos_despues","Manos después: "),
                     ("objeto_en_mano","Objeto en mano: "),("certeza",""))))
     summary="\n".join(notes+[str(result.get("reply",""))])
-    return dict(game=game,plan=plan,objects=scene(plan,students),students=students,
+    return dict(game=game,plan=plan,objects=[] if incomplete else scene(plan,students),incomplete=incomplete,students=students,
                 reply=summary[:3000],warning=warning,source=descriptor,
-                ticket=sign(descriptor,students,secret),providerUsed="gemini",
+                ticket=sign(descriptor,students,secret,incomplete=incomplete),providerUsed="gemini",
                 pedagogical=modelo,aclaraciones=aclaraciones)
 
 def archive(data,descriptor):
@@ -1873,6 +1994,8 @@ def commit(payload,secret,existing,sync):
         fail("Revisa y confirma la ficha y la representación.")
     game=clean_game(payload.get("game"))
     plan=clean_plan(payload.get("plan"),students)
+    if value.get("incomplete") and plan["movement"]=="none":
+        fail("Vista incompleta. La escena está inmóvil. Revisa el movimiento antes de guardar la representación.")
     if (plan["movement"]=="none" and not any(plan["materials"].values())
             and re.search(r"corredor|carrera", game["development"], re.I)
             and re.search(r"conos?|pelotas?", game["material"], re.I)):

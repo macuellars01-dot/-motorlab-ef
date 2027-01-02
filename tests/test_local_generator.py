@@ -58,7 +58,7 @@ class GeneratorTests(unittest.TestCase):
         self.assertFalse(result["gaps"], result["gaps"])
         proposal = result["proposal"]
         self._valid_proposal(proposal)
-        self.assertEqual(sum(1 for o in proposal["items"] if o["kind"] == "blue"), 12)
+        self.assertEqual([sum(o["kind"] == color for o in proposal["items"]) for color in ("blue", "red")], [6, 6])
         runners = [o for o in proposal["items"] if o.get("path")]
         self.assertGreaterEqual(len(runners), 2)
         self.assertTrue(all("at" in p for p in runners[0]["path"]))

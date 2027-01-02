@@ -217,8 +217,8 @@ def _pairs_scene(game, students, counts):
     return items, actions, []
 
 def _sides_scene(game, students, counts):
-    count = max(4, min(12, students))
-    points = ep.sides(count=count)
+    count = students
+    points = ep.sides(count=count, x_left=285, x_right=515, y0=240, spread=330, depth=max(1,(count+19)//20))
     items, actions = [], []
     lefts, rights = [], []
     for k, p in enumerate(points[:count]):
@@ -557,6 +557,28 @@ _SKILL_ACTIONS = {
     "air_pass": ("throw", "catch"),
 }
 
+def _goal_passes(students, counts):
+    # Primer ataque. El color de cada equipo representa el peto.
+    items = []
+    for i in range(students):
+        col, row = divmod(i//2, 8)
+        x = 340-65*col if i%2==0 else 460+65*col
+        y = 240+(row-(min(8,(students+1-i%2)//2-8*col)-1)/2)*44
+        items.append(dict(kind="red" if i%2 else "blue", **_wire(x,y),path=[]))
+    for x,angle in [(48,90),(752,270)]:
+        items.append(dict(kind="goal", **_wire(x,240),path=[],angle=angle))
+    for i in range(counts.get("peto",0)):
+        items.append(dict(kind="peto", **_wire(60+23*(i%30),30+420*(i//30)),path=[]))
+    seq, actions = [], []
+    middle = 2*(min(8,(students+1)//2)//2)
+    last = 2*(min(8,(students+1)//2)-1)
+    for a,b,t in [(middle,0,15),(0,last,43),(last,middle,71)]:
+        seq.append({"from":a,"to":b,"start":t,"end":t+16})
+        actions.extend([{"player":a,"action":"throw","from":t-5,"to":t},
+                        {"player":b,"action":"catch","from":t+12,"to":t+17}])
+    items.append(dict(kind="ball",x=items[middle]["x"],y=items[middle]["y"],path=[],passSequence=seq))
+    return items, actions, []
+
 def generate_diagram(game, students, counts=None):
     """Propuesta determinista desde la ficha. Devuelve {proposal, gaps}.
 
@@ -603,7 +625,11 @@ def generate_diagram(game, students, counts=None):
         formation = "circle"
     composer = _COMPOSERS.get(formation, _circle_scene)
     target = _central_object(game, counts)
-    if target and 2 <= students <= 60:
+    if (students >= 6 and counts.get("goal")==2 and counts.get("ball")==1
+            and re.search(r"\b(?:3|tres) pases (?:con las manos |manuales )?antes de (?:tirar|lanzar|rematar)\b", _norm(text))
+            and not re.search(r"\b(?:no|sin|pies?|futbol)\b", _norm(game.get("description","")))):
+        items, actions, transports = _goal_passes(students, counts)
+    elif target and 2 <= students <= 60:
         items, actions, transports = _contest_scene(students, target)
     else:
         items, actions, transports = composer(game, max(1, min(60, students)), counts)
