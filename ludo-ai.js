@@ -129,6 +129,7 @@ function reviewGames(draft,onSaved){
      if(edited.games.some(g=>!g.title?.trim()||!g.description?.trim()))throw Error('Completa el nombre y la descripción de cada juego.');
      if(edited.games.some(g=>Object.keys(fields).some(k=>String(g[k]||'').length>6000)))throw Error('Hay un campo de ficha superior a 6000 caracteres.');
      if(edited.games.some(g=>!g.needsReview&&['age','material','space','intensity','rules','safety'].some(k=>!String(g[k]||'').trim())))throw Error('Completa edad, material, espacio, intensidad, reglas y seguridad para usar la ficha en el planificador.');
+     for(const g of edited.games)if(!g.needsReview&&goalConflict(g))throw Error(goalConflict(g));
      const created=importGamesPayload(edited);
      if(!created){out.textContent='Sin cambios. Comprueba si hay duplicados.';return}
      save.disabled=true;
@@ -198,11 +199,12 @@ function showGameCards(result,draft){
    if(!g[key])continue;
    add(body,'strong',name);add(body,'p',g[key]).style.whiteSpace='pre-wrap';
   }
+  if(goalConflict(g))add(card,'strong',goalConflict(g));
   const matches=similarGames(g);
   if(matches.length){
    const info=add(card,'details','');
    add(info,'summary','Comparar con la biblioteca ('+matches.length+')');
-   for(const m of matches)add(info,'p',m.game.title+' · similitud orientativa '+Math.round(m.score*100)+' %');
+   for(const m of matches)add(info,'p',m.game.title+' · similitud orientativa '+Math.round(m.score*100)+' %. '+(m.game.description||''));
   }
  }
  if(result.skipped)add(group,'p','Duplicados exactos omitidos · '+result.skipped);
@@ -215,6 +217,12 @@ function showGameCards(result,draft){
   });
  };
  update();group.append(review);log.append(group);log.scrollTop=0;
+}
+function goalConflict(g){
+ const text=[g.title,g.description,g.organization,g.development,g.rules,g.safety].join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const fixed=/\bporterias?\s+(?:(?:es|son|estan?)\s+)?fijas?\b/.test(text);
+ const mobile=/\bporterias?\s+(?:(?:es|son|estan?)\s+)?movil(?:es)?\b|\bporterias?\s+no\s+(?:es|son|estan?)\s+fijas?\b/.test(text);
+ return fixed&&mobile?'La ficha menciona porterías móviles y fijas. Aclara qué se desplaza y quién realiza el tiro antes de aprobarla.':'';
 }
 function similarGames(candidate){
 const normalize=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,' ');
