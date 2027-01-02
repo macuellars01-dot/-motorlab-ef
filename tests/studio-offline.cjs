@@ -140,3 +140,47 @@ async function checkApproval(){
  console.log('Aprobación sin regenerar y cambios de dinámica OK');
 }
 checkApproval().catch(err=>{console.error(err);process.exitCode=1});
+
+// Recorrer el envío de la ficha con los registros reales del importador.
+const approvedVideos=JSON.parse(execFileSync('python3',['-B','-c',`
+import sys,json
+sys.path.insert(0,"backend")
+import video_ai as v
+src=dict(kind="youtube",url="https://www.youtube.com/watch?v=abcdefghijk",start=0,end=20)
+out=[]
+for skill,move,stock in [('none','dodge',dict(ball=2,cone=2)),('bounce','relay',dict(ball=1)),
+ ('dribble','relay',dict(ball=1)),('air_pass','pass',dict(ball=1)),('none','retrieve',dict(ball=2,disc=3))]:
+ plan=dict(skill=skill,movement=move,layout='pairs' if move=='pass' else 'rows',lanes=1,materials=stock)
+ game=dict.fromkeys(v.FIELDS,'Ejemplo')
+ game.update(title=move+' '+skill,material='Pelotas y señalizadores')
+ rows=[]
+ v.commit(dict(ticket=v.sign(src,6,b'test'),reviewed=True,game=game,plan=plan),b'test',[],
+          lambda records,insert_only:rows.extend(records))
+ out.append([rows[0]['data'],rows[1]])
+print(json.dumps(out))
+`]));
+const appSource=read('app.js');
+const submitSource=appSource.split("$('#gameForm').onsubmit=")[1].split(';editGameDialog.showModal()')[0];
+async function approveVideo([g,row]){
+ const client=boot(),id=g.id;
+ client.studioSync.apply([row]);
+ const initial=JSON.stringify(client.studioSync.collect());
+ let requests=0,done;
+ Object.assign(client,{games:[g],g,id,stable:x=>x,gameSnapshot:JSON.stringify(g),
+  FormData:class{get(k){return g[k]??''}has(k){return k==='approveGame'}},
+  normalizeNasMediaUrl:()=>true,normalizeImageUrls:()=>[],now:()=>new Date(Date.parse(g.updatedAt)+1000).toISOString(),
+  fichaFields:{course:1,type:1,organization:1,development:1,rules:1,variants:1,adaptations:1,safety:1},
+  persistGame:noop,renderGames:noop,editGameDialog:mock,openGame:noop,gameDialog:mock,
+  studioAutoEnabled:()=>true,studioAutoGenerate:async()=>{requests++;return {message:'generado'}}});
+ const after=client.studioAutoAfterSave;
+ client.studioAutoAfterSave=(...args)=>done=after(...args);
+ vm.runInContext('('+submitSource+')',client)({preventDefault:noop,target:{dataset:{videoSource:g.videoSource}}});
+ assert(done);
+ await done;
+ assert.equal(client.games[0].needsReview,false);
+ assert.equal(requests,0,g.title);
+ assert.equal(JSON.stringify(client.studioSync.collect()),initial);
+ return g.title;
+}
+Promise.all(approvedVideos.map(approveVideo)).then(titles=>console.log('Fichas conservadas',titles))
+ .catch(err=>{console.error(err);process.exitCode=1});
