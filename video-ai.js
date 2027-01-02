@@ -202,25 +202,52 @@
    settings.oninput=()=>{previewFresh=false;approval.checked=false;status.textContent='Actualiza la vista previa después de cambiar la organización.'};
    preview.onclick=async()=>{preview.disabled=true;const snapshot=()=>JSON.stringify([settings.querySelector('[data-layout]').value,settings.querySelector('[data-move]').value,settings.querySelector('[data-skill]').value,settings.querySelector('[data-lanes]').value,...[...settings.querySelectorAll('[data-material]')].map(n=>n.value)]);try{const before=snapshot();updatePlan();if(result.incomplete&&plan.movement==='none')throw Error('Indica el movimiento antes de generar la escena.');const updated=await api('preview',{ticket:result.ticket,plan});if(before!==snapshot()){previewFresh=false;status.textContent='La organización cambió. Actualiza de nuevo.';return}draw(updated.objects);previewFresh=true;approval.checked=false;status.textContent='Vista previa actualizada.'}catch(err){status.textContent=err.message}finally{preview.disabled=false}};
    save.onclick=async()=>{
+     if(save.disabled||preview.disabled)return;
      if(!approval.checked||!previewFresh){status.textContent='Revisa la ficha y la vista previa antes de guardar.';return}
      save.disabled=cancel.disabled=preview.disabled=true;status.textContent='Guardando en el NAS…';
+     let response;
      try{
        updatePlan();
-       const response=await api('commit',{ticket:result.ticket,game,plan,reviewed:true,authorized:req.authorized,file:req.file});
-       if(response.existing){dialog.close();await showExisting(response.existing);return}
-       if(!response.saved)throw Error('Guardado no confirmado.');
-       if(activeSync)await activeSync;
-       const synced=await syncNow();dialog.close();
-       out.textContent='Guardado confirmado por el NAS: '+response.title+' · '+response.objects+' elementos · '+(response.localVideo?'MP4 y miniatura archivados.':'Enlace de YouTube asociado.')+(synced?'':' Revisa la sincronización de este navegador.');
-       const savedGame=games.find(g=>g.id===response.id);
-       if(synced&&savedGame)openGame(response.id);
-       if(response.narratedTemplate&&!(synced&&window.studioIsUnderbote?.(savedGame)&&window.studioAutoEnabled?.())){
-         out.textContent+=' · 3D con textos y narración local disponible desde la ficha.';
-       }else if(synced&&savedGame&&window.studioAutoEnabled?.()){
-         const counts=Object.fromEntries(Object.keys(names).map(k=>[k,plan.materials[k]||0]));
-         await window.studioAutoAfterSave([savedGame],out,{students:result.students,counts,reviewedVideo:true});
+       response=await api('commit',{ticket:result.ticket,game,plan,reviewed:true,authorized:req.authorized,file:req.file});
+       if(!response.saved&&!response.existing)throw Error('Guardado no confirmado.');
+     }catch(err){
+       status.textContent=err.message;
+       save.disabled=cancel.disabled=preview.disabled=false;
+       return;
+     }
+     dialog.close();
+     const entry=response.existing||response;
+     const confirmed=response.existing?'Ficha existente en el NAS: '+entry.title+'.':
+       'Guardado confirmado por el NAS: '+entry.title+' · '+response.objects+' elementos · '+
+       (response.localVideo?'MP4 y miniatura archivados.':'Enlace de YouTube asociado.');
+     const recover=async()=>{
+       out.textContent=confirmed+' Sincronizando…';
+       let savedGame;
+       try{
+         if(activeSync)await activeSync;
+         if(await syncNow())savedGame=games.find(g=>g.id===entry.id);
+       }catch{ /* El NAS ya confirmó la operación. Solo se reintenta la sincronización. */ }
+       if(!savedGame){
+         out.textContent=confirmed+' Pendiente de sincronizar en este navegador. ';
+         const retry=document.createElement('button');
+         retry.type='button';retry.textContent='Reintentar sincronización';
+         retry.onclick=async()=>{if(retry.disabled)return;retry.disabled=true;await recover()};
+         out.append(retry);
+         return;
        }
-     }catch(err){status.textContent=err.message;save.disabled=cancel.disabled=preview.disabled=false}
+       out.textContent=confirmed;
+       try{
+         openGame(entry.id);
+         if(response.existing)return;
+         if(response.narratedTemplate&&!(window.studioIsUnderbote?.(savedGame)&&window.studioAutoEnabled?.())){
+           out.textContent+=' · 3D con textos y narración local disponible desde la ficha.';
+         }else if(window.studioAutoEnabled?.()){
+           const counts=Object.fromEntries(Object.keys(names).map(k=>[k,plan.materials[k]||0]));
+           await window.studioAutoAfterSave([savedGame],out,{students:result.students,counts,reviewedVideo:true});
+         }
+       }catch(err){out.textContent=confirmed+' Revisa la ficha en la biblioteca. '+err.message}
+     };
+     await recover();
    };
    dialog.addEventListener('cancel',ev=>{if(save.disabled)ev.preventDefault()});
    dialog.addEventListener('close',()=>dialog.remove(),{once:true});

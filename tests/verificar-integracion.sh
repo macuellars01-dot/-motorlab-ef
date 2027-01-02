@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 node --check video-ai.js
+node tests/video-save.cjs
 node --check studio-editor.js
 node --check ludo-ai.js
 node tests/ludo-local.cjs > /dev/null
